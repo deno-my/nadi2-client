@@ -268,7 +268,8 @@ class BoardsStore(private val api: BoardsApi, private val kept: ((name: String) 
         if (waiting != null) {
             s.copy(unsaved = s.unsaved.map { if (it === waiting) it.copy(change = it.change.then(change), error = null) else it })
         } else {
-            val item = s.items[boardId]?.items?.firstOrNull { it.id == id } ?: return@update s
+            // Never the copy the device keeps, which has dots for its secrets.
+            val item = s.items[boardId]?.takeIf { it.loaded }?.items?.firstOrNull { it.id == id } ?: return@update s
             s.copy(unsaved = s.unsaved + UnsavedItem(boardId, id, change, before = item))
         }
     }

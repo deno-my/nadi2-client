@@ -200,7 +200,7 @@ class BoardsViewModel(
         if (openItems.lastOrNull() == place) return
         openItems = if (over) openItems.filterNot { it == place } + place else listOf(place)
         work.launch {
-            if (state.value.items[place.boardId] == null) store.loadItems(place.boardId)
+            if (state.value.items[place.boardId]?.loaded != true) store.loadItems(place.boardId)
             store.loadLinks(place.boardId, place.itemId)
         }
     }
@@ -210,6 +210,11 @@ class BoardsViewModel(
     }
 
     fun canEdit(board: Board, state: BoardsState): Boolean = takesChanges && board.id !in state.readOnly
+
+    /** The copy the device keeps has dots for its secrets, which a change would write over the real words. So its items are only read. */
+    fun canEditItems(board: Board, state: BoardsState): Boolean = canEdit(board, state) && state.items[board.id]?.loaded == true
+
+    fun canEdit(item: BoardItem, board: Board, state: BoardsState): Boolean = canEditItems(board, state) || canEdit(board, state) && state.unsaved(item.id)?.isNew == true
 
     fun create(board: NewBoard) {
         if (busy) return

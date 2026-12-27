@@ -29,8 +29,10 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.text.TextLayoutResult
+import com.nadi2.client.data.offline.MemoryOfflineDisk
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.SPACE_KEY
@@ -248,6 +250,48 @@ class BoardsUiTest {
             assertTrue("""{"of":["aina","farid"]}""" in sent, sent)
             // The other column has its own still, also before the links are read again.
             assertTrue(count(hasText("Siti")) > 0)
+        }
+    }
+
+    @Test
+    fun theCopyOnTheDeviceIsOnlyRead() {
+        val server = BoardsServer().shop().item("customers", "router", "name" to "Router", "status" to "lead", "phone" to "Password: tr1cky-One")
+        val disk = MemoryOfflineDisk()
+        val preferences = InMemoryLocalPreferences()
+        boardsApp(server, preferences = preferences, offlineDisk = disk) {
+            sees("Router")
+            awaits("the items are kept") { "Router" in disk.text() }
+        }
+        assertFalse("tr1cky-One" in disk.text())
+        server.keepsItems = true
+        boardsApp(server, preferences = preferences, offlineDisk = disk) {
+            press("Router")
+            sees("Password: ••••••••")
+            assertEquals(0, count(hasContentDescription("Phone") and hasSetTextAction()))
+            assertEquals(0, count(hasContentDescription("Name") and hasSetTextAction()))
+            assertEquals(0, count(hasContentDescription("Status,", substring = true) and hasClickAction()))
+            assertEquals(0, count(hasContentDescription("New item in", substring = true)))
+            // Dragged as in life, it stays where it was.
+            val card = onAllNodes(inColumn("lead", "Router")).onFirst().fetchSemanticsNode().boundsInRoot.center
+            val to = onNode(hasTestTag(KANBAN_COLUMN_TAG + "won")).fetchSemanticsNode().boundsInRoot.center
+            onAllNodes(inColumn("lead", "Router")).onFirst().performMouseInput {
+                val from = center
+                moveTo(from)
+                press()
+                for (step in 1..6) moveTo(from + (to - card) * (step / 6f))
+                release()
+            }
+            waitForIdle()
+            assertEquals(1, count(inColumn("lead", "Router")))
+            onAllNodes(inColumn("lead", "Router")).onFirst().performMouseInput { rightClick() }
+            sees("Open")
+            assertEquals(0, count(hasText("Delete item")))
+            assertEquals(0, count(hasText("Move to")))
+            onAllNodes(hasText("Open")).onLast().performClick()
+            server.keepsItems = false
+            press("Try again")
+            awaits("the real words can be changed") { count(hasContentDescription("Phone") and hasSetTextAction() and hasText("Password: tr1cky-One")) > 0 }
+            assertEquals(emptyList(), server.saves().map { it.body })
         }
     }
 

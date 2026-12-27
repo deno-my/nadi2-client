@@ -130,7 +130,7 @@ fun BoardItemPane(model: BoardsViewModel, place: ItemPlace, bots: ArtifactBots, 
     val words = boardWords()
     val board = state.board(place.boardId)
     val item = state.item(place.boardId, place.itemId)
-    val canEdit = board != null && item != null && model.canEdit(board, state)
+    val canEdit = board != null && item != null && model.canEdit(item, board, state)
     // Another item starts at its top, with fields of its own.
     key(place) {
         Column(Modifier.fillMaxSize()) {
@@ -172,7 +172,7 @@ internal fun PhoneItemPage(model: BoardsViewModel, place: ItemPlace, bots: Artif
     val words = boardWords()
     val board = state.board(place.boardId)
     val item = state.item(place.boardId, place.itemId)
-    val canEdit = board != null && item != null && model.canEdit(board, state)
+    val canEdit = board != null && item != null && model.canEdit(item, board, state)
     val at = model.openItems.indexOf(place)
     // The item it was opened from, or else the board.
     val from = model.openItems.getOrNull(at - 1)?.let { before -> state.board(before.boardId)?.let { of -> state.item(before.boardId, before.itemId)?.let { words.title(it, of) } } } ?: board?.name

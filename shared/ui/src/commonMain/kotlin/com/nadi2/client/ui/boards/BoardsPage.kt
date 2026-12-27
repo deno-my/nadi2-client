@@ -155,7 +155,7 @@ internal fun boardMenu(model: BoardsViewModel, state: BoardsState, board: Board)
     val canEdit = model.canEdit(board, state)
     val pinned = board.pinned == true
     return listOfNotNull(
-        MenuItem(stringResource(Res.string.boards_rename), Nadi2Icons.Pencil) { model.question = BoardsQuestion.Rename(board.id) }.takeIf { canEdit },
+        MenuItem(stringResource(Res.string.boards_rename), Nadi2Icons.Pencil) { model.question = BoardsQuestion.Rename(board.id) }.takeIf { canEdit && state.loaded },
         MenuItem(stringResource(Res.string.columns_edit), Nadi2Icons.Table) { model.question = BoardsQuestion.EditColumns(board.id) }.takeIf { canEdit },
         MenuItem(stringResource(if (pinned) Res.string.boards_unpin else Res.string.boards_pin), if (pinned) Nadi2Icons.PinOff else Nadi2Icons.Pin) { model.setPinned(board.id, !pinned) },
         // The Space's own calendar stays, as on the web.
@@ -210,7 +210,7 @@ internal fun BoardViewContent(model: BoardsViewModel, state: BoardsState, board:
     val all = remember(state, board.id) { state.itemsOf(board.id) }
     val query = search.text.toString().trim()
     val items = remember(all, query, board) { if (query.isEmpty()) all else all.filter { it.matches(query, board) } }
-    val canEdit = model.canEdit(board, state)
+    val canEdit = model.canEditItems(board, state)
     val open = model.openItems.lastOrNull()?.takeIf { it.boardId == board.id }?.let { state.idOf(it.itemId) }
     val shown = ShownBoard(
         board, items, boardWords(), bots, canEdit,

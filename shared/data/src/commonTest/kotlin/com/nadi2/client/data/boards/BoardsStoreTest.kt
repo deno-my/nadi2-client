@@ -4,6 +4,8 @@ import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.api.Nadi2Json
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.offline.KeptServer
+import com.nadi2.client.data.offline.KeptValue
 import com.nadi2.client.data.thread.FakeThreadServer
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
@@ -156,6 +158,29 @@ class BoardsStoreTest {
         server.json("$ROOT/collections/c1/records", record("r9", "Rahim"))
         assertTrue(store.send(own))
         assertEquals(emptyList(), store.state.value.let { it.linksOf(it.item("c1", own)!!) })
+    }
+
+    @Test
+    fun theCopyOnTheDeviceIsNeverSavedOverTheRealWords() = runTest {
+        val device = KeptServer(this).run { App(disk()) }
+        val server = server()
+        server.json("$ROOT/collections/c1/records", "[${record("r1", "Password: tr1cky-One")}]")
+        fun open() = BoardsStore(BoardsApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, { "s1" }, engine = server.engine))) { KeptValue(device.store, "boards:$it") }
+        open().loadItems("c1")
+        runCurrent()
+
+        server.json("$ROOT/collections/c1/records", DOWN, HttpStatusCode.InternalServerError)
+        val store = open()
+        store.loadItems("c1")
+        assertEquals("Password: ••••••••", store.state.value.item("c1", "r1")?.text("name"))
+        store.changeItem("c1", "r1", values("name" to "Password: ••••••••"))
+        assertTrue(store.state.value.unsaved.isEmpty())
+
+        server.json("$ROOT/collections/c1/records", "[${record("r1", "Password: tr1cky-One")}]")
+        store.loadItems("c1")
+        store.changeItem("c1", "r1", values("status" to "won"))
+        assertEquals(1, store.state.value.unsaved.size)
+        device.quit()
     }
 
     @Test
