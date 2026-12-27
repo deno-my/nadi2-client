@@ -45,9 +45,10 @@ import platform.posix.memcpy
  * left out of iCloud and computer backups, and its files cannot be read while the phone is locked.
  */
 @Composable
-internal actual fun rememberOfflineDisk(): OfflineDisk? = remember {
-    (NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true).firstOrNull() as? String)?.let { IosOfflineDisk(it.trimEnd('/') + "/nadi2-offline") }
-}
+internal actual fun rememberOfflineDisk(): OfflineDisk? = remember { supportFolder("nadi2-offline")?.let(::IosOfflineDisk) }
+
+/** The app's own folder [name], which iOS does not empty by itself. */
+internal fun supportFolder(name: String): String? = (NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true).firstOrNull() as? String)?.let { it.trimEnd('/') + "/" + name }
 
 private val files: NSFileManager get() = NSFileManager.defaultManager
 

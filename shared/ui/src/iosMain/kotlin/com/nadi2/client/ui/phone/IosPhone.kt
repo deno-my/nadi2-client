@@ -3,6 +3,7 @@ package com.nadi2.client.ui.phone
 import com.nadi2.client.api.Nadi2Json
 import com.nadi2.client.data.auth.KeychainSecureStore
 import com.nadi2.client.data.auth.SessionTokenStore
+import com.nadi2.client.data.meetings.MeetingChat
 import com.nadi2.client.data.phone.Arrival
 import com.nadi2.client.data.phone.Arrivals
 import com.nadi2.client.data.phone.DeviceCalendar
@@ -14,9 +15,13 @@ import com.nadi2.client.data.phone.WorkCards
 import com.nadi2.client.data.phone.dropUnfinishedShares
 import com.nadi2.client.data.prefs.UserDefaultsLocalPreferences
 import com.nadi2.client.data.siri.SiriSession
+import com.nadi2.client.data.voice.MicrophoneTurn
+import com.nadi2.client.data.voice.MicrophoneUser
 import com.nadi2.client.ui.LAST_CHAT_KEY
 import com.nadi2.client.ui.attach.sharedAttachment
 import com.nadi2.client.ui.defaultConfig
+import com.nadi2.client.ui.meetings.MeetingCard
+import com.nadi2.client.ui.meetings.MeetingHost
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.siri_no_chat
 import com.nadi2.client.ui.resources.siri_signed_out
@@ -46,6 +51,14 @@ interface PhoneBridge {
 
     /** Ends what a message spoken to Siri still shows. */
     fun endVoice()
+
+    /** Whether the person lets the app show Live Activities. */
+    fun cardsAllowed(): Boolean
+
+    /** Shows the clock and Stop of a meeting that began at [startedAt], in seconds since 1970. */
+    fun startMeeting(botId: String, spaceId: String, botName: String, startedAt: Double)
+
+    fun endMeeting()
 }
 
 /** The phone's own places: what the app's Swift code tells the shared app, and asks of it. */
@@ -79,6 +92,31 @@ object IosPhone {
             },
             preferences, scope,
         ) { session.transport(null) }
+    }
+
+    /** Records in-person meetings; there once the app's screens are. */
+    internal var meetings: MeetingHost? = null
+
+    /** Stop, pressed on the Lock Screen. Calls [done] once what was recorded is saved, or at once when nothing is recorded. */
+    fun stopMeeting(done: () -> Unit) {
+        meetings?.stopAndSave(done) ?: done()
+    }
+
+    /** Before a message is spoken to Siri: false while a meeting or dictation has the microphone. */
+    fun takeMicrophone(): Boolean = MicrophoneTurn.device.let { it.take(MicrophoneUser.VOICE_MESSAGE) || it.user.value == MicrophoneUser.VOICE_MESSAGE }
+
+    fun giveBackMicrophone() = MicrophoneTurn.device.giveBack(MicrophoneUser.VOICE_MESSAGE)
+
+    internal val meetingCard = object : MeetingCard {
+        override val allowed: Boolean get() = bridge?.cardsAllowed() != false
+
+        override fun show(chat: MeetingChat, millis: Long) {
+            bridge?.startMeeting(chat.botId, chat.spaceId.orEmpty(), chat.botName, (Clock.System.now().toEpochMilliseconds() - millis) / 1000.0)
+        }
+
+        override fun hide() {
+            bridge?.endMeeting()
+        }
     }
 
     internal val system by lazy { PhoneSystem(shelf, arrivals, work, DeviceCalendar(IosCalendars()), onWordsKept = unsent::remove) }

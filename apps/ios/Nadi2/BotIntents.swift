@@ -163,7 +163,7 @@ struct RecordVoiceMessageIntent: AudioRecordingIntent, LiveActivityIntent, Foreg
 
 /// Why a recording did not begin, or what stopped it.
 private enum VoiceFailure: Error, CustomLocalizedStringResourceConvertible {
-    case permission, speech, activities, microphone
+    case permission, speech, activities, microphone, busy
     case refused(String)
 
     var localizedStringResource: LocalizedStringResource {
@@ -172,6 +172,7 @@ private enum VoiceFailure: Error, CustomLocalizedStringResourceConvertible {
         case .speech: "Speech recognition isn't available right now."
         case .activities: "Turn on Live Activities for Nadi Bot in Settings."
         case .microphone: "Couldn't start recording."
+        case .busy: "The microphone is in use in Nadi Bot."
         case .refused(let reason): "\(reason)"
         }
     }
@@ -234,7 +235,12 @@ final class VoiceRecorder {
         guard let chat else { throw VoiceFailure.refused(refusal) }
         let botId = String(chat.split(separator: "/").last ?? "")
         let attributes = VoiceMessageAttributes(botId: botId, botName: HomeShelf.load()?.bot(botId)?.name ?? "Nadi Bot")
-        guard let card = try? Activity.request(attributes: attributes, content: content(.listening, "")) else { throw VoiceFailure.microphone }
+        // A meeting being recorded keeps the microphone.
+        guard IosPhone.shared.takeMicrophone() else { throw VoiceFailure.busy }
+        guard let card = try? Activity.request(attributes: attributes, content: content(.listening, "")) else {
+            if sending == 0 { IosPhone.shared.giveBackMicrophone() }
+            throw VoiceFailure.microphone
+        }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
@@ -365,6 +371,7 @@ final class VoiceRecorder {
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        IosPhone.shared.giveBackMicrophone()
     }
 }
 

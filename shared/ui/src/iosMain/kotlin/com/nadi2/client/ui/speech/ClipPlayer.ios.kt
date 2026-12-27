@@ -3,6 +3,8 @@
 package com.nadi2.client.ui.speech
 
 import com.nadi2.client.data.thread.AudioClip
+import com.nadi2.client.data.voice.MicrophoneTurn
+import com.nadi2.client.data.voice.MicrophoneUser
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
@@ -22,9 +24,8 @@ actual val speechPlaybackAvailable: Boolean = true
 actual suspend fun playClip(clip: AudioClip, speed: () -> Float): ClipEnd = withContext(Dispatchers.Main) {
     if (clip.bytes.isEmpty()) return@withContext ClipEnd.FAILED
     // Speech plays with the phone's switch on silent, as videos do.
-    val session = AVAudioSession.sharedInstance()
-    session.setCategory(AVAudioSessionCategoryPlayback, null)
-    session.setActive(true, null)
+    playbackBegins()
+    AVAudioSession.sharedInstance().setActive(true, null)
     val data = clip.bytes.usePinned { NSData.dataWithBytes(it.addressOf(0), clip.bytes.size.toULong()) }
     val player = AVAudioPlayer(data = data, error = null)
     player.enableRate = true
@@ -42,6 +43,13 @@ actual suspend fun playClip(clip: AudioClip, speed: () -> Float): ClipEnd = with
     }
 }
 
+/** Sound plays with the phone's switch on silent. A meeting being recorded keeps the session it has, which plays too. */
+internal fun playbackBegins() {
+    if (MicrophoneTurn.device.user.value != MicrophoneUser.MEETING) AVAudioSession.sharedInstance().setCategory(AVAudioSessionCategoryPlayback, null)
+}
+
 actual fun speechEnded() {
+    // Closing the session would end the recording with it.
+    if (MicrophoneTurn.device.user.value == MicrophoneUser.MEETING) return
     AVAudioSession.sharedInstance().setActive(false, AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation, null)
 }

@@ -22,6 +22,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Also when iOS started the app in the background, for a live card the server put on the Lock Screen.
         IosPhone.shared.start(bridge: PhoneLink())
         WorkCards.shared.observe()
+        MeetingCard.shared.end()
+        StopMeetingIntent.stop = {
+            await withCheckedContinuation { done in IosPhone.shared.stopMeeting { done.resume() } }
+        }
         return true
     }
 
@@ -49,6 +53,45 @@ private final class PhoneLink: PhoneBridge {
         Task {
             for shown in Activity<VoiceMessageAttributes>.activities { await shown.end(nil, dismissalPolicy: .immediate) }
         }
+    }
+
+    func cardsAllowed() -> Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
+
+    func startMeeting(botId: String, spaceId: String, botName: String, startedAt: Double) {
+        let attributes = MeetingAttributes(botId: botId, spaceId: spaceId, botName: botName)
+        Task { @MainActor in MeetingCard.shared.show(attributes, since: Date(timeIntervalSince1970: startedAt)) }
+    }
+
+    func endMeeting() { Task { @MainActor in MeetingCard.shared.end() } }
+}
+
+/// The one live card of the meeting being recorded.
+@MainActor
+final class MeetingCard {
+    static let shared = MeetingCard()
+
+    /// The changes, one after the other, so that a card that is still ending is not taken for the next one.
+    private var last: Task<Void, Never>?
+
+    func show(_ attributes: MeetingAttributes, since: Date) {
+        after { [self] in
+            await endAll()
+            _ = try? Activity.request(attributes: attributes, content: ActivityContent(state: .init(startedAt: since), staleDate: nil))
+        }
+    }
+
+    /// Also ends what an earlier run of the app left when iOS closed it.
+    func end() { after { [self] in await endAll() } }
+
+    private func after(_ change: @escaping @MainActor () async -> Void) {
+        last = Task { [last] in
+            await last?.value
+            await change()
+        }
+    }
+
+    private func endAll() async {
+        for shown in Activity<MeetingAttributes>.activities { await shown.end(nil, dismissalPolicy: .immediate) }
     }
 }
 

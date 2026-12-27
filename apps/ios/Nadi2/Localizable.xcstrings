@@ -561,6 +561,22 @@
         }
       }
     },
+    "Recording meeting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording meeting"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merakam mesyuarat"
+          }
+        }
+      }
+    },
     "Researcher": {
       "localizations": {
         "en": {
@@ -801,6 +817,38 @@
         }
       }
     },
+    "Stop Recording": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Recording"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henti Merakam"
+          }
+        }
+      }
+    },
+    "Stop and save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop and save"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henti dan simpan"
+          }
+        }
+      }
+    },
     "Talk, then pause or press again to send it to the bot you talked to last.": {
       "localizations": {
         "en": {
@@ -877,6 +925,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chat dibuka dengan teks dalam kotak mesej. Tiada apa yang dihantar sehingga anda menekan hantar."
+          }
+        }
+      }
+    },
+    "The microphone is in use in Nadi Bot.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The microphone is in use in Nadi Bot."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mikrofon sedang digunakan dalam Nadi Bot."
           }
         }
       }

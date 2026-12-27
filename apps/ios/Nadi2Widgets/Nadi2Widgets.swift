@@ -9,6 +9,7 @@ struct Nadi2Widgets: WidgetBundle {
     var body: some Widget {
         HomeBots()
         VoiceMessageLiveActivity()
+        MeetingLiveActivity()
         WorkLiveActivity()
     }
 }
@@ -516,6 +517,77 @@ private struct VoiceCardView: View {
         case .failed: Paint.liveRed
         }
     }
+}
+
+// MARK: An in-person meeting
+
+struct MeetingLiveActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: MeetingAttributes.self) { context in
+            MeetingCardView(attributes: context.attributes, state: context.state)
+                .padding(16)
+                .activityBackgroundTint(Paint.liveCard)
+                .activitySystemActionForegroundColor(.white)
+                .widgetURL(link(context.attributes))
+        } dynamicIsland: { context in
+            let words = Words(HomeShelf.load()?.language)
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.bottom) {
+                    MeetingCardView(attributes: context.attributes, state: context.state).padding(.horizontal, 6)
+                }
+            } compactLeading: {
+                RecordDot().accessibilityLabel(words("Recording meeting"))
+            } compactTrailing: {
+                MeetingTime(since: context.state.startedAt).font(.system(size: 14, weight: .semibold)).frame(maxWidth: 58)
+            } minimal: {
+                RecordDot().accessibilityLabel(words("Recording meeting"))
+            }
+            .widgetURL(link(context.attributes))
+        }
+    }
+
+    private func link(_ attributes: MeetingAttributes) -> URL? {
+        ContainingApp.link("thread", ["botId": attributes.botId, "spaceId": attributes.spaceId])
+    }
+}
+
+private struct MeetingCardView: View {
+    let attributes: MeetingAttributes
+    let state: MeetingAttributes.ContentState
+
+    var body: some View {
+        let shelf = HomeShelf.load()
+        let words = Words(shelf?.language)
+        HStack(spacing: 12) {
+            BotPicture(bot: shelf?.bot(attributes.botId), side: 44, edge: Paint.liveCard)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    RecordDot()
+                    Text(words("Recording meeting")).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75)
+                }
+                MeetingTime(since: state.startedAt).font(.system(size: 22, weight: .regular))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button(intent: StopMeetingIntent()) {
+                Image(systemName: "stop.fill").font(.system(size: 16, weight: .medium)).foregroundStyle(.white).frame(width: 44, height: 44).background(Paint.liveFill, in: Circle())
+            }
+            .accessibilityLabel(words("Stop and save"))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// How long it has recorded. The system counts it on.
+private struct MeetingTime: View {
+    let since: Date
+
+    var body: some View {
+        Text(timerInterval: since...Date.distantFuture, countsDown: false).monospacedDigit().foregroundStyle(Paint.liveMuted).multilineTextAlignment(.leading)
+    }
+}
+
+private struct RecordDot: View {
+    var body: some View { Circle().fill(Paint.liveRed).frame(width: 9, height: 9) }
 }
 
 // MARK: Pieces
