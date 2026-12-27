@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -147,7 +148,7 @@ class FeaturesUiTest {
             home(filled, form, chat = null) {
                 openSettings()
                 assertEquals(listOf("Cloud storage"), WAITING.filter { shows(it) }, "$form")
-                onNodeWithText("Cloud storage").performClick()
+                onNodeWithText("Cloud storage").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 5_000) { shows("Three files") }
             }
             home(Features(), form, chat = null) {
