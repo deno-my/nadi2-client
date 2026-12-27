@@ -120,6 +120,26 @@ internal fun chatFilesShots(
         scene.stroke(listOf(Offset(0.6f, 0.735f), Offset(0.76f, 0.86f)))
         scene.settle(millis = 500)
     }
+    val threeNotes = { scene: ImageComposeScene, say: (String, String) -> String ->
+        scene.settle(millis = 900)
+        scene.openMenuAt(scene.named("Penang poster.png").center, phone)
+        scene.press("Mark picture")
+        scene.settle(millis = 900)
+        scene.circle(0.31f, 0.145f, 0.295f, 0.125f)
+        scene.note(1, say, "Put the title on one line")
+        scene.press("Box")
+        scene.stroke(listOf(Offset(0.05f, 0.825f), Offset(0.67f, 0.89f)))
+        scene.note(2, say, "Change to 20 and 21 December")
+        scene.press("Pin")
+        scene.stroke(listOf(Offset(0.89f, 0.5f), Offset(0.89f, 0.5f)))
+        scene.note(3, say, "Add a small ferry here")
+        scene.settle(millis = 500)
+    }
+    picture("5f-mark-picture-three-notes", thread = poster, interact = threeNotes)
+    picture("5g-mark-picture-deleted", thread = poster) { scene, say ->
+        threeNotes(scene, say)
+        scene.press("Delete mark 2")
+    }
     picture("5c-picture-menu", first = true, thread = poster) { scene, _ ->
         scene.settle(millis = 900)
         scene.openMenuAt(scene.named("Penang poster.png").center, phone)

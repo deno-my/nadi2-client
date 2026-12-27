@@ -33,7 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Comments on a page: write one about a section you choose or about selected words, resolve it, or ask the bot for a new version and look at it before it is published. Shows once the server can.
 - Artifacts has Shared with me, the pages others shared with you. Shows once the server can.
 - A bot's reply can be made into a private page from its menu, ready to share. Shows once the server can.
-- Mark a picture: draw on it, box a part or drop a pin, and write what should change beside each number. It works on a picture you are about to send and, once the server can, on one already in the chat. The original stays as it was.
+- Mark a picture: draw on it, box a part or drop a pin, and write what should change beside each number. Undo takes the newest mark away, and the X beside a note deletes that mark. It works on a picture you are about to send and, once the server can, on one already in the chat. The original stays as it was.
 - A picture you sent can be left out of what the model reads from then on, from its menu. Shows once the server can.
 - Pages can be pinned over the chats of a Space, from the open page. A pinned page's menu opens or unpins it. Shows once the server can.
 - On an iPhone, several messages can be selected from a message's menu and copied together.
