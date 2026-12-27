@@ -616,7 +616,7 @@ fun main(args: Array<String>) {
                     server.peerHistoryFails = trouble == "fail"
                 }, { scene ->
                     scene.pressNamed("Messaged Researcher")
-                    if (trouble != null) scene.scrollBack(20_000f)
+                    if (trouble != null) scene.toTheOldest()
                 }, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
             )
             if (!phone) add(
@@ -1747,6 +1747,13 @@ internal fun ImageComposeScene.pressNamed(name: String) {
 /** Scrolls the chat [points] towards its older messages. */
 private fun ImageComposeScene.scrollBack(points: Float) {
     nodes().last { n -> SemanticsActions.ScrollToIndex in n.config && SemanticsActions.ScrollBy in n.config }.config[SemanticsActions.ScrollBy].action?.invoke(0f, points * DENSITY)
+    settle(millis = 900)
+}
+
+/** Goes to the last row of the list on top, the oldest one of a chat. More of a scroll than there is would pull a phone's sheet down. */
+private fun ImageComposeScene.toTheOldest() {
+    val list = nodes().last { n -> SemanticsActions.ScrollToIndex in n.config && SemanticsProperties.CollectionInfo in n.config }.config
+    list[SemanticsActions.ScrollToIndex].action?.invoke(list[SemanticsProperties.CollectionInfo].rowCount - 1)
     settle(millis = 900)
 }
 
