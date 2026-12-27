@@ -18,6 +18,7 @@
     <string name="meeting_consent_private">Get permission to record, transcribe and send to your private chat with %1$s. A copy of the audio is saved on this device.</string>
     <string name="meeting_consent_shared">Get permission to record, transcribe and send to the shared chat with %1$s. A copy of the audio is saved on this device.</string>
     <string name="meeting_chat_changed">This chat has changed. Read this again before you start.</string>
+    <string name="meeting_chat_unchecked">This chat could not be checked, so this recording cannot be sent. Read this again before you start.</string>
     <string name="meeting_live_card_off">Live Activities are off, so the lock screen will not show the clock or a Stop button. Recording still goes on while the iPhone is locked.</string>
     <string name="meeting_in_use">The microphone is in use. Finish that first.</string>
     <string name="meeting_no_microphone">Could not start recording. Check microphone access.</string>
@@ -46,6 +47,7 @@
     <string name="meeting_moved">The chat this was recorded for has changed, so the transcript was not sent to the new one. The recording is saved here.</string>
     <string name="meeting_moved_maybe">The chat this was recorded for has changed. The earlier chat may already have some or all of the transcript. The recording is saved here.</string>
     <string name="meeting_not_sent">Could not send the transcript. %1$s</string>
+    <string name="meeting_bot_gone">This bot was deleted, or you can no longer use it. The recording is saved here.</string>
     <string name="meeting_copy">Copy transcript</string>
     <string name="meeting_export">Export audio</string>
     <string name="meeting_export_failed">Could not export audio. The recording is still here.</string>

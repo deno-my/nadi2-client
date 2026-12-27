@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.meetings.Meeting
 import com.nadi2.client.data.meetings.MeetingState
 import com.nadi2.client.data.meetings.MeetingTranscript
@@ -70,7 +71,9 @@ import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copied
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.meeting_cancel_send
+import com.nadi2.client.ui.resources.meeting_bot_gone
 import com.nadi2.client.ui.resources.meeting_chat_changed
+import com.nadi2.client.ui.resources.meeting_chat_unchecked
 import com.nadi2.client.ui.resources.meeting_copy
 import com.nadi2.client.ui.resources.meeting_delete
 import com.nadi2.client.ui.resources.meeting_export
@@ -221,7 +224,7 @@ private fun StartTrouble(problem: StartProblem) {
         StartProblem.NoMicrophone -> stringResource(Res.string.meeting_no_microphone)
         StartProblem.Storage -> stringResource(Res.string.meeting_no_storage)
         StartProblem.NoConsent -> return
-        is StartProblem.ChatChanged -> stringResource(Res.string.meeting_chat_changed)
+        is StartProblem.ChatChanged -> stringResource(if (problem.now.threadId == null || problem.now.privacy == null) Res.string.meeting_chat_unchecked else Res.string.meeting_chat_changed)
         is StartProblem.Refused -> stringResource(Res.string.meeting_start_refused, problem.error.userText())
     }
     Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Nadi2Theme.colors.destructive, style = Nadi2Theme.type.secondary, textAlign = TextAlign.Center)
@@ -336,7 +339,7 @@ internal fun EndedMeeting(host: MeetingHost, meeting: Meeting, onNew: (() -> Uni
         state.sendWhenDone -> MeetingNotice(stringResource(Res.string.meeting_send_later), stringResource(Res.string.meeting_cancel_send), meeting::cancelSend, busy)
         pause != null -> MeetingNotice(pause.text(), stringResource(Res.string.meeting_retry), meeting::retry, warning)
         problem is SendProblem.ChatMoved -> MeetingNotice(stringResource(if (problem.maybeSent) Res.string.meeting_moved_maybe else Res.string.meeting_moved), null, {}, warning)
-        problem is SendProblem.Refused -> MeetingNotice(stringResource(Res.string.meeting_not_sent, problem.error.userText()), null, {}, warning)
+        problem is SendProblem.Refused -> MeetingNotice(stringResource(Res.string.meeting_not_sent, if ((problem.error as? Nadi2Error.Http)?.status == 404) stringResource(Res.string.meeting_bot_gone) else problem.error.userText()), null, {}, warning)
         !state.sendable -> MeetingNotice(stringResource(Res.string.meeting_not_verified), null, {}, warning)
         state.record.sent -> MeetingNotice(stringResource(Res.string.meeting_sent), null, {}) { Nadi2Icon(Nadi2Icons.Check, 18.dp, colors.mutedForeground) }
     }

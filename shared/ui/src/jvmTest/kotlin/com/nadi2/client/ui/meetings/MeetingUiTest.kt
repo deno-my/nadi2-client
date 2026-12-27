@@ -242,6 +242,31 @@ class MeetingUiTest {
     }
 
     @Test
+    fun aConnectionLostJustBeforeTheStartStillRecordsAndSaysThatItCannotBeSent() = open {
+        openRecorder()
+        waitFor(PRIVATE)
+        home.answer("/thread/head", """{"code":"BAD_GATEWAY","status":502,"message":"no"}""", 502)
+        onNodeWithText("Start recording").performClick()
+        waitFor("This chat could not be checked, so this recording cannot be sent. Read this again before you start.")
+        assertFalse(shows("This chat has changed. Read this again before you start."), "nobody knows that it did")
+        waitFor("Chat privacy could not be verified. Get permission to record and transcribe. A copy of the audio is saved on this device. Sending to chat is disabled.")
+        onNodeWithText("Start recording").performClick()
+        waitFor("Recording, saved on this device")
+        assertFalse(shows("Stop and send"))
+    }
+
+    @Test
+    fun whenTheBotIsGoneItSaysSoAndKeepsTheRecording() = open {
+        record()
+        waitForWords()
+        home.answer("/thread/head", """{"code":"NOT_FOUND","status":404,"message":"Resource not found"}""", 404)
+        onNodeWithText("Stop and send").performClick()
+        waitFor("Could not send the transcript. This bot was deleted, or you can no longer use it. The recording is saved here.")
+        waitFor("Export audio")
+        assertEquals(emptyList(), home.sentTo("/thread/send"))
+    }
+
+    @Test
     fun aPhoneCallEndsItAndTheAudioStays() = open {
         record()
         waitForWords()

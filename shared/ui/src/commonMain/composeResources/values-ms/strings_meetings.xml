@@ -18,6 +18,7 @@
     <string name="meeting_consent_private">Dapatkan kebenaran untuk merakam, mentranskripsi dan menghantar ke chat peribadi anda dengan %1$s. Satu salinan audio disimpan pada peranti ini.</string>
     <string name="meeting_consent_shared">Dapatkan kebenaran untuk merakam, mentranskripsi dan menghantar ke chat kongsi dengan %1$s. Satu salinan audio disimpan pada peranti ini.</string>
     <string name="meeting_chat_changed">Chat ini telah berubah. Baca semula sebelum anda mula.</string>
+    <string name="meeting_chat_unchecked">Chat ini tidak dapat disemak, jadi rakaman ini tidak boleh dihantar. Baca semula sebelum anda mula.</string>
     <string name="meeting_live_card_off">Aktiviti Langsung dimatikan, jadi skrin kunci tidak akan menunjukkan jam atau butang Henti. Rakaman tetap berjalan semasa iPhone dikunci.</string>
     <string name="meeting_in_use">Mikrofon sedang digunakan. Selesaikan itu dahulu.</string>
     <string name="meeting_no_microphone">Tidak dapat mula merakam. Semak akses mikrofon.</string>
@@ -46,6 +47,7 @@
     <string name="meeting_moved">Chat untuk rakaman ini telah berubah, jadi transkrip tidak dihantar ke chat yang baharu. Rakaman disimpan di sini.</string>
     <string name="meeting_moved_maybe">Chat untuk rakaman ini telah berubah. Chat yang terdahulu mungkin sudah menerima sebahagian atau semua transkrip. Rakaman disimpan di sini.</string>
     <string name="meeting_not_sent">Tidak dapat menghantar transkrip. %1$s</string>
+    <string name="meeting_bot_gone">Bot ini telah dipadam, atau anda tidak lagi boleh menggunakannya. Rakaman disimpan di sini.</string>
     <string name="meeting_copy">Salin transkrip</string>
     <string name="meeting_export">Eksport audio</string>
     <string name="meeting_export_failed">Tidak dapat mengeksport audio. Rakaman masih di sini.</string>
