@@ -3,6 +3,7 @@ package com.nadi2.client.data.computers
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
+import com.nadi2.client.data.onboarding.ComputerPricing
 import io.ktor.http.encodeURLPathPart
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -42,6 +43,7 @@ data class CloudComputer(
     val busyBotName: String? = null,
     val canManage: Boolean = false,
     @SerialName("enabledSizes") private val sizes: List<String> = emptyList(),
+    val pricing: ComputerPricing? = null,
 ) {
     /** The size it is to have; null for one this app does not know. */
     val configuredSize: MachineSize? get() = MachineSize.of(configured)

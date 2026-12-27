@@ -113,6 +113,15 @@ class ComputersStore(
         sent
     }
 
+    /** Reads the hosted computers again, for prices that may have changed. What shows stays when that fails. */
+    suspend fun refreshCloud() {
+        cloudIn()?.let { readCloud(it) }
+    }
+
+    private suspend fun readCloud(api: CloudComputersApi) {
+        api.list().getOrNull()?.let { list -> mutableState.update { it.copy(cloud = list) } }
+    }
+
     suspend fun resize(computer: CloudComputer, size: MachineSize, now: Boolean): Boolean = changeCloud(ComputersChange.RESIZE) { it.resize(computer, size, now) }
 
     suspend fun reset(computer: CloudComputer): Boolean = changeCloud(ComputersChange.RESET) { api -> computer.computerId?.let { api.reset(it) } }
@@ -124,7 +133,7 @@ class ComputersStore(
     private suspend fun changeCloud(what: ComputersChange, send: suspend (CloudComputersApi) -> Nadi2Result<Unit>?): Boolean = change(what) {
         val api = cloudIn() ?: return@change null
         val sent = send(api)
-        api.list().getOrNull()?.let { list -> mutableState.update { it.copy(cloud = list) } }
+        readCloud(api)
         sent
     }
 

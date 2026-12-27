@@ -21,6 +21,7 @@
     <string name="devices_n_never">%1$d never</string>
     <string name="devices_more">More for %1$s</string>
     <string name="devices_make_default">Make default</string>
+    <string name="devices_make_default_named">Make default %1$s</string>
     <string name="devices_remove_menu">Remove…</string>
     <string name="devices_remove">Remove this computer</string>
     <string name="devices_remove_browser">Remove this browser</string>
@@ -68,6 +69,10 @@
     <string name="cloud_resize_menu">Change size…</string>
     <string name="cloud_resize_title">Change the size of %1$s</string>
     <string name="cloud_resize_text">A larger computer uses more credit while it runs.</string>
+    <string name="cloud_price">%1$s / h</string>
+    <string name="cloud_price_said">%1$s an hour</string>
+    <string name="cloud_price_was_said">Was %1$s an hour, now %2$s an hour</string>
+    <string name="cloud_price_promo">Limited time promo, %1$d% off until %2$s</string>
     <string name="cloud_resize_next">Save for next start</string>
     <string name="cloud_resize_now">Shut down and resize now</string>
     <string name="cloud_resize_save">Save size</string>

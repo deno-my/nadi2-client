@@ -4,6 +4,7 @@ import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -50,7 +51,15 @@ data class ComputerRate(val listMicros: Long, val effectiveMicros: Long)
 
 /** What computers cost now. [sizes] are by the server's name of the size. */
 @Serializable
-data class ComputerPricing(val promoActive: Boolean = false, val sizes: Map<String, ComputerRate> = emptyMap()) {
+data class ComputerPricing(
+    val promoActive: Boolean = false,
+    val sizes: Map<String, ComputerRate> = emptyMap(),
+    /** The time by the server's clock when it said this. */
+    val serverNow: Instant? = null,
+    val promoEndsAt: Instant? = null,
+    /** The last day in Malaysia that the promotion covers. */
+    val lastPromoDay: LocalDate? = null,
+) {
     /** An hour of the smallest computer, which is also the credit a computer needs to start. */
     val smallestHourUsd: Double? get() = sizes["s"]?.let { (if (promoActive) it.effectiveMicros else it.listMicros) / 1_000_000.0 }
 }
