@@ -39,6 +39,7 @@ The design tokens have a phone palette and a Mac palette. The apps start from on
 | composer fill / stroke | the glass | the glass |
 | bot bubble | `#F1F1F3` | `#1D1E21` |
 | peer bubble / file card | `#F1F1F3` / `#EFEFEF` | `#222326` |
+| board card (an item on the Kanban) | `#FFFFFF` | `#2C2C2E` |
 | search fill | `#7676801F` | `#78788052` |
 | primary / on primary | `#111214` / `#FFFFFF` | `#F2F3F5` / `#111214` |
 | primary hover / disabled | `#2A2C32` / `#11121426` | `#D6D8DD` / `#F2F3F521` |

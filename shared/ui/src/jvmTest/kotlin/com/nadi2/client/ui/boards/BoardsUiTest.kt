@@ -1,6 +1,8 @@
 package com.nadi2.client.ui.boards
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -9,6 +11,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTextExactly
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -37,6 +41,7 @@ import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.SPACE_KEY
 import com.nadi2.client.ui.files.CACHE_DIR_PROPERTY
+import com.nadi2.client.ui.theme.contrastRatio
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
@@ -250,6 +255,34 @@ class BoardsUiTest {
             assertTrue("""{"of":["aina","farid"]}""" in sent, sent)
             // The other column has its own still, also before the links are read again.
             assertTrue(count(hasText("Siti")) > 0)
+        }
+    }
+
+    /** The fill just inside the top edge of what [node] finds, in its middle. */
+    private fun ComposeUiTest.fillOf(node: SemanticsMatcher): Color = onAllNodes(node).onFirst().captureToImage().toPixelMap().let { it[it.width / 2, 5] }
+
+    @Test
+    fun aCardStandsOutFromItsColumnInLightAndDark() {
+        for (dark in listOf(false, true)) boardsApp(BoardsServer().shop(), dark = dark) {
+            sees("Farid")
+            val (card, column) = fillOf(inColumn("lead", "Farid") and hasClickAction()) to fillOf(hasTestTag(KANBAN_COLUMN_TAG + "lead"))
+            assertTrue(contrastRatio(card, column) > 1.1, "dark $dark: $card on $column")
+            if (dark) assertTrue(card.red > column.red, "a card is lighter than its column")
+        }
+    }
+
+    @Test
+    fun theSearchFieldOfTheItemsToLinkShowsOnTheDialog() {
+        for (dark in listOf(false, true)) boardsApp(linked(), dark = dark) {
+            press("Orders")
+            press("Cake")
+            press(hasText("Empty") and hasClickAction(), "the customers")
+            sees("Done")
+            val field = onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog())).onFirst().fetchSemanticsNode().boundsInRoot
+            val dialog = onAllNodes(isDialog()).onFirst().captureToImage().toPixelMap()
+            val x = field.right.toInt() - 2
+            val (fill, around) = dialog[x, field.center.y.toInt()] to dialog[x, field.top.toInt() - 14]
+            assertTrue(contrastRatio(fill, around) > 1.1, "dark $dark: $fill on $around")
         }
     }
 

@@ -202,6 +202,13 @@ class ThemeTest {
     }
 
     @Test
+    fun whatIsOnABoardsCardReads() {
+        for ((name, colors) in palettes) for (ink in listOf(colors.foreground, colors.mutedForeground, colors.destructive)) {
+            assertTrue(contrastRatio(ink, colors.boardCard) >= 4.5, "$name: ${contrastRatio(ink, colors.boardCard)} for $ink")
+        }
+    }
+
+    @Test
     fun theSearchFieldKeepsItsFillElsewhere() {
         assertEquals(LightColors.secondary, LightColors.searchFill)
         assertEquals(DarkColors.accent, DarkColors.searchFill)

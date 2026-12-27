@@ -83,6 +83,7 @@ import com.nadi2.client.ui.components.SheetHeader
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.dialogTitleStyle
 import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.components.searchFillInDialog
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.boards_items_failed
@@ -325,7 +326,7 @@ private fun LinkPicker(model: BoardsViewModel, state: BoardsState, column: Board
                     if (read.error == null) Spinner() else RetryLine(stringResource(Res.string.boards_items_failed)) { model.loadLinkable(target.id) }
                 } else Text(stringResource(Res.string.item_links_none), Modifier.padding(vertical = 14.dp), color = colors.mutedForeground, style = Nadi2Theme.type.body)
             } else {
-                SearchField(search, Modifier.padding(vertical = 10.dp))
+                SearchField(search, Modifier.padding(vertical = 10.dp), fill = searchFillInDialog)
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
                     items(shown, key = { it.id }) { item ->
                         val on = picked.any { it.itemId == item.id }

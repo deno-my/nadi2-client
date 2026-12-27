@@ -102,6 +102,8 @@ data class Nadi2Colors(
     /** A bubble in the conversation between two bots, and a file's card on the page: white on a computer in light mode, as [botBubble] is. */
     val peerBubble: Color = muted,
     val fileCard: Color = card,
+    /** An item on the Kanban: white in light mode, and in dark mode lighter than its column, [muted]. */
+    val boardCard: Color = glassFill,
     /** The composer's fill and its hairline: the round buttons' in every palette. Solid on every device. */
     val composerFill: Color = glassFill,
     val composerStroke: Color = glassStroke,
@@ -224,6 +226,7 @@ val DarkColors = Nadi2Colors(
     skyTop = tokenColor("#0E1233"),
     isDark = true,
     botBubble = tokenColor("#1D1E21"),
+    boardCard = tokenColor("#2C2C2E"),
     // The same as the accent.
     searchFill = tokenColor("#78788052"),
 )

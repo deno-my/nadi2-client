@@ -381,7 +381,7 @@ internal fun ItemCard(item: BoardItem, board: Board, words: BoardWords, bots: Ar
     val small = if (desktop) type.caption else type.secondary
     val shape = RoundedCornerShape(if (desktop) Nadi2Radius.inset else Nadi2Radius.card)
     Column(
-        modifier.fillMaxWidth().clip(shape).background(colors.glassFill)
+        modifier.fillMaxWidth().clip(shape).background(colors.boardCard)
             .hairline(if (notSaved) colors.destructive else if (selected) colors.ring else colors.cardOutline, shape, if (selected) 2.dp else 1.dp)
             .padding(if (desktop) 11.dp else 16.dp),
     ) {

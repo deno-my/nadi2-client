@@ -6,14 +6,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.swipe
 import com.nadi2.client.api.BytesUploadBody
 import com.nadi2.client.data.thread.AttachmentFile
 import com.nadi2.client.data.thread.AttachmentLimits
@@ -67,10 +74,10 @@ class MarkUnsentUiTest {
     private val viewer = ImageViewerHost()
     private val marking = MarkHost()
 
-    private fun ComposeUiTest.chat(files: ComposerFiles) {
+    private fun ComposeUiTest.chat(files: ComposerFiles, form: Nadi2FormFactor = Nadi2FormFactor.TOUCH) {
         val store = FakeChat(listOf(FakeChat.message("m1", 1, "user", "Plan a day"))).store(scope, files = files).also { it.start() }
         setContent {
-            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.TOUCH) {
+            Nadi2Theme(darkTheme = false, formFactor = form) {
                 CompositionLocalProvider(LocalImageViewerHost provides viewer, LocalMarkHost provides marking) {
                     Box {
                         ChatScreen(store, ChatHeader("Nadi", "#2A92FE", group = false) {}, wide = false, onBack = {})
@@ -122,6 +129,53 @@ class MarkUnsentUiTest {
         onNodeWithText("Done").performClick()
         waitGone("Done")
         assertTrue(files.state.value.files.single().marks.isEmpty)
+    }
+
+    /** The viewer under the marks closes with a click beside its picture, or a swipe on a phone. None of that is meant for it here. */
+    @Test
+    fun pressesAndSwipesOnMarksAndTheirNotesLeaveTheViewerOpen() {
+        for (form in listOf(Nadi2FormFactor.TOUCH, Nadi2FormFactor.DESKTOP)) runComposeUiTest {
+            val desktop = form == Nadi2FormFactor.DESKTOP
+            chat(composer(), form)
+            onNode((hasContentDescription("Mark picture") or hasText("Mark picture")) and hasClickAction()).performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodes(hasTestTag(MARK_CANVAS_TAG)).fetchSemanticsNodes().isNotEmpty() }
+            fun canvas() = onNodeWithTag(MARK_CANVAS_TAG)
+            fun stays(what: String) {
+                mainClock.advanceTimeBy(1_000)
+                waitForIdle()
+                assertNotNull(viewer.request, "$form: $what closed the picture")
+                assertNotNull(marking.request, "$form: $what closed the marks")
+            }
+            onNodeWithText("Pin").performClick()
+            for (at in listOf(0.3f, 0.7f)) canvas().performTouchInput { click(Offset(width * at, height * 0.5f)) }
+            waitFor("Note 2, Add a note")
+            stays("a pin")
+            if (desktop) canvas().performMouseInput { click(Offset(width * 0.3f, height * 0.5f)) } else canvas().performTouchInput { click(Offset(width * 0.3f, height * 0.5f)) }
+            stays("a press on a mark")
+            onNodeWithText("Draw").performClick()
+            canvas().performTouchInput { swipe(Offset(width * 0.7f, height * 0.1f), Offset(width * 0.7f, height * 0.9f), durationMillis = 60) }
+            stays("a swipe down over a mark")
+            // The number of a row, the space beside the picture, and over the notes.
+            val note = onNodeWithContentDescription("Note 1, Add a note").performScrollTo()
+            val row = note.fetchSemanticsNode().boundsInRoot
+            val picture = canvas().fetchSemanticsNode().boundsInRoot
+            for (at in listOf(Offset(row.left - 20f, row.center.y), Offset(picture.center.x, picture.top - 6f), Offset(picture.left - 6f, picture.center.y))) {
+                if (desktop) onRoot().performMouseInput { click(at) } else onRoot().performTouchInput { click(at) }
+                stays("a press at $at")
+            }
+            note.performTouchInput { swipe(center, center - Offset(0f, 300f), durationMillis = 60) }
+            stays("a swipe up over a note")
+            while (shows("Delete mark 1")) {
+                onNodeWithContentDescription("Delete mark 1").performScrollTo().performClick()
+                stays("deleting a mark")
+            }
+            onNodeWithText("Cancel").performClick()
+            waitGone("Cancel")
+            assertNotNull(viewer.request, "$form: the picture is there again")
+            // Now it closes as it does without marks.
+            if (desktop) onRoot().performMouseInput { click(Offset(20f, height * 0.5f)) } else onRoot().performTouchInput { swipe(center, center + Offset(0f, height * 0.4f), durationMillis = 100) }
+            waitUntil("$form: the picture closes", 10_000) { viewer.request == null }
+        }
     }
 
     @Test

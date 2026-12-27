@@ -203,7 +203,7 @@ internal class BoardsServer(private val missing: Boolean = false) {
 
 /** The real home on Boards, or on the chats of a phone, on the 12th of January 2027. [window] is how wide a computer's window is. */
 @OptIn(ExperimentalTestApi::class)
-internal fun boardsApp(server: BoardsServer, phone: Boolean = false, preferences: LocalPreferences = InMemoryLocalPreferences(), destination: Destination = Destination.BOARDS, offlineDisk: OfflineDisk? = null, window: Int = 1360, commands: AppCommands = AppCommands(), test: ComposeUiTest.() -> Unit) {
+internal fun boardsApp(server: BoardsServer, phone: Boolean = false, preferences: LocalPreferences = InMemoryLocalPreferences(), destination: Destination = Destination.BOARDS, offlineDisk: OfflineDisk? = null, window: Int = 1360, commands: AppCommands = AppCommands(), dark: Boolean = false, test: ComposeUiTest.() -> Unit) {
     val width = if (phone) 390 else window
     runDesktopComposeUiTest(width, 844) {
         val config = Nadi2Config("https://example.test")
@@ -216,7 +216,7 @@ internal fun boardsApp(server: BoardsServer, phone: Boolean = false, preferences
         }
         val now = LocalDateTime(2027, 1, 12, 10, 0).toInstant(TimeZone.currentSystemDefault())
         setContent {
-            Nadi2Theme(darkTheme = false, formFactor = if (phone) Nadi2FormFactor.TOUCH else Nadi2FormFactor.DESKTOP) {
+            Nadi2Theme(darkTheme = dark, formFactor = if (phone) Nadi2FormFactor.TOUCH else Nadi2FormFactor.DESKTOP) {
                 CompositionLocalProvider(LocalBoardsClock provides { now }) {
                     Box(Modifier.requiredSize(width.dp, 844.dp)) {
                         HomeScreen(session, session.state.value as SessionState.SignedIn, preferences = preferences, commands = commands.apply { signedIn = true }, initialDestination = destination, offlineDisk = offlineDisk)
