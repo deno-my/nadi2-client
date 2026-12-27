@@ -36,6 +36,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -84,9 +85,18 @@ class MeetingHost(
     private val device: MeetingDevice,
     internal val scope: CoroutineScope,
 ) {
-    /** The open pages, the shown one last. */
-    internal var pages by mutableStateOf(emptyList<MeetingPage>())
-        private set
+    private var open by mutableStateOf(emptyList<MeetingPage>())
+
+    /** The recording that is about to start, from its page. */
+    private var starting: Pair<MeetingPage.New, Job>? = null
+
+    /** The open pages, the shown one last. Leaving the page of a recording that has not started yet gives it up. */
+    internal var pages: List<MeetingPage>
+        get() = open
+        private set(value) {
+            open = value
+            starting?.let { (page, start) -> if (page !in value) start.cancel() }
+        }
 
     internal val page: MeetingPage? get() = pages.lastOrNull()
 
@@ -195,8 +205,14 @@ class MeetingHost(
         if (page.starting) return
         page.starting = true
         page.problem = null
-        scope.launch {
-            when (val problem = meetings.start(page.chat)) {
+        val start = scope.launch(start = CoroutineStart.LAZY) {
+            val problem = try {
+                meetings.start(page.chat)
+            } finally {
+                if (starting?.first === page) starting = null
+                page.starting = false
+            }
+            when (problem) {
                 null -> meetings.current.value?.let { if (this@MeetingHost.page === page) pages = pages.dropLast(1) + MeetingPage.Of(it) }
                 // The person said no a moment ago.
                 StartProblem.NoConsent -> Unit
@@ -205,8 +221,9 @@ class MeetingHost(
                     page.problem = problem
                 }
             }
-            page.starting = false
         }
+        starting = page to start
+        start.start()
     }
 
     internal fun stop(meeting: Meeting, send: Boolean) {

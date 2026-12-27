@@ -7,11 +7,13 @@ import com.nadi2.client.data.auth.AiConsent
 import com.nadi2.client.data.offline.OfflineDisk
 import com.nadi2.client.data.voice.MicrophoneTurn
 import com.nadi2.client.data.voice.MicrophoneUser
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -139,10 +141,14 @@ class Meetings(
     /** Which chat [chat] is now and who can read it, or as it was given when the server does not say. */
     suspend fun look(chat: MeetingChat): MeetingChat = (server.look(chat) as? Nadi2Result.Success)?.value ?: chat.copy(threadId = null, privacy = null)
 
-    /** Records for [chat], which is as the person saw it, until it is stopped. Answers once the microphone is heard, or why it is not. */
+    /**
+     * Records for [chat], which is as the person saw it, until it is stopped. Answers once the
+     * microphone is heard, or why it is not. Cancelled before that, nothing is recorded.
+     */
     suspend fun start(chat: MeetingChat): StartProblem? {
         if (recording || !turn.take(MicrophoneUser.MEETING)) return StartProblem.MicrophoneInUse
         var begun = false
+        var made: MeetingFolder? = null
         try {
             val at = when (val found = find()) {
                 is Nadi2Result.Failure -> return if ((found.error as? Nadi2Error.Unexpected)?.message == "") StartProblem.Storage else StartProblem.Refused(found.error)
@@ -159,7 +165,10 @@ class Meetings(
             val record = MeetingRecord(newId(), nowChat, now())
             val folder = at.folder(record.id)
             starting = record.id
+            made = folder
             if (!withContext(work) { folder.save(record) }) return StartProblem.Storage
+            // The person signed out meanwhile, and somebody else may be signed in.
+            if (store.value !== at) return StartProblem.Refused(Nadi2Error.Unauthorized())
             val meeting = Meeting(record, MeetingState.Phase.STARTING, folder, server, scope, work, ::refresh)
             val heard = CompletableDeferred<Boolean>()
             begun = true
@@ -180,10 +189,18 @@ class Meetings(
                 heard.complete(false)
                 refresh()
             }
-            return if (heard.await()) null else StartProblem.NoMicrophone
+            return try {
+                if (heard.await()) null else StartProblem.NoMicrophone
+            } catch (e: CancellationException) {
+                scope.launch { delete(meeting) }
+                throw e
+            }
         } finally {
+            if (!begun) {
+                turn.giveBack(MicrophoneUser.MEETING)
+                made?.let { withContext(NonCancellable + work) { it.delete() } }
+            }
             starting = null
-            if (!begun) turn.giveBack(MicrophoneUser.MEETING)
         }
     }
 

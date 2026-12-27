@@ -364,6 +364,62 @@ class MeetingsTest {
     }
 
     @Test
+    fun aStartThatIsGivenUpNeverListens() = bench {
+        server.holdLook = CompletableDeferred()
+        val start = test.launch { meetings.start(NADI) }
+        test.runCurrent()
+        start.cancel()
+        server.holdLook?.complete(Unit)
+        test.runCurrent()
+        assertFalse(microphone.listening)
+        assertNull(turn.user.value)
+        server.holdLook = null
+
+        // The microphone is open already, and was not heard yet.
+        val late = test.launch { meetings.start(NADI) }
+        test.runCurrent()
+        assertTrue(microphone.listening)
+        late.cancel()
+        test.runCurrent()
+        assertFalse(microphone.listening)
+        assertNull(meetings.current.value)
+        assertNull(turn.user.value)
+        assertEquals(1, disk.paths.size, "the account's card")
+        end(begin().also { speak(1) })
+    }
+
+    @Test
+    fun aStartThatOutlastsItsAccountRecordsForNobody() = bench {
+        server.holdLook = CompletableDeferred()
+        val start = test.async { meetings.start(NADI) }
+        test.runCurrent()
+        meetings.signedOut()
+        server.user = Nadi2Result.Success("other")
+        signIn("t2")
+        server.holdLook?.complete(Unit)
+        test.runCurrent()
+        assertFalse(microphone.listening)
+        assertEquals(StartProblem.Refused(Nadi2Error.Unauthorized()), start.await())
+        assertNull(meetings.current.value)
+        assertNull(turn.user.value)
+        assertTrue(disk.paths.all { it.endsWith("account.json") }, "${disk.paths}")
+    }
+
+    @Test
+    fun aNewPasswordWhileItStartsChangesNothing() = bench {
+        server.holdLook = CompletableDeferred()
+        val start = test.async { meetings.start(NADI) }
+        test.runCurrent()
+        signIn("t2")
+        server.holdLook?.complete(Unit)
+        test.runCurrent()
+        microphone.speak(1)
+        test.runCurrent()
+        assertNull(start.await())
+        assertTrue(microphone.listening)
+    }
+
+    @Test
     fun aNewPasswordDoesNotStopTheMeeting() = bench {
         val meeting = begin()
         signIn("t2")

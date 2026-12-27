@@ -311,6 +311,27 @@ class MeetingUiTest {
     }
 
     @Test
+    fun backWhileItStartsRecordsNothing() = open {
+        openRecorder()
+        waitFor(PRIVATE)
+        val hold = CountDownLatch(1)
+        home.answers["/thread/head"] = {
+            hold.await()
+            200 to """{"threadId":"thread-of-a","seq":5}"""
+        }
+        val looked = home.asked.count { it == "/thread/head" }
+        onNodeWithText("Start recording").performClick()
+        waitUntil("it starts", 10_000) { home.asked.count { it == "/thread/head" } > looked }
+        onAllNodesWithContentDescription("Back").onLast().performClick()
+        waitGone("In-person meeting")
+        hold.countDown()
+        Thread.sleep(500)
+        waitForIdle()
+        assertEquals(null, host.meetings.current.value)
+        assertEquals(null, turn.user.value)
+    }
+
+    @Test
     fun quittingWaitsForThePerson() = open {
         record()
         var quit = 0

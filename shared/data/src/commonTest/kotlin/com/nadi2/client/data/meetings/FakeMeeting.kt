@@ -68,8 +68,14 @@ class FakeMeetingServer : MeetingServer {
     /** Holds every answer about speech until completed. */
     var hold: CompletableDeferred<Unit>? = null
 
+    /** Holds the answer about who reads the chat until completed. */
+    var holdLook: CompletableDeferred<Unit>? = null
+
     override suspend fun user() = user
-    override suspend fun look(chat: MeetingChat) = now ?: Nadi2Result.Success(chat)
+    override suspend fun look(chat: MeetingChat): Nadi2Result<MeetingChat> {
+        holdLook?.await()
+        return now ?: Nadi2Result.Success(chat)
+    }
     override suspend fun consent(spaceId: String?) = consent
 
     override suspend fun transcribe(spaceId: String?, audio: ByteArray): Nadi2Result<String> {
