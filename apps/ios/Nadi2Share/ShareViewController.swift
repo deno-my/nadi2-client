@@ -319,7 +319,7 @@ private enum Paint {
     static let ink = pair(0x26282C, 0xE3E5E8)
     static let muted = pair(0x555A63, 0xA4A8B0)
     static let card = pair(0xEFEFEF, 0x2B2B2E)
-    static let field = pair(0xEDEDEF, 0x343437)
+    static let field = pair(0xEDEDEF, 0x3B3B3E)
     static let line = pair(0xDCDCDE, 0x414144)
     static let success = pair(0x006A3C, 0x4BAD70)
     static let warning = pair(0x7F5303, 0xDB941E)

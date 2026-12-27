@@ -14,13 +14,13 @@ The look of every graphical app comes from one Compose theme and one set of comp
 
 ## Touch and desktop
 
-`Nadi2Theme(formFactor = ...)` picks one of two sets of type and component sizes: `TOUCH` on Android and iOS (iPad included), `DESKTOP` on macOS, Windows, Linux and the web. The default comes from the platform. The form factor also picks the palette: the phone keeps the merged set below, the computer uses it with a grey window (see [The computer's palette](#the-computers-palette)).
+`Nadi2Theme(formFactor = ...)` picks one of two sets of type and component sizes: `TOUCH` on Android and iOS (iPad included), `DESKTOP` on macOS, Windows, Linux and the web. The default comes from the platform. The form factor also picks the light palette: the phone has the merged set below, the computer has it with a grey page and window (see [The computer's light palette](#the-computers-light-palette)). Dark mode is one palette, `DarkColors`, on every device, so a phone and a computer cannot drift apart.
 
 Touch: body 17/22, rows 52 tall with 52 avatars, 44-point targets, 51×31 switches, pill buttons 48 tall. Desktop: body 14/22, words in controls 13/18, rows 62 tall with 44 avatars on a 300-wide sidebar (34 tall with 26 when compact), pinned chats with 48 avatars, search fields 34 tall with 10-point corners, 28-tall buttons, fields and icon buttons with 6-point corners (24 for a small button or a menu row), 32×18 switches. Dialogs on a computer have 12-point corners and 16 of padding. Text is not tracked in, but for large titles.
 
 ## Colours: one merged set
 
-The design tokens have a phone palette and a Mac palette. The apps start from one set for both, in light and dark; the computer then swaps in a grey window (below). Each token takes the phone's value unless the Mac's reads better on both:
+The design tokens have a phone palette and a Mac palette. The apps start from one set for both, in light and dark; in light mode the computer then swaps in a grey page and window (below). Each token takes the phone's value unless the Mac's reads better on both:
 
 - **Text is a soft near-black**, not black: foreground `#26282C` on light and a soft near-white `#E3E5E8` on dark. The quieter greys are muted foreground `#555A63` / `#A4A8B0` and faint `#676C75` / `#8E939D`. They are solid colours, the same on every background. Faint has 4.5:1 on the page, cards, bubbles, dialogs and the open chat's row, and muted has about 1.3 times the contrast of faint, so the two stay apart. A placeholder on a `secondary` or `accent` fill takes muted.
 - **Primary fills stay strong**: `#111214` on light, `#F2F3F5` on dark, as on the Mac.
@@ -35,7 +35,11 @@ The design tokens have a phone palette and a Mac palette. The apps start from on
 | foreground | `#26282C` | `#E3E5E8` |
 | card | `#EFEFEF` | `#222326` |
 | popover | `#FFFFFF` | `#222326` |
-| glass fill / stroke (round buttons, composer) | `#FFFFFF` / `#14141416` | `#2C2C2E` / `#FCFCFC26` |
+| glass fill / stroke (round buttons) | `#FFFFFF` / `#14141416` | `#2C2C2E` / `#FCFCFC26` |
+| composer fill / stroke | `#FFFFFF` / `#14141416` | `#202124` / `#FCFCFC1F` |
+| bot bubble | `#F1F1F3` | `#1D1E21` |
+| peer bubble / file card | `#F1F1F3` / `#EFEFEF` | `#222326` |
+| search fill | `#7676801F` | `#78788052` |
 | primary / on primary | `#111214` / `#FFFFFF` | `#F2F3F5` / `#111214` |
 | primary hover / disabled | `#2A2C32` / `#11121426` | `#D6D8DD` / `#F2F3F521` |
 | secondary | `#7676801F` | `#7676803D` |
@@ -50,8 +54,10 @@ The design tokens have a phone palette and a Mac palette. The apps start from on
 | ring | `#6C6C70` | `#3B82F6` |
 | sidebar | `#F7F7F7` | `#1E1E1E` |
 | sidebar accent (selected row) | `#26282C0F` | `#2B2B2E` |
-| sidebar hover | `#78788029` | `#78788052` |
-| card outline (computer groups) | `#14141414` | `#FCFCFC14` |
+| sidebar hover | `#78788029` | `#232325` |
+| card outline | `#14141414` | `#2C2C2E` |
+| rail (the window) / rail accent (computer) | `#EDEDED` / `#DCDCDE` | `#0F0F0F` / `#2B2B2E` |
+| pane divider (computer) | `#EAEAEC` | `#262628` |
 | link, working status | `#0C64C1` | `#459FFE` |
 | menu highlight (computer) | `#0C64C1` | `#0C64C1` |
 | success (text) / fill | `#006A3C` / `#007041` | `#4BAD70` / `#3FA266` |
@@ -65,34 +71,36 @@ Status words (`success`, `warning`, `destructive`) stand on the page or on a tin
 
 Brand: accent `#3DDC97`, ink `#0B0B0F`, New bot colours, the web app's eleven: `#FFFFFF #A97EFE #00C972 #FF781C #1CC3B0 #2A92FE #FFAF38 #A27952 #FF3E51 #FF5EB1 #94A3B8`. The server stores these values; the apps draw every bot colour calmer (`softBotColor`): the same hue with 83% of its strength and a little darker, so violet `#A97EFE` shows as `#8F6FD6`. White stays white.
 
-## The computer's palette
+The composer is one solid colour on every device, light and dark: nothing under it shows through, and it has no blur. In dark mode the bot's bubble and the composer are a little darker than cards and round buttons, nearer to the page. The iOS share sheet draws its search field as `searchFill` looks on a dialog, `#3B3B3E` in dark mode, from its own copy of the colours.
 
-On a computer (`Nadi2FormFactor.DESKTOP`) `Nadi2Theme` uses `DesktopLightColors` and `DesktopDarkColors`: the set above with these changes, measured from screens we like. In light mode the page is a soft grey and what is read or typed in stands on it in white: the bot's bubble, a bubble between two bots (`peerBubble`), a file's card (`fileCard`), the search field and the composer, with no outline round the bubbles. Inside a bubble between two bots a card has the page's colour, so it stands out from the white. Dialogs, menus and popovers are white too, so a search field in one takes `accent` (`searchFillInDialog`). The fills, outlines and quieter greys are a step darker than the phone's, to show as well on the darker page and on the selected row.
+## The computer's light palette
 
-| Token | Light | Dark |
-| --- | --- | --- |
-| background (the page and the chat list) | `#F3F3F5` | `#17181A` |
-| rail (the window) | `#E5E5E8` | `#0F0F0F` |
-| rail accent (the chosen icon) | `#D9D9DC` | `#2B2B2E` |
-| card, muted | `#E9E9EC` | `#222326` |
-| muted foreground / faint foreground | `#52575F` / `#646972` | `#A4A8B0` / `#8E939D` |
-| working status / dot | `#0A5AB0` / `#2F8A54` | `#459FFE` / `#3FA266` |
-| pane divider | `#DEDEE0` | `#262628` |
-| card outline (settings and bot profile groups, and the lines between their rows) | `#E2E2E4` | `#2C2C2E` |
-| sidebar accent (selected row) / the time on it | `#DADADB` / `#5B6069` | `#2B2B2E` / `#8E939D` |
-| sidebar hover | `#E8E8EA` | `#232325` |
-| chat user (groups) | `#DFE1E7` | `#5C5C5C` |
-| page tile | `#E3E3E6` | `#343434` |
-| bot bubble | `#FFFFFF` | `#1D1E21` |
-| peer bubble, file card | `#FFFFFF` | `#222326` |
-| search fill | `#FFFFFF` | `#78788052` |
-| composer fill / stroke | `#FFFFFF` / `#14141416` | `#202124` / `#FCFCFC1F` |
+On a computer (`Nadi2FormFactor.DESKTOP`) `Nadi2Theme` uses `DesktopLightColors` in light mode: the set above with these changes, measured from screens we like. The page is a soft grey and what is read or typed in stands on it in white: the bot's bubble, a bubble between two bots (`peerBubble`), a file's card (`fileCard`), the search field and the composer, with no outline round the bubbles. Inside a bubble between two bots a card has the page's colour, so it stands out from the white. Dialogs, menus and popovers are white too, so a search field in one takes `accent` (`searchFillInDialog`). The fills, outlines and quieter greys are a step darker than the phone's, to show as well on the darker page and on the selected row.
+
+| Token | Light |
+| --- | --- |
+| background (the page and the chat list) | `#F3F3F5` |
+| rail (the window) | `#E5E5E8` |
+| rail accent (the chosen icon) | `#D9D9DC` |
+| card, muted | `#E9E9EC` |
+| muted foreground / faint foreground | `#52575F` / `#646972` |
+| working status / dot | `#0A5AB0` / `#2F8A54` |
+| pane divider | `#DEDEE0` |
+| card outline (settings and bot profile groups, and the lines between their rows) | `#E2E2E4` |
+| sidebar accent (selected row) / the time on it | `#DADADB` / `#5B6069` |
+| sidebar hover | `#E8E8EA` |
+| chat user (groups) | `#DFE1E7` |
+| page tile | `#E3E3E6` |
+| bot bubble | `#FFFFFF` |
+| peer bubble, file card | `#FFFFFF` |
+| search fill | `#FFFFFF` |
+| composer fill / stroke | `#FFFFFF` / `#14141416` |
 
 The selected segment of a segmented control is `primaryForeground` (white) in light mode, so it stays white on the grey page.
 
 ## Your message bubbles
 
-In a chat with one bot, your bubbles take the bot's colour, as calm as it is drawn (`userBubbleColors`). The text goes by contrast, not by the colour's name, so custom colours follow it too, in light and dark. Where white has less than 3.5:1 on the avatar's colour, the fill stays that colour and the text is near-black (`DarkInk`, `#0B0B0F`): green, orange, cyan, yellow and grey, all over 5:1. Otherwise the text is white, and the fill is darkened in small OKLCH lightness steps only until white reaches 4.5:1: violet, blue and pink a little, brown and red not at all. Links, quoted passages and their buttons take the text's colour, and what stands behind selected and found words moves the fill away from it. In a group chat, and for a white bot or one with a photo, your bubbles are the neutral grey `chatUser`. Bot replies sit on `botBubble`, which is `muted` on a phone, white on a computer in light mode and darker than `muted` there in dark mode.
+In a chat with one bot, your bubbles take the bot's colour, as calm as it is drawn (`userBubbleColors`). The text goes by contrast, not by the colour's name, so custom colours follow it too, in light and dark. Where white has less than 3.5:1 on the avatar's colour, the fill stays that colour and the text is near-black (`DarkInk`, `#0B0B0F`): green, orange, cyan, yellow and grey, all over 5:1. Otherwise the text is white, and the fill is darkened in small OKLCH lightness steps only until white reaches 4.5:1: violet, blue and pink a little, brown and red not at all. Links, quoted passages and their buttons take the text's colour, and what stands behind selected and found words moves the fill away from it. In a group chat, and for a white bot or one with a photo, your bubbles are the neutral grey `chatUser`. Bot replies sit on `botBubble`, which is `muted` on a phone and white on a computer in light mode, and darker than `muted` in dark mode.
 
 ## Radii, spacing, elevation
 

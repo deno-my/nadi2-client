@@ -5,7 +5,6 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.chat.MarkRed
 import com.nadi2.client.ui.theme.DarkColors
-import com.nadi2.client.ui.theme.DesktopDarkColors
 import com.nadi2.client.ui.theme.DesktopLightColors
 import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2Brand
@@ -45,11 +44,9 @@ class ThemeTest {
             assertEquals(tokenColor("#FFFFFF"), light.dialog)
             assertEquals(tokenColor("#FFFFFF"), light.glassFill)
         }
-        for (dark in listOf(DarkColors, DesktopDarkColors)) {
-            assertEquals(tokenColor("#17181A"), dark.background)
-            assertEquals(tokenColor("#222326"), dark.muted)
-            assertEquals(tokenColor("#E3E5E8"), dark.foreground)
-        }
+        assertEquals(tokenColor("#17181A"), DarkColors.background)
+        assertEquals(tokenColor("#222326"), DarkColors.muted)
+        assertEquals(tokenColor("#E3E5E8"), DarkColors.foreground)
         assertEquals(LightColors.unread, DarkColors.unread)
         assertEquals(tokenColor("#6366F1"), Nadi2Brand.accent)
     }
@@ -61,11 +58,10 @@ class ThemeTest {
     }
 
     @Test
-    fun eachFormFactorGetsItsOwnPalette() {
+    fun darkIsOnePaletteAndLightIsOneForEachFormFactor() {
         assertEquals(DesktopLightColors, nadi2Colors(dark = false, Nadi2FormFactor.DESKTOP))
-        assertEquals(DesktopDarkColors, nadi2Colors(dark = true, Nadi2FormFactor.DESKTOP))
         assertEquals(LightColors, nadi2Colors(dark = false, Nadi2FormFactor.TOUCH))
-        assertEquals(DarkColors, nadi2Colors(dark = true, Nadi2FormFactor.TOUCH))
+        for (formFactor in Nadi2FormFactor.entries) assertEquals(DarkColors, nadi2Colors(dark = true, formFactor))
     }
 
     @Test
@@ -97,7 +93,7 @@ class ThemeTest {
     fun faintWordsReadAndStayQuieterThanMutedOnes() {
         for ((name, colors) in palettes) {
             // On a phone no pointer is over a row, and its fill there is the pressed one.
-            val surfaces = if (name.startsWith("computer")) colors.surfaces() else colors.surfaces().dropLast(1)
+            val surfaces = if (name == "phone, light") colors.surfaces().dropLast(1) else colors.surfaces()
             for (surface in surfaces) {
                 val faint = contrastRatio(colors.faintForeground, surface)
                 assertTrue(faint >= 4.5, "$name: $faint on $surface")
@@ -131,26 +127,36 @@ class ThemeTest {
         assertTrue(contrastRatio(MarkRed, Color.White) >= 4.5)
     }
 
-    private val palettes = mapOf("phone, light" to LightColors, "phone, dark" to DarkColors, "computer, light" to DesktopLightColors, "computer, dark" to DesktopDarkColors)
+    private val palettes = mapOf("phone, light" to LightColors, "computer, light" to DesktopLightColors, "dark" to DarkColors)
 
     @Test
     fun darkOutlinesAreAsVisibleAsLightOnes() {
         val light = contrastRatio(DesktopLightColors.cardOutline, DesktopLightColors.background)
-        val dark = contrastRatio(DesktopDarkColors.cardOutline, DesktopDarkColors.background)
+        val dark = contrastRatio(DarkColors.cardOutline, DarkColors.background)
         assertTrue(dark >= light, "dark outline $dark under light $light")
     }
 
-    /** The bot's bubble, then the composer's fill and outline. */
-    private fun Nadi2Colors.bubbleAndComposer() = listOf(botBubble, composerFill, composerStroke)
+    /** The surfaces that are the computer's in dark mode, on a phone too. */
+    private fun Nadi2Colors.ownSurfaces() = listOf(botBubble, composerFill, composerStroke, cardOutline, sidebarHover, searchFill)
 
     @Test
-    fun theBotsBubbleAndTheComposerOnEachPalette() {
+    fun aPhoneHasTheComputersDarkSurfacesAndEachItsOwnLightOnes() {
         fun colors(vararg values: String) = values.map(::tokenColor)
-        fun palette(dark: Boolean, form: Nadi2FormFactor) = nadi2Colors(dark, form).bubbleAndComposer()
-        assertEquals(colors("#1D1E21", "#202124", "#FCFCFC1F"), palette(dark = true, Nadi2FormFactor.DESKTOP))
-        assertEquals(colors("#FFFFFF", "#FFFFFF", "#14141416"), palette(dark = false, Nadi2FormFactor.DESKTOP))
-        assertEquals(colors("#222326", "#2C2C2E", "#FCFCFC26"), palette(dark = true, Nadi2FormFactor.TOUCH))
-        assertEquals(colors("#F1F1F3", "#FFFFFF", "#14141416"), palette(dark = false, Nadi2FormFactor.TOUCH))
+        fun palette(dark: Boolean, form: Nadi2FormFactor) = nadi2Colors(dark, form).ownSurfaces()
+        for (form in Nadi2FormFactor.entries) assertEquals(colors("#1D1E21", "#202124", "#FCFCFC1F", "#2C2C2E", "#232325", "#78788052"), palette(dark = true, form), "$form")
+        assertEquals(colors("#FFFFFF", "#FFFFFF", "#14141416", "#E2E2E4", "#E8E8EA", "#FFFFFF"), palette(dark = false, Nadi2FormFactor.DESKTOP))
+        assertEquals(colors("#F1F1F3", "#FFFFFF", "#14141416", "#14141414", "#78788029", "#7676801F"), palette(dark = false, Nadi2FormFactor.TOUCH))
+        // A see-through composer would show the messages under it.
+        assertEquals(1f, DarkColors.composerFill.alpha)
+    }
+
+    @Test
+    fun wordsReadInADarkSearchField() {
+        for (surface in listOf(DarkColors.background, DarkColors.dialog)) {
+            val field = DarkColors.searchFill.compositeOver(surface)
+            // The field's name and the magnifier are muted.
+            for (ink in listOf(DarkColors.foreground, DarkColors.mutedForeground)) assertTrue(contrastRatio(ink, field) >= 4.5, "${contrastRatio(ink, field)} on $surface")
+        }
     }
 
     @Test
@@ -168,7 +174,7 @@ class ThemeTest {
     @Test
     fun twoBotsBubblesAndFileCardsAreWhiteOnALightComputerOnly() {
         assertEquals(listOf(Color.White, Color.White), listOf(DesktopLightColors.peerBubble, DesktopLightColors.fileCard))
-        for (colors in listOf(LightColors, DarkColors, DesktopDarkColors)) assertEquals(listOf(colors.muted, colors.card), listOf(colors.peerBubble, colors.fileCard))
+        for (colors in listOf(LightColors, DarkColors)) assertEquals(listOf(colors.muted, colors.card), listOf(colors.peerBubble, colors.fileCard))
         // A card in a bubble has the page's colour, and stands out from the bubble as the bubble does from the page.
         assertTrue(contrastRatio(DesktopLightColors.background, DesktopLightColors.peerBubble) > 1.1)
     }
@@ -176,8 +182,7 @@ class ThemeTest {
     @Test
     fun theSearchFieldKeepsItsFillElsewhere() {
         assertEquals(LightColors.secondary, LightColors.searchFill)
-        assertEquals(DarkColors.secondary, DarkColors.searchFill)
-        assertEquals(DarkColors.accent, DesktopDarkColors.searchFill)
+        assertEquals(DarkColors.accent, DarkColors.searchFill)
     }
 
     @Test
@@ -189,16 +194,15 @@ class ThemeTest {
     }
 
     @Test
-    fun theDarkComputerKeepsTheOtherFills() {
+    fun darkKeepsTheOtherFills() {
         // Cards, menus, dialogs, round buttons and your bubble in a group do not follow the bot's bubble or the composer.
-        fun Nadi2Colors.others() = listOf(card, popover, dialog, muted, glassFill, glassStroke, chatUser)
-        assertEquals(DarkColors.others(), DesktopDarkColors.others())
-        assertEquals(tokenColor("#2C2C2E"), DesktopDarkColors.cardOutline)
+        val others = with(DarkColors) { listOf(card, popover, dialog, muted, glassFill, glassStroke, chatUser) }
+        assertEquals(listOf("#222326", "#222326", "#1E1E1E", "#222326", "#2C2C2E", "#FCFCFC26", "#5C5C5C").map(::tokenColor), others)
     }
 
     @Test
     fun whatIsInADarkBubbleStaysReadable() {
-        val colors = DesktopDarkColors
+        val colors = DarkColors
         val bubble = colors.botBubble
         val code = colors.secondary.compositeOver(bubble)
         val oldCode = colors.secondary.compositeOver(colors.muted)

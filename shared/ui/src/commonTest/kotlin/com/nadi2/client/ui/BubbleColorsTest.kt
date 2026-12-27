@@ -4,7 +4,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import com.nadi2.client.ui.theme.DarkColors
 import com.nadi2.client.ui.theme.DarkInk
-import com.nadi2.client.ui.theme.DesktopDarkColors
 import com.nadi2.client.ui.theme.DesktopLightColors
 import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.contrastRatio
@@ -104,6 +103,6 @@ class BubbleColorsTest {
     }
 
     private companion object {
-        val palettes = listOf(LightColors, DarkColors, DesktopLightColors, DesktopDarkColors)
+        val palettes = listOf(LightColors, DarkColors, DesktopLightColors)
     }
 }
