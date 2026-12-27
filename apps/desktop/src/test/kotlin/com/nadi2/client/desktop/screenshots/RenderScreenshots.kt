@@ -586,6 +586,9 @@ fun main(args: Array<String>) {
                     server.peerHistory = TWO_BOTS_HISTORY
                 }, { it.pressNamed("Messaged Researcher") }, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
             )
+            if (!phone) add(
+                Shot("own-bubble-selected", device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.thread = LIST_CHAT.json() }, { it.selectIn("Yes please, for four.", points = 130f) }, window = LAPTOP_WINDOW) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
+            )
             for ((name, bot) in OWN_BUBBLE_BOTS) add(
                 Shot("own-bubble-$name", device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.thread = ownBubbles(bot).json() }, {}, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = bot)) },
             )
