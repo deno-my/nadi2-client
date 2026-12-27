@@ -26,6 +26,8 @@ data class MeetingChat(
     val botId: String,
     val botName: String,
     val botColor: String? = null,
+    /** The bot is in the logo avatar set. */
+    val botLogo: Boolean = false,
     val spaceId: String? = null,
     /** Null when it could not be read, and then nothing is ever sent. */
     val threadId: String? = null,

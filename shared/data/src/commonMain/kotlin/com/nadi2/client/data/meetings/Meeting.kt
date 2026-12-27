@@ -134,7 +134,11 @@ class Meeting internal constructor(
                 fun cut() {
                     if (held.isEmpty()) return
                     val bytes = ByteArray(held.sumOf { it.bytes.size })
-                    held.fold(0) { start, sound -> sound.bytes.copyInto(bytes, start).let { start + sound.bytes.size } }
+                    var start = 0
+                    for (sound in held) {
+                        sound.bytes.copyInto(bytes, start)
+                        start += sound.bytes.size
+                    }
                     waiting++
                     writes.trySend(MeetingPiece(at++, held.size, silent = held.all { it.peak == 0 }) to bytes)
                     held.clear()
