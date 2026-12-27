@@ -64,8 +64,11 @@ sealed interface FileSource
  */
 data class SpaceFiles(val api: ArtifactsApi) : FileSource
 
-/** Which chat: a bot's (by [botId]) or a group's (by [groupId]), never both. */
-data class ChatTarget(val botId: String? = null, val groupId: String? = null) : FileSource {
+/**
+ * Which chat: a bot's (by [botId]) or a group's (by [groupId]), never both. [spaceId] is the Space it is in,
+ * where the server knows it: its files are not found in another one.
+ */
+data class ChatTarget(val botId: String? = null, val groupId: String? = null, val spaceId: String? = null) : FileSource {
     init {
         require((botId == null) != (groupId == null)) { "A chat is a bot's or a group's." }
     }

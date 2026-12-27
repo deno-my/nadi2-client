@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nadi2.client.api.app.PreferencesUpdateRequest
+import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.downloadFile
 import com.nadi2.client.core.AppMessages
 import com.nadi2.client.core.Nadi2Error
@@ -380,13 +381,13 @@ private fun OrganizationHome(
     }
     // Chat files are read with this session's token and kept on disk by id; signing out empties the store.
     val chatFiles = remember(signedIn) {
-        val transport = session.appTransport()
+        val inSpaces = HashMap<String?, AppApiTransport>()
         platformFileCacheDisk()?.let { KeptFiles(it, offline) }?.let { disk ->
             ChatFiles(
                 ChatFileCache(disk, { id, source, onChunk ->
                     when (source) {
                         is SpaceFiles -> source.api.download(id, onChunk)
-                        is ChatTarget -> transport.downloadFile(id, source.botId, source.groupId, onChunk = onChunk)
+                        is ChatTarget -> inSpaces.getOrPut(source.spaceId) { session.appTransport { source.spaceId } }.downloadFile(id, source.botId, source.groupId, onChunk = onChunk)
                         null -> Nadi2Result.Failure(Nadi2Error.Unexpected(AppMessages.FILE_CANNOT_OPEN))
                     }
                 }),
