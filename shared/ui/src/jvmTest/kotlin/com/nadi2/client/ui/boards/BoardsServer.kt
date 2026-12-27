@@ -201,10 +201,10 @@ internal class BoardsServer(private val missing: Boolean = false) {
     private fun pin(at: Int, id: String) = """{"id":"p$id","collectionId":"$id","position":$at,"createdAt":"2027-01-01T00:00:00.000Z","page":null,"collection":{"id":"$id","name":"x","icon":null,"iconColor":null,"kind":null}}"""
 }
 
-/** The real home on Boards, or on the chats of a phone, on the 12th of January 2027. */
+/** The real home on Boards, or on the chats of a phone, on the 12th of January 2027. [window] is how wide a computer's window is. */
 @OptIn(ExperimentalTestApi::class)
-internal fun boardsApp(server: BoardsServer, phone: Boolean = false, preferences: LocalPreferences = InMemoryLocalPreferences(), destination: Destination = Destination.BOARDS, offlineDisk: OfflineDisk? = null, test: ComposeUiTest.() -> Unit) {
-    val width = if (phone) 390 else 1360
+internal fun boardsApp(server: BoardsServer, phone: Boolean = false, preferences: LocalPreferences = InMemoryLocalPreferences(), destination: Destination = Destination.BOARDS, offlineDisk: OfflineDisk? = null, window: Int = 1360, commands: AppCommands = AppCommands(), test: ComposeUiTest.() -> Unit) {
+    val width = if (phone) 390 else window
     runDesktopComposeUiTest(width, 844) {
         val config = Nadi2Config("https://example.test")
         val tokens = SessionTokenStore(InMemorySecureStore())
@@ -219,7 +219,7 @@ internal fun boardsApp(server: BoardsServer, phone: Boolean = false, preferences
             Nadi2Theme(darkTheme = false, formFactor = if (phone) Nadi2FormFactor.TOUCH else Nadi2FormFactor.DESKTOP) {
                 CompositionLocalProvider(LocalBoardsClock provides { now }) {
                     Box(Modifier.requiredSize(width.dp, 844.dp)) {
-                        HomeScreen(session, session.state.value as SessionState.SignedIn, preferences = preferences, commands = AppCommands().apply { signedIn = true }, initialDestination = destination, offlineDisk = offlineDisk)
+                        HomeScreen(session, session.state.value as SessionState.SignedIn, preferences = preferences, commands = commands.apply { signedIn = true }, initialDestination = destination, offlineDisk = offlineDisk)
                     }
                 }
             }

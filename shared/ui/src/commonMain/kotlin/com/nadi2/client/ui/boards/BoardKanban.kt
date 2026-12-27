@@ -171,7 +171,7 @@ internal fun Modifier.opensItem(shown: ShownBoard, item: BoardItem, moves: Boole
         }
 }
 
-private val ColumnGap = 8.dp
+internal val ColumnGap = 8.dp
 
 /** The narrowest a column gets before the Kanban scrolls sideways. */
 private val ColumnMin = 148.dp

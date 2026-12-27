@@ -3,10 +3,9 @@ package com.nadi2.client.ui.computers
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
-import com.nadi2.client.ui.RailWidth
-import com.nadi2.client.ui.SplitPaneWidth
 import com.nadi2.client.ui.WindowWidthClass
 import com.nadi2.client.ui.pages.ChatWidthBesidePage
+import com.nadi2.client.ui.splitRoomBesideLeft
 import com.nadi2.client.ui.theme.Nadi2Layout
 
 /** The chat's width beside a computer that has room enough: about 60 letters to a line. */
@@ -33,7 +32,5 @@ internal fun chatWidthBesideComputer(room: Dp): Dp = (room - Nadi2Layout.hairlin
  * page is open: it takes nothing from a computer and its chat. A page goes by the same width, so that the
  * list does the same for both.
  */
-internal fun listFitsBesideOpenChat(windowWidth: Dp, listWidth: Dp): Boolean {
-    val room = windowWidth - RailWidth - Nadi2Layout.panelGap - SplitPaneWidth.clamp(listWidth, windowWidth) - Nadi2Layout.hairline
-    return room >= ChatWidthBesideComputer + Nadi2Layout.hairline + ComputerRoomyWidth
-}
+internal fun listFitsBesideOpenChat(windowWidth: Dp, listWidth: Dp): Boolean =
+    splitRoomBesideLeft(windowWidth, listWidth) >= ChatWidthBesideComputer + Nadi2Layout.hairline + ComputerRoomyWidth

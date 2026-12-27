@@ -155,6 +155,16 @@ class BoardsViewModel(
         (boards.firstOrNull { it.id == preferences.string(lastKey) } ?: boards.firstOrNull())?.let { open(it.id) }
     }
 
+    /**
+     * No board shows, so the list of them must, as the way on. Not while the first boards are read, nor
+     * for the moment before one opens by itself ([openAny]).
+     */
+    fun needsList(state: BoardsState): Boolean = when {
+        making -> true
+        state.boards.isEmpty() -> state.loaded || state.unavailable || state.error != null
+        else -> boardId != null && state.board(boardId) == null
+    }
+
     fun open(id: String) {
         making = false
         if (boardId != id) openItems = emptyList()

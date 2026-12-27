@@ -31,6 +31,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +49,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelStore
@@ -162,6 +164,7 @@ import com.nadi2.client.ui.boards.BoardsPane
 import com.nadi2.client.ui.boards.BoardsSidebar
 import com.nadi2.client.ui.boards.BoardsViewModel
 import com.nadi2.client.ui.boards.ReadsBoards
+import com.nadi2.client.ui.boards.listFitsBesideBoardItem
 import com.nadi2.client.ui.boards.phoneBoardsPages
 import com.nadi2.client.ui.cards.CardPlace
 import com.nadi2.client.ui.cards.NewRoutine
@@ -298,8 +301,8 @@ enum class Destination(val title: StringResource) {
  * it ([PhonePages]); Settings is a sheet ([PhoneSettingsSheet]). A wide window is grey with rounded panels on it:
  * a strip runs across the top (the sidebar button, the open chat's name, the profile button; in
  * Settings only a close button), the icon bar sits at the left under it and always stays, beside
- * it a second sidebar follows the chosen place (the chat list for Bots, which can collapse; the
- * sections for Settings), and the open chat or page fills the rest.
+ * it a second sidebar follows the chosen place (the chat list for Bots and the boards for Boards, which
+ * can collapse; the sections for Settings), and the open chat or page fills the rest.
  */
 @Composable
 fun HomeScreen(
@@ -613,6 +616,8 @@ private fun HomeContent(
     val state by store.state.collectAsStateWithLifecycle()
     val sidebar = viewModel { SidebarViewModel(preferences) }
     val sidebarState by sidebar.state.collectAsStateWithLifecycle()
+    val boardsSidebar = viewModel(key = "boards-sidebar") { SidebarViewModel(preferences, SidebarViewModel.KEY_BOARDS_EXPANDED) }
+    val boardsSidebarState by boardsSidebar.state.collectAsStateWithLifecycle()
     val splitWidths = viewModel { SplitWidthsViewModel(preferences) }
     val splitWidthsState by splitWidths.state.collectAsStateWithLifecycle()
     var destination by remember { mutableStateOf(if (signedIn.passwordChanged || signedIn.redeeming != null) Destination.SETTINGS else initialDestination) }
@@ -777,6 +782,15 @@ private fun HomeContent(
             preferences, artifactsSpace, store.boardChanges,
         )
     }
+    val boardsState = boards.state.collectAsState()
+    val boardsNeedList by remember(boards) { derivedStateOf { boards.needsList(boardsState.value) } }
+    // Collapses or expands the list of the shown place. None where there is no such list, or it has to stay.
+    val toggleSidebar: (() -> Unit)? = when (destination) {
+        Destination.CHATS -> sidebar::toggle
+        Destination.BOARDS -> if (boardsNeedList) null else boardsSidebar::toggle
+        else -> null
+    }
+    val currentToggleSidebar by rememberUpdatedState(toggleSidebar)
     // App Connect goes back to where a phone opened it: Settings, or the chats.
     var connectFromSettings by remember { mutableStateOf(false) }
     val leaveConnect = { destination = if (connectFromSettings) Destination.SETTINGS else Destination.CHATS }
@@ -1284,9 +1298,9 @@ private fun HomeContent(
                 AppCommand.Search -> searchChats()
                 // The open chat opens its find bar; with none open, Command-F searches the list.
                 AppCommand.FindInChat -> if (destination != Destination.CHATS || openChat == null) searchChats()
-                // Only the chat list collapses. From any other place this leads to it, open.
-                AppCommand.ToggleSidebar -> if (destination == Destination.CHATS) {
-                    sidebar.toggle()
+                // Only the chat list and the boards collapse. From any other place this leads to the chat list, open.
+                AppCommand.ToggleSidebar -> if (destination == Destination.CHATS || destination == Destination.BOARDS && wide) {
+                    currentToggleSidebar?.invoke()
                 } else {
                     destination = Destination.CHATS
                     sidebar.setExpanded(true)
@@ -1514,8 +1528,6 @@ private fun HomeContent(
                 openRow(it)
                 destination = Destination.CHATS
             }
-            // Only collapsing and expanding the chat list animate; another place applies at once.
-            val listShown by animateFloatAsState(if (sidebarState.expanded) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "chat list")
             val windowWidth = maxWidth
             val readingArchived = archivedOpen?.takeIf { showArchived && destination == Destination.CHATS }
             val shownChat = (readingArchived?.toChatRow() ?: open)?.key?.takeIf { destination == Destination.CHATS }
@@ -1524,9 +1536,12 @@ private fun HomeContent(
             val page = linkedPage?.page ?: pages?.request
             val pageChat = remember(page, shownChat == null) { shownChat.takeIf { page != null } }
             val chatBeside = botComputers.beside?.key ?: pageChat
-            // Asked as something opens beside the chat and as the window changes, not while the list itself is dragged wider.
-            val listFits = remember(chatBeside, windowWidth) { listFitsBesideOpenChat(windowWidth, splitWidthsState.widthOf(SplitScreen.BOTS)) }
-            LaunchedEffect(chatBeside, listFits) { sidebar.besideChat(chatBeside, listFits) }
+            val chatListShown = sidebar.shownBeside(chatBeside, windowWidth, sidebarState.expanded) { listFitsBesideOpenChat(windowWidth, splitWidthsState.widthOf(SplitScreen.BOTS)) }
+            // An item linked from another board opens over the same open board.
+            val boardItem = boards.openItems.lastOrNull()
+            val boardsShown = boardsSidebar.shownBeside(boards.boardId.takeIf { boardItem != null }, windowWidth, boardsSidebarState.expanded || boardsNeedList) {
+                listFitsBesideBoardItem(windowWidth, splitWidthsState.widthOf(SplitScreen.BOARDS), splitWidthsState.endWidthOf(SplitScreen.BOARDS))
+            }
             val splitScreen = when (destination) {
                 Destination.CHATS -> SplitScreen.BOTS
                 Destination.SETTINGS -> SplitScreen.SETTINGS
@@ -1536,7 +1551,12 @@ private fun HomeContent(
             }
             // In the full window the chat stands beside the computer. It stays the same one here, and all else makes way.
             val besideFull = botComputers.chatShown
-            val leftShown = if (besideFull) 0f else if (splitScreen == SplitScreen.BOTS) listShown else 1f
+            val leftShown = when {
+                besideFull -> 0f
+                splitScreen == SplitScreen.BOTS -> chatListShown
+                splitScreen == SplitScreen.BOARDS -> boardsShown
+                else -> 1f
+            }
             val leftWidth = splitScreen?.let { splitWidthsState.widthOf(it) } ?: 0.dp
             val rightPaneStart = if (splitScreen == null) 0.dp else splitRightPaneStart(leftWidth, windowWidth, leftShown)
             // The bot profile joins the chat's panel at its right. It keeps drawing the last bot while it closes.
@@ -1545,7 +1565,6 @@ private fun HomeContent(
             if (profileId != null) lastProfileId = profileId
             val profileShown by animateFloatAsState(if (profileId != null) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "bot profile")
             // The same for the open item of a board.
-            val boardItem = boards.openItems.lastOrNull()
             var lastBoardItem by remember(boards) { mutableStateOf(boardItem) }
             if (boardItem != null) lastBoardItem = boardItem
             val boardItemShown by animateFloatAsState(if (boardItem != null) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "board item")
@@ -1554,8 +1573,8 @@ private fun HomeContent(
                 WindowStrip(
                     // The chat's name starts over the right pane, and follows the divider as it is dragged.
                     titleStart = RailWidth + rightPaneStart + Nadi2Spacing.md,
-                    sidebarOpen = sidebarState.expanded,
-                    onToggleSidebar = if (destination == Destination.CHATS) sidebar::toggle else null,
+                    sidebarOpen = if (destination == Destination.BOARDS) boardsSidebarState.expanded else sidebarState.expanded,
+                    onToggleSidebar = toggleSidebar,
                     trailing = {
                         when {
                             destination == Destination.SETTINGS ->
@@ -1582,8 +1601,9 @@ private fun HomeContent(
                         onSelect = {
                             if (it == Destination.SETTINGS && destination != Destination.SETTINGS) settingsModel.openPage(SettingsPage.GENERAL)
                             destination = it
-                            // Bots brings the list back, and never hides it.
+                            // Bots and Boards bring their list back, and never hide it.
                             if (it == Destination.CHATS) sidebar.setExpanded(true)
+                            if (it == Destination.BOARDS) boardsSidebar.setExpanded(true)
                         },
                         usage = usageState,
                         menu = AccountMenuActions(
@@ -1989,4 +2009,17 @@ internal const val LAST_CHAT_KEY = "chat.last"
 private suspend fun saveChatSwitches(session: SessionManager, change: AccountChat): Boolean {
     val switches = PreferencesUpdateRequest.ChatPreferences(change.modelPicker, change.streamReplies, change.sounds, change.unifiedInbox)
     return session.appApi().preferencesUpdate(PreferencesUpdateRequest(chatPreferences = switches)) is Nadi2Result.Success
+}
+
+/**
+ * How much of this list shows, from 1 to 0, while something stands beside the chat or the board with the key
+ * [open]. Only collapsing and expanding animate; another place applies at once. Whether the list [fits] is asked as
+ * something opens there and as the window changes, not while a line is dragged.
+ */
+@Composable
+private fun SidebarViewModel.shownBeside(open: Any?, windowWidth: Dp, expanded: Boolean, fits: () -> Boolean): Float {
+    val roomy = remember(open, windowWidth) { fits() }
+    LaunchedEffect(open, roomy) { besideChat(open, roomy) }
+    val shown by animateFloatAsState(if (expanded) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "sidebar")
+    return shown
 }
