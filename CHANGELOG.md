@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Boards: keep tasks, customers, expenses or anything else on boards that you and your bots both fill in. Start from four ready-made boards, a blank one, or ask a bot. A board shows as a Kanban, a table, a calendar or a list, and remembers the last one you chose. On a Mac, Boards is in the icon bar and cards are dragged between columns. On an iPhone it is in the menu, and a long press moves a card. Items can be called, emailed or opened, show what they are linked to, and are edited in place. What could not be saved is kept with a Try again button while the app is open. Boards you opened can be read without a connection. Shows once the server can.
 - Chats and files you opened can be read without a connection, on iPhone, Mac, Android, Windows and Linux. The app keeps the chat list, the last 30 days of each chat and the files you opened on the device, up to 500 MB, and shows them at once when it starts. Passwords and keys it recognises are left out. Settings > General has a switch and a way to clear them, and signing out deletes them. The web keeps nothing.
 - On a Mac, bots can use Calendar, Reminders, Notes, Contacts, Mail and your location, with the switch that lets bots use this computer. You are asked each time, and see all of what would be added or sent. A bot can write an email as a draft that opens in Mail, and only you can send it there. Messages has a switch of its own in Settings, Computers, which starts off. A bot you keep from this computer gets none of these. Shows once the server can.
 - On a Mac, dictating uses the Mac's own speech recognition, so it works without a voice service. Where the Mac cannot, it records and the server writes the words down as before.
@@ -206,6 +207,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- On an iPhone, App Connect, Artifacts, Boards and Import bots stand together at the top of the menu.
 - On a Mac, an open computer has one bar, at its top: its name, how it stands, Take control and the other buttons. They stand in the same place in the full window. What a bot asks for is there too, in full when the pointer rests on it. Stop is in the "..." menu, and in a narrow panel the screenshot and the full window are as well.
 - On a Mac, the chat list makes room while a bot's computer is open beside the chat, unless the window is wide enough for all three, and comes back when it closes. The sidebar button, its shortcut, search, a new bot and the Bots icon bring it back before that. The Bots icon now always shows the chat list.
 - On a Mac, Take control in a chat opens the bot's computer over the whole window at once. Closing it, Skip or I'm done leads back to what was there before.
