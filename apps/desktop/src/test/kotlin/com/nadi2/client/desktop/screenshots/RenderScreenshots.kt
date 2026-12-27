@@ -1400,7 +1400,7 @@ class Shot(
     val fileName: String get() = "$screen-${device.label}-${if (dark) "dark" else "light"}.png"
 }
 
-private const val DENSITY = 2f
+internal const val DENSITY = 2f
 
 /** A bot photo as the server stores one: a sun over a hill. */
 private val madeUpPhoto: String by lazy {

@@ -18,6 +18,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.swipeLeft
@@ -123,6 +126,28 @@ class UnsentPictureUiTest {
         for (action in listOf("Save", "Share", "Open")) onNodeWithText(action).assertDoesNotExist()
         onNodeWithContentDescription("Zoom in").performClick()
         onNodeWithText("150%").assertExists()
+    }
+
+    @Test
+    fun aClickBesideThePictureClosesOnAComputerAndASwipeDownOnAPhone() {
+        for (form in listOf(Nadi2FormFactor.DESKTOP, Nadi2FormFactor.TOUCH)) runComposeUiTest {
+            val files = composer("one.png")
+            chat(files, form)
+            onNodeWithContentDescription("View one.png").performClick()
+            waitForPicture("one.png")
+            val picture = onNodeWithContentDescription("one.png")
+            if (form == Nadi2FormFactor.DESKTOP) {
+                picture.performMouseInput { click(center) }
+                waitForIdle()
+                assertNotNull(host.request, "a click on the picture")
+                picture.performMouseInput { click(Offset(60f, 200f)) }
+            } else {
+                picture.performTouchInput { swipeDown(startY = centerY, endY = centerY + 250f) }
+            }
+            waitForIdle()
+            assertNull(host.request, "$form")
+            assertEquals(1, files.state.value.files.size)
+        }
     }
 
     @Test
