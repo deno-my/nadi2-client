@@ -159,10 +159,10 @@ private fun edit(selector: String, key: Int, shift: Boolean = false, command: Bo
 
 /**
  * The app's icon in a Mac's menu bar: how many chats are [unread] beside it, and a menu with the
- * bots that wrote last. [icon] is a PNG of which only the shape counts.
+ * bots that wrote last. [icon] is a PNG for each scale of screen, of which only the shape counts.
  */
 @Composable
-fun MacMenuBarIcon(icon: ByteArray, shell: AppShell, unread: Int, commands: AppCommands, window: WindowActions) {
+fun MacMenuBarIcon(icon: List<ByteArray>, shell: AppShell, unread: Int, commands: AppCommands, window: WindowActions) {
     if (!onMac) return
     val recent by shell.recentBots.collectAsState()
     val heading = stringResource(Res.string.tray_recent)
