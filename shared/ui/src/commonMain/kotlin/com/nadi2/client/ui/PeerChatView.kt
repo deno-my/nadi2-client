@@ -346,11 +346,11 @@ private fun PeerTranscript(host: PeerChatHost, conversation: PeerConversation, p
 private fun PeerBubble(message: PeerMessage, name: String, tint: Color) {
     val colors = Nadi2Theme.colors
     BubbleSlot(if (Nadi2Theme.isDesktop) 0.70f else 0.85f, atEnd = message.sent, copyText = message.text) {
-        Column(Modifier.clip(RoundedCornerShape(Nadi2Radius.bubble)).background(colors.muted).padding(Nadi2Theme.dimens.bubblePadding)) {
+        Column(Modifier.clip(RoundedCornerShape(Nadi2Radius.bubble)).background(colors.peerBubble).padding(Nadi2Theme.dimens.bubblePadding)) {
             DisableSelection { Text(name, color = tint, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Spacer(Modifier.height(3.dp))
-            // A card's own grey hardly shows on the bubble's, so cards have the page's colour here.
-            CompositionLocalProvider(LocalNadi2Colors provides colors.copy(card = colors.background)) {
+            // A card's own fill hardly shows on the bubble's, so cards have the page's colour here.
+            CompositionLocalProvider(LocalNadi2Colors provides colors.copy(card = colors.background, fileCard = colors.background)) {
                 Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
                     if (message.text.isNotBlank()) MarkdownContent(message.text)
                     if (message.parts.isNotEmpty()) DisableSelection { PeerParts(message) }

@@ -137,7 +137,7 @@ fun ChatRowItem(
     }
     val showUnread = unread && !selected
     val nameWeight = if (showUnread) FontWeight.SemiBold else FontWeight.Medium
-    val nameStyle = if (desktop) type.body.copy(lineHeight = 20.sp, fontWeight = nameWeight) else type.body.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = nameWeight)
+    val nameStyle = if (desktop) (if (compact) type.body.copy(lineHeight = 20.sp) else type.cardTitle).copy(fontWeight = nameWeight) else type.body.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = nameWeight)
     val timeStyle = if (desktop) type.footnote else type.caption
     Row(
         modifier
@@ -152,7 +152,7 @@ fun ChatRowItem(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         HoverFollow(pointer, avatar)
-        Spacer(Modifier.width(dimens.chatRowGap))
+        Spacer(Modifier.width(if (compact && desktop) 10.dp else dimens.chatRowGap))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -167,7 +167,7 @@ fun ChatRowItem(
                     Box(Modifier.height(with(LocalDensity.current) { nameStyle.lineHeight.toDp() }).wrapContentHeight(unbounded = true)) { hoverAction() }
                 } else if (time.isNotEmpty() && !compact) {
                     Spacer(Modifier.width(Nadi2Spacing.sm))
-                    Text(time, color = colors.faintForeground, style = timeStyle, maxLines = 1, softWrap = false)
+                    Text(time, color = if (selected || menuOpen) colors.sidebarAccentFaint else colors.faintForeground, style = timeStyle, maxLines = 1, softWrap = false)
                 }
                 if (showUnread) {
                     Spacer(Modifier.width(Nadi2Spacing.sm))

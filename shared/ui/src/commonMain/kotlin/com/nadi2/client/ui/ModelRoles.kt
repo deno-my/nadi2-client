@@ -238,14 +238,16 @@ private fun RoleModel(state: SpaceModelsUiState, role: ModelRole, onClick: () ->
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
     ) {
         if (model == null) {
-            Nadi2Icon(if (role == ModelRole.COMPUTER) Nadi2Icons.Monitor else Nadi2Icons.Cpu, 20.dp, colors.mutedForeground)
+            val default = state.roles[role]?.models?.serverDefault
+            if (role == ModelRole.COMPUTER) Nadi2Icon(Nadi2Icons.Monitor, 20.dp, colors.mutedForeground)
+            else ModelLogo(default?.let { state.catalogOf(role, it).choiceOf(it.provider, it.modelId) }, 20.dp)
             Text(state.unchosen(role), Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.body)
             if (!runs) Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
             trailing()
         } else {
             val catalog = state.catalogOf(role, model)
             val source = catalog.sourceOf(model)
-            AccountMark(source.id, source.name, 20.dp)
+            ModelLogo(catalog.choiceOf(model.provider, model.modelId), 20.dp)
             Column(Modifier.weight(1f)) {
                 Text(catalog.nameOf(model), color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
@@ -273,8 +275,7 @@ private fun RoleModel(state: SpaceModelsUiState, role: ModelRole, onClick: () ->
             Text(state.unchosen(role), color = colors.mutedForeground, style = Nadi2Theme.type.control, maxLines = 1)
         } else {
             val catalog = state.catalogOf(role, model)
-            val source = catalog.sourceOf(model)
-            AccountMark(source.id, source.name, 16.dp)
+            ModelLogo(catalog.choiceOf(model.provider, model.modelId), 16.dp)
             Text(catalog.nameOf(model), Modifier.widthIn(max = 220.dp), color = colors.foreground, style = Nadi2Theme.type.control, maxLines = 1, overflow = TextOverflow.Ellipsis)
             model.thinking?.takeIf { catalog.levelsOf(role, model).isNotEmpty() }?.let { Text(thinkingName(it), color = colors.mutedForeground, style = Nadi2Theme.type.control, maxLines = 1) }
         }
@@ -374,7 +375,7 @@ private fun FallbackRow(state: SpaceModelsUiState, role: ModelRole, model: BotMo
     ) {
         if (desktop) {
             Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(colors.secondary), contentAlignment = Alignment.Center) { Text("${index + 1}", color = colors.mutedForeground, style = sized(12, 16)) }
-            AccountMark(source.id, source.name, 15.dp)
+            ModelLogo(catalog.choiceOf(model.provider, model.modelId), 15.dp)
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(name, Modifier.weight(1f, fill = false), color = colors.foreground, style = Nadi2Theme.type.control, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(source.fullName, color = colors.mutedForeground, style = Nadi2Theme.type.control, maxLines = 1)

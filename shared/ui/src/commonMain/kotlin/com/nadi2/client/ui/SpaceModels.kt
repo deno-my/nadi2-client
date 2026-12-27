@@ -129,7 +129,7 @@ private fun FixedRole(state: SpaceModelsUiState, role: ModelRole, extra: @Compos
     ) {
         RoleTitle(role)
         extra()
-        if (model != null) AccountMark(model.accountId, model.providerName, 16.dp)
+        if (model != null) ModelLogo(model, 16.dp)
         Text(
             model?.name ?: stringResource(if (role == ModelRole.MAIN) Res.string.space_models_main_unset else Res.string.coming_soon_title),
             Modifier.widthIn(max = 220.dp),

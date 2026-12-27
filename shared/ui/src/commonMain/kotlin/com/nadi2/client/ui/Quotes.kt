@@ -117,7 +117,7 @@ internal fun QuotedPassages(quotes: List<QuotedPassage>, ink: Color, onShowInCha
                     Nadi2Icon(Nadi2Icons.Quote, 13.dp, ink.copy(alpha = 0.85f), Modifier.padding(top = 3.dp))
                     Text(
                         if (open) quote.text else quote.text.replace(SPACES, " "), Modifier.weight(1f, fill = false).testTag(QUOTE_TAG),
-                        color = ink.copy(alpha = 0.9f), style = type.secondary, maxLines = if (open) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
+                        color = ink, style = type.secondary, maxLines = if (open) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
                     )
                     Nadi2Icon(if (open) Nadi2Icons.ChevronUp else Nadi2Icons.ChevronDown, 13.dp, ink.copy(alpha = 0.85f), Modifier.padding(top = 3.dp))
                 }

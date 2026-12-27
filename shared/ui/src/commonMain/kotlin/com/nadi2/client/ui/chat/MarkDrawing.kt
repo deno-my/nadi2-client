@@ -24,8 +24,8 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-/** Marks are drawn into the picture, so they keep one colour whatever the app's theme. */
-internal val MarkRed = Color(0xFFFF3B30)
+/** Marks are drawn into the picture, so they keep one colour whatever the app's theme: the brightest red on which a white number has 4.5:1. */
+internal val MarkRed = Color(0xFFE91D19)
 
 private fun MarkPoint.on(size: Size) = Offset(x * size.width, y * size.height)
 

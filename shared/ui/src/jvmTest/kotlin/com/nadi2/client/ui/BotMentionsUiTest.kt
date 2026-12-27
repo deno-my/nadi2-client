@@ -40,7 +40,6 @@ import com.nadi2.client.ui.components.botLook
 import com.nadi2.client.ui.quotes.Passage
 import com.nadi2.client.ui.quotes.citeInto
 import com.nadi2.client.ui.theme.DarkColors
-import com.nadi2.client.ui.theme.DesktopDarkColors
 import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2FormFactor
@@ -246,7 +245,7 @@ class BotMentionsUiTest {
     fun inDarkModeANameInEveryBotsColourIsEasyToReadInTheBox() {
         for (form in Nadi2FormFactor.entries) {
             val (names, box) = namesInTheBox(ofEveryColour, form, dark = true)
-            assertEquals((if (form == Nadi2FormFactor.DESKTOP) DesktopDarkColors else DarkColors).composerFill, box)
+            assertEquals(DarkColors.composerFill, box)
             val faint = ofEveryColour.zip(names).filter { (_, name) -> contrastRatio(name, box) < 4.5 }
             assertEquals(emptyList(), faint.map { (bot, name) -> "$form ${bot.color} ${contrastRatio(name, box)}" })
         }

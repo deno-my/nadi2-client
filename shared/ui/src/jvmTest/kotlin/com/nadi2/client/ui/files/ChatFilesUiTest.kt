@@ -91,6 +91,7 @@ class ChatFilesUiTest {
         onNodeWithText("Penang itinerary.pdf").assertExists()
         onNodeWithText("PDF, 240 KB").assertExists()
         onNodeWithContentDescription("Save Penang itinerary.pdf").assertExists()
+        assertEquals(Color.White, onNodeWithText("PDF, 240 KB", useUnmergedTree = true).captureToImage().toPixelMap()[0, 0], "white on a light computer's page")
     }
 
     @Test

@@ -14,17 +14,17 @@ The look of every graphical app comes from one Compose theme and one set of comp
 
 ## Touch and desktop
 
-`Nadi2Theme(formFactor = ...)` picks one of two sets of type and component sizes: `TOUCH` on Android and iOS (iPad included), `DESKTOP` on macOS, Windows, Linux and the web. The default comes from the platform. The form factor also picks the palette: the phone keeps the merged set below, the computer uses it with a grey window (see [The computer's palette](#the-computers-palette)).
+`Nadi2Theme(formFactor = ...)` picks one of two sets of type and component sizes: `TOUCH` on Android and iOS (iPad included), `DESKTOP` on macOS, Windows, Linux and the web. The default comes from the platform. The form factor also picks the light palette: the phone has the merged set below, the computer has it with a grey page and window (see [The computer's light palette](#the-computers-light-palette)). Dark mode is one palette, `DarkColors`, on every device, so a phone and a computer cannot drift apart.
 
-Touch: body 17/22, rows 52 tall with 52 avatars, 44-point targets, 51×31 switches, pill buttons 48 tall. Desktop: body 14/22, words in controls 13/18, rows with 34 avatars on a 300-wide sidebar, 28-tall buttons, fields and icon buttons with 6-point corners (24 for a small button or a menu row), 32×18 switches. Dialogs on a computer have 12-point corners and 16 of padding. Text is not tracked in, but for large titles.
+Touch: body 17/22, rows 52 tall with 52 avatars, 44-point targets, 51×31 switches, pill buttons 48 tall. Desktop: body 14/22, words in controls 13/18, rows 62 tall with 44 avatars on a 300-wide sidebar (34 tall with 26 when compact), pinned chats with 48 avatars, search fields 34 tall with 10-point corners, 28-tall buttons, fields and icon buttons with 6-point corners (24 for a small button or a menu row), 32×18 switches. Dialogs on a computer have 12-point corners and 16 of padding. Text is not tracked in, but for large titles.
 
 ## Colours: one merged set
 
-The design tokens have a phone palette and a Mac palette. The apps start from one set for both, in light and dark; the computer then swaps in a grey window (below). Each token takes the phone's value unless the Mac's reads better on both:
+The design tokens have a phone palette and a Mac palette. The apps start from one set for both, in light and dark; in light mode the computer then swaps in a grey page and window (below). Each token takes the phone's value unless the Mac's reads better on both:
 
-- **Text is a soft near-black**, not black: foreground `#26282C` on light and a soft near-white `#E3E5E8` on dark. The greys come from the Mac: muted foreground `#5C616A` / `#A4A8B0` and faint `#7C818A` / `#7C808A`. They are solid colours with more contrast than the phone's translucent labels, and the same on every background.
+- **Text is a soft near-black**, not black: foreground `#26282C` on light and a soft near-white `#E3E5E8` on dark. The quieter greys are muted foreground `#555A63` / `#A4A8B0` and faint `#676C75` / `#8E939D`. They are solid colours, the same on every background. Faint has 4.5:1 on the page, cards, bubbles, dialogs and the open chat's row, and muted has about 1.3 times the contrast of faint, so the two stay apart. A placeholder on a `secondary` or `accent` fill takes muted.
 - **Primary fills stay strong**: `#111214` on light, `#F2F3F5` on dark, as on the Mac.
-- **The page is off-white**, `#FAFAFB`, and `#17181A` on dark, the same on phones and computers. The light selected-row fill is the text colour at 6%, which still shows on it.
+- **The page is off-white**, `#FAFAFB`, and `#17181A` on dark; a computer's light page is greyer (below). The light selected-row fill is the text colour at 6%, which still shows on it.
 - **Fills, separators, fields and status colours come from the phone**: secondary, accent, input, overlay, the system blues, greens and reds.
 - **Your bubble in a group chat is neutral grey**: `#EBEDF1` on light (Mac) and `#5C5C5C` on dark (phone).
 
@@ -35,56 +35,75 @@ The design tokens have a phone palette and a Mac palette. The apps start from on
 | foreground | `#26282C` | `#E3E5E8` |
 | card | `#EFEFEF` | `#222326` |
 | popover | `#FFFFFF` | `#222326` |
-| glass fill / stroke (round buttons, composer) | `#FFFFFF` / `#14141416` | `#2C2C2E` / `#FCFCFC26` |
+| glass fill / stroke (round buttons, the phone list's Search pill) | `#FFFFFF` / `#14141416` | `#202124` / `#FCFCFC1F` |
+| composer fill / stroke | the glass | the glass |
+| bot bubble | `#F1F1F3` | `#1D1E21` |
+| peer bubble / file card | `#F1F1F3` / `#EFEFEF` | `#222326` |
+| search fill | `#7676801F` | `#78788052` |
 | primary / on primary | `#111214` / `#FFFFFF` | `#F2F3F5` / `#111214` |
 | primary hover / disabled | `#2A2C32` / `#11121426` | `#D6D8DD` / `#F2F3F521` |
 | secondary | `#7676801F` | `#7676803D` |
 | chat user (groups) / text | `#EBEDF1` / `#26282C` | `#5C5C5C` / `#FFFFFF` |
 | muted | `#F1F1F3` | `#222326` |
-| muted foreground | `#5C616A` | `#A4A8B0` |
-| faint foreground | `#7C818A` | `#7C808A` |
+| muted foreground | `#555A63` | `#A4A8B0` |
+| faint foreground | `#676C75` | `#8E939D` |
 | accent | `#78788029` | `#78788052` |
-| destructive (text) / fill | `#CE2C31` / `#E5484D` | `#FF9592` / `#E5484D` |
+| destructive (text) / fill | `#B51721` / `#D93A40` | `#FF9592` / `#D93A40` |
 | border | `#14141414` | `#FCFCFC14` |
 | input | `#3C3C434A` | `#54545899` |
 | ring | `#6C6C70` | `#3B82F6` |
 | sidebar | `#F7F7F7` | `#1E1E1E` |
 | sidebar accent (selected row) | `#26282C0F` | `#2B2B2E` |
-| sidebar hover | `#78788029` | `#78788052` |
-| card outline (computer groups) | `#14141414` | `#FCFCFC14` |
+| sidebar hover | `#78788029` | `#232325` |
+| card outline | `#14141414` | `#2C2C2E` |
+| rail (the window) / rail accent (computer) | `#EDEDED` / `#DCDCDE` | `#0F0F0F` / `#2B2B2E` |
+| pane divider (computer) | `#EAEAEC` | `#262628` |
 | link, working status | `#0C64C1` | `#459FFE` |
 | menu highlight (computer) | `#0C64C1` | `#0C64C1` |
-| success | `#007041` | `#3FA266` |
-| warning | `#885A07` | `#DB941E` |
+| success (text) / fill | `#006A3C` / `#007041` | `#4BAD70` / `#3FA266` |
+| warning | `#7F5303` | `#DB941E` |
 | unread dot | `#006CEB` | `#006CEB` |
 | working dot | `#3FA266` | `#3FA266` |
 | default star / edge | `#FDC700` / `#F0B100` | `#FDC700` / `#F0B100` |
 | overlay | `rgba(0,0,0,0.19)` | `rgba(0,0,0,0.28)` |
 | page tile / edge / line | `#ECECEE` / `#DADADD` / `#A1A1A6` | `#343434` / `#414141` / `#626262` |
 
+Status words (`success`, `warning`, `destructive`) stand on the page or on a tint of themselves of at most 14% (12% for red), and have 4.5:1 on both in every palette; a test holds them to it. A white thumb or tick stands on `successFill` or `destructiveFill`. The marks on a picture are one red in both themes, `MarkRed` `#E91D19`, on the screen and in the picture that is sent, and their white numbers have 4.5:1.
+
 Brand: accent `#3DDC97`, ink `#0B0B0F`, New bot colours, the web app's eleven: `#FFFFFF #A97EFE #00C972 #FF781C #1CC3B0 #2A92FE #FFAF38 #A27952 #FF3E51 #FF5EB1 #94A3B8`. The server stores these values; the apps draw every bot colour calmer (`softBotColor`): the same hue with 83% of its strength and a little darker, so violet `#A97EFE` shows as `#8F6FD6`. White stays white.
 
-## The computer's palette
+The composer is one solid colour on every device, light and dark: nothing under it shows through, and it has no blur. It has the fill and hairline of the round buttons and of the Search pill under the phone's chat list (`glassFill`, `glassStroke`), and no palette sets its own. A computer's window under 700 wide has the phone's chat list, so it has them too. In dark mode these and the bot's bubble are a little darker than cards, nearer to the page. A pressed round button dims its icon to 60%. The iOS share sheet draws its search field as `searchFill` looks on a dialog, `#3B3B3E` in dark mode, from its own copy of the colours.
 
-On a computer (`Nadi2FormFactor.DESKTOP`) `Nadi2Theme` uses `DesktopLightColors` and `DesktopDarkColors`: the set above with these changes, measured from a settings screen we like. Dialogs, menus, popovers and the composer stay white, so they stand out on the grey page.
+The icon in a Mac's menu bar is the logo's line, without its tile (`drawIcon` in the desktop app's `TrayNotifier.kt`), as large and as heavy as in the current Mac app. It is 18 points, drawn for screens of one and two pixels a point, and the menu bar colours it. The tray on Windows and Linux has the same icon in the brand's violet, `#6366F1`, which shows on a light and a dark taskbar.
 
-| Token | Light | Dark |
-| --- | --- | --- |
-| rail (the window) | `#E8E8EB` | `#0F0F0F` |
-| pane divider | `#E5E5E6` | `#262628` |
-| card outline (settings and bot profile groups, and the lines between their rows) | `#E9E9EA` | `#2C2C2E` |
-| sidebar accent (selected row) | `#EEEEF0` | `#2B2B2E` |
-| sidebar hover | `#F4F4F6` | `#232325` |
-| chat user (groups) | `#E6E8ED` | `#5C5C5C` |
-| page tile | `#EAEAEC` | `#343434` |
-| bot bubble | `#F1F1F3` | `#1D1E21` |
-| composer fill / stroke | `#FFFFFF` / `#14141416` | `#202124` / `#FCFCFC1F` |
+## The computer's light palette
+
+On a computer (`Nadi2FormFactor.DESKTOP`) `Nadi2Theme` uses `DesktopLightColors` in light mode: the set above with these changes, measured from screens we like. The page is a soft grey and what is read or typed in stands on it in white: the bot's bubble, a bubble between two bots (`peerBubble`), a file's card (`fileCard`), the search field and the composer, with no outline round the bubbles. Inside a bubble between two bots a card has the page's colour, so it stands out from the white. Dialogs, menus and popovers are white too, so a search field in one takes `accent` (`searchFillInDialog`). The fills, outlines and quieter greys are a step darker than the phone's, to show as well on the darker page and on the selected row.
+
+| Token | Light |
+| --- | --- |
+| background (the page and the chat list) | `#F3F3F5` |
+| rail (the window) | `#E5E5E8` |
+| rail accent (the chosen icon) | `#D9D9DC` |
+| card, muted | `#E9E9EC` |
+| muted foreground / faint foreground | `#52575F` / `#646972` |
+| working status / dot | `#0A5AB0` / `#2F8A54` |
+| pane divider | `#DEDEE0` |
+| card outline (settings and bot profile groups, and the lines between their rows) | `#E2E2E4` |
+| sidebar accent (selected row) / the time on it | `#DADADB` / `#5B6069` |
+| sidebar hover | `#E8E8EA` |
+| chat user (groups) | `#DFE1E7` |
+| page tile | `#E3E3E6` |
+| bot bubble | `#FFFFFF` |
+| peer bubble, file card | `#FFFFFF` |
+| search fill | `#FFFFFF` |
+| composer fill / stroke | `#FFFFFF` / `#14141416` |
 
 The selected segment of a segmented control is `primaryForeground` (white) in light mode, so it stays white on the grey page.
 
 ## Your message bubbles
 
-In a chat with one bot, your bubbles take the bot's colour, as calm as it is drawn, with white text. A light colour is darkened in small OKLCH lightness steps until white text reaches 3:1 contrast. In a group chat your bubbles are the neutral grey `chatUser`. Bot replies sit on `botBubble`, which is `muted` except on a computer in dark mode.
+In a chat with one bot, your bubbles take the bot's colour, as calm as it is drawn (`userBubbleColors`). The text goes by contrast, not by the colour's name, so custom colours follow it too, in light and dark. Where white has less than 3.5:1 on the avatar's colour, the fill stays that colour and the text is near-black (`DarkInk`, `#0B0B0F`): green, orange, cyan, yellow and grey, all over 5:1. Otherwise the text is white, and the fill is darkened in small OKLCH lightness steps only until white reaches 4.5:1: violet, blue and pink a little, brown and red not at all. Links, quoted passages and their buttons take the text's colour, and what stands behind selected and found words moves the fill away from it. In a group chat, and for a white bot or one with a photo, your bubbles are the neutral grey `chatUser`. Bot replies sit on `botBubble`, which is `muted` on a phone and white on a computer in light mode, and darker than `muted` in dark mode.
 
 ## Radii, spacing, elevation
 
@@ -92,7 +111,7 @@ Radii: 6 marks, 8 controls, 10 insets, 12 rows, 14 cards, 16 grouped settings, 1
 
 ## The computer's window
 
-The window is `rail` grey (`#E8E8EB` / `#0F0F0F`). Chats and Settings are each one split panel on it (`SplitPanel`): the left pane (the chat list, or the Settings sections), a 1 point line in `paneDivider` (`#E5E5E6` / `#262628`), and the right pane (the chat, or the section's page). The line can be dragged to resize the left pane from 220 to 420 points, never past 45% of the window; a double-click puts back the default (300 for the chat list, 290 for the sections), and Chats and Settings each remember their width. Collapsing the chat list leaves the right pane filling the panel; the Bots icon always brings it back. The list of boards collapses the same way, with the same button and shortcut, and the Boards icon brings it back. Each of the two lists keeps its own choice. Each Settings section has its icon (`SettingsPage.icon`) before its name, 16 with a gap of 10, in the name's colour, starting under the panel's title. A Settings page is centred in its pane (`SettingsPageWidth`): 990 wide when there is room, with the same space on its left and right; as the window narrows that space shrinks to 32 on each side, then the page shrinks to 480, and a pane narrower than that scrolls sideways. Its groups are outlined in `cardOutline` with no fill, rows parted by the same line. Panels (the split panel, a Coming soon page, the inspector) are `background` colour (`#F5F5F6` on a computer in light mode), 12 radius, no outline, 8 apart and 8 from the window's right and bottom edges (`Modifier.panel()`, `Nadi2Radius.panel`, `Nadi2Layout.panelGap`). The strip across the top is 44 tall (`WindowStrip`) and the icon bar 52 wide, icons only, each named in a tooltip.
+The window is `rail` grey (`#E5E5E8` / `#0F0F0F`). Chats and Settings are each one split panel on it (`SplitPanel`): the left pane (the chat list, or the Settings sections), a 1 point line in `paneDivider` (`#DEDEE0` / `#262628`), and the right pane (the chat, or the section's page). The line can be dragged to resize the left pane from 220 to 420 points, never past 45% of the window; a double-click puts back the default (300 for the chat list, 290 for the sections), and Chats and Settings each remember their width. Collapsing the chat list leaves the right pane filling the panel; the Bots icon always brings it back. The list of boards collapses the same way, with the same button and shortcut, and the Boards icon brings it back. Each of the two lists keeps its own choice. Each Settings section has its icon (`SettingsPage.icon`) before its name, 16 with a gap of 10, in the name's colour, starting under the panel's title. A Settings page is centred in its pane (`SettingsPageWidth`): 990 wide when there is room, with the same space on its left and right; as the window narrows that space shrinks to 32 on each side, then the page shrinks to 480, and a pane narrower than that scrolls sideways. Its groups are outlined in `cardOutline` with no fill, rows parted by the same line. Panels (the split panel, a Coming soon page, the inspector) are `background` colour (`#F3F3F5` on a computer in light mode), 12 radius, no outline, 8 apart and 8 from the window's right and bottom edges (`Modifier.panel()`, `Nadi2Radius.panel`, `Nadi2Layout.panelGap`). The strip across the top is 44 tall (`WindowStrip`) and the icon bar 52 wide, icons only, each named in a tooltip.
 
 ## Spaces and sections
 
@@ -123,6 +142,10 @@ On a computer a message's buttons stand beside its bubble while the pointer is o
 The last row of an open chat is always as high as the row for the bots at work (`workingRowHeight`), also while it says nothing. It is 6 points under the newest message (`WorkingGap`) and 12 over the message box, on every device, so 44 points stay free on a computer and 48 on touch. A reply being written and the saved one share one layout (`BotColumn`). `ChatFramesUiTest` looks at every frame of a reply, on a Mac's and an iPhone's size: whatever changes a row there must not move the others.
 
 A quoted passage in the composer (`CiteTextField`) is a chip in the bot's colour at 15%, 22 high on a computer and 26 on touch, its label on the words' own line. A press opens the passage over it, with Show in chat and Remove. In a sent bubble each passage is one line with the quote mark, opened by a press, and its comment stands under it.
+
+The model button (`ModelChip`) starts with the logo of the company that makes the bot's model, 14 on a computer and 16 on touch. Every row that names one model draws the same logo with `ModelLogo`: the model picker (16 on a computer, 20 on touch), backup models, model roles, an organization's models, the first steps and a phone's usage by model. Who runs the model or pays for it does not matter, so a model on Nadi Bot Credit or through OpenRouter has its maker's logo. `ModelMarks.ofModel` finds the maker as the web app does: by what is before the slash in the model's id (`anthropic/...`), else by the start of its label ("Anthropic: ..."), else by its provider. The label of a model on the person's own server does not count. The mark has its own colours, or `foreground` when it has none. Where the maker is not known or has no artwork, only the router is known, or the model is not known yet, the `Cpu` icon stands in the same room, so the button does not get wider when the logo comes.
+
+An account has a logo of its own (`accountLogo`, drawn by `AccountMark`): the coin for Nadi Bot Credit, else the provider's mark, OpenRouter's included, or its first letter. The coin stands for the account only, never for one model.
 
 The list for `/` and `@` (`ComposerPicker`) lies over the composer and is as wide. It never takes the focus. On a computer the row the keys or the pointer are on is white on blue; a phone lights none. `@` lists the bots of the chat's space with their avatars, and then the apps.
 

@@ -454,7 +454,7 @@ private fun WithBotModels(
         }
     }
     content(
-        { ModelChip(modelsState.modelName ?: stringResource(Res.string.bot_model), onClick = { picking = true }) },
+        { ModelChip(modelsState.modelName ?: stringResource(Res.string.bot_model), modelsState.shownModel, onClick = { picking = true }) },
         { if (picking) BotModelPicker(models, modelsState, row.name, ModelTarget.Main, onDismiss = { picking = false }, above = true, showShortcuts = true) },
         modelsState.notice.takeUnless { picking }?.text(),
         { picking = true },

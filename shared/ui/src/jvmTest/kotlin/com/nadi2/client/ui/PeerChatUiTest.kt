@@ -7,12 +7,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -44,6 +47,8 @@ import com.nadi2.client.ui.files.ImageViewerLayer
 import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.LocalImageViewerHost
 import com.nadi2.client.ui.pages.LocalOpenPage
+import com.nadi2.client.ui.theme.DesktopLightColors
+import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.http.HttpStatusCode
@@ -308,6 +313,20 @@ class PeerChatUiTest {
             wait(inside and hasText("Kettle notes"))
             val all = listOf(hasText("kettles.csv"), hasContentDescription("shelf.png"), hasText("RM 90"), hasText("Prices"), hasText("Small kettle"), hasText("Kettle notes"))
             if (!phone) for (part in all) onAllNodes(inside and part).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty(), part.description) }
+        }
+    }
+
+    /** What a text stands on: the first pixel of its box. */
+    private fun ComposeUiTest.under(text: String) = onNode(inside and hasText(text), useUnmergedTree = true).captureToImage().toPixelMap()[0, 0]
+
+    @Test
+    fun aFileInABubbleStandsOutFromIt() {
+        for ((phone, bubble) in listOf(false to Color.White, true to LightColors.muted)) runComposeUiTest {
+            show(chat(rich.take(1)), phone)
+            open("Message from Otto")
+            wait(inside and hasText("kettles.csv"))
+            assertEquals(bubble, under("Compare the kettles"))
+            assertEquals((if (phone) LightColors else DesktopLightColors).background, under("kettles.csv"))
         }
     }
 

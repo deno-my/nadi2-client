@@ -136,8 +136,8 @@ private fun donePage(done: String) = """
     <style>
       body { font: 16px/1.5 -apple-system, system-ui, sans-serif; display: grid; place-items: center;
              min-height: 90vh; margin: 0; color: #111214; background: #fff; }
-      @media (prefers-color-scheme: dark) { body { color: #f2f3f5; background: #141414; } }
-      p { color: #7c818a; }
+      p { color: #676c75; }
+      @media (prefers-color-scheme: dark) { body { color: #f2f3f5; background: #141414; } p { color: #8e939d; } }
     </style></head>
     <body><main><h1>You can go back to Nadi Bot</h1><p>$done</p></main></body></html>
 """.trimIndent()

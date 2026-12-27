@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.models.OPENAI_COMPATIBLE
 import com.nadi2.client.data.models.ProviderOffer
 import com.nadi2.client.data.organizations.NewOrganizationModel
@@ -42,6 +43,7 @@ import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.icon
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.modelLogo
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.org_apps_footer
 import com.nadi2.client.ui.resources.org_apps_people
@@ -111,6 +113,7 @@ internal fun ModelsPage(model: OrganizationSettings, state: OrganizationUi, orga
     val none = stringResource(Res.string.org_models_none)
     val remove = stringResource(Res.string.org_model_remove)
     val compatible = stringResource(Res.string.org_model_compatible)
+    val colors = Nadi2Theme.colors
     SettingsSection(stringResource(Res.string.org_models_title), footer = stringResource(Res.string.org_models_footer, organization)) {
         if (connections.isEmpty()) row(none)
         for (one in connections) {
@@ -118,7 +121,8 @@ internal fun ModelsPage(model: OrganizationSettings, state: OrganizationUi, orga
             val offer = state.offers?.firstOrNull { it.provider == one.provider }
             val provider = if (one.provider == OPENAI_COMPATIBLE) compatible else offer?.name ?: one.provider
             val what = offer?.models?.firstOrNull { it.id == one.modelId }?.label ?: one.modelId
-            row(name, icon = Nadi2Icons.Cpu, subtitle = "$provider, $what", trailing = SettingsTrailing.Custom {
+            val logo = modelLogo(ModelChoice(one.provider, one.modelId, what, recommended = false), colors)
+            row(name, icon = logo?.first ?: Nadi2Icons.Cpu, iconTint = logo?.second, subtitle = "$provider, $what", trailing = SettingsTrailing.Custom {
                 RowMenu(name, listOf(MenuItem(remove, Nadi2Icons.Trash2, destructive = true) { model.ask(OrganizationQuestion.RemoveModel(one)) }))
             })
         }

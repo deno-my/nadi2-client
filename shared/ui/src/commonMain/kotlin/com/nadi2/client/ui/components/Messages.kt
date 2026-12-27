@@ -25,10 +25,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.nadi2.client.data.thread.BotTag
+import com.nadi2.client.ui.LocalFindTint
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copy_code
@@ -106,6 +110,7 @@ fun DateSeparator(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun UnreadDivider(modifier: Modifier = Modifier) {
     val color = Nadi2Theme.colors.unread
+    val ink = Nadi2Theme.colors.link
     val said = stringResource(Res.string.chat_new_messages)
     Row(
         modifier.fillMaxWidth().padding(vertical = 6.dp).clearAndSetSemantics { contentDescription = said },
@@ -115,7 +120,7 @@ fun UnreadDivider(modifier: Modifier = Modifier) {
         HorizontalDivider(Modifier.weight(1f), thickness = 1.dp, color = color.copy(alpha = 0.5f))
         Text(
             stringResource(Res.string.chat_new).uppercase(),
-            color = color,
+            color = ink,
             style = Nadi2Theme.type.footnote.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp),
         )
         HorizontalDivider(Modifier.weight(1f), thickness = 1.dp, color = color.copy(alpha = 0.5f))
@@ -139,37 +144,41 @@ fun UserBubble(
     above: (@Composable () -> Unit)? = null,
 ) {
     val dimens = Nadi2Theme.dimens
+    val selection = LocalTextSelectionColors.current
+    val selected = remember(colors, selection) { colors.highlight?.let { TextSelectionColors(handleColor = selection.handleColor, backgroundColor = it) } ?: selection }
     BubbleSlot(dimens.userBubbleMaxFraction, atEnd = true, copyText, modifier) {
-        Column(
-            Modifier
-                .jumpRing()
-                .clip(RoundedCornerShape(Nadi2Radius.bubble))
-                .background(colors.background)
-                .padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            above?.invoke()
-            if (above == null || text.isNotBlank()) {
-                val words = remember(text, colors, tags) { withWebAddresses(text, colors.foreground, tags).placed(OWN_WORDS) }.findMarked(0)
-                val spot = rememberQuotable(words)
-                // A long one folds, such as a meeting's transcript. What is searched for in the chat must be seen.
-                var all by rememberSaveable(text) { mutableStateOf(false) }
-                var folds by remember(text) { mutableStateOf(false) }
-                val open = all || LocalFindMarks.current != null
-                Text(
-                    words, Modifier.quotable(spot), color = colors.foreground, style = Nadi2Theme.type.body,
-                    maxLines = if (open) Int.MAX_VALUE else FOLDED_LINES, overflow = TextOverflow.Ellipsis,
-                    inlineContent = namedBots(words, tags, colors.foreground, onOpenBot),
-                    onTextLayout = {
-                        spot?.layout = it
-                        if (!open) folds = it.hasVisualOverflow
-                    },
-                )
-                if (folds) Text(
-                    stringResource(if (all) Res.string.card_show_less else Res.string.chat_show_more),
-                    Modifier.clip(RoundedCornerShape(Nadi2Radius.mark)).clickable(role = Role.Button) { all = !all }.padding(vertical = Nadi2Spacing.xs),
-                    color = colors.foreground, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold),
-                )
+        CompositionLocalProvider(LocalTextSelectionColors provides selected, LocalFindTint provides colors.highlight) {
+            Column(
+                Modifier
+                    .jumpRing()
+                    .clip(RoundedCornerShape(Nadi2Radius.bubble))
+                    .background(colors.background)
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                above?.invoke()
+                if (above == null || text.isNotBlank()) {
+                    val words = remember(text, colors, tags) { withWebAddresses(text, colors.foreground, tags).placed(OWN_WORDS) }.findMarked(0)
+                    val spot = rememberQuotable(words)
+                    // A long one folds, such as a meeting's transcript. What is searched for in the chat must be seen.
+                    var all by rememberSaveable(text) { mutableStateOf(false) }
+                    var folds by remember(text) { mutableStateOf(false) }
+                    val open = all || LocalFindMarks.current != null
+                    Text(
+                        words, Modifier.quotable(spot), color = colors.foreground, style = Nadi2Theme.type.body,
+                        maxLines = if (open) Int.MAX_VALUE else FOLDED_LINES, overflow = TextOverflow.Ellipsis,
+                        inlineContent = namedBots(words, tags, colors.foreground, onOpenBot),
+                        onTextLayout = {
+                            spot?.layout = it
+                            if (!open) folds = it.hasVisualOverflow
+                        },
+                    )
+                    if (folds) Text(
+                        stringResource(if (all) Res.string.card_show_less else Res.string.chat_show_more),
+                        Modifier.clip(RoundedCornerShape(Nadi2Radius.mark)).clickable(role = Role.Button) { all = !all }.padding(vertical = Nadi2Spacing.xs),
+                        color = colors.foreground, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                }
             }
         }
     }

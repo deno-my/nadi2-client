@@ -580,6 +580,36 @@ fun main(args: Array<String>) {
             boardsShots(server, phone, dark, home = { destination -> Home(destination) }) { one ->
                 add(Shot(one.name, device, dark, { server.spacesServed.get() > 0 }, one.setup, one.interact, edgeToEdge = phone, window = if (phone) null else one.window) { if (one.malay) InMalay(one.content) else one.content() })
             }
+            if (!phone) for ((screen, chat) in listOf("full-list" to LIST_CHAT, "full-list-rich" to LIST_RICH_CHAT)) add(
+                Shot(screen, device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.thread = chat.json() }, {}, window = LAPTOP_WINDOW) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
+            )
+            add(
+                Shot("model-logo", device, dark, { loaded() && server.threadsServed.get() > 0 }, {
+                    server.fullList()
+                    server.thread = LIST_CHAT.json()
+                    server.bots.computeIfPresent(FakeBots.TRAVEL) { _, bot -> bot.copy(modelProvider = "deepseek", modelId = "deepseek-v4") }
+                }, {}, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
+            )
+            for ((screen, open) in listOf("credit-logo" to false, "credit-picker" to true)) add(
+                Shot(screen, device, dark, { loaded() && server.threadsServed.get() > 0 }, {
+                    server.fullList()
+                    server.thread = LIST_CHAT.json()
+                    server.bots.computeIfPresent(FakeBots.TRAVEL) { _, bot -> bot.copy(modelProvider = "anthropic", modelId = "claude-sonnet-5-5") }
+                }, { if (open) it.pressNamed("Model: ") }, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
+            )
+            add(
+                Shot("two-bots", device, dark, { loaded() && server.threadsServed.get() > 0 }, {
+                    server.fullList()
+                    server.thread = TWO_BOTS_CHAT.json()
+                    server.peerHistory = TWO_BOTS_HISTORY
+                }, { it.pressNamed("Messaged Researcher") }, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
+            )
+            if (!phone) add(
+                Shot("own-bubble-selected", device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.thread = LIST_CHAT.json() }, { it.selectIn("Yes please, for four.", points = 130f) }, window = LAPTOP_WINDOW) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
+            )
+            for ((name, bot) in OWN_BUBBLE_BOTS) add(
+                Shot("own-bubble-$name", device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.thread = ownBubbles(bot).json() }, {}, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = bot)) },
+            )
             spaceOrganizationShots(server, phone, dark, home = { start, destination ->
                 if (phone) Home(destination, start = start) else WithComputer(remember { readyComputer() }) { Home(destination, start = start) }
             }) { one ->
@@ -673,6 +703,8 @@ fun main(args: Array<String>) {
             }
             fun listShot(screen: String, interact: (ImageComposeScene) -> Unit = {}) =
                 shot(screen, ready = loaded, setup = putAway, interact = interact) { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.NADI)) }
+            // A computer's window too narrow for two panes has the phone's list, with its round buttons and Search pill.
+            if (!phone) add(Shot("chatlist-narrow", device, dark, loaded, {}, {}, window = 560 to 800) { Home() })
             listShot("list-menu") { scene -> scene.openRowMenu("Writer", touch = phone) }
             listShot("list-snooze") { scene ->
                 scene.openRowMenu("Writer", touch = phone)
@@ -908,7 +940,7 @@ fun main(args: Array<String>) {
                 server.bots.computeIfPresent(FakeBots.TRAVEL) { _, bot ->
                     bot.copy(
                         modelProvider = "anthropic", modelId = "claude-opus-5-5",
-                        backups = listOf("""{"provider":"anthropic","modelId":"gemini-3-pro","thinkingLevel":"low"}""", """{"provider":"anthropic","modelId":"claude-haiku-5-5","thinkingLevel":"off"}"""),
+                        backups = listOf("""{"provider":"openrouter","modelId":"google/gemini-3-pro","thinkingLevel":"low"}""", """{"provider":"anthropic","modelId":"claude-haiku-5-5","thinkingLevel":"off"}"""),
                     )
                 }
                 Unit

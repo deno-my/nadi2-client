@@ -73,8 +73,8 @@ object MacMenus {
         }
     }
 
-    /** The icon in the menu bar: [icon] is a PNG of which only the shape counts, [title] stands beside it. */
-    fun statusItem(icon: ByteArray, title: String, lines: List<MacMenuLine>) = onMain {
+    /** The icon in the menu bar: [icon] is a PNG for each scale of screen, of which only the shape counts; [title] stands beside it. */
+    fun statusItem(icon: List<ByteArray>, title: String, lines: List<MacMenuLine>) = onMain {
         val status = status ?: send(o.objc_msgSend(send(cls("NSStatusBar"), "systemStatusBar"), sel("statusItemWithLength:"), VARIABLE_LENGTH), "retain")?.also {
             status = it
             val button = send(it, "button")
@@ -130,7 +130,7 @@ object MacMenus {
         send(entry, "setTag:", Pointer(tag))
         send(entry, "setTarget:", target)
         o.objc_msgSend(entry, sel("setEnabled:"), if (line.enabled) 1 else 0)
-        line.picture?.let { send(entry, "setImage:", image(it)) }
+        line.picture?.let { send(entry, "setImage:", image(listOf(it))) }
         line.spoken?.let { send(entry, "setAccessibilityLabel:", string(it)) }
         if (line.marked) {
             // Badges came with macOS 14.
@@ -145,9 +145,15 @@ object MacMenus {
         actions.remove(Pointer.nativeValue(send(entry, "tag")))
     }
 
-    private fun image(png: ByteArray): Pointer? {
-        val data = o.objc_msgSend(cls("NSData"), sel("dataWithBytes:length:"), Memory(png.size.toLong()).apply { write(0, png, 0, png.size) }, png.size.toLong())
-        val image = send(send(send(cls("NSImage"), "alloc"), "initWithData:", data), "autorelease")
+    /** One picture, [PICTURE_POINTS] a side, from [pngs] of it in different pixel sizes. AppKit draws the one that suits the screen. */
+    internal fun image(pngs: List<ByteArray>): Pointer? {
+        val image = send(send(send(cls("NSImage"), "alloc"), "init"), "autorelease")
+        for (png in pngs) {
+            val data = o.objc_msgSend(cls("NSData"), sel("dataWithBytes:length:"), Memory(png.size.toLong()).apply { write(0, png, 0, png.size) }, png.size.toLong())
+            val drawn = send(cls("NSBitmapImageRep"), "imageRepWithData:", data) ?: continue
+            o.objc_msgSend(drawn, sel("setSize:"), NSPoint.ByValue(PICTURE_POINTS, PICTURE_POINTS))
+            send(image, "addRepresentation:", drawn)
+        }
         o.objc_msgSend(image, sel("setSize:"), NSPoint.ByValue(PICTURE_POINTS, PICTURE_POINTS))
         return image
     }

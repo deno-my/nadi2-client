@@ -70,7 +70,6 @@ import com.nadi2.client.data.billing.UsageBot
 import com.nadi2.client.data.billing.UsageModel
 import com.nadi2.client.data.billing.UsagePoint
 import com.nadi2.client.data.billing.UsageRange
-import com.nadi2.client.data.bots.ModelAccount
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.bots.nameOf
@@ -582,7 +581,7 @@ private fun PhoneBreakdown(usage: Usage, catalog: ModelCatalog?) {
             else if (byBot) for ((name, detail, cost) in bots) row(name, subtitle = detail, trailing = SettingsTrailing.Value(cost))
             else models.forEachIndexed { index, (name, detail, cost) ->
                 val id = usage.models[index].id
-                row(name, subtitle = detail, trailing = SettingsTrailing.Value(cost), leading = { ProviderTile(if (id.hosted) ModelAccount.CREDIT else id.provider, id.providerName(catalog), 32.dp) })
+                row(name, subtitle = detail, trailing = SettingsTrailing.Value(cost), leading = { ModelTile((catalog ?: ModelCatalog.EMPTY).choiceOf(id.provider, id.model), 32.dp) })
             }
         }
     }

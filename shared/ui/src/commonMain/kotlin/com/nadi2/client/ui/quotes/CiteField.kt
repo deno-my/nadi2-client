@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -87,6 +88,7 @@ import com.nadi2.client.ui.resources.quote_count
 import com.nadi2.client.ui.resources.quote_remove
 import com.nadi2.client.ui.resources.quote_show_in_chat
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.theme.readableOn
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -378,6 +380,9 @@ private fun ChipOverlay(
     val width = with(density) { (sizer.widthPx(chip) - 2 * marginPx).toDp() }
     val labelWidth = with(density) { sizer.labelWidthPx(chip).toDp() }
     val shape = RoundedCornerShape(6.dp)
+    val fill = tint.copy(alpha = if (open) 0.26f else 0.15f)
+    // A bright bot colour is lost as an icon on its own pale tint.
+    val mark = remember(tint, fill, colors) { readableOn(tint, fill.compositeOver(colors.composerFill), colors.foreground) }
     val said = stringResource(Res.string.quote_chip, passage.text)
     val remove = stringResource(Res.string.chat_remove_quote)
     Box(Modifier.offset { IntOffset(x, y) }) {
@@ -386,14 +391,14 @@ private fun ChipOverlay(
                 .width(width)
                 .height(metrics.height)
                 .clip(shape)
-                .background(tint.copy(alpha = if (open) 0.26f else 0.15f))
+                .background(fill)
                 .pointerHoverIcon(PointerIcon.Hand)
                 .clickable(role = Role.Button, onClickLabel = stringResource(Res.string.quote_chip_open), onClick = onOpen)
                 .semantics { contentDescription = said }
                 .padding(start = metrics.padStart, end = metrics.padEnd),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Nadi2Icon(Nadi2Icons.Quote, metrics.icon, tint)
+            Nadi2Icon(Nadi2Icons.Quote, metrics.icon, mark)
             Box(Modifier.width(metrics.gap))
             BasicText(
                 chipLabel(passage), Modifier.width(labelWidth),

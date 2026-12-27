@@ -261,7 +261,7 @@ fun FileCard(
         modifier
             .widthIn(min = 220.dp, max = 300.dp)
             .clip(shape)
-            .background(colors.card)
+            .background(colors.fileCard)
             .hairline(colors.border, shape)
             .then(
                 if (usable) {

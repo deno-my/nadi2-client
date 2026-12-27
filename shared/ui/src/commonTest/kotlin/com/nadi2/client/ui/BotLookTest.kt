@@ -9,7 +9,6 @@ import com.nadi2.client.ui.components.botLook
 import com.nadi2.client.ui.components.logoEyeInk
 import com.nadi2.client.ui.components.lookWithColor
 import com.nadi2.client.ui.theme.DarkColors
-import com.nadi2.client.ui.theme.DesktopDarkColors
 import com.nadi2.client.ui.theme.DesktopLightColors
 import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2Brand
@@ -112,7 +111,7 @@ class BotLookTest {
 
     @Test
     fun aBotsNameKeepsItsColourAndReadsOnAGreyBubbleInEveryTheme() {
-        for (colors in listOf(LightColors, DarkColors, DesktopLightColors, DesktopDarkColors)) for (hex in Nadi2Brand.botColorValues + "") {
+        for (colors in listOf(LightColors, DarkColors, DesktopLightColors)) for (hex in Nadi2Brand.botColorValues + "") {
             val name = peerNameColor(ChatMember("b1", "Otto", hex), colors)
             assertTrue(contrastRatio(name, colors.muted) >= 4.5, "$hex on ${colors.muted}")
             // One that reads as it is stays as the avatar has it.

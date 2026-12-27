@@ -125,7 +125,7 @@ private fun PinnedChat(row: ChatRow, selected: Boolean, avatar: Dp, width: Dp, m
                 row.name,
                 Modifier.weight(1f, fill = false),
                 color = colors.foreground,
-                style = if (desktop) type.caption else type.secondary.copy(fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal),
+                style = if (desktop) type.secondary else type.secondary.copy(fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
