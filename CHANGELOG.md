@@ -87,7 +87,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Edit bot has the history of its instructions: when and why each version changed, its words, and Restore. When they were changed elsewhere, Reload brings the new ones in.
 - A bot's profile shows what it remembers, to read, change, download or delete, and the built-in tools it goes without. Edit also has what other bots read about it.
 - A bot's profile has its switches: daily check-ins, short texts, reading replies aloud, a computer of its own, managing other bots, talking across Spaces, one chat for all or one for each member, and speaking in meetings.
-- A bot's profile shows its email address, with Copy, or claims one: the name is suggested from the bot's own, and what is wrong with a name is said at once.
+- A bot's profile shows its email address, with Copy, once it has one. Ask the bot in chat to set one up.
 - With "Open links without asking" off in Settings, a link in a chat that leaves Nadi Bot asks first and shows where it really leads. Always open trusts its site. The switch is the account's, and on to start with.
 - Read aloud, in a message's menu, reads a bot's message in its voice on a Mac and an iPhone, with a button under it to stop.
 - A skill you taught a bot shows as a card to change, save, try once or put in a routine, and a ready-made skill installs from its card. A tool server a bot asks for is approved in the chat, and a bot that needs you at its computer shows its screen, with I'm done and Skip.

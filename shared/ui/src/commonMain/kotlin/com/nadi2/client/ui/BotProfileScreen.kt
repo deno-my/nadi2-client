@@ -161,7 +161,7 @@ fun BotProfilePane(
     val viewModel = viewModel(key = "bot-profile-$botId") { BotProfileViewModel(repository, botId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val models = viewModel(key = "bot-models-$botId") { BotModelsViewModel(repository, botId) }
-    val email = state.profile?.let { bot -> viewModel(key = "bot-email-$botId") { BotEmailViewModel(repository, botId, bot.name) } }
+    val email = viewModel(key = "bot-email-$botId") { BotEmailViewModel(repository, botId) }
     val modelsState by models.state.collectAsStateWithLifecycle()
     var voices by remember(botId) { mutableStateOf(emptyList<VoiceOption>()) }
     LaunchedEffect(botId, readVoices != null) { voices = readVoices?.invoke().orEmpty() }
@@ -265,7 +265,7 @@ fun BotProfilePane(
                 BotAccessSection(people, bot, spaceName, onOwnComputer = { viewModel.setSwitch(BotSwitch.OWN_COMPUTER, true, onSaved = people::load) }.takeIf { ServerRoute.BOT_SWITCHES in routes })
             }
         },
-        email = email?.let { { BotEmailSection(it) } },
+        email = { BotEmailSection(email) },
         memory = if (ServerRoute.MEMORY !in routes) null else ({
             val private = state.profile?.settings?.privateChats == true
             val openNote = { from: MemoryViewModel, own: Boolean ->
@@ -356,7 +356,7 @@ fun BotProfileContent(
     apps: (@Composable () -> Unit)? = null,
     /** Who can use the bot; null for someone who may not choose that. */
     access: (@Composable () -> Unit)? = null,
-    /** The Email address section, which puts its own label and hides where the bot can have none. */
+    /** The Email address section, which puts its own label and hides while the bot has none. */
     email: (@Composable () -> Unit)? = null,
     /** What the bot remembers, which puts its own labels and hides while there is nothing. */
     memory: (@Composable () -> Unit)? = null,
