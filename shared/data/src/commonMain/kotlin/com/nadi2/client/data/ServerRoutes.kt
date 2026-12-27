@@ -180,6 +180,13 @@ enum class ServerRoute(val method: String, val path: String) {
     /** A server with it also takes the answer to a bot's call, or that it is declined. */
     CALL_PUSH("POST", "/notifications/calls"),
 
+    // Boards
+    /** A server with it also gives a board's items and what they are linked with. */
+    BOARDS("GET", "/collections"),
+
+    /** A server with it also changes and deletes boards and their items, and pins a board. */
+    MAKE_BOARD("POST", "/collections"),
+
     // Import
     /** A server with it also makes the bots, and says what is left to set up. */
     IMPORT_BOTS("POST", "/bots/import/preview"),

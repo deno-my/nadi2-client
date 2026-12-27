@@ -14,6 +14,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.writeStringUtf8
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -148,6 +149,22 @@ class ChatListTest {
             runCurrent()
             assertEquals(next == "running", store.working(), next)
         }
+        store.stop()
+    }
+
+    @Test
+    fun aChangeOfABoardOrAPinIsPassedOn() = runTest {
+        val (store, events) = liveStore { spacesWith("idle") }
+        var heard = 0
+        backgroundScope.launch { store.boardChanges.collect { heard++ } }
+        store.start()
+        runCurrent()
+        assertEquals(0, heard, "the first connection is no change")
+        for (type in listOf("collections", "pins", "runs", "somethingNew")) {
+            events.writeStringUtf8("data: {\"type\":\"$type\"}\n\n")
+            runCurrent()
+        }
+        assertEquals(2, heard)
         store.stop()
     }
 

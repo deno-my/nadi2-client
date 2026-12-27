@@ -1,0 +1,335 @@
+package com.nadi2.client.data.boards
+
+import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.map
+import com.nadi2.client.data.offline.KeptValue
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.builtins.ListSerializer
+
+/** The items of a board as the server last gave them. */
+data class BoardItems(
+    val items: List<BoardItem> = emptyList(),
+    /** The server has answered; until then they are the ones the device keeps. */
+    val loaded: Boolean = false,
+    /** Why they could not be read the last time. */
+    val error: Nadi2Error? = null,
+)
+
+/** What the person changed in an item that the server does not have yet. It stays until it is saved or let go. */
+data class UnsavedItem(
+    val boardId: String,
+    /** For a new item an id of the app's own, until the server has given it one. */
+    val itemId: String,
+    val change: ItemChange,
+    /** The item as it was, also when the server has none any more; null for a new one. */
+    val before: BoardItem?,
+    /** Why the last try failed; null while it is being saved. */
+    val error: Nadi2Error? = null,
+) {
+    val isNew: Boolean get() = before == null
+}
+
+data class BoardsState(
+    /** The pinned ones first, in the order of the pins, then the last changed. */
+    val boards: List<Board> = emptyList(),
+    /** The server has answered; until then these are the ones the device keeps. */
+    val loaded: Boolean = false,
+    /** The server has no boards yet. */
+    val unavailable: Boolean = false,
+    /** Why the boards could not be read the last time. */
+    val error: Nadi2Error? = null,
+    val items: Map<String, BoardItems> = emptyMap(),
+    /** What each item is linked with, by the item's id, once it was asked for. */
+    val links: Map<String, List<ItemLink>> = emptyMap(),
+    val unsaved: List<UnsavedItem> = emptyList(),
+    /** The boards the server refused this person's changes to. */
+    val readOnly: Set<String> = emptySet(),
+    /** The ids the server gave new items, by the ones they had here. */
+    private val given: Map<String, String> = emptyMap(),
+) {
+    fun board(id: String?): Board? = boards.firstOrNull { it.id == id }
+
+    /** The items of a board with the person's own changes, the last changed first. */
+    fun itemsOf(boardId: String): List<BoardItem> {
+        val saved = items[boardId]?.items.orEmpty()
+        val mine = unsaved.filter { it.boardId == boardId }
+        if (mine.isEmpty()) return saved
+        val byId = saved.associateBy { it.id }
+        val changed = mine.asReversed().map { it.change.on(byId[it.itemId] ?: it.before ?: BoardItem(it.itemId, boardId)) }
+        val ids = changed.map { it.id }.toSet()
+        return changed + saved.filterNot { it.id in ids }
+    }
+
+    fun item(boardId: String, itemId: String): BoardItem? = idOf(itemId).let { id -> itemsOf(boardId).firstOrNull { it.id == id } }
+
+    /** The id an item has now: the server's, once a new one was saved. */
+    fun idOf(itemId: String): String = given[itemId] ?: itemId
+
+    fun unsaved(itemId: String): UnsavedItem? = idOf(itemId).let { id -> unsaved.firstOrNull { it.itemId == id } }
+
+    /** The board has more items than the server gives: only the latest are here. */
+    fun isCut(boardId: String): Boolean = items[boardId]?.items.orEmpty().size >= BoardsApi.MAX_ITEMS
+
+    internal fun gave(own: String, id: String) = copy(given = given + (own to id))
+}
+
+/** What came of saving the columns of a board. */
+sealed interface ColumnsSaved {
+    data object Done : ColumnsSaved
+
+    /** They were changed elsewhere since the person began: nothing was saved. [board] is how it is now. */
+    data class ChangedElsewhere(val board: Board) : ColumnsSaved
+
+    data class Failed(val error: Nadi2Error) : ColumnsSaved
+}
+
+/**
+ * The boards of one Space. What the person changes in an item shows at once. When it cannot be
+ * saved it stays as they typed it, with the reason, until they try again or let it go.
+ *
+ * @param kept Where the device keeps an answer of this Space by its name, to show without a connection.
+ */
+class BoardsStore(private val api: BoardsApi, private val kept: ((name: String) -> KeptValue)? = null) {
+    private val mutableState = MutableStateFlow(BoardsState())
+    val state: StateFlow<BoardsState> = mutableState.asStateFlow()
+
+    /** Reads and changes go one after the other, so an old answer never undoes a change. */
+    private val lock = Mutex()
+    private var newItems = 0
+
+    /** Shows the boards the device keeps until the server has given them. */
+    suspend fun showKept() {
+        val boards = kept?.invoke(BOARDS)?.read(ListSerializer(Board.serializer())) ?: return
+        mutableState.update { if (it.loaded || it.unavailable) it else it.copy(boards = boards) }
+    }
+
+    /** Reads the boards again. A list that cannot be read keeps what it showed. */
+    suspend fun load() = lock.withLock { readBoards() }
+
+    private suspend fun readBoards() = coroutineScope {
+        val pins = async { api.pinned() }
+        when (val read = api.list()) {
+            is Nadi2Result.Success -> {
+                val order = (pins.await() as? Nadi2Result.Success)?.value
+                mutableState.update { s ->
+                    val boards = read.value.filter { it.archivedAt == null }.map { if (order == null) it else it.copy(pinned = it.id in order) }
+                    s.copy(boards = boards.pinnedFirst(order), loaded = true, unavailable = false, error = null)
+                }
+                keepBoards()
+            }
+            is Nadi2Result.Failure -> {
+                pins.cancel()
+                val missing = (read.error as? Nadi2Error.Http)?.status == 404
+                mutableState.update { it.copy(unavailable = missing, error = read.error, boards = if (missing) emptyList() else it.boards) }
+            }
+        }
+    }
+
+    private fun List<Board>.pinnedFirst(order: List<String>?): List<Board> {
+        val (pinned, others) = partition { it.pinned == true }
+        return (if (order == null) pinned else pinned.sortedBy { order.indexOf(it.id) }) + others
+    }
+
+    private fun keepBoards() = kept?.invoke(BOARDS)?.keep(ListSerializer(Board.serializer()), state.value.boards)
+
+    /** Shows the items the device keeps of a board, and then the server's. */
+    suspend fun loadItems(boardId: String) {
+        if (state.value.items[boardId] == null) {
+            val items = kept?.invoke(boardId)?.read(ListSerializer(BoardItem.serializer()))
+            if (items != null) mutableState.update { if (it.items[boardId] == null) it.copy(items = it.items + (boardId to BoardItems(items))) else it }
+        }
+        lock.withLock { readItems(boardId) }
+    }
+
+    private suspend fun readItems(boardId: String) {
+        val read = api.items(boardId)
+        mutableState.update { s ->
+            val before = s.items[boardId] ?: BoardItems()
+            s.copy(
+                items = s.items + (boardId to when (read) {
+                    is Nadi2Result.Success -> BoardItems(read.value.filter { it.archivedAt == null }, loaded = true)
+                    is Nadi2Result.Failure -> before.copy(error = read.error)
+                }),
+            )
+        }
+        if (read is Nadi2Result.Success) keepItems(boardId)
+    }
+
+    private fun keepItems(boardId: String) = kept?.invoke(boardId)?.keep(ListSerializer(BoardItem.serializer()), state.value.items[boardId]?.items.orEmpty())
+
+    /** Reads what the item is linked with. What was read before stays when it fails. */
+    suspend fun loadLinks(boardId: String, itemId: String) {
+        val id = state.value.idOf(itemId)
+        if (state.value.unsaved(id)?.isNew == true) return
+        val read = api.links(boardId, id)
+        if (read is Nadi2Result.Success) mutableState.update { it.copy(links = it.links + (id to read.value)) }
+    }
+
+    suspend fun create(board: NewBoard): Nadi2Result<Board> = lock.withLock {
+        api.create(board).also { made ->
+            if (made is Nadi2Result.Success) {
+                mutableState.update { s ->
+                    val (pinned, others) = s.boards.filterNot { it.id == made.value.id }.partition { it.pinned == true }
+                    s.copy(boards = pinned + made.value.copy(count = made.value.count ?: 0) + others, items = s.items + (made.value.id to BoardItems(loaded = true)))
+                }
+                keepBoards()
+            }
+        }
+    }
+
+    suspend fun rename(boardId: String, name: String): Nadi2Result<Unit> = lock.withLock {
+        changed(boardId, api.rename(boardId, name.trim())).map { }
+    }
+
+    /** Saves the columns of [draft], unless they are not the ones it began with any more. */
+    suspend fun saveColumns(boardId: String, draft: ColumnsDraft): ColumnsSaved = lock.withLock {
+        when (val now = api.get(boardId)) {
+            is Nadi2Result.Failure -> ColumnsSaved.Failed(now.error)
+            is Nadi2Result.Success -> {
+                if (now.value.columns != draft.before) {
+                    show(now.value)
+                    return@withLock ColumnsSaved.ChangedElsewhere(now.value)
+                }
+                when (val saved = changed(boardId, api.saveColumns(boardId, draft.toSave()))) {
+                    is Nadi2Result.Success -> ColumnsSaved.Done
+                    is Nadi2Result.Failure -> ColumnsSaved.Failed(saved.error)
+                }
+            }
+        }
+    }
+
+    private fun changed(boardId: String, answer: Nadi2Result<Board>): Nadi2Result<Board> {
+        if (answer is Nadi2Result.Success) show(answer.value) else if (answer is Nadi2Result.Failure) refused(boardId, answer.error)
+        return answer
+    }
+
+    /** The server leaves out of some answers how many items there are and whether it is pinned. */
+    private fun show(board: Board) {
+        mutableState.update { s -> s.copy(boards = s.boards.map { if (it.id == board.id) board.copy(count = board.count ?: it.count, pinned = board.pinned ?: it.pinned) else it }) }
+        keepBoards()
+    }
+
+    /** Pins a board or takes its pin off; it shows at once and is put back when the server refuses. */
+    suspend fun setPinned(boardId: String, pinned: Boolean): Nadi2Result<Unit> = lock.withLock {
+        val before = state.value.boards
+        mutableState.update { s ->
+            val board = s.board(boardId)?.copy(pinned = pinned) ?: return@update s
+            val (first, others) = (s.boards.filterNot { it.id == boardId }).partition { it.pinned == true }
+            s.copy(boards = first + board + others)
+        }
+        val sent = api.setPinned(boardId, pinned)
+        if (sent is Nadi2Result.Failure) mutableState.update { it.copy(boards = before) } else keepBoards()
+        sent
+    }
+
+    suspend fun remove(boardId: String): Nadi2Result<Unit> = lock.withLock {
+        api.archive(boardId).also { sent ->
+            if (sent is Nadi2Result.Success) {
+                mutableState.update { s -> s.copy(boards = s.boards.filterNot { it.id == boardId }, items = s.items - boardId, unsaved = s.unsaved.filterNot { it.boardId == boardId }) }
+                keepBoards()
+                keepItems(boardId)
+            } else if (sent is Nadi2Result.Failure) {
+                refused(boardId, sent.error)
+            }
+        }
+    }
+
+    /** Adds an item with what [change] says and answers the id it has here at once; [send] saves it. */
+    fun addItem(boardId: String, change: ItemChange): String {
+        val id = "$OWN${++newItems}"
+        mutableState.update { it.copy(unsaved = it.unsaved + UnsavedItem(boardId, id, change, before = null)) }
+        return id
+    }
+
+    /** Changes an item here at once; [send] saves it. Changes not saved yet go together. */
+    fun changeItem(boardId: String, itemId: String, change: ItemChange) = mutableState.update { s ->
+        val id = s.idOf(itemId)
+        val waiting = s.unsaved(id)
+        if (waiting != null) {
+            s.copy(unsaved = s.unsaved.map { if (it === waiting) it.copy(change = it.change.then(change), error = null) else it })
+        } else {
+            val item = s.items[boardId]?.items?.firstOrNull { it.id == id } ?: return@update s
+            s.copy(unsaved = s.unsaved + UnsavedItem(boardId, id, change, before = item))
+        }
+    }
+
+    /** Saves what was changed in an item, or tries again. Returns whether the server has it all. */
+    suspend fun send(itemId: String): Boolean = lock.withLock { sendAll(itemId) }
+
+    /** Until nothing is left: more may be changed while a change is on its way. */
+    private suspend fun sendAll(itemId: String): Boolean {
+        while (true) {
+            val waiting = state.value.unsaved(itemId) ?: return true
+            if (waiting.error != null) setError(waiting.itemId, null)
+            when (val sent = api.save(waiting.boardId, waiting.itemId.takeUnless { waiting.isNew }, waiting.change)) {
+                is Nadi2Result.Success -> saved(waiting, sent.value)
+                is Nadi2Result.Failure -> {
+                    setError(waiting.itemId, sent.error)
+                    refused(waiting.boardId, sent.error)
+                    return false
+                }
+            }
+        }
+    }
+
+    private fun setError(itemId: String, error: Nadi2Error?) = mutableState.update { s -> s.copy(unsaved = s.unsaved.map { if (it.itemId == itemId) it.copy(error = error) else it }) }
+
+    private fun saved(sent: UnsavedItem, item: BoardItem) {
+        mutableState.update { s ->
+            val before = s.items[sent.boardId] ?: BoardItems()
+            // What was changed while this was on its way is still to be saved, to the item the server now has.
+            val rest = s.unsaved.mapNotNull { if (it.itemId != sent.itemId) it else it.copy(itemId = item.id, before = item).takeIf { left -> left.change != sent.change } }
+            s.copy(
+                items = s.items + (sent.boardId to before.copy(items = listOf(item) + before.items.filterNot { it.id == item.id })),
+                boards = if (sent.isNew) s.boards.map { if (it.id == sent.boardId) it.copy(count = (it.count ?: 0) + 1) else it } else s.boards,
+                unsaved = rest,
+                links = if (sent.change.links.isEmpty()) s.links else s.links + (item.id to sent.change.on(BoardItem(item.id, item.boardId, links = s.links[item.id])).links.orEmpty()),
+            ).let { if (sent.isNew) it.gave(sent.itemId, item.id) else it }
+        }
+        keepItems(sent.boardId)
+    }
+
+    /** Lets go of what could not be saved: the item is as the server has it, and a new one is gone. */
+    fun discard(itemId: String) = mutableState.update { s -> s.idOf(itemId).let { id -> s.copy(unsaved = s.unsaved.filterNot { it.itemId == id }) } }
+
+    suspend fun removeItem(boardId: String, itemId: String): Nadi2Result<Unit> = lock.withLock {
+        val id = state.value.idOf(itemId)
+        if (state.value.unsaved(id)?.isNew == true) {
+            discard(id)
+            return@withLock Nadi2Result.Success(Unit)
+        }
+        api.archiveItem(boardId, id).also { sent ->
+            if (sent is Nadi2Result.Success) {
+                mutableState.update { s ->
+                    val items = s.items[boardId] ?: BoardItems()
+                    s.copy(
+                        items = s.items + (boardId to items.copy(items = items.items.filterNot { it.id == id })),
+                        boards = s.boards.map { if (it.id == boardId) it.copy(count = it.count?.let { n -> (n - 1).coerceAtLeast(0) }) else it },
+                        unsaved = s.unsaved.filterNot { it.itemId == id },
+                    )
+                }
+                keepItems(boardId)
+            } else if (sent is Nadi2Result.Failure) {
+                refused(boardId, sent.error)
+            }
+        }
+    }
+
+    /** Rights the person does not have are not offered again. */
+    private fun refused(boardId: String, error: Nadi2Error) {
+        if ((error as? Nadi2Error.Http)?.status == 403) mutableState.update { it.copy(readOnly = it.readOnly + boardId) }
+    }
+
+    private companion object {
+        const val BOARDS = "all"
+        const val OWN = "new-"
+    }
+}
