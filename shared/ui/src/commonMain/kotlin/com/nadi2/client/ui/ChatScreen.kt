@@ -448,14 +448,14 @@ fun ChatScreen(
         quoteNotice = null
         val asked = if (sideChats == null) null else sideChatQuestion(draft.text.text.toString())
         if (asked != null) {
-            startSideChat(outgoingText(asked, draft.skills, draft.apps))
+            startSideChat(outgoingText(asked, draft.skills, draft.apps, bots = draft.bots.tags.map { it.bot }))
             if (asked.isEmpty()) draft.text.clearText()
             return@send
         }
         val cited = draft.cites.serialise(draft.text.text)
         val about = citingMessage(cited.text, draft.pages, store.state.value.messages, draft.quote, quotesPassages = cited.quotes.isNotEmpty())
-        val outgoing = outgoingText(about.text, draft.skills, draft.apps, cited.quotes.mapNotNull { it.comment })
-        if (store.send(outgoing.text, about.reply, outgoing.connectionIds, cited.quotes)) {
+        val outgoing = outgoingText(about.text, draft.skills, draft.apps, cited.quotes.mapNotNull { it.comment }, draft.bots.tags.map { it.bot })
+        if (store.send(outgoing.text, about.reply, outgoing.connectionIds, cited.quotes, outgoing.botIds)) {
             haptics.perform(HapticMoment.IMPACT)
             draft.sent()
         }
@@ -464,8 +464,10 @@ fun ChatScreen(
     val send: () -> Unit = { if (dictation?.active == true) dictation.finish(sendNow) else sendNow() }
     // A bot at work would read it as words added to what it is doing.
     val compacts = !header.group && readOnlyBanner == null && !state.working
-    val allOffers = remember(offers, compacts, sideChats) {
+    val allOffers = remember(offers, compacts, sideChats, knownBots, header.group, header.members, state.members) {
         offers.copy(
+            bots = knownBots,
+            memberIds = if (header.group) state.members.ifEmpty { header.members }.mapTo(HashSet()) { it.botId } else emptySet(),
             actions = listOfNotNull(SlashAction.COMPACT.takeIf { compacts }) + offers.actions + listOfNotNull(SlashAction.SIDE_CHAT.takeIf { sideChats != null }),
             onAction = {
                 when (it) {

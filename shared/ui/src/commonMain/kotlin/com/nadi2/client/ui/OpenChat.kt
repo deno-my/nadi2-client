@@ -35,6 +35,7 @@ import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.apps.AppsApi
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.bots.BotRepository
@@ -181,7 +182,7 @@ internal fun OpenChat(
         val appCards = LocalAppCards.current
         val offers = if (readOnlyBanner != null) ComposerOffers() else rememberComposerOffers(
             remember { ChatApi(session.appTransport { row.spaceId }) }.takeIf { ServerRoute.SKILLS in routes },
-            appCards?.model, row.target.botId,
+            appCards?.model, remember { AppsApi(session.appTransport { row.spaceId }) }, row.target.botId,
             actions = if (onSlashAction == null) emptyList() else SlashAction.entries.filter {
                 // The chat adds Compact and Side chat itself where it has them.
                 it != SlashAction.COMPACT && it != SlashAction.SIDE_CHAT && (it != SlashAction.CHAT_SETTINGS || row.kind == ChatRow.Kind.BOT)
@@ -408,7 +409,7 @@ private fun SideChatPane(
     LaunchedEffect(store) {
         open.question?.let {
             host.asked()
-            store.send(it.text, connectionIds = it.connectionIds)
+            store.send(it.text, connectionIds = it.connectionIds, botIds = it.botIds)
         }
         // Its line under the message shows the first question, once the server has that.
         store.state.first { it.sideChatStart() != null }

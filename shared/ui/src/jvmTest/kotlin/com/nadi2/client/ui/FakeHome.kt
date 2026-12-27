@@ -41,7 +41,7 @@ import kotlinx.coroutines.runBlocking
  */
 @OptIn(ExperimentalTestApi::class)
 internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
-    /** What a path answers: a status and a body, from the body it was sent. */
+    /** What a path answers: a status and a body, from the body it was sent. One asked in a space can have its own answer there, at `space:path`. */
     val answers = ConcurrentHashMap<String, (String) -> Pair<Int, String>>()
 
     /** Files by their id. */
@@ -78,7 +78,7 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         }
         asked += path
         if (request.method.value == "POST") posted += path to body
-        val answer = answers[path]
+        val answer = request.headers["x-nadi2-space-id"]?.let { answers["$it:$path"] } ?: answers[path]
         when {
             path == "/openapi.json" -> respond(
                 (ServerRoute.entries - without).groupBy({ it.path }, { it.method.lowercase() }).entries.joinToString(",", """{"openapi":"3.1.0","paths":{""", "}}") { (route, methods) -> methods.joinToString(",", "\"$route\":{", "}") { "\"$it\":${described(route, it)}" } },

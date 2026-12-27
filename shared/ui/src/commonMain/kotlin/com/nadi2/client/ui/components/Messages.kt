@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.nadi2.client.data.thread.BotTag
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copy_code
@@ -125,9 +126,18 @@ fun UnreadDivider(modifier: Modifier = Modifier) {
  * Your own message: right-aligned, in [colors] (the bot's colour in a bot's chat, the neutral
  * grey in a group, see [com.nadi2.client.ui.theme.userBubbleColors]), at most 82% of the width
  * on touch, and 70% on desktop up to 624 points, with what it quotes [above] its text. [copyText] gives it the message menu, which copies that.
+ * The bots its text names are [tags], and [onOpenBot] opens one.
  */
 @Composable
-fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier, copyText: String? = null, above: (@Composable () -> Unit)? = null) {
+fun UserBubble(
+    text: String,
+    colors: BubbleColors,
+    modifier: Modifier = Modifier,
+    copyText: String? = null,
+    tags: List<BotTag> = emptyList(),
+    onOpenBot: ((botId: String) -> Unit)? = null,
+    above: (@Composable () -> Unit)? = null,
+) {
     val dimens = Nadi2Theme.dimens
     BubbleSlot(dimens.userBubbleMaxFraction, atEnd = true, copyText, modifier) {
         Column(
@@ -140,7 +150,7 @@ fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier
         ) {
             above?.invoke()
             if (above == null || text.isNotBlank()) {
-                val words = remember(text, colors) { withWebAddresses(text, colors.foreground).placed(OWN_WORDS) }.findMarked(0)
+                val words = remember(text, colors, tags) { withWebAddresses(text, colors.foreground, tags).placed(OWN_WORDS) }.findMarked(0)
                 val spot = rememberQuotable(words)
                 // A long one folds, such as a meeting's transcript. What is searched for in the chat must be seen.
                 var all by rememberSaveable(text) { mutableStateOf(false) }
@@ -149,6 +159,7 @@ fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier
                 Text(
                     words, Modifier.quotable(spot), color = colors.foreground, style = Nadi2Theme.type.body,
                     maxLines = if (open) Int.MAX_VALUE else FOLDED_LINES, overflow = TextOverflow.Ellipsis,
+                    inlineContent = namedBots(words, tags, colors.foreground, onOpenBot),
                     onTextLayout = {
                         spot?.layout = it
                         if (!open) folds = it.hasVisualOverflow

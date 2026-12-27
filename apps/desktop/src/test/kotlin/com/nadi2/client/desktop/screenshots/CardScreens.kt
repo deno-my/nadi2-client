@@ -38,6 +38,14 @@ private const val ANSWERED = """"status":"answered","answer":"""""
 
 internal fun said(text: String) = """{"kind":"text","text":${JsonPrimitive(text)}}"""
 
+/** A message that names another bot, and one that names two. */
+internal val TAGGED_BOT = CardScreen(
+    FakeBots.TRAVEL, "Plan a day in Penang, and use what @Researcher found about the ferries.",
+    listOf(said("The day starts at the jetty at eight. Lunch is in George Town, and the last ferry back is at nine.")),
+    status = null,
+    after = """"blocks":[${said("Good. @Writer and @Travel planner, make it an invitation for the family")}]""",
+)
+
 /** A long question with an option that wraps, then a permission with a command, both waiting. */
 internal val LONG_QUESTION = CardScreen(
     FakeBots.TRAVEL, "Sort out the Penang weekend for the team.",

@@ -855,6 +855,14 @@ fun main(args: Array<String>) {
                 it.typeInto("", "Three days in Ipoh")
             }
             chatShot("composer-mention", wideTable) { it.typeInto("", "Find the hotel notes in @") }
+            chatShot("tag-bot-menu", TAGGED_BOT) { it.typeInto("", "@") }
+            chatShot("tag-bot-typed", TAGGED_BOT) { it.typeInto("", "Ask @wri") }
+            chatShot("tag-bot-picked", TAGGED_BOT) {
+                it.typeInto("", "Ask @wri")
+                it.press("Writer")
+                it.typeOn("to turn this into an invitation")
+            }
+            chatShot("tag-bot-sent", TAGGED_BOT)
             chatShot("chat-new-line", NEW_LINE, setup = { server.unreadAfterSeq = 2 })
             val quoteTwo = { scene: ImageComposeScene ->
                 scene.quote("The 6:30 ferry", phone)

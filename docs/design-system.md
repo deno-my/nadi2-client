@@ -124,7 +124,9 @@ The last row of an open chat is always as high as the row for the bots at work (
 
 A quoted passage in the composer (`CiteTextField`) is a chip in the bot's colour at 15%, 22 high on a computer and 26 on touch, its label on the words' own line. A press opens the passage over it, with Show in chat and Remove. In a sent bubble each passage is one line with the quote mark, opened by a press, and its comment stands under it.
 
-The list for `/` and `@` (`ComposerPicker`) lies over the composer and is as wide. It never takes the focus. On a computer the row the keys or the pointer are on is white on blue; a phone lights none.
+The list for `/` and `@` (`ComposerPicker`) lies over the composer and is as wide. It never takes the focus. On a computer the row the keys or the pointer are on is white on blue; a phone lights none. `@` lists the bots of the chat's space with their avatars, and then the apps.
+
+A picked bot's name is in its own colour in the composer on a computer, lighter in dark mode until it has 4.5:1 with the box (`readableOn`), and in the link colour on a phone. In the sent message (`namedBots`) it is a pill in the bubble's text colour at 15%, with the avatar at 15 and the name in medium weight; a phone leaves out the "@".
 
 ## Dictating
 
