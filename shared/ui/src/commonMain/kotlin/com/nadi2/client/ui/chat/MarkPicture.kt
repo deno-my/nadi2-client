@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -86,18 +87,21 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nadi2.client.data.thread.MarkKey
 import com.nadi2.client.data.thread.MarkPoint
 import com.nadi2.client.data.thread.MarkTool
 import com.nadi2.client.data.thread.PictureMark
 import com.nadi2.client.data.thread.PictureMarks
 import com.nadi2.client.ui.SystemBack
 import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.PlainTextField
 import com.nadi2.client.ui.files.DarkSystemBars
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.mark_box
 import com.nadi2.client.ui.resources.mark_cancel
+import com.nadi2.client.ui.resources.mark_delete
 import com.nadi2.client.ui.resources.mark_done
 import com.nadi2.client.ui.resources.mark_draw
 import com.nadi2.client.ui.resources.mark_full
@@ -197,7 +201,7 @@ fun MarkPictureLayer(host: MarkHost) {
 
 /**
  * Marks on a picture, as in mockup 5: Draw, Box and Pin with Undo, and a note under each mark's
- * number. A computer has the notes beside the picture, a phone under it, over the tools.
+ * number, with a button that deletes the mark. A computer has the notes beside the picture, a phone under it, over the tools.
  */
 @Composable
 private fun MarkPicture(request: MarkRequest, busy: Boolean, problem: MarkProblem?, measurer: TextMeasurer, onCancel: () -> Unit, onFinish: (ImageBitmap, PictureMarks) -> Unit) {
@@ -205,8 +209,8 @@ private fun MarkPicture(request: MarkRequest, busy: Boolean, problem: MarkProble
     var tool by remember(request) { mutableStateOf(MarkTool.DRAW) }
     var marks by remember(request) { mutableStateOf(request.marks) }
     var full by remember(request) { mutableStateOf(false) }
-    // The number of the note to write in, once it is drawn.
-    var writeIn by remember(request) { mutableIntStateOf(-1) }
+    // The mark whose note to write in, once it is drawn.
+    var writeIn by remember(request) { mutableStateOf<MarkKey?>(null) }
     var attempt by remember(request) { mutableIntStateOf(0) }
     var failed by remember(request) { mutableStateOf(false) }
     val picture by produceState(request.cached, request, attempt) {
@@ -216,6 +220,7 @@ private fun MarkPicture(request: MarkRequest, busy: Boolean, problem: MarkProble
         failed = value == null
     }
     val focusManager = LocalFocusManager.current
+    val canvasFocus = remember { FocusRequester() }
     val undo = {
         marks = marks.undone()
         full = false
@@ -223,8 +228,14 @@ private fun MarkPicture(request: MarkRequest, busy: Boolean, problem: MarkProble
     val add = { mark: PictureMark ->
         if (marks.full) full = true else {
             marks = marks.plus(mark)
-            writeIn = marks.all.lastIndex
+            writeIn = marks.all.last().key
         }
+    }
+    val delete = { mark: MarkKey ->
+        marks = marks.without(mark)
+        full = false
+        // A click focuses the button, which goes with its row. The keys need the focus on this screen.
+        if (desktop) runCatching { canvasFocus.requestFocus() }
     }
     val finish: () -> Unit = { picture?.let { onFinish(it, marks) } }
     val canFinish = picture != null && !busy && (!request.sends || marks.noted)
@@ -239,7 +250,7 @@ private fun MarkPicture(request: MarkRequest, busy: Boolean, problem: MarkProble
                 shown != null -> {
                     val shape = shown.width.toFloat() / shown.height
                     val size = if (maxWidth / shape <= maxHeight) Modifier.size(maxWidth, maxWidth / shape) else Modifier.size(maxHeight * shape, maxHeight)
-                    MarkCanvas(shown, request.name, marks, tool, busy, measurer, add, undo, size)
+                    MarkCanvas(shown, request.name, marks, tool, busy, measurer, add, undo, canvasFocus, size)
                 }
                 failed -> Text(stringResource(Res.string.mark_not_loaded), Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { attempt++ }.padding(12.dp), color = Color.White, style = Nadi2Theme.type.body)
                 else -> CircularProgressIndicator(Modifier.size(28.dp), color = Color.White.copy(alpha = 0.7f), strokeWidth = 2.5.dp)
@@ -248,10 +259,13 @@ private fun MarkPicture(request: MarkRequest, busy: Boolean, problem: MarkProble
     }
     val notes: @Composable () -> Unit = {
         marks.all.forEachIndexed { i, noted ->
-            NoteField(
-                i + 1, noted.note, stringResource(if (request.sends) Res.string.mark_note_change else Res.string.mark_note_add),
-                enabled = !busy, writeNow = writeIn == i, onWriting = { writeIn = -1 }, onNote = { marks = marks.withNote(i, it) },
-            )
+            key(noted.key) {
+                NoteField(
+                    i + 1, noted.note, stringResource(if (request.sends) Res.string.mark_note_change else Res.string.mark_note_add),
+                    enabled = !busy, writeNow = writeIn === noted.key, onWriting = { writeIn = null },
+                    onNote = { marks = marks.withNote(noted.key, it) }, onDelete = { delete(noted.key) },
+                )
+            }
         }
     }
     val said = when {
@@ -349,6 +363,7 @@ private fun MarkCanvas(
     measurer: TextMeasurer,
     onMark: (PictureMark) -> Unit,
     onUndo: () -> Unit,
+    focus: FocusRequester,
     modifier: Modifier,
 ) {
     var drawing by remember { mutableStateOf<PictureMark?>(null) }
@@ -356,7 +371,6 @@ private fun MarkCanvas(
     val latestTool by rememberUpdatedState(tool)
     val latestMark by rememberUpdatedState(onMark)
     val help = stringResource(Res.string.mark_picture_keys, name)
-    val focus = remember { FocusRequester() }
     LaunchedEffect(focus) { runCatching { focus.requestFocus() } }
     Box(
         modifier
@@ -474,9 +488,18 @@ private fun DarkButton(label: String, main: Boolean, modifier: Modifier = Modifi
     }
 }
 
-/** What the mark with [number] asks for. */
+/** What the mark with [number] asks for, and the button that deletes that mark. */
 @Composable
-private fun NoteField(number: Int, note: String, placeholder: String, enabled: Boolean, writeNow: Boolean, onWriting: () -> Unit, onNote: (String) -> Unit) {
+private fun NoteField(
+    number: Int,
+    note: String,
+    placeholder: String,
+    enabled: Boolean,
+    writeNow: Boolean,
+    onWriting: () -> Unit,
+    onNote: (String) -> Unit,
+    onDelete: () -> Unit,
+) {
     val desktop = Nadi2Theme.isDesktop
     val state = remember { TextFieldState(note) }
     val focus = remember { FocusRequester() }
@@ -490,8 +513,8 @@ private fun NoteField(number: Int, note: String, placeholder: String, enabled: B
             onWriting()
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(24.dp).clip(CircleShape).background(MarkRed).border(2.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.padding(end = 10.dp).size(24.dp).clip(CircleShape).background(MarkRed).border(2.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
             Text("$number", color = Color.White, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
         }
         val shape = RoundedCornerShape(if (desktop) 8.dp else 12.dp)
@@ -507,5 +530,9 @@ private fun NoteField(number: Int, note: String, placeholder: String, enabled: B
                 inputTransformation = InputTransformation.maxLength(PictureMarks.MAX_NOTE), label = "${stringResource(Res.string.mark_note_of, number)}, $placeholder", maxLines = 4,
             )
         }
+        Nadi2IconButton(
+            Nadi2Icons.X, stringResource(Res.string.mark_delete, number), onDelete, Modifier.padding(start = if (desktop) 4.dp else 0.dp),
+            tint = Color.White.copy(alpha = 0.6f), iconSize = if (desktop) 15.dp else 18.dp, square = desktop, enabled = enabled,
+        )
     }
 }

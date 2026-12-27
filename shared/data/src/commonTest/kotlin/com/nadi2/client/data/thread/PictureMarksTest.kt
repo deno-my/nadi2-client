@@ -58,6 +58,50 @@ class PictureMarksTest {
         assertTrue(noted.undone().undone().undone().undone().isEmpty)
     }
 
+    private fun three() = PictureMarks().plus(PictureMark.Pin(at(0.1f, 0.1f))).plus(PictureMark.Pin(at(0.2f, 0.2f))).plus(PictureMark.Pin(at(0.3f, 0.3f)))
+        .withNote(0, "One").withNote(1, "Two").withNote(2, "Three")
+
+    @Test
+    fun anyMarkCanBeDeletedAndTheOthersKeepTheirNotes() {
+        val marks = three()
+        assertEquals("1. Two\n2. Three", marks.without(marks.all[0].key).message())
+        assertEquals("1. One\n2. Three", marks.without(marks.all[1].key).message())
+        assertEquals("1. One\n2. Two", marks.without(marks.all[2].key).message())
+        assertEquals(listOf(at(0.1f, 0.1f), at(0.3f, 0.3f)), marks.without(marks.all[1].key).all.map { it.mark.anchor })
+
+        val only = PictureMarks().plus(PictureMark.Pin(at(0.1f, 0.1f)))
+        assertTrue(only.without(only.all.single().key).isEmpty)
+        assertEquals(marks, marks.without(MarkKey()), "a mark that is gone")
+    }
+
+    @Test
+    fun aMarkKeepsItsKeyWhileItsNoteAndNumberChange() {
+        val marks = three()
+        val (first, second, third) = marks.all.map { it.key }
+        assertEquals(3, setOf(first, second, third).size)
+        val fewer = marks.without(first)
+        assertEquals(listOf(second, third), fewer.all.map { it.key })
+        assertEquals("1. Two\n2. Last", fewer.withNote(third, "Last").message())
+        assertEquals(fewer, fewer.withNote(first, "Late"), "a note of a mark that is gone")
+        assertFalse(fewer.undone().plus(PictureMark.Pin(at(0.3f, 0.3f))).all.any { it.key === third }, "a new mark is another one")
+    }
+
+    @Test
+    fun theKeyIsNoPartOfWhatIsSent() {
+        assertEquals(three(), three())
+        assertEquals("""[{"kind":"pin","at":[0.5,0.5]}]""", PictureMarks().plus(PictureMark.Pin(at(0.5f, 0.5f))).json().toString())
+    }
+
+    @Test
+    fun deletingFromAFullPictureMakesRoom() {
+        var marks = PictureMarks()
+        repeat(PictureMarks.MAX) { marks = marks.plus(PictureMark.Pin(at(0.5f, 0.5f))) }
+        val fewer = marks.without(marks.all[7].key)
+        assertEquals(19, fewer.all.size, "only one of the equal marks goes")
+        assertFalse(fewer.full)
+        assertTrue(fewer.plus(PictureMark.Pin(at(0.1f, 0.1f))).full)
+    }
+
     @Test
     fun aPictureTakesTwentyMarks() {
         var marks = PictureMarks()

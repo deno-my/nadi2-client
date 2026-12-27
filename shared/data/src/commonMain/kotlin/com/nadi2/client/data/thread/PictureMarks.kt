@@ -86,8 +86,17 @@ sealed interface PictureMark {
     }
 }
 
+/** Tells one mark from the others while their numbers change. It stays on the device. */
+class MarkKey
+
 /** A mark with what the person wrote about it. */
-data class NotedMark(val mark: PictureMark, val note: String = "")
+data class NotedMark(val mark: PictureMark, val note: String = "") {
+    /** Stays the same when the note changes. Two marks that look and say the same are equal, but have keys of their own. */
+    var key: MarkKey = MarkKey()
+        private set
+
+    internal fun withNote(note: String): NotedMark = copy(note = note).also { it.key = key }
+}
 
 /** The marks on one picture, in the order of their numbers from 1. */
 data class PictureMarks(val all: List<NotedMark> = emptyList()) {
@@ -100,8 +109,14 @@ data class PictureMarks(val all: List<NotedMark> = emptyList()) {
     /** Without the last mark and its note. */
     fun undone(): PictureMarks = PictureMarks(all.dropLast(1))
 
+    /** Without the mark [key] and its note. The marks after it move up a number and keep their notes. */
+    fun without(key: MarkKey): PictureMarks = PictureMarks(all.filterNot { it.key === key })
+
     fun withNote(index: Int, note: String): PictureMarks =
-        PictureMarks(all.mapIndexed { i, mark -> if (i == index) mark.copy(note = note.take(MAX_NOTE)) else mark })
+        PictureMarks(all.mapIndexed { i, mark -> if (i == index) mark.withNote(note.take(MAX_NOTE)) else mark })
+
+    /** With [note] on the mark [key], whatever its number is now; the same when it is gone. */
+    fun withNote(key: MarkKey, note: String): PictureMarks = withNote(all.indexOfFirst { it.key === key }, note)
 
     /** The message the notes make: each written one under its mark's number. */
     fun message(): String = all.withIndex().filter { it.value.note.isNotBlank() }.joinToString("\n") { (i, mark) -> "${i + 1}. ${mark.note.trim()}" }

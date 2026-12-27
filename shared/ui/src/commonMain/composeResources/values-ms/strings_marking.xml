@@ -5,6 +5,7 @@
     <string name="mark_box">Kotak</string>
     <string name="mark_pin">Pin</string>
     <string name="mark_undo">Buat asal</string>
+    <string name="mark_delete">Padam tanda %1$d</string>
     <string name="mark_cancel">Batal</string>
     <string name="mark_send">Hantar</string>
     <string name="mark_done">Selesai</string>

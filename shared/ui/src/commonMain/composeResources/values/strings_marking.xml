@@ -5,6 +5,7 @@
     <string name="mark_box">Box</string>
     <string name="mark_pin">Pin</string>
     <string name="mark_undo">Undo</string>
+    <string name="mark_delete">Delete mark %1$d</string>
     <string name="mark_cancel">Cancel</string>
     <string name="mark_send">Send</string>
     <string name="mark_done">Done</string>
