@@ -252,7 +252,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A bot's profile no longer shows its instructions. They are read and changed in Edit.
 - An archived chat on a computer has its banner with Restore at the top. The chat is loaded without following it live, which the server refuses for archived bots, so it no longer shows as offline.
 - Changes to a chat or a bot name the space they are in, so they also work outside the default space.
-- On a Mac, the light theme is a soft grey: grey window, light grey panels, and Settings groups with a visible outline. The Settings sections open 290 wide, and a Settings page is up to 990 wide, left-aligned with room before it, shrinking to 480 in a narrow window.
+- On a Mac, the light theme is a soft grey: grey window, light grey panels, and Settings groups with a visible outline. The Settings sections open 290 wide, and a Settings page is up to 990 wide, in the middle of its pane, shrinking to 480 in a narrow window.
 - On a Mac, Chats and Settings are each one rounded panel: the chat list and the chat (or the sections and the page) are parted by a thin line instead of a gap. Drag the line to make the list wider or narrower, double-click it to go back to the default; Chats and Settings each remember their width.
 - The Mac window is more compact: a strip across the top holds the sidebar button, the open chat's name and the profile button; the icon bar under it is narrower, with icons only and a tooltip for each; the chat list, the chat and the bot profile are rounded panels on a grey window with no lines between them. Settings clears the strip to a close button and shows the section's name as a large title.
 

@@ -340,17 +340,14 @@ const val SettingsPageContentTag = "settings.page.content"
 
 /**
  * How wide a computer's Settings page is, inside the right pane of the Settings split panel.
- * The page is left-aligned: when the pane is wide it starts [StartWide] from the divider and is
- * [Max] wide, the rest of the pane staying empty on the right. As the window narrows the start
- * space shrinks first, down to [Edge], then the page itself, down to [Min]; a pane narrower than
- * that scrolls sideways.
+ * The page is centred in its pane, with the same space before and after it. When the pane is wide
+ * the page is [Max] wide. As the window narrows the space shrinks first, down to [Edge] on each
+ * side, then the page itself, down to [Min], and then the space again, down to nothing; a pane
+ * narrower than [Min] scrolls sideways.
  */
 object SettingsPageWidth {
     val Max: Dp = 990.dp
     val Min: Dp = 480.dp
-
-    /** The space before the page when the pane has room for it. */
-    val StartWide: Dp = 128.dp
 
     /** The smallest space kept before and after the page while it can still shrink. */
     val Edge: Dp = 32.dp
@@ -358,8 +355,7 @@ object SettingsPageWidth {
     /** Where the page starts and how wide it is, in a right pane [paneWidth] wide. */
     fun layout(paneWidth: Dp): SettingsPageLayout {
         val content = (paneWidth - Edge * 2).coerceIn(Min, Max)
-        val spare = paneWidth - content
-        val start = if (spare >= Edge * 2) minOf(StartWide, spare - Edge) else (spare / 2).coerceAtLeast(0.dp)
+        val start = ((paneWidth - content) / 2).coerceAtLeast(0.dp)
         return SettingsPageLayout(start, content)
     }
 }
