@@ -1311,6 +1311,118 @@ object Nadi2Icons {
         )
     }
 
+    val SquareKanban: ImageVector by lazy {
+        lucide(
+            "SquareKanban",
+            "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z",
+            "M8 7v7",
+            "M12 7v4",
+            "M16 7v9",
+        )
+    }
+
+    val Kanban: ImageVector by lazy {
+        lucide(
+            "Kanban",
+            "M5 3v14",
+            "M12 3v8",
+            "M19 3v18",
+        )
+    }
+
+    val Table: ImageVector by lazy {
+        lucide(
+            "Table",
+            "M3 9h18",
+            "M9 3v18",
+            "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z",
+        )
+    }
+
+    val Phone: ImageVector by lazy {
+        lucide(
+            "Phone",
+            "M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384",
+        )
+    }
+
+    val ListChecks: ImageVector by lazy {
+        lucide(
+            "ListChecks",
+            "M13 5h8",
+            "M13 12h8",
+            "M13 19h8",
+            "m3 17 2 2 4-4",
+            "m3 7 2 2 4-4",
+        )
+    }
+
+    val Receipt: ImageVector by lazy {
+        lucide(
+            "Receipt",
+            "M12 17V7",
+            "M16 8h-6a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H8",
+            "M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z",
+        )
+    }
+
+    val Grip: ImageVector by lazy {
+        lucide(
+            "Grip",
+            "M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+            "M8 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+            "M8 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+            "M14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+            "M14 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+            "M14 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+        )
+    }
+
+    val TypeLetters: ImageVector by lazy {
+        lucide(
+            "Type",
+            "M12 4v16",
+            "M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2",
+            "M9 20h6",
+        )
+    }
+
+    val CircleDot: ImageVector by lazy {
+        lucide(
+            "CircleDot",
+            "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+            "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
+        )
+    }
+
+    val Megaphone: ImageVector by lazy {
+        lucide(
+            "Megaphone",
+            "M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z",
+            "M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14",
+            "M8 6v8",
+        )
+    }
+
+    val Truck: ImageVector by lazy {
+        lucide(
+            "Truck",
+            "M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2",
+            "M15 18H9",
+            "M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14",
+            "M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+            "M5 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+        )
+    }
+
+    val ToggleRight: ImageVector by lazy {
+        lucide(
+            "ToggleRight",
+            "M12 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+            "M9 5h6a7 7 0 0 1 7 7v0a7 7 0 0 1 -7 7h-6a7 7 0 0 1 -7 -7v0a7 7 0 0 1 7 -7Z",
+        )
+    }
+
     val Laptop: ImageVector by lazy {
         lucide(
             "Laptop",
@@ -1320,7 +1432,7 @@ object Nadi2Icons {
     }
 }
 
-internal fun lucide(name: String, vararg paths: String): ImageVector {
+private fun lucide(name: String, vararg paths: String): ImageVector {
     val builder = ImageVector.Builder(
         name = name,
         defaultWidth = 24.dp,

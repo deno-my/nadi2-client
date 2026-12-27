@@ -569,9 +569,6 @@ fun main(args: Array<String>) {
             if (!phone) computerPanelShots(server, dark, home = { start -> WithComputer(remember { readyComputer() }) { Home(start = start) } }) { one ->
                 add(Shot(one.name, device, dark, { server.spacesServed.get() > 0 }, one.setup, one.interact, reduceMotion = true, window = one.window) { if (one.malay) InMalay(one.content) else one.content() })
             }
-            boardsMockShots(phone, dark) { name, window, content ->
-                add(Shot(name, device, dark, { true }, {}, { it.settle(millis = 600) }, reduceMotion = true, edgeToEdge = phone, window = window, content = content))
-            }
             spaceOrganizationShots(server, phone, dark, home = { start, destination ->
                 if (phone) Home(destination, start = start) else WithComputer(remember { readyComputer() }) { Home(destination, start = start) }
             }) { one ->
