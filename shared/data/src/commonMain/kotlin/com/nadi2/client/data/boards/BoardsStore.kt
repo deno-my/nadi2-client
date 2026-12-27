@@ -35,6 +35,9 @@ data class UnsavedItem(
     val error: Nadi2Error? = null,
 ) {
     val isNew: Boolean get() = before == null
+
+    /** Tells the server that a new item sent again, after an answer was lost, is the same one. */
+    internal val key: ItemKey? get() = if (isNew) ItemKey(ItemKey.SOURCE, itemId) else null
 }
 
 data class BoardsState(
@@ -65,7 +68,9 @@ data class BoardsState(
         val byId = saved.associateBy { it.id }
         val changed = mine.asReversed().map { it.change.on(byId[it.itemId] ?: it.before ?: BoardItem(it.itemId, boardId)) }
         val ids = changed.map { it.id }.toSet()
-        return changed + saved.filterNot { it.id in ids }
+        // The server may have a new one already, when only its answer was lost.
+        val keys = mine.mapNotNull { it.key }.toSet()
+        return changed + saved.filterNot { it.id in ids || it.keys.any(keys::contains) }
     }
 
     fun item(boardId: String, itemId: String): BoardItem? = idOf(itemId).let { id -> itemsOf(boardId).firstOrNull { it.id == id } }
@@ -103,7 +108,6 @@ class BoardsStore(private val api: BoardsApi, private val kept: ((name: String) 
 
     /** Reads and changes go one after the other, so an old answer never undoes a change. */
     private val lock = Mutex()
-    private var newItems = 0
 
     /** Shows the boards the device keeps until the server has given them. */
     suspend fun showKept() {
@@ -244,7 +248,7 @@ class BoardsStore(private val api: BoardsApi, private val kept: ((name: String) 
 
     /** Adds an item with what [change] says and answers the id it has here at once; [send] saves it. */
     fun addItem(boardId: String, change: ItemChange): String {
-        val id = "$OWN${++newItems}"
+        val id = List(OWN_LENGTH) { OWN_LETTERS.random() }.joinToString("")
         mutableState.update { it.copy(unsaved = it.unsaved + UnsavedItem(boardId, id, change, before = null)) }
         return id
     }
@@ -269,7 +273,7 @@ class BoardsStore(private val api: BoardsApi, private val kept: ((name: String) 
         while (true) {
             val waiting = state.value.unsaved(itemId) ?: return true
             if (waiting.error != null) setError(waiting.itemId, null)
-            when (val sent = api.save(waiting.boardId, waiting.itemId.takeUnless { waiting.isNew }, waiting.change)) {
+            when (val sent = api.save(waiting.boardId, waiting.itemId.takeUnless { waiting.isNew }, waiting.change, waiting.key)) {
                 is Nadi2Result.Success -> saved(waiting, sent.value)
                 is Nadi2Result.Failure -> {
                     setError(waiting.itemId, sent.error)
@@ -289,7 +293,7 @@ class BoardsStore(private val api: BoardsApi, private val kept: ((name: String) 
             val rest = s.unsaved.mapNotNull { if (it.itemId != sent.itemId) it else it.copy(itemId = item.id, before = item).takeIf { left -> left.change != sent.change } }
             s.copy(
                 items = s.items + (sent.boardId to before.copy(items = listOf(item) + before.items.filterNot { it.id == item.id })),
-                boards = if (sent.isNew) s.boards.map { if (it.id == sent.boardId) it.copy(count = (it.count ?: 0) + 1) else it } else s.boards,
+                boards = if (sent.isNew && before.items.none { it.id == item.id }) s.boards.map { if (it.id == sent.boardId) it.copy(count = (it.count ?: 0) + 1) else it } else s.boards,
                 unsaved = rest,
                 links = if (sent.change.links.isEmpty()) s.links else s.links + (item.id to sent.change.on(BoardItem(item.id, item.boardId, links = s.links[item.id])).links.orEmpty()),
             ).let { if (sent.isNew) it.gave(sent.itemId, item.id) else it }
@@ -330,6 +334,9 @@ class BoardsStore(private val api: BoardsApi, private val kept: ((name: String) 
 
     private companion object {
         const val BOARDS = "all"
-        const val OWN = "new-"
+
+        /** The app's own ids are also keys, which a search of the items reads: without vowels and digits they are never a word or a number. */
+        const val OWN_LETTERS = "bcdfghjklmnpqrstvwxz"
+        const val OWN_LENGTH = 24
     }
 }

@@ -115,6 +115,15 @@ data class ItemLink(
     }
 }
 
+/** What an item can be found by besides its id, such as an email address. The server lets only one item of a board have it. */
+@Serializable
+data class ItemKey(val kind: String, val value: String) {
+    companion object {
+        /** Where the item came from: here the id the app gave it before the server did. */
+        const val SOURCE = "source"
+    }
+}
+
 /** An item of a board. [values] go by column id. */
 @Serializable
 data class BoardItem(
@@ -126,6 +135,7 @@ data class BoardItem(
     val endsAt: String? = null,
     val allDay: Boolean = false,
     @SerialName("relations") val links: List<ItemLink>? = null,
+    val keys: List<ItemKey> = emptyList(),
     val createdByBotId: String? = null,
     val createdByUserId: String? = null,
     val archivedAt: String? = null,

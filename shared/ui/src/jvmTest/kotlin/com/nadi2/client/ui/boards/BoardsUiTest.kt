@@ -146,11 +146,11 @@ class BoardsUiTest {
             type("Name", "Rahim")
             enter("Name")
             awaits("Rahim is won") { count(inColumn("won", "Rahim")) > 0 && server.sent.any { "Rahim" in it.body } }
-            assertEquals("""{"values":{"status":"won","name":"Rahim"}}""".toSortedParts(), server.sent.last { "Rahim" in it.body }.body.toSortedParts())
+            assertEquals("""{"status":"won","name":"Rahim"}""".parsed(), server.sent.last { "Rahim" in it.body }.body.parsed().jsonObject["values"])
         }
     }
 
-    private fun String.toSortedParts() = kotlinx.serialization.json.Json.parseToJsonElement(this)
+    private fun String.parsed() = kotlinx.serialization.json.Json.parseToJsonElement(this)
 
     @Test
     fun theLastRowOfATableAddsAnItem() {
@@ -161,7 +161,7 @@ class BoardsUiTest {
             awaits("the last row") { count(row and hasSetTextAction()) > 0 }
             onAllNodes(row and hasSetTextAction()).onLast().performTextInput("Priya")
             onAllNodes(hasText("Priya") and hasSetTextAction()).onLast().performKeyInput { pressKey(Key.Enter) }
-            awaits("Priya is saved") { server.sent.any { it.body == """{"values":{"name":"Priya"}}""" } }
+            awaits("Priya is saved") { server.sent.any { """"values":{"name":"Priya"}""" in it.body } }
             sees("Priya")
         }
     }

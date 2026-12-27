@@ -43,7 +43,7 @@ data class ItemChange(
         )
     }
 
-    internal fun body(itemId: String?): JsonObject = buildJsonObject {
+    internal fun body(itemId: String?, key: ItemKey? = null): JsonObject = buildJsonObject {
         itemId?.let { put("recordId", it) }
         put("values", values)
         dates?.let {
@@ -52,6 +52,7 @@ data class ItemChange(
             put("allDay", it.allDay)
         }
         if (links.isNotEmpty()) put("relations", JsonObject(links.mapValues { (_, items) -> JsonArray(items.map { JsonPrimitive(it.itemId) }) }))
+        key?.let { put("keys", Nadi2Json.encodeToJsonElement(ListSerializer(ItemKey.serializer()), listOf(it))) }
     }
 }
 
@@ -79,9 +80,9 @@ class BoardsApi(private val transport: AppApiTransport) {
     suspend fun items(boardId: String): Nadi2Result<List<BoardItem>> =
         transport.get("${path(boardId)}/records", listOf("limit" to MAX_ITEMS.toString()), ListSerializer(BoardItem.serializer()))
 
-    /** Changes the item [itemId], or makes one where that is null. */
-    suspend fun save(boardId: String, itemId: String?, change: ItemChange): Nadi2Result<BoardItem> =
-        transport.send("POST", "${path(boardId)}/records", emptyList(), change.body(itemId), JsonObject.serializer(), BoardItem.serializer())
+    /** Changes the item [itemId], or makes one where that is null: with a [key] only one, however often it is sent. */
+    suspend fun save(boardId: String, itemId: String?, change: ItemChange, key: ItemKey? = null): Nadi2Result<BoardItem> =
+        transport.send("POST", "${path(boardId)}/records", emptyList(), change.body(itemId, key), JsonObject.serializer(), BoardItem.serializer())
 
     suspend fun archiveItem(boardId: String, itemId: String): Nadi2Result<Unit> =
         post("${path(boardId)}/records/${itemId.encodeURLPathPart()}/archive", JsonElement.serializer()) { put("archived", true) }.map { }

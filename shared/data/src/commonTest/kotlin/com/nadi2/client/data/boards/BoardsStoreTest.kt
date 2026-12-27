@@ -2,6 +2,7 @@ package com.nadi2.client.data.boards
 
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.api.Nadi2Json
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.thread.FakeThreadServer
 import io.ktor.client.engine.mock.respond
@@ -11,6 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.async
@@ -20,6 +22,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 
 private const val ROOT = "/api/app"
 private const val FIELDS = """[{"id":"name","name":"Name","type":"text","primary":true},{"id":"status","name":"Status","type":"select","options":[{"id":"lead","label":"Lead"},{"id":"won","label":"Won"}]}]"""
@@ -145,7 +148,7 @@ class BoardsStoreTest {
         val own = store.addItem("c1", values("name" to "Rahim"))
         assertFalse(store.send(own))
         assertEquals("Rahim", store.state.value.itemsOf("c1").first().text("name"))
-        assertEquals("""{"values":{"name":"Rahim"}}""", server.bodies.last())
+        assertEquals("""{"values":{"name":"Rahim"},"keys":[{"kind":"source","value":"$own"}]}""", server.bodies.last())
 
         server.json("$ROOT/collections/c1/records", record("r3", "Rahim"))
         assertTrue(store.send(own))
@@ -155,6 +158,42 @@ class BoardsStoreTest {
         store.changeItem("c1", own, values("status" to "won"))
         store.send(own)
         assertTrue(""""recordId":"r3"""" in server.bodies.last())
+    }
+
+    /** The server has the item but its answer was lost. The key says it is the same one, so the server changes it instead of making another. */
+    @Test
+    fun aNewItemIsSentAgainAsTheSameOne() = runTest {
+        val server = server()
+        val store = store(server)
+        store.load()
+        store.loadItems("c1")
+        server.json("$ROOT/collections/c1/records", DOWN, HttpStatusCode.InternalServerError)
+        val own = store.addItem("c1", values("name" to "Rahim"))
+        assertFalse(store.send(own))
+        val keys = Nadi2Json.parseToJsonElement(server.bodies.last()).jsonObject["keys"]
+        assertEquals("""[{"kind":"source","value":"$own"}]""", keys.toString())
+
+        val made = record("r3", "Rahim").replace(""""keys":[]""", """"keys":$keys""")
+        server.json("$ROOT/collections/c1/records", "[$made,${record("r1", "Aina")}]")
+        store.loadItems("c1")
+        assertEquals(listOf("Rahim", "Aina"), store.state.value.itemsOf("c1").map { it.text("name") }, "it shows once")
+
+        server.json("$ROOT/collections/c1/records", made)
+        assertTrue(store.send(own))
+        assertEquals(keys, Nadi2Json.parseToJsonElement(server.bodies.last()).jsonObject["keys"])
+        assertEquals(listOf("Rahim", "Aina"), store.state.value.itemsOf("c1").map { it.text("name") })
+        assertEquals(2, store.state.value.board("c1")?.count, "it was counted already")
+        store.changeItem("c1", own, values("status" to "won"))
+        store.send(own)
+        assertFalse("keys" in server.bodies.last(), "a change leaves the keys alone")
+    }
+
+    @Test
+    fun noTwoNewItemsHaveTheSameKey() = runTest {
+        val first = store(server()).addItem("c1", values("name" to "A"))
+        val second = store(server()).addItem("c1", values("name" to "A"))
+        assertNotEquals(first, second)
+        assertTrue(Regex("[bcdfghjklmnpqrstvwxz]{24}").matches(first), "no words or numbers a search could find: $first")
     }
 
     @Test
