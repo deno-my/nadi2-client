@@ -93,7 +93,7 @@ fun SheetHeader(title: String, onCancel: () -> Unit, modifier: Modifier = Modifi
 
 /**
  * A bottom sheet (touch): the dialog colour, 28-point top corners, the drag handle, and the
- * token scrim behind it.
+ * token scrim behind it. A menu opened from inside it is over it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -121,7 +121,7 @@ fun Nadi2BottomSheet(
         dragHandle = { SheetHandle() },
         contentWindowInsets = { if (insets) BottomSheetDefaults.modalWindowInsets else WindowInsets(0) },
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = closesOnBack),
-        content = content,
+        content = { SheetMenus { content() } },
     )
 }
 

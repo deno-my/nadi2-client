@@ -55,6 +55,10 @@ internal fun spaceOrganizationShots(server: FakeNadi2Server, phone: Boolean, dar
         scene.press("Members")
         scene.press("Invite people")
     }
+    organization("1b3-organization-invitation-menu", first = true) { scene, say ->
+        scene.press(say("Members", "Ahli"))
+        scene.pressNamed("jo@kopiutara.example")
+    }
     organization("1c-organization-member") { scene, _ ->
         scene.press("Members")
         scene.press("Daniel Tan")
@@ -94,6 +98,7 @@ internal fun spaceOrganizationShots(server: FakeNadi2Server, phone: Boolean, dar
     space("2b-space-settings-more") { scene, _ -> scene.reveal("Rules for this Space") }
     space("2b2-space-settings-end") { scene, _ -> scene.reveal("Memory provider") }
     space("2b3-space-tools") { scene, _ -> scene.press("Limit tools") }
+    space("2b4a-space-member-menu", first = true) { scene, say -> scene.pressNamed(say("More for Daniel Tan", "Lagi untuk Daniel Tan")) }
     space("2b4-space-remove") { scene, _ ->
         scene.pressNamed("More for Daniel Tan")
         scene.press("Remove from Space")

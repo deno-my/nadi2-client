@@ -47,7 +47,7 @@ import java.util.concurrent.Executors
  * `uploads=hold` keeps every upload from ending, until `uploads=take`.
  *
  * `alert=help&bot=<id>&space=<id>&title=Writer&body=Which%20one%3F` sends an alert about a chat, and
- * `organizations=true` puts the spaces in two organizations.
+ * `organizations=true` puts the spaces in two organizations. `organization=true` has one with people, invitations and models.
  *
  * `phone=pictures` serves only the bots of the approved widget pictures, `phone=busy` puts one more of them to work, until `phone=usual`,
  * and `device=event`, `events` (a month), `day` (one day of events), `reminder` or `reminders` has the bot of the open chat ask that of the phone's Calendar or Reminders.
@@ -110,6 +110,7 @@ private fun change(fake: FakeNadi2Server, exchange: HttpExchange) {
     asked["uploads"]?.let { fake.holdsUploads = it == "hold" }
     asked["zone"]?.let { fake.account.timeZone = it }
     flag("organizations") { fake.account.twoOrganizations = it }
+    flag("organization") { fake.organization.shown = it }
     asked["pace"]?.toLongOrNull()?.let { fake.workPace = it }
     asked["writes"]?.let { fake.writesBetween = it == "between" }
     asked["ask"]?.let { fake.ask(it, asked["bot"].orEmpty(), asked["routine"]) }
