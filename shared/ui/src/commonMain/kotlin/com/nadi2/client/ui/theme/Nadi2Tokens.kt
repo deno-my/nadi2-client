@@ -24,7 +24,7 @@ data class Nadi2Colors(
     val cardForeground: Color,
     /** Menus and popovers. */
     val popover: Color,
-    /** A round button floating over the page: its fill and its hairline. */
+    /** A round button or the search pill floating over the page: its fill and its hairline. The composer takes the same. */
     val glassFill: Color,
     val glassStroke: Color,
     val primary: Color,
@@ -99,7 +99,7 @@ data class Nadi2Colors(
     /** A bubble in the conversation between two bots, and a file's card on the page: white on a computer in light mode, as [botBubble] is. */
     val peerBubble: Color = muted,
     val fileCard: Color = card,
-    /** The composer's fill and its hairline: the glass in light mode, darker than it in dark mode. Solid on every device. */
+    /** The composer's fill and its hairline: the round buttons' in every palette. Solid on every device. */
     val composerFill: Color = glassFill,
     val composerStroke: Color = glassStroke,
     /** A search field on the page: in light mode [secondary] on a phone and white on a computer, in dark mode [accent]. */
@@ -170,8 +170,8 @@ val DarkColors = Nadi2Colors(
     card = tokenColor("#222326"),
     cardForeground = tokenColor("#E3E5E8"),
     popover = tokenColor("#222326"),
-    glassFill = tokenColor("#2C2C2E"),
-    glassStroke = tokenColor("#FCFCFC26"),
+    glassFill = tokenColor("#202124"),
+    glassStroke = tokenColor("#FCFCFC1F"),
     primary = tokenColor("#F2F3F5"),
     primaryForeground = tokenColor("#111214"),
     primaryHover = tokenColor("#D6D8DD"),
@@ -217,8 +217,6 @@ val DarkColors = Nadi2Colors(
     skyTop = tokenColor("#0E1233"),
     isDark = true,
     botBubble = tokenColor("#1D1E21"),
-    composerFill = tokenColor("#202124"),
-    composerStroke = tokenColor("#FCFCFC1F"),
     // The same as the accent.
     searchFill = tokenColor("#78788052"),
 )

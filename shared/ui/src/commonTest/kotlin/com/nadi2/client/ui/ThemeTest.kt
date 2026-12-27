@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.chat.MarkRed
+import com.nadi2.client.ui.components.GLASS_PRESSED_ALPHA
 import com.nadi2.client.ui.theme.DarkColors
 import com.nadi2.client.ui.theme.DesktopLightColors
 import com.nadi2.client.ui.theme.LightColors
@@ -151,6 +152,27 @@ class ThemeTest {
     }
 
     @Test
+    fun roundButtonsAndTheSearchPillMatchTheComposer() {
+        for ((name, colors) in palettes) assertEquals(listOf(colors.composerFill, colors.composerStroke), listOf(colors.glassFill, colors.glassStroke), name)
+        assertEquals(listOf("#202124", "#FCFCFC1F").map(::tokenColor), listOf(DarkColors.glassFill, DarkColors.glassStroke))
+        for (light in listOf(LightColors, DesktopLightColors)) assertEquals(listOf("#FFFFFF", "#14141416").map(::tokenColor), listOf(light.glassFill, light.glassStroke))
+    }
+
+    @Test
+    fun whatIsOnADarkRoundButtonOrTheSearchPillReads() {
+        val c = DarkColors
+        val fill = c.glassFill
+        // Icons, the first letter of a name and typed words; the placeholder and the magnifier; the cross that clears.
+        for (ink in listOf(c.foreground, c.mutedForeground, c.faintForeground)) assertTrue(contrastRatio(ink, fill) >= 4.5, "${contrastRatio(ink, fill)} for $ink")
+        // A pressed button's icon is dimmed: it still reads, and is clearly not the resting one.
+        val pressed = c.foreground.copy(alpha = GLASS_PRESSED_ALPHA).compositeOver(fill)
+        assertTrue(contrastRatio(pressed, fill) >= 4.5, "${contrastRatio(pressed, fill)} pressed")
+        assertTrue(contrastRatio(c.foreground, pressed) >= 2, "${contrastRatio(c.foreground, pressed)} between pressed and not")
+        // The pill's cross has a disc behind it under a pointer or a finger.
+        assertTrue(contrastRatio(c.accent.compositeOver(fill), fill) >= 1.3, "${contrastRatio(c.accent.compositeOver(fill), fill)} for the disc")
+    }
+
+    @Test
     fun wordsReadInADarkSearchField() {
         for (surface in listOf(DarkColors.background, DarkColors.dialog)) {
             val field = DarkColors.searchFill.compositeOver(surface)
@@ -195,9 +217,9 @@ class ThemeTest {
 
     @Test
     fun darkKeepsTheOtherFills() {
-        // Cards, menus, dialogs, round buttons and your bubble in a group do not follow the bot's bubble or the composer.
-        val others = with(DarkColors) { listOf(card, popover, dialog, muted, glassFill, glassStroke, chatUser) }
-        assertEquals(listOf("#222326", "#222326", "#1E1E1E", "#222326", "#2C2C2E", "#FCFCFC26", "#5C5C5C").map(::tokenColor), others)
+        // Cards, menus, dialogs and your bubble in a group do not follow the bot's bubble or the composer.
+        val others = with(DarkColors) { listOf(card, popover, dialog, muted, chatUser) }
+        assertEquals(listOf("#222326", "#222326", "#1E1E1E", "#222326", "#5C5C5C").map(::tokenColor), others)
     }
 
     @Test

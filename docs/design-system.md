@@ -35,8 +35,8 @@ The design tokens have a phone palette and a Mac palette. The apps start from on
 | foreground | `#26282C` | `#E3E5E8` |
 | card | `#EFEFEF` | `#222326` |
 | popover | `#FFFFFF` | `#222326` |
-| glass fill / stroke (round buttons) | `#FFFFFF` / `#14141416` | `#2C2C2E` / `#FCFCFC26` |
-| composer fill / stroke | `#FFFFFF` / `#14141416` | `#202124` / `#FCFCFC1F` |
+| glass fill / stroke (round buttons, the phone list's Search pill) | `#FFFFFF` / `#14141416` | `#202124` / `#FCFCFC1F` |
+| composer fill / stroke | the glass | the glass |
 | bot bubble | `#F1F1F3` | `#1D1E21` |
 | peer bubble / file card | `#F1F1F3` / `#EFEFEF` | `#222326` |
 | search fill | `#7676801F` | `#78788052` |
@@ -71,7 +71,7 @@ Status words (`success`, `warning`, `destructive`) stand on the page or on a tin
 
 Brand: accent `#3DDC97`, ink `#0B0B0F`, New bot colours, the web app's eleven: `#FFFFFF #A97EFE #00C972 #FF781C #1CC3B0 #2A92FE #FFAF38 #A27952 #FF3E51 #FF5EB1 #94A3B8`. The server stores these values; the apps draw every bot colour calmer (`softBotColor`): the same hue with 83% of its strength and a little darker, so violet `#A97EFE` shows as `#8F6FD6`. White stays white.
 
-The composer is one solid colour on every device, light and dark: nothing under it shows through, and it has no blur. In dark mode the bot's bubble and the composer are a little darker than cards and round buttons, nearer to the page. The iOS share sheet draws its search field as `searchFill` looks on a dialog, `#3B3B3E` in dark mode, from its own copy of the colours.
+The composer is one solid colour on every device, light and dark: nothing under it shows through, and it has no blur. It has the fill and hairline of the round buttons and of the Search pill under the phone's chat list (`glassFill`, `glassStroke`), and no palette sets its own. A computer's window under 700 wide has the phone's chat list, so it has them too. In dark mode these and the bot's bubble are a little darker than cards, nearer to the page. A pressed round button dims its icon to 60%. The iOS share sheet draws its search field as `searchFill` looks on a dialog, `#3B3B3E` in dark mode, from its own copy of the colours.
 
 ## The computer's light palette
 

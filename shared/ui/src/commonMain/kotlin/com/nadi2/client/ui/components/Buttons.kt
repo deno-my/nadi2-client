@@ -248,6 +248,9 @@ fun Modifier.glass(shape: Shape): Modifier {
         .hairline(colors.glassStroke, shape)
 }
 
+/** How strong a [GlassButton]'s icon is while it is pressed. */
+internal const val GLASS_PRESSED_ALPHA = 0.6f
+
 /** A round button floating over the phone's page, such as the menu button over the chat list. */
 @Composable
 fun GlassButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 44.dp, iconSize: Dp = 22.dp) =
@@ -259,7 +262,7 @@ fun GlassButton(onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 4
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     Box(
-        modifier.size(size).glass(CircleShape).clickable(interaction, indication = null, role = Role.Button, onClick = onClick).alpha(if (pressed) 0.6f else 1f),
+        modifier.size(size).glass(CircleShape).clickable(interaction, indication = null, role = Role.Button, onClick = onClick).alpha(if (pressed) GLASS_PRESSED_ALPHA else 1f),
         contentAlignment = Alignment.Center,
     ) { content() }
 }

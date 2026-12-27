@@ -686,6 +686,8 @@ fun main(args: Array<String>) {
             }
             fun listShot(screen: String, interact: (ImageComposeScene) -> Unit = {}) =
                 shot(screen, ready = loaded, setup = putAway, interact = interact) { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.NADI)) }
+            // A computer's window too narrow for two panes has the phone's list, with its round buttons and Search pill.
+            if (!phone) add(Shot("chatlist-narrow", device, dark, loaded, {}, {}, window = 560 to 800) { Home() })
             listShot("list-menu") { scene -> scene.openRowMenu("Writer", touch = phone) }
             listShot("list-snooze") { scene ->
                 scene.openRowMenu("Writer", touch = phone)
