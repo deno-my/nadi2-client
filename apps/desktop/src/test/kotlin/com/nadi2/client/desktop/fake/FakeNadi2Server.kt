@@ -725,8 +725,12 @@ private val MODELS_JSON = run {
     fun model(provider: String, id: String, label: String, name: String, credit: Boolean) =
         """{"provider":"$provider","id":"$id","label":"$label","thinkingLevels":["off","low","medium","high"],""" +
             if (credit) """"billing":"Uses Nadi Bot credits","managed":true,"providerName":"Nadi Bot Credit","ownKeyProviderName":"$name"}""" else """"billing":"Uses your key","providerName":"$name"}"""
-    val credit = listOf("claude-sonnet-5-5" to "Claude Sonnet 5.5", "claude-opus-5-5" to "Claude Opus 5.5", "claude-haiku-5-5" to "Claude Haiku 5.5", "gemini-3-pro" to "Gemini 3 Pro", "gpt-5-2" to "GPT-5.2")
-        .map { (id, label) -> model("anthropic", id, label, "Anthropic", credit = true) }
+    val credit = listOf("claude-sonnet-5-5" to "Claude Sonnet 5.5", "claude-opus-5-5" to "Claude Opus 5.5", "claude-haiku-5-5" to "Claude Haiku 5.5")
+        .map { (id, label) -> model("anthropic", id, label, "Anthropic", credit = true) } +
+        listOf(
+            "google/gemini-3-pro" to "Google: Gemini 3 Pro", "openai/gpt-5.2" to "OpenAI: GPT-5.2", "deepseek/deepseek-v4.1-flash" to "DeepSeek: DeepSeek V4.1 Flash",
+            "moonshotai/kimi-k3" to "MoonshotAI: Kimi K3", "x-ai/grok-5-fast" to "xAI: Grok 5 Fast", "z-ai/glm-5.3" to "Z.ai: GLM 5.3",
+        ).map { (id, label) -> model("openrouter", id, label, "OpenRouter", credit = true) }
     val openRouter = listOf("anthropic/claude-sonnet-5.5" to "Anthropic: Claude Sonnet 5.5", "anthropic/claude-opus-5.5" to "Anthropic: Claude Opus 5.5", "qwen/qwen-max" to "Qwen: Qwen Max", "x-ai/grok-5" to "xAI: Grok 5")
         .map { (id, label) -> model("openrouter", id, label, "OpenRouter", credit = false) }
     val others = listOf(model("deepseek", "deepseek-v4", "DeepSeek V4", "DeepSeek", credit = false), model("openai", "gpt-6", "GPT-6", "OpenAI", credit = false), model("mistral", "mistral-large", "Mistral Large", "Mistral", credit = false))

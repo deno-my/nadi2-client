@@ -117,8 +117,8 @@ internal fun ModelSettingRow(catalog: ModelCatalog, main: BotModel?, known: Bool
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(stringResource(Res.string.bot_model), color = colors.foreground, style = Nadi2Theme.type.body)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val account = if (main == null) catalog.defaultAccountId else catalog.accountIdOf(main.provider, main.modelId)
-                if (known && account != null) AccountMark(account, catalog.accounts.firstOrNull { it.id == account }?.name ?: account, 14.dp)
+                val model = if (main == null) catalog.defaultChoice else catalog.choiceOf(main.provider, main.modelId)
+                if (known && model != null) ModelLogo(model, 14.dp)
                 Text(
                     when {
                         !known -> ""
@@ -247,7 +247,7 @@ private fun BackupRow(index: Int, model: BotModel, catalog: ModelCatalog, last: 
         horizontalArrangement = Arrangement.spacedBy(if (desktop) 9.dp else 10.dp),
     ) {
         Text("${index + 1}", Modifier.width(10.dp), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
-        AccountMark(catalog.accountIdOf(model.provider, model.modelId), catalog.accountNameOf(model), if (desktop) 18.dp else 22.dp)
+        ModelLogo(catalog.choiceOf(model.provider, model.modelId), if (desktop) 18.dp else 22.dp)
         Column(Modifier.weight(1f)) {
             Text(name, color = colors.foreground, style = (if (desktop) sized(13, 18) else sized(16, 21)).copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (level != null) {

@@ -42,12 +42,12 @@ data class BotModelsUiState(
     /** The name of the model the bot runs on. Null while it is not known, or when the server does not name the default. */
     val modelName: String? get() = models?.let { models -> models.main?.let(catalog::nameOf) ?: catalog.defaultName.takeIf { models.followsDefault } }
 
-    /** The account of that model, whose logo stands beside its name. Null while either is not known. */
-    val modelAccountId: String?
+    /** That model, whose logo stands beside its name, also when the catalog does not list it. Null while it is not known. */
+    val shownModel: ModelChoice?
         get() {
-            // Before the catalog is there, a model paid with credit would pass for its provider's.
+            // Before the catalog is there, a model whose label names its maker would pass for its provider's.
             if (catalog === ModelCatalog.EMPTY && error == null) return null
-            return models?.let { models -> models.main?.let { catalog.accountIdOf(it.provider, it.modelId) } ?: catalog.defaultAccountId.takeIf { models.followsDefault } }
+            return models?.let { models -> models.main?.let { catalog.choiceOf(it.provider, it.modelId) } ?: catalog.defaultChoice.takeIf { models.followsDefault } }
         }
 
     /** The providers the bot uses, which the picker counts as connected when the server does not say. */

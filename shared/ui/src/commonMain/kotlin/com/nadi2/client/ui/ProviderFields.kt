@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.currentClientKind
+import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.SearchField
@@ -337,6 +338,12 @@ internal fun ProviderNotice(icon: ImageVector, color: Color, title: String, body
 
 /** A provider's logo, or its first letter, on a round tile. */
 @Composable
-internal fun ProviderTile(provider: String, name: String, size: Dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(CircleShape).background(Nadi2Theme.colors.secondary), contentAlignment = Alignment.Center) { AccountMark(provider, name, size * 0.54f) }
-}
+internal fun ProviderTile(provider: String, name: String, size: Dp, modifier: Modifier = Modifier) = LogoTile(size, modifier) { AccountMark(provider, name, it) }
+
+/** A model's logo on the same tile. */
+@Composable
+internal fun ModelTile(model: ModelChoice, size: Dp, modifier: Modifier = Modifier) = LogoTile(size, modifier) { ModelLogo(model, it) }
+
+@Composable
+private fun LogoTile(size: Dp, modifier: Modifier, logo: @Composable (Dp) -> Unit) =
+    Box(modifier.size(size).clip(CircleShape).background(Nadi2Theme.colors.secondary), contentAlignment = Alignment.Center) { logo(size * 0.54f) }

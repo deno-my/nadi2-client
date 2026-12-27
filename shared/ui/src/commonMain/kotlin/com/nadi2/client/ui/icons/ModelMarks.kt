@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.models.OPENAI_COMPATIBLE
 
 /** A model maker's mark; [tinted] when it has no colour of its own and takes the text colour. */
 class ModelMark(val icon: ImageVector, val tinted: Boolean)
@@ -18,24 +19,67 @@ class ModelMark(val icon: ImageVector, val tinted: Boolean)
 object ModelMarks {
     private val uncoloured = setOf("xai", "moonshot", "openrouter", "openai")
 
+    /** Services that run other companies' models. */
+    private val routers = setOf("openrouter")
+
     /** The mark of the company behind the provider with that id, or null when there is no artwork for it. */
-    fun ofProvider(provider: String): ModelMark? {
-        val (key, icon) = when (provider.lowercase().filter { it.isLetterOrDigit() }) {
-            "anthropic", "claude" -> "anthropic" to anthropic
-            "openai", "openaicodex", "chatgpt" -> "openai" to openai
-            "google", "googlevertex", "googlegeminicli", "gemini" -> "google" to google
-            "meta", "metallama", "llama" -> "meta" to meta
-            "mistral", "mistralai" -> "mistral" to mistral
-            "deepseek" -> "deepseek" to deepseek
-            "xai", "grok" -> "xai" to xai
-            "qwen" -> "qwen" to qwen
-            "moonshot", "moonshotai", "kimi" -> "moonshot" to moonshot
-            "minimax" -> "minimax" to minimax
-            "ilmu" -> "ilmu" to ilmu
-            "openrouter" -> "openrouter" to openrouter
+    fun ofProvider(provider: String): ModelMark? = makerNamed(provider)?.let(::markOf)
+
+    /**
+     * The mark of the company that made a model, whoever runs it. The company is the one named
+     * before the slash in the model's id ("anthropic/claude-..."), else at the start of its label
+     * ("Anthropic: Claude ..."), else by its provider. Null when none of them names a company, or
+     * there is no artwork for it, or all that is known is the router. The web app has the same rule
+     * in the same order.
+     */
+    fun ofModel(provider: String, id: String, label: String): ModelMark? {
+        val names = listOf(
+            id.substringBefore('/', ""),
+            // The label of a model on the person's own server is what they typed.
+            if (provider == OPENAI_COMPATIBLE) "" else labelMaker.find(label)?.groupValues?.get(1).orEmpty(),
+            provider,
+        )
+        return names.firstNotNullOfOrNull(::makerNamed)?.takeUnless { it in routers }?.let(::markOf)
+    }
+
+    private val labelMaker = Regex("^([^:]+): ")
+
+    /** The one name of a company for all it goes by in the ids of models and providers and in labels. */
+    private fun makerNamed(name: String): String? = when (name.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }) {
+        "anthropic", "claude" -> "anthropic"
+        "openai", "openaicodex", "chatgpt" -> "openai"
+        "google", "googlevertex", "googlegeminicli", "gemini" -> "google"
+        "meta", "metallama", "llama" -> "meta"
+        "mistral", "mistralai" -> "mistral"
+        "deepseek" -> "deepseek"
+        "xai", "grok" -> "xai"
+        "qwen" -> "qwen"
+        "moonshot", "moonshotai", "kimi" -> "moonshot"
+        "minimax" -> "minimax"
+        // No artwork, but known, so that its models do not pass for their provider's.
+        "zai", "zhipu", "zhipuai", "glm" -> "zai"
+        "ilmu" -> "ilmu"
+        "openrouter" -> "openrouter"
+        else -> null
+    }
+
+    private fun markOf(maker: String): ModelMark? {
+        val icon = when (maker) {
+            "anthropic" -> anthropic
+            "openai" -> openai
+            "google" -> google
+            "meta" -> meta
+            "mistral" -> mistral
+            "deepseek" -> deepseek
+            "xai" -> xai
+            "qwen" -> qwen
+            "moonshot" -> moonshot
+            "minimax" -> minimax
+            "ilmu" -> ilmu
+            "openrouter" -> openrouter
             else -> return null
         }
-        return ModelMark(icon, tinted = key in uncoloured)
+        return ModelMark(icon, tinted = maker in uncoloured)
     }
 
     val anthropic: ImageVector by lazy {

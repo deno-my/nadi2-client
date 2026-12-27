@@ -256,10 +256,11 @@ data class ModelCatalog(
             ?: accounts.firstOrNull { it.credentialId == null && it.provider == canonicalProvider(connection.provider) }
     }
 
-    fun accountOf(provider: String, id: String): ModelAccount? = accountIdOf(provider, id).let { account -> accounts.firstOrNull { it.id == account } }
+    /** The account a model belongs to, also when it is not one of [models]. */
+    fun accountOf(provider: String, id: String): ModelAccount? = choiceOf(provider, id).accountId.let { account -> accounts.firstOrNull { it.id == account } }
 
-    /** The id of the [ModelAccount] a model belongs to, also when it is not one of [models]. */
-    fun accountIdOf(provider: String, id: String): String = find(provider, id)?.accountId ?: canonicalProvider(provider)
+    /** The model with that id. One that is not in [models] has its id for a label. */
+    fun choiceOf(provider: String, id: String): ModelChoice = find(provider, id) ?: ModelChoice(provider, id, id, recommended = false)
 
     /** The model a bot that follows the default runs on, when the account names one. */
     val default: ModelChoice? get() = find(defaultProvider, defaultModel)
@@ -267,8 +268,8 @@ data class ModelCatalog(
     /** What to call that model, also when it is not one of [models]. Null when the account names none. */
     val defaultName: String? get() = defaultModel?.let { nameOf(defaultProvider, it) }
 
-    /** The id of that model's account. Null when the account names no default, or not whose it is. */
-    val defaultAccountId: String? get() = defaultModel?.let { id -> defaultProvider?.let { accountIdOf(it, id) } }
+    /** That model, also when it is not one of [models]. Null when the account names none. */
+    val defaultChoice: ModelChoice? get() = defaultModel?.let { choiceOf(defaultProvider.orEmpty(), it) }
 
     /** Labels that more than one provider offers, which a list must tell apart by provider. */
     val sharedLabels: Set<String> by lazy { models.groupingBy { it.label }.eachCount().filterValues { it > 1 }.keys }

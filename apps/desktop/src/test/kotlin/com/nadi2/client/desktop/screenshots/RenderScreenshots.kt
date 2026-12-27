@@ -579,6 +579,13 @@ fun main(args: Array<String>) {
                     server.bots.computeIfPresent(FakeBots.TRAVEL) { _, bot -> bot.copy(modelProvider = "deepseek", modelId = "deepseek-v4") }
                 }, {}, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
             )
+            for ((screen, open) in listOf("credit-logo" to false, "credit-picker" to true)) add(
+                Shot(screen, device, dark, { loaded() && server.threadsServed.get() > 0 }, {
+                    server.fullList()
+                    server.thread = LIST_CHAT.json()
+                    server.bots.computeIfPresent(FakeBots.TRAVEL) { _, bot -> bot.copy(modelProvider = "anthropic", modelId = "claude-sonnet-5-5") }
+                }, { if (open) it.pressNamed("Model: ") }, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
+            )
             add(
                 Shot("two-bots", device, dark, { loaded() && server.threadsServed.get() > 0 }, {
                     server.fullList()
@@ -906,7 +913,7 @@ fun main(args: Array<String>) {
                 server.bots.computeIfPresent(FakeBots.TRAVEL) { _, bot ->
                     bot.copy(
                         modelProvider = "anthropic", modelId = "claude-opus-5-5",
-                        backups = listOf("""{"provider":"anthropic","modelId":"gemini-3-pro","thinkingLevel":"low"}""", """{"provider":"anthropic","modelId":"claude-haiku-5-5","thinkingLevel":"off"}"""),
+                        backups = listOf("""{"provider":"openrouter","modelId":"google/gemini-3-pro","thinkingLevel":"low"}""", """{"provider":"anthropic","modelId":"claude-haiku-5-5","thinkingLevel":"off"}"""),
                     )
                 }
                 Unit

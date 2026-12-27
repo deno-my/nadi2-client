@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.models.OPENAI_COMPATIBLE
 import com.nadi2.client.data.models.ProviderOffer
 import com.nadi2.client.data.organizations.NewOrganizationModel
@@ -30,7 +31,6 @@ import com.nadi2.client.ui.RetryLine
 import com.nadi2.client.ui.SelectField
 import com.nadi2.client.ui.SelectOption
 import com.nadi2.client.ui.Spinner
-import com.nadi2.client.ui.accountLogo
 import com.nadi2.client.ui.apps.words
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ButtonSize
@@ -43,6 +43,7 @@ import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.icon
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.modelLogo
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.org_apps_footer
 import com.nadi2.client.ui.resources.org_apps_people
@@ -120,7 +121,7 @@ internal fun ModelsPage(model: OrganizationSettings, state: OrganizationUi, orga
             val offer = state.offers?.firstOrNull { it.provider == one.provider }
             val provider = if (one.provider == OPENAI_COMPATIBLE) compatible else offer?.name ?: one.provider
             val what = offer?.models?.firstOrNull { it.id == one.modelId }?.label ?: one.modelId
-            val logo = accountLogo(one.provider, colors)
+            val logo = modelLogo(ModelChoice(one.provider, one.modelId, what, recommended = false), colors)
             row(name, icon = logo?.first ?: Nadi2Icons.Cpu, iconTint = logo?.second, subtitle = "$provider, $what", trailing = SettingsTrailing.Custom {
                 RowMenu(name, listOf(MenuItem(remove, Nadi2Icons.Trash2, destructive = true) { model.ask(OrganizationQuestion.RemoveModel(one)) }))
             })

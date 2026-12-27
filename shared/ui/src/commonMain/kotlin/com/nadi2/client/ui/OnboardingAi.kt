@@ -42,7 +42,6 @@ import com.nadi2.client.ui.components.FormLink
 import com.nadi2.client.ui.components.FormTitle
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.hairline
-import com.nadi2.client.ui.icons.ModelMarks
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.ai_credit
@@ -121,9 +120,7 @@ private fun ModelRow(model: ModelChoice, starter: Boolean, selected: Boolean, on
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Box(Modifier.size(if (desktop) 32.dp else 36.dp).clip(CircleShape).background(colors.secondary), contentAlignment = Alignment.Center) {
-            // Credit reaches many makers through one router, so the maker is in the model's id.
-            val maker = model.id.substringBefore('/', "").takeIf { ModelMarks.ofProvider(it) != null } ?: model.provider
-            AccountMark(maker, model.name, if (desktop) 16.dp else 19.dp)
+            ModelLogo(model, if (desktop) 16.dp else 19.dp)
         }
         Column(Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
