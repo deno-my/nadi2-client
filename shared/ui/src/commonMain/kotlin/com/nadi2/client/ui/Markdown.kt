@@ -93,10 +93,12 @@ private val UNDERLINE = Regex("^\\s{0,3}=+\\s*$")
 
 /** Where `[words][name]` leads, which is on a line of its own that is not shown. */
 private val REFERENCE = Regex("^ {0,3}\\[(?!\\^)([^\\[\\]]+)]:\\s*<?([^\\s<>]+)>?(?:\\s+(?:\"[^\"]*\"|'[^']*'|\\([^()]*\\)))?\\s*$")
-private val REFERS = Regex("(?<!\\\\)(!?)\\[((?:[^\\[\\]\\\\]|\\\\.)+)](?:\\[([^\\[\\]]*)])?(?![(:])")
+
+/** Its groups give nothing back (`*+`): Java calls itself for each turn of one that may, and a long line would be too much for its stack. */
+private val REFERS = Regex("(?<!\\\\)(!?)\\[(?!])([^\\[\\]\\\\]*+(?:\\\\.[^\\[\\]\\\\]*+)*+)](?:\\[([^\\[\\]]*)])?(?![(:])")
 private val FENCE = Regex("^\\s{0,3}(```+|~~~+)\\s*([\\w+#.-]*).*$")
 private val MATH_FENCE = Regex("^\\s{0,3}\\$\\$\\s*$")
-private val RULE = Regex("^\\s{0,3}([-*_])(\\s*\\1){2,}\\s*$")
+private val RULE = Regex("^\\s{0,3}([-*_])(?:\\s*\\1){2,}+\\s*$")
 private val QUOTE = Regex("^\\s{0,3}>\\s?(.*)$")
 private val TABLE_RULE_CELL = Regex("^:?-+:?$")
 private val LINE_BREAK_TAG = Regex("\\s*<br\\s*/?>\\s*", RegexOption.IGNORE_CASE)

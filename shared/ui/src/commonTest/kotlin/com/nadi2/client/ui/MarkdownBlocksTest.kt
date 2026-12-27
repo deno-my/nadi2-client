@@ -5,6 +5,17 @@ import kotlin.test.assertEquals
 
 class MarkdownBlocksTest {
     @Test
+    fun aReferenceKeepsItsWordsAndEmptyBracketsStay() {
+        val lines = "[1]: https://example.com\n\n"
+        fun shown(text: String) = parseMarkdown(lines + text).single()
+        assertEquals(MdBlock.Paragraph("[a \\] b](https://example.com)"), shown("[a \\] b][1]"))
+        assertEquals(MdBlock.Paragraph("[1](https://example.com), ![1](https://example.com), [] and [x](y)"), shown("[1], ![1], [] and [x](y)"))
+        assertEquals(MdBlock.Paragraph("\\[1] [a [1](https://example.com)"), shown("\\[1] [a [1]"))
+        assertEquals(MdBlock.Rule, shown("- - -  -"))
+        assertEquals(MdBlock.Rule, shown("  ***  "))
+    }
+
+    @Test
     fun splitsParagraphsListsCodeAndHeadings() {
         val blocks = parseMarkdown(
             """

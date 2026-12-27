@@ -110,6 +110,11 @@ private fun weight(text: String): Float {
 
 private val NUMBER = Regex("""[+-]?(?:\d+(?:[.,]\d+)*|\.\d+)%?""")
 
+/** The pattern is for short cells: a very long one would be too much for Java's stack. */
+internal fun isNumber(cell: String): Boolean = cell.length <= LONGEST_NUMBER && NUMBER.matches(cell)
+
+private const val LONGEST_NUMBER = 40
+
 @Composable
 private fun cellStyle(): TextStyle = Nadi2Theme.type.secondary
 
@@ -139,7 +144,7 @@ internal fun rememberTableWidths(table: TableText): TableWidths {
                 capped = BooleanArray(wanted.size) { wanted[it] > cap },
                 numeric = BooleanArray(wanted.size) { column ->
                     val cells = table.rows.mapNotNull { row -> row.getOrNull(column)?.trim()?.ifEmpty { null } }
-                    cells.isNotEmpty() && cells.all { NUMBER.matches(it) }
+                    cells.isNotEmpty() && cells.all(::isNumber)
                 },
             )
         }
