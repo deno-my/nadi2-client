@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 class SplitPaneWidthTest {
     @Test
     fun aWideWindowAllowsFrom220To420() {
-        assertEquals(300.dp, SidebarWidth, "the chat list opens at 300")
+        assertEquals(320.dp, SidebarWidth, "the chat list opens at 320")
         assertEquals(290.dp, SectionsSidebarWidth, "the Settings sections open at 290")
         assertEquals(220.dp, SplitPaneWidth.clamp(100.dp, 2000.dp))
         assertEquals(300.dp, SplitPaneWidth.clamp(300.dp, 2000.dp))
@@ -112,14 +112,28 @@ class SplitWidthsViewModelTest {
     }
 
     @Test
-    fun resetPutsBackTheDefaultAndSavesIt() {
+    fun resetPutsBackTheDefaultAndFollowsItFromThenOn() {
         val prefs = InMemoryLocalPreferences()
         val vm = SplitWidthsViewModel(prefs)
         vm.drag(SplitScreen.BOTS, 380.dp)
         vm.commit(SplitScreen.BOTS)
         vm.reset(SplitScreen.BOTS)
         assertEquals(SidebarWidth, vm.state.value.widthOf(SplitScreen.BOTS))
+        assertEquals("", prefs.string(SplitScreen.BOTS.preferenceKey), "no number is saved, so a later default applies")
         assertEquals(SidebarWidth, SplitWidthsViewModel(prefs).state.value.widthOf(SplitScreen.BOTS))
+    }
+
+    @Test
+    fun resetWithNothingSavedWritesNothing() {
+        val prefs = InMemoryLocalPreferences()
+        SplitWidthsViewModel(prefs).reset(SplitScreen.BOTS)
+        assertNull(prefs.string(SplitScreen.BOTS.preferenceKey))
+    }
+
+    @Test
+    fun aWidthSavedBeforeWinsOverTheDefault() {
+        val prefs = InMemoryLocalPreferences(mapOf(SplitScreen.BOTS.preferenceKey to "300.0"))
+        assertEquals(300.dp, SplitWidthsViewModel(prefs).state.value.widthOf(SplitScreen.BOTS))
     }
 
     @Test

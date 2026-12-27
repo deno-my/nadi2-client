@@ -14,9 +14,6 @@ import kotlin.time.Duration.Companion.minutes
 /** A laptop's window, in points. */
 internal val LAPTOP_WINDOW = 1470 to 920
 
-/** The widths the chat list is drawn at to compare them, in points; the first is its default. */
-internal val CHAT_LIST_WIDTHS = listOf(300, 320, 340)
-
 private class ListedBot(val id: String, val name: String, val color: String, val ago: Duration, val preview: String, val chat: FakeChat)
 
 private val LISTED = listOf(

@@ -68,7 +68,7 @@ import com.nadi2.client.ui.updates.UpdateRailButton
 val RailWidth = 52.dp
 
 /** The chat list's default width, beside the chat in the Bots split panel. */
-val SidebarWidth = 300.dp
+val SidebarWidth = 320.dp
 
 /** The Settings sections' default width, beside the page in the Settings split panel. */
 val SectionsSidebarWidth = 290.dp

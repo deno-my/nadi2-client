@@ -145,10 +145,10 @@ class SplitWidthsViewModel(private val preferences: LocalPreferences) : ViewMode
         preferences.setString(screen.preferenceKey, width.value.toString())
     }
 
-    /** Puts [screen]'s left pane back to its default width, and saves that. */
+    /** Puts [screen]'s left pane back to its default width. Saves an empty value, not the number, so it follows a default that changes. */
     fun reset(screen: SplitScreen) {
-        drag(screen, screen.defaultWidth)
-        commit(screen)
+        mutableState.update { it.copy(widths = it.widths - screen) }
+        if (saved(screen) != null) preferences.setString(screen.preferenceKey, "")
     }
 
     /** Shows [width] (kept in range) as [screen]'s end pane width, without saving it. */
