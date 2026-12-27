@@ -51,6 +51,8 @@ internal class FolderOfflineDisk(private val root: File) : OfflineDisk {
 
     override fun write(path: String, bytes: ByteArray): Boolean = put(path) { part -> part.writeBytes(bytes) }
 
+    override fun append(path: String, bytes: ByteArray): Boolean = attempt { at(path).takeIf { it.isFile }?.appendBytes(bytes) } != null
+
     override fun copyIn(from: String, path: String): Boolean = put(path) { part -> Files.copy(File(from).toPath(), part.toPath(), StandardCopyOption.REPLACE_EXISTING) }
 
     private fun put(path: String, fill: (File) -> Unit): Boolean {

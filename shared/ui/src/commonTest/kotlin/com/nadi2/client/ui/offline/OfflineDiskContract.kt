@@ -39,6 +39,11 @@ internal fun checkOfflineDisk(disk: OfflineDisk, outside: String) {
     disk.touch("files/x")
     assertTrue(disk.locate("files/x").endsWith("/files/x"))
 
+    assertTrue(disk.write("files/y", byteArrayOf(1)))
+    assertTrue(disk.append("files/y", byteArrayOf(2, 3)))
+    assertContentEquals(byteArrayOf(1, 2, 3), disk.read("files/y"))
+    assertFalse(disk.append("files/none", byteArrayOf(1)))
+
     // A file stands where a folder is needed.
     assertFalse(disk.write("top/under", byteArrayOf(1)))
 

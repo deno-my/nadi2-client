@@ -22,6 +22,9 @@ interface OfflineDisk {
     /** Puts [bytes] in the place of the file at [path], whole or not at all. False when the device did not take them, as when it is full. */
     fun write(path: String, bytes: ByteArray): Boolean
 
+    /** Adds [bytes] at the end of the file at [path]. False when the device did not take them all. */
+    fun append(path: String, bytes: ByteArray): Boolean
+
     /** Puts a copy of the file at [from], a whole path outside this folder, at [path], whole or not at all. */
     fun copyIn(from: String, path: String): Boolean
 
@@ -75,6 +78,8 @@ class MemoryOfflineDisk(private val now: () -> Long = { 0 }) : OfflineDisk {
         files[path] = Stored(bytes, now())
         return true
     }
+
+    override fun append(path: String, bytes: ByteArray): Boolean = write(path, (read(path) ?: return false) + bytes)
 
     override fun copyIn(from: String, path: String): Boolean = outside(from)?.let { write(path, it) } == true
 
