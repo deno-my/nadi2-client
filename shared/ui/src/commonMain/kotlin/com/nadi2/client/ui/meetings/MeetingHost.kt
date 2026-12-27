@@ -292,7 +292,7 @@ internal class MeetingFeature(private val host: MeetingHost, private val spaceOf
 
 /** What the recorder asks before it deletes or stops, over whatever is open. */
 @Composable
-internal fun MeetingQuestions(host: MeetingHost) {
+fun MeetingQuestions(host: MeetingHost) {
     val question = host.question ?: return
     val dismiss = { host.question = null }
     when (question) {

@@ -225,7 +225,7 @@ private fun StartTrouble(problem: StartProblem) {
         is StartProblem.Refused -> stringResource(Res.string.meeting_start_refused, problem.error.userText())
     }
     Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Nadi2Theme.colors.destructive, style = Nadi2Theme.type.secondary, textAlign = TextAlign.Center)
-    if (problem == StartProblem.NotAllowed && settings != null) Nadi2Button(stringResource(Res.string.meeting_open_settings), { runCatching { browser.openUri(settings) } }, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, pill = !Nadi2Theme.isDesktop)
+    if (problem == StartProblem.NotAllowed && settings != null) Nadi2Button(stringResource(Res.string.meeting_open_settings), { runCatching { browser.openUri(settings) }; Unit }, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, pill = !Nadi2Theme.isDesktop)
 }
 
 @Composable
@@ -388,8 +388,9 @@ internal fun MeetingList(saved: List<SavedMeeting>?, footer: String, onOpen: (St
     if (saved == null) return
     if (saved.isEmpty()) return Text(stringResource(Res.string.meeting_none), Modifier.padding(horizontal = if (desktop) 0.dp else Nadi2Spacing.lg), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
     val rows = saved.map { one ->
-        val length = one.record.trouble(one.millis) ?: clockOf(one.millis)
-        Triple(one.record.id, one.record.startText(), if (named) "${one.record.chat.botName}, $length" else length)
+        val trouble = one.record.trouble(one.millis)
+        val about = trouble ?: clockOf(one.millis)
+        Triple(one.record.id, one.record.startText(), if (named) "${one.record.chat.botName}${if (trouble == null) ", " else ". "}$about" else about)
     }
     SettingsSection(null, footer = footer) {
         for ((id, at, about) in rows) {
