@@ -20,6 +20,10 @@ class FakeComputers {
     @Volatile
     var diskFull: Int? = null
 
+    /** How an erase ends: `erased`, `busy`, `failed` or, for one that never does, `slow`. */
+    @Volatile
+    var erase = "erased"
+
     /** Until when it stays awake, as an instant. */
     @Volatile
     var awakeUntil: String? = null
@@ -38,6 +42,7 @@ class FakeComputers {
         state = "running"
         asks = false
         diskFull = null
+        erase = "erased"
         awakeUntil = null
         held = false
         access.clear()
@@ -63,12 +68,27 @@ class FakeComputers {
         }
     }
 
+    /** The answer to an erase that does not simply work, with its status code; it waits for as long as a slow one takes. */
+    suspend fun refusal(path: String): Pair<Int, String>? {
+        if (!shown || !path.endsWith("/computer/erase")) return null
+        return when (erase) {
+            "slow" -> kotlinx.coroutines.awaitCancellation()
+            "busy" -> 409 to """{"defined":false,"code":"COMPUTER_BUSY","status":409,"message":"Computer is busy"}"""
+            "failed" -> {
+                state = "error"
+                500 to """{"defined":false,"code":"INTERNAL_SERVER_ERROR","status":500,"message":"Internal server error"}"""
+            }
+            else -> null
+        }
+    }
+
     private fun onComputer(action: String, body: String): String? = when (action) {
-        "", "start", "stop", "keep-awake", "restart", "reset" -> {
+        "", "start", "stop", "keep-awake", "restart", "reset", "erase" -> {
             when (action) {
                 "start" -> if (state != "running") state = "booting"
                 "restart" -> state = "booting"
                 "stop" -> state = "stopped"
+                "erase" -> state = "running"
             }
             status()
         }
@@ -88,7 +108,7 @@ class FakeComputers {
     }
 
     private fun status() = """{"botId":"${FakeBots.TRAVEL}","computerId":"c1","mode":"dedicated","kind":"cloud","state":"$state","controlHolder":"${if (held) "user" else "bot"}","controlBotId":null,"takeoverRequested":$asks,
-        "screenAvailable":${state == "running"},"screenWidth":1280,"screenHeight":800,"homeRevision":null,"busyBotName":null,"canUpdate":false,"terminalAvailable":true,"awakeUntil":${awakeUntil?.let { "\"$it\"" }}${diskFull?.let { ""","diskFullPercent":$it""" }.orEmpty()}}"""
+        "screenAvailable":${state == "running"},"screenWidth":1280,"screenHeight":800,"homeRevision":null,"busyBotName":null,"canUpdate":false,"terminalAvailable":true,"canErase":true,"awakeUntil":${awakeUntil?.let { "\"$it\"" }}${diskFull?.let { ""","diskFullPercent":$it""" }.orEmpty()}}"""
 
     companion object {
         private const val OK = """{"ok":true}"""

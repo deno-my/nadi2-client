@@ -128,6 +128,9 @@ enum class ServerRoute(val method: String, val path: String) {
 
     /** Goes back to the last saved files. */
     COMPUTER_RESTORE("POST", "/bots/{botId}/computer/reset"),
+
+    /** Deletes the computer and its saves, and starts an empty one. */
+    ERASE_COMPUTER("POST", "/bots/{botId}/computer/erase"),
     COMPUTER_UPDATE("POST", "/bots/{botId}/computer/update"),
 
     /** A space's hosted computers. A server with it also resizes one and deletes its files. */

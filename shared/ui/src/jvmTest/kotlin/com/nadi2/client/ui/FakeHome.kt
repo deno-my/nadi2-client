@@ -24,6 +24,8 @@ import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
@@ -69,7 +71,11 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         check(up) { "connection refused" }
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         val path = request.url.encodedPath.removePrefix("/api/app")
-        val body = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
+        val body = when (val sent = request.body) {
+            is OutgoingContent.ByteArrayContent -> sent.bytes().decodeToString()
+            is OutgoingContent.WriteChannelContent -> if (sent.contentType == ContentType.Application.Json) sent.toByteArray().decodeToString() else ""
+            else -> ""
+        }
         asked += path
         if (request.method.value == "POST") posted += path to body
         val answer = answers[path]

@@ -42,6 +42,15 @@ class ComputersApi(private val transport: AppApiTransport) {
     suspend fun rebuild(botId: String, computerId: String): Nadi2Result<Unit> =
         send(botId, "recover", "expectedComputerId" to JsonPrimitive(computerId)).map { }
 
+    /**
+     * Deletes [computerId] with its files and saves, and answers once an empty one runs in its place. It is
+     * sent once only: whoever gets no answer reads the [status] to see how far it got.
+     */
+    suspend fun erase(botId: String, computerId: String): Nadi2Result<ComputerStatus> = transport.send(
+        "POST", "${path(botId)}/erase", emptyList(), JsonObject(mapOf("expectedComputerId" to JsonPrimitive(computerId))),
+        JsonObject.serializer(), JsonObject.serializer(), once = true,
+    ).map(::computerStatus)
+
     suspend fun dismissDiskWarning(botId: String): Nadi2Result<Unit> = send(botId, "disk-warning/dismiss").map { }
 
     /** Takes control. It ends on the screen this person had it on before. */
@@ -114,6 +123,8 @@ private data class Status(
     val controlledByOther: Boolean = false,
     val repairBlocked: Boolean = false,
     val forceRestartUnavailable: Boolean = false,
+    val canErase: Boolean = false,
+    val homeRevision: String? = null,
 )
 
 internal fun computerStatus(answer: JsonObject): ComputerStatus {
@@ -139,5 +150,7 @@ internal fun computerStatus(answer: JsonObject): ComputerStatus {
         canRebuild = s.canUpdate,
         restoreBlocked = s.repairBlocked,
         restartUnavailable = s.forceRestartUnavailable,
+        mayErase = s.canErase,
+        empty = s.homeRevision == "empty",
     )
 }

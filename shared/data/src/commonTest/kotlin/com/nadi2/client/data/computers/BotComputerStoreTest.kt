@@ -232,6 +232,257 @@ class BotComputerStoreTest {
         assertEquals(1, server.paths("$base/reset").size)
     }
 
+    // Erasing
+
+    /** A computer that can be erased, with [saved] files; [more] is added to its status. */
+    private fun erasable(state: String = "running", id: String = "c1", saved: Boolean = true, more: String = "") =
+        status(state, ""","canErase":true$more""").replace(""""computerId":"c1"""", """"computerId":"$id"""").replace(""""homeRevision":null""", """"homeRevision":${if (saved) "\"r1\"" else "\"empty\""}""")
+
+    private val blocked = ""","repairBlocked":true"""
+
+    private fun FakeThreadServer.refuses(status: HttpStatusCode, code: String) = json("$base/erase", """{"defined":false,"code":"$code","status":${status.value},"message":"No"}""", status)
+
+    /** The connection drops while the server erases, and [then] is how the computer stands from there on. */
+    private fun FakeThreadServer.losesTheAnswer(then: String) {
+        routes["$base/erase"] = {
+            json(base, then)
+            throw IllegalStateException("connection lost")
+        }
+    }
+
+    private fun TestScope.erasing(server: FakeThreadServer, before: String = erasable()): BotComputerStore {
+        server.json(base, before)
+        server.screen()
+        return looking(server).also {
+            it.erase("c1")
+            assertEquals(ComputerAction.ERASE, it.state.value.doing)
+            runCurrent()
+        }
+    }
+
+    private fun FakeThreadServer.erases() = paths("$base/erase").size
+
+    @Test
+    fun anErasedComputerRunsEmpty() = runTest {
+        val server = FakeThreadServer(this)
+        server.routes["$base/erase"] = {
+            server.json(base, erasable(saved = false))
+            respond(erasable(saved = false), HttpStatusCode.OK, FakeThreadServer.JSON)
+        }
+        val store = erasing(server)
+        assertEquals(1, server.erases())
+        with(store.state.value) {
+            assertNull(doing)
+            assertNull(failed)
+            assertTrue(status!!.empty && !halfErased)
+            assertNotNull(screen, "the empty computer's screen shows")
+        }
+    }
+
+    @Test
+    fun theRequestNamesTheComputerAndAnotherOneIsNeverErased() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("$base/erase", erasable(saved = false))
+        server.json(base, erasable(id = "c2"))
+        server.screen()
+        val store = looking(server)
+        store.erase("c1")
+        runCurrent()
+        assertNull(store.state.value.doing)
+        assertEquals(0, server.erases(), "the question was about a computer the bot no longer has")
+        store.erase("c2")
+        runCurrent()
+        assertEquals(listOf("""{"expectedComputerId":"c2"}"""), server.bodies.filter { "expectedComputerId" in it })
+    }
+
+    @Test
+    fun onlyAComputerTheServerLetsThePersonEraseIsErased() = runTest {
+        for (more in listOf("", ""","canErase":false""", ""","canErase":true,"runsOnUserMachine":true""", ""","canErase":true,"controlledByOther":true""")) {
+            val server = FakeThreadServer(this)
+            server.json(base, status(more = more))
+            server.screen()
+            val store = looking(server)
+            assertFalse(store.state.value.status!!.canErase, more)
+            store.erase("c1")
+            runCurrent()
+            assertEquals(0, server.erases(), more)
+        }
+    }
+
+    @Test
+    fun theServerSaysThatTheBotHasAnotherComputerByNow() = runTest {
+        val server = FakeThreadServer(this)
+        server.routes["$base/erase"] = {
+            server.json(base, erasable(id = "c2"))
+            respond("""{"code":"CONFLICT","status":409,"message":"The computer changed."}""", HttpStatusCode.Conflict, FakeThreadServer.JSON)
+        }
+        val store = erasing(server)
+        with(store.state.value) {
+            assertEquals("c2", status?.computerId)
+            assertEquals(ComputerAction.ERASE, failed?.action)
+            assertFalse(failed!!.inUse || halfErased)
+        }
+        advanceTimeBy(60_000)
+        assertEquals(1, server.erases())
+    }
+
+    @Test
+    fun aComputerInUseIsNotErased() = runTest {
+        for ((code, after) in listOf("COMPUTER_BUSY" to erasable(more = blocked), "CONFLICT" to erasable(more = ""","controlledByOther":true"""))) {
+            val server = FakeThreadServer(this)
+            server.routes["$base/erase"] = {
+                server.json(base, after)
+                respond("""{"code":"$code","status":409,"message":"No"}""", HttpStatusCode.Conflict, FakeThreadServer.JSON)
+            }
+            val store = erasing(server)
+            with(store.state.value) {
+                assertNull(doing)
+                assertTrue(failed!!.inUse, code)
+                assertFalse(halfErased)
+                assertNotNull(screen, "it is still there to see")
+            }
+        }
+    }
+
+    @Test
+    fun aRefusalOfAnotherKindSaysThatItWasNotErased() = runTest {
+        for (state in listOf("running", "error")) {
+            val server = FakeThreadServer(this)
+            server.refuses(HttpStatusCode.Forbidden, "FORBIDDEN")
+            val store = erasing(server, erasable(state))
+            with(store.state.value) {
+                assertNull(doing)
+                assertEquals(ComputerAction.ERASE, failed?.action)
+                assertFalse(failed!!.inUse || halfErased, "one that could not start before is not half erased now")
+            }
+        }
+    }
+
+    @Test
+    fun oneThatStopsPartWayIsErasedAgainOnlyWhenAsked() = runTest {
+        val server = FakeThreadServer(this)
+        server.routes["$base/erase"] = {
+            server.json(base, erasable("error"))
+            respond("""{"code":"INTERNAL_SERVER_ERROR","status":500,"message":"Internal server error"}""", HttpStatusCode.InternalServerError, FakeThreadServer.JSON)
+        }
+        val store = erasing(server)
+        assertTrue(store.state.value.halfErased)
+        assertNull(store.state.value.failed)
+        assertNull(store.state.value.doing)
+        advanceTimeBy(120_000)
+        assertEquals(1, server.erases(), "it is never sent again by itself")
+        store.close()
+        store.look()
+        runCurrent()
+        assertTrue(store.state.value.halfErased, "it is still so when the computer is opened again")
+
+        // Refused for now: it stays half erased.
+        server.refuses(HttpStatusCode.Forbidden, "SPACE_PAUSED")
+        store.erase("c1")
+        runCurrent()
+        assertTrue(store.state.value.halfErased)
+
+        server.routes["$base/erase"] = {
+            server.json(base, erasable(saved = false))
+            respond(erasable(saved = false), HttpStatusCode.OK, FakeThreadServer.JSON)
+        }
+        store.erase("c1")
+        runCurrent()
+        assertFalse(store.state.value.halfErased)
+        assertEquals(ComputerState.RUNNING, store.state.value.status?.state)
+    }
+
+    @Test
+    fun aLostAnswerIsWaitedOutByReadingHowTheComputerStands() = runTest {
+        val server = FakeThreadServer(this)
+        server.losesTheAnswer(then = erasable(more = blocked))
+        val store = erasing(server)
+        advanceTimeBy(30_000)
+        assertEquals(ComputerAction.ERASE, store.state.value.doing, "the server is still at it")
+        server.json(base, erasable("booting", saved = false))
+        advanceTimeBy(10_000)
+        assertEquals(ComputerAction.ERASE, store.state.value.doing)
+        server.json(base, erasable(saved = false))
+        advanceTimeBy(5_000)
+        with(store.state.value) {
+            assertNull(doing)
+            assertNull(failed)
+            assertFalse(halfErased)
+        }
+        assertEquals(1, server.erases())
+    }
+
+    @Test
+    fun aLostAnswerCanTurnOutEachWay() = runTest {
+        // Nothing happened. One read is not enough to say so.
+        val same = FakeThreadServer(this).also { it.losesTheAnswer(then = erasable()) }
+        val asBefore = erasing(same)
+        assertEquals(ComputerAction.ERASE, asBefore.state.value.doing)
+        advanceTimeBy(4_000)
+        assertEquals(ComputerAction.ERASE, asBefore.state.value.failed?.action)
+        assertNull(asBefore.state.value.doing)
+
+        val halfway = FakeThreadServer(this).also { it.losesTheAnswer(then = erasable("error")) }
+        assertTrue(erasing(halfway).state.value.halfErased)
+
+        val stopped = FakeThreadServer(this).also { it.losesTheAnswer(then = erasable("stopped", saved = false)) }
+        with(erasing(stopped).state.value) {
+            assertNull(failed, "it is erased, and can be started")
+            assertEquals(ComputerState.STOPPED, status?.state)
+        }
+
+        // A computer that was never saved looks the same after as before, so only its start tells.
+        val unsaved = FakeThreadServer(this).also { it.losesTheAnswer(then = erasable("booting", saved = false)) }
+        val store = erasing(unsaved, erasable(saved = false))
+        unsaved.json(base, erasable(saved = false))
+        advanceTimeBy(4_000)
+        assertNull(store.state.value.doing)
+        assertNull(store.state.value.failed)
+
+        assertEquals(listOf(1, 1, 1, 1), listOf(same, halfway, stopped, unsaved).map { it.erases() })
+    }
+
+    @Test
+    fun withoutAWayToReadItNothingIsClaimed() = runTest {
+        val server = FakeThreadServer(this)
+        server.routes["$base/erase"] = {
+            server.routes[base] = { throw IllegalStateException("offline") }
+            throw IllegalStateException("offline")
+        }
+        val store = erasing(server)
+        advanceTimeBy(60_000)
+        with(store.state.value) {
+            assertNull(doing)
+            assertNull(failed)
+            assertNull(status)
+            assertTrue(unreachable)
+        }
+        server.json(base, erasable("error"))
+        store.refresh()
+        assertTrue(store.state.value.halfErased, "what it says once it can be read")
+        assertEquals(1, server.erases())
+    }
+
+    @Test
+    fun anEraseGoesOnWhileNobodyLooks() = runTest {
+        val server = FakeThreadServer(this)
+        server.losesTheAnswer(then = erasable(more = blocked))
+        val store = erasing(server)
+        store.close()
+        store.look()
+        runCurrent()
+        assertEquals(ComputerAction.ERASE, store.state.value.doing)
+        store.erase("c1")
+        store.start()
+        runCurrent()
+        assertEquals(1, server.erases())
+        assertEquals(0, server.paths("$base/start").size)
+        server.json(base, erasable(saved = false))
+        advanceTimeBy(4_000)
+        assertNull(store.state.value.doing)
+        assertNull(store.state.value.failed)
+    }
+
     @Test
     fun keepsAwakeForTheChosenHours() = runTest {
         val server = FakeThreadServer(this)

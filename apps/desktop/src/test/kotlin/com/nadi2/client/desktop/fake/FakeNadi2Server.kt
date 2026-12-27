@@ -283,6 +283,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
             apps.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { (status, answer) ->
                 return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
             }
+            computers.refusal(request.url.encodedPath)?.let { (status, answer) -> return@addHandler respond(answer, HttpStatusCode.fromValue(status), json) }
             computers.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST", bodyText(request))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             chatFiles.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             if (Showcase.pageMode == null) {

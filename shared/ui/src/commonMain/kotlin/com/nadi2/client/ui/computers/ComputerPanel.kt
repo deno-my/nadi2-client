@@ -117,7 +117,7 @@ internal fun ComputerPane(computers: BotComputers, bot: ChatRow, modifier: Modif
                             BotScreen(computers, bot, state, Modifier.aspectRatio(state.shape).clip(shape).border(1.dp, colors.border, shape))
                         }
                     } else {
-                        NoScreen(shows, state, store, computers)
+                        NoScreen(shows, state, store, computers, choices.erase)
                     }
                 }
             }
