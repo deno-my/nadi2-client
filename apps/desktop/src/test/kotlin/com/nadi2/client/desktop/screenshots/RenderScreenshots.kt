@@ -176,6 +176,8 @@ import java.util.Locale
  * archived-empty, archived-chat, and on iPhone list-swipe-read and list-swipe (a chat's actions,
  * the snoozed and the archived chats); list-delete, list-delete-groups, list-deleted, and on Mac
  * archived-delete (deleting a bot);
+ * boards-mac-1-first-visit to boards-mac-15-malay-item and boards-phone-1-menu to
+ * boards-phone-16-malay (Boards, dark, and a Kanban of each in light);
  * chat, chatting, composer, newbot (specimens built from the components, until those screens
  * exist); components (every component on one sheet).
  *
@@ -568,6 +570,9 @@ fun main(args: Array<String>) {
             }
             if (!phone) computerPanelShots(server, dark, home = { start -> WithComputer(remember { readyComputer() }) { Home(start = start) } }) { one ->
                 add(Shot(one.name, device, dark, { server.spacesServed.get() > 0 }, one.setup, one.interact, reduceMotion = true, window = one.window) { if (one.malay) InMalay(one.content) else one.content() })
+            }
+            boardsShots(server, phone, dark, home = { destination -> Home(destination) }) { one ->
+                add(Shot(one.name, device, dark, { server.spacesServed.get() > 0 }, one.setup, one.interact, edgeToEdge = phone, window = if (phone) null else 1360 to 820) { if (one.malay) InMalay(one.content) else one.content() })
             }
             spaceOrganizationShots(server, phone, dark, home = { start, destination ->
                 if (phone) Home(destination, start = start) else WithComputer(remember { readyComputer() }) { Home(destination, start = start) }

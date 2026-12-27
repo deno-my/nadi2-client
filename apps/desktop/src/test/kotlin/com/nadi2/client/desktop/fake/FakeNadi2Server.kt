@@ -108,6 +108,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     val computers = FakeComputers()
     val organization = FakeOrganization()
     val pages = FakePages()
+
+    @Volatile
+    var boards = FakeBoards()
     val threadsServed = AtomicInteger()
     val spacesServed = AtomicInteger()
     val live = AtomicInteger()
@@ -281,6 +284,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 providers.answer(request.method.value, path, body)?.let { return@addHandler respond(it.body, HttpStatusCode.fromValue(it.status), json) }
             }
             apps.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { (status, answer) ->
+                return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
+            }
+            boards.answer(request.url.encodedPath.removePrefix("/api/app/"), { query[it] }, request.method.value == "POST", bodyText(request))?.let { (status, answer) ->
                 return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
             }
             computers.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST", bodyText(request))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
