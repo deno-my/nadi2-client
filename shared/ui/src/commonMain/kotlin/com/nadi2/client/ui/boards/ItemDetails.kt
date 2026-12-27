@@ -129,8 +129,8 @@ internal val LocalOpenFields = staticCompositionLocalOf<OpenFields?> { null }
 
 /**
  * Words that are changed where they stand. They are given to [onSave] when the field is left, on
- * Enter, or when it goes from the screen, and only when they changed; false keeps them in the field
- * as not fitting. Escape puts back what was there.
+ * Enter, or when it goes from the screen, and only when the person changed them; false keeps them in
+ * the field as not fitting. Until then the field follows [value]. Escape puts back what was there.
  */
 @Composable
 internal fun EditedText(
@@ -154,12 +154,28 @@ internal fun EditedText(
     var focused by remember { mutableStateOf(false) }
     var refused by remember { mutableStateOf(false) }
     val latest by rememberUpdatedState(value)
-    // What was saved last, until it comes back as the value: leaving the field after Enter does not save it again.
-    var saved by remember { mutableStateOf<String?>(null) }
+    // What the field had before the person changed it: the value, or what was saved of theirs last.
+    var began by remember { mutableStateOf(value) }
+    // Theirs was saved, and the value does not say so yet.
+    var saved by remember { mutableStateOf(false) }
     val save by rememberUpdatedState(onSave)
+    fun changed() = field.text.toString().trim() != began.trim()
+    fun follow() {
+        refused = false
+        began = latest
+        if (field.text.toString() != latest) field.setTextAndPlaceCursorAtEnd(latest)
+    }
     fun commit(): Boolean {
         val typed = field.text.toString().trim()
-        refused = typed != (saved ?: latest).trim() && !save(typed).also { if (it) saved = typed }
+        if (changed()) {
+            refused = !save(typed)
+            if (!refused) {
+                began = typed
+                saved = true
+            }
+        } else if (!saved) {
+            follow()
+        }
         return !refused
     }
     val open = LocalOpenFields.current
@@ -170,8 +186,8 @@ internal fun EditedText(
     }
     // What a bot or another device writes shows, but never under the person's own typing.
     LaunchedEffect(value) {
-        saved = null
-        if (!focused && !refused && field.text.toString() != value) field.setTextAndPlaceCursorAtEnd(value)
+        saved = false
+        if (!changed()) follow()
     }
     DisposableEffect(Unit) { onDispose { if (focused) commit() } }
     if (!enabled) {
@@ -192,8 +208,7 @@ internal fun EditedText(
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when {
                         event.key == Key.Escape && focused -> {
-                            field.setTextAndPlaceCursorAtEnd(latest)
-                            refused = false
+                            follow()
                             focus.clearFocus()
                             true
                         }

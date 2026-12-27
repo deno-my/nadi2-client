@@ -185,6 +185,44 @@ class BoardsUiTest {
         }
     }
 
+    private fun BoardsServer.saves(board: String = "customers") = sent.filter { it.path == "collections/$board/records" }
+
+    @Test
+    fun aFieldLeftAsItWasSavesNothingAndShowsWhatABotWrote() {
+        val server = BoardsServer().shop()
+        boardsApp(server) {
+            press("Aina")
+            val phone = hasContentDescription("Phone") and hasSetTextAction()
+            awaits("the field shows") { count(phone and hasText("012-000 0101")) > 0 }
+            onNode(phone).requestFocus()
+            server.write("customers", "aina", "phone" to "012-555 0000")
+            server.tell()
+            awaits("the new number shows in the field") { count(phone and hasText("012-555 0000")) > 0 }
+            enter("Phone")
+            // Written by a bot as the field is left, before the app has heard of it.
+            onNode(phone).requestFocus()
+            server.write("customers", "aina", "phone" to "012-555 1111")
+            enter("Phone")
+            server.tell()
+            awaits("the newest number shows") { count(phone and hasText("012-555 1111")) > 0 }
+            assertEquals(emptyList(), server.saves().map { it.body })
+
+            // What the person did type is theirs.
+            onNode(phone).requestFocus()
+            type("Phone", "012-777")
+            server.write("customers", "aina", "phone" to "012-555 2222", "name" to "Aina R")
+            server.tell()
+            sees("Aina R")
+            assertEquals(1, count(phone and hasText("012-777")))
+            enter("Phone")
+            awaits("it is saved") { server.values("customers", "aina")?.get("phone")?.jsonPrimitive?.content == "012-777" }
+            // Put back to what the field began with, it is a change again.
+            type("Phone", "012-000 0101")
+            enter("Phone")
+            awaits("it is put back") { server.values("customers", "aina")?.get("phone")?.jsonPrimitive?.content == "012-000 0101" }
+        }
+    }
+
     @Test
     fun aRenamedColumnKeepsItsIdAndTheItemsTheirValues() {
         val server = BoardsServer().shop()

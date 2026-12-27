@@ -14,6 +14,7 @@ import com.nadi2.client.data.auth.InMemorySecureStore
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SessionTokenStore
+import com.nadi2.client.data.offline.OfflineDisk
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.ui.AppCommands
@@ -65,6 +66,13 @@ internal class BoardsServer(private val missing: Boolean = false) {
     @Volatile
     var refuses: Int? = null
 
+    /** The items cannot be read. */
+    @Volatile
+    var keepsItems = false
+
+    /** What an item is linked with, by its id; one that is null here cannot be read. */
+    val links = java.util.concurrent.ConcurrentHashMap<String, () -> String?>()
+
     private val boards = LinkedHashMap<String, JsonObject>()
     private val items = HashMap<String, List<JsonObject>>()
     private val spaces = HashMap<String, String>()
@@ -81,6 +89,13 @@ internal class BoardsServer(private val missing: Boolean = false) {
     }
 
     fun item(board: String, id: String, vararg values: Pair<String, String>) = apply { items[board] = items.getValue(board) + record(id, board, JsonObject(values.associate { it.first to JsonPrimitive(it.second) })) }
+
+    /** Writes [values] into an item as a bot does. */
+    fun write(board: String, id: String, vararg values: Pair<String, String>) = synchronized(this) {
+        items[board] = items.getValue(board).map { item ->
+            if (item.getValue("id").jsonPrimitive.content != id) item else JsonObject(item + ("values" to JsonObject(item.getValue("values").jsonObject + values.associate { it.first to JsonPrimitive(it.second) })))
+        }
+    }
 
     /** When items are made, on the server's clock. */
     var madeAt = "2027-01-08T03:00:00.000Z"
@@ -164,6 +179,7 @@ internal class BoardsServer(private val missing: Boolean = false) {
                 200 to boards.getValue(id).toString()
             }
             parts[2] == "archive" -> 200 to boards.remove(id).toString()
+            parts.size == 3 && !post && keepsItems -> 503 to """{"code":"X","status":503,"message":"The server is busy."}"""
             parts.size == 3 && !post -> 200 to JsonArray(items.getValue(id).take(limit!!.toInt())).toString()
             parts.size == 3 -> {
                 val values = sent["values"] as? JsonObject ?: return 400 to """{"code":"BAD_REQUEST","status":400,"message":"values"}"""
@@ -178,7 +194,7 @@ internal class BoardsServer(private val missing: Boolean = false) {
                 items[id] = items.getValue(id) - gone
                 200 to gone.toString()
             }
-            else -> 200 to "[]"
+            else -> (links[parts[3]] ?: { "[]" })()?.let { 200 to it } ?: (503 to """{"code":"X","status":503,"message":"The server is busy."}""")
         }
     }
 
@@ -187,7 +203,7 @@ internal class BoardsServer(private val missing: Boolean = false) {
 
 /** The real home on Boards, or on the chats of a phone, on the 12th of January 2027. */
 @OptIn(ExperimentalTestApi::class)
-internal fun boardsApp(server: BoardsServer, phone: Boolean = false, preferences: LocalPreferences = InMemoryLocalPreferences(), destination: Destination = Destination.BOARDS, test: ComposeUiTest.() -> Unit) {
+internal fun boardsApp(server: BoardsServer, phone: Boolean = false, preferences: LocalPreferences = InMemoryLocalPreferences(), destination: Destination = Destination.BOARDS, offlineDisk: OfflineDisk? = null, test: ComposeUiTest.() -> Unit) {
     val width = if (phone) 390 else 1360
     runDesktopComposeUiTest(width, 844) {
         val config = Nadi2Config("https://example.test")
@@ -203,7 +219,7 @@ internal fun boardsApp(server: BoardsServer, phone: Boolean = false, preferences
             Nadi2Theme(darkTheme = false, formFactor = if (phone) Nadi2FormFactor.TOUCH else Nadi2FormFactor.DESKTOP) {
                 CompositionLocalProvider(LocalBoardsClock provides { now }) {
                     Box(Modifier.requiredSize(width.dp, 844.dp)) {
-                        HomeScreen(session, session.state.value as SessionState.SignedIn, preferences = preferences, commands = AppCommands().apply { signedIn = true }, initialDestination = destination)
+                        HomeScreen(session, session.state.value as SessionState.SignedIn, preferences = preferences, commands = AppCommands().apply { signedIn = true }, initialDestination = destination, offlineDisk = offlineDisk)
                     }
                 }
             }
