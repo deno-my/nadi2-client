@@ -172,6 +172,15 @@ class RoutineEditorUiTest {
     }
 
     @Test
+    fun anEmailTriggerOfABotWithoutAnAddressSaysToAskInChat() = runComposeUiTest {
+        val invoices = FakeRoutineServer.routine("r4", "Invoice emails", crons = "[]", extra = ",\"emailSenders\":\"owner\"")
+        val server = FakeRoutineServer(listOf(invoices))
+        server.json("/api/app/bots/b1/email", """{"domain":"nadi2.example","address":null}""")
+        show(server, ProfileStep.Editor("r4"))
+        waitUntilExactlyOneExists(hasText("This bot has no email address yet. Ask it in chat to set one up."))
+    }
+
+    @Test
     fun aRunGoingToAGroupOffersItsChat() = runComposeUiTest {
         val server = FakeRoutineServer(listOf(morning))
         server.json("/api/app/routines/r1/run", """{"runId":"run1","groupId":"g1"}""")

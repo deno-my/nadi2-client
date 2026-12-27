@@ -1086,11 +1086,16 @@ fun main(args: Array<String>) {
                     interact(scene)
                 }) { Home(HomeStart(chatWithBot = if (phone) null else bot, profileOfBot = bot)) }
             botShot("5a-bot-email") { it.reveal("Email address") }
-            botShot("5a-bot-email-claim", FakeBots.TRAVEL) { it.reveal("Email address") }
-            botShot("5a-bot-email-taken", FakeBots.TRAVEL) { scene ->
-                scene.reveal("Email address")
-                scene.typeInto("Email address", "support")
-                scene.press("Claim")
+            botShot("5a-bot-email-none", FakeBots.TRAVEL) { it.reveal("Routines") }
+            for (malay in listOf(false, true)) {
+                shot(if (malay) "5a-routine-email-none-malay" else "5a-routine-email-none", ready = { loaded() && server.botsServed.get() > 0 }, setup = { server.routines = listOf(FakeNadi2Server.EMAIL_ROUTINE) }, interact = { scene ->
+                    scene.settle(millis = 600)
+                    scene.press("Booking emails")
+                    scene.settle(millis = 800)
+                }) {
+                    val profile: @Composable () -> Unit = { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.TRAVEL, profileOfBot = FakeBots.TRAVEL)) }
+                    if (malay) InMalay(profile) else profile()
+                }
             }
             val toSwitches = { scene: ImageComposeScene -> scene.reveal("Notifications") }
             botShot("5b-bot-switches", interact = toSwitches)

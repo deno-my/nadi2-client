@@ -81,6 +81,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     @Volatile
     var thread: String? = null
 
+    /** The routines, each with its bot. */
+    @Volatile
+    var routines: List<Pair<String, String>> = OWN_MODEL_ROUTINES
+
     /** What two bots said to each other in place of the demo's own, as `GET /thread/messages` JSON. */
     @Volatile
     var peerHistory: String? = null
@@ -124,6 +128,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         organization.reset()
         pages.reset()
         thread = null
+        routines = OWN_MODEL_ROUTINES
         unreadAfterSeq = null
         sideChats = "[]"
         today = false
@@ -420,7 +425,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     val here = if (request.headers["x-nadi2-space-id"] == "work") WORK_BOTS else bots.values
                     respond(here.joinToString(",", "[", "]") { it.json() }, HttpStatusCode.OK, json)
                 }
-                "/api/app/routines" -> respond(OWN_MODEL_ROUTINES.filter { it.first in request.url.parameters["botIds"].orEmpty().split(',') }.joinToString(",", "[", "]") { (bot, routine) -> """{"botId":"$bot","routines":[$routine]}""" }, HttpStatusCode.OK, json)
+                "/api/app/routines" -> respond(routines.filter { it.first in request.url.parameters["botIds"].orEmpty().split(',') }.joinToString(",", "[", "]") { (bot, routine) -> """{"botId":"$bot","routines":[$routine]}""" }, HttpStatusCode.OK, json)
                 "/api/app/notifications/push" -> {
                     if (showcase) println("Demo server: push registered ${(request.body as? io.ktor.http.content.TextContent)?.text}")
                     respond("""{"ok":true}""", HttpStatusCode.OK, json)
@@ -468,7 +473,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     if (request.url.encodedPath.endsWith("/remove")) sections.remove(id) else sections[id] = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("name").jsonPrimitive.content
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
                 } else if (request.method.value == "GET" && request.url.encodedPath.endsWith("/routines")) {
-                    respond(OWN_MODEL_ROUTINES.filter { "/${it.first}/" in request.url.encodedPath }.joinToString(",", "[", "]") { it.second }, HttpStatusCode.OK, json)
+                    respond(routines.filter { "/${it.first}/" in request.url.encodedPath }.joinToString(",", "[", "]") { it.second }, HttpStatusCode.OK, json)
                 } else if (request.url.encodedPath.startsWith("/api/app/space")) {
                     managing.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST", bodyText(request))
                         ?.let { respond(it, HttpStatusCode.OK, json) } ?: respond("", HttpStatusCode.NotFound)
@@ -522,11 +527,6 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     if (request.url.encodedPath.endsWith("/computer/preview")) return@addHandler respond("""{"image":"${fakeScreen()}"}""", HttpStatusCode.OK, json)
                     val bot = bots[id] ?: return@addHandler respond("""{"code":"BOT_NOT_FOUND","status":404,"message":"No such bot"}""", HttpStatusCode.NotFound, json)
                     if (action == "email") {
-                        if (request.method.value == "POST") {
-                            val address = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("name").jsonPrimitive.content + "@example.test"
-                            bots[id] = bot.copy(email = address)
-                            return@addHandler respond("""{"address":"$address"}""", HttpStatusCode.OK, json)
-                        }
                         return@addHandler respond("""{"domain":"example.test","address":${bot.email?.let { "\"$it\"" }}}""", HttpStatusCode.OK, json)
                     }
                     if (action == "memory-budget") return@addHandler respond(FakeMemory.BUDGET, HttpStatusCode.OK, json)
@@ -665,6 +665,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
 
         private fun routineOf(bot: String, id: String, name: String, provider: String, model: String) = bot to
             """{"id":"$id","botId":"$bot","name":"$name","prompt":"Do it.","crons":["0 7 * * *"],"timezone":"UTC","active":true,"notify":true,"webhookEnabled":false,"githubEnabled":false,"nextRunAt":null,"createdAt":"2026-12-01T00:00:00.000Z","modelProvider":"$provider","modelId":"$model"}"""
+
+        /** A routine an email starts, of a bot without an address. */
+        val EMAIL_ROUTINE = FakeBots.TRAVEL to
+            """{"id":"mail-1","botId":"${FakeBots.TRAVEL}","name":"Booking emails","prompt":"Add the booking to the trip plan.","crons":[],"timezone":"UTC","active":true,"notify":true,"webhookEnabled":false,"githubEnabled":false,"emailSenders":"owner","nextRunAt":null,"createdAt":"2026-12-01T00:00:00.000Z"}"""
 
         /** Routines with a model of their own, by their bot. */
         private val OWN_MODEL_ROUTINES = listOf(

@@ -408,11 +408,8 @@ interface BotRepository {
     /** A bot photo the server serves at [path] (under [BOT_PHOTO_PATH]), read with the session's token. */
     suspend fun photo(path: String): Nadi2Result<ByteArray>
 
-    /** The bot's email address; null for a bot that is not the person's own, and on a server that receives no email. */
-    suspend fun email(botId: String): Nadi2Result<BotEmail?> = Nadi2Result.Success(null)
-
-    /** Claims an address with this [name] for good, and answers it whole. */
-    suspend fun claimEmail(botId: String, name: String): Nadi2Result<String> = Nadi2Result.Failure(Nadi2Error.Unexpected("No server to ask."))
+    /** The bot's email address; null for a bot that has none or is not the person's own, and on a server that receives no email. */
+    suspend fun email(botId: String): Nadi2Result<String?> = Nadi2Result.Success(null)
 }
 
 /**
@@ -582,18 +579,11 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
 
     override suspend fun photo(path: String): Nadi2Result<ByteArray> = transport.bytes(path)
 
-    override suspend fun email(botId: String): Nadi2Result<BotEmail?> = transport.get("/bots/${botId.encodeURLPathPart()}/email", emptyList(), EmailAnswer.serializer().nullable).map { answer ->
-        answer?.let { BotEmail(it.domain, it.address, canClaim = it.address != null || (api.me() as? Nadi2Result.Success)?.value?.emailVerified != false) }
-    }
-
-    override suspend fun claimEmail(botId: String, name: String): Nadi2Result<String> =
-        transport.send("POST", "/bots/${botId.encodeURLPathPart()}/email", emptyList(), JsonObject(mapOf("name" to JsonPrimitive(emailName(name)))), JsonObject.serializer(), ClaimedEmail.serializer()).map { it.address }
+    override suspend fun email(botId: String): Nadi2Result<String?> =
+        transport.get("/bots/${botId.encodeURLPathPart()}/email", emptyList(), EmailAnswer.serializer().nullable).map { it?.address }
 
     @Serializable
-    private class EmailAnswer(val domain: String, val address: String? = null)
-
-    @Serializable
-    private class ClaimedEmail(val address: String)
+    private class EmailAnswer(val address: String? = null)
 
     companion object {
         private val CATALOG_AGE = 1.minutes
