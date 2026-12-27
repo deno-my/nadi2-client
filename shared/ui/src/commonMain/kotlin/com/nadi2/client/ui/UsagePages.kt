@@ -89,6 +89,7 @@ import com.nadi2.client.ui.files.safeFileName
 import com.nadi2.client.ui.files.saveNotice
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.limit_left
 import com.nadi2.client.ui.resources.billing_transactions
 import com.nadi2.client.ui.resources.credit_3_months
 import com.nadi2.client.ui.resources.credit_added
@@ -154,7 +155,6 @@ import com.nadi2.client.ui.resources.usage_month
 import com.nadi2.client.ui.resources.usage_none
 import com.nadi2.client.ui.resources.usage_output
 import com.nadi2.client.ui.resources.usage_over_time
-import com.nadi2.client.ui.resources.usage_percent
 import com.nadi2.client.ui.resources.usage_plans
 import com.nadi2.client.ui.resources.usage_point
 import com.nadi2.client.ui.resources.usage_resets
@@ -174,7 +174,6 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -286,13 +285,12 @@ internal fun PlanWindow.title(): String = stringResource(
 private fun WindowBar(window: PlanWindow, modifier: Modifier) {
     val colors = Nadi2Theme.colors
     val label = window.title()
-    val share = (window.usedPercent / 100).coerceIn(0.0, 1.0).toFloat()
     Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row {
             Text(label, Modifier.weight(1f), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
-            Text(stringResource(Res.string.usage_percent, window.usedPercent.roundToInt()), color = colors.foreground, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.SemiBold))
+            Text(stringResource(Res.string.limit_left, window.leftPercent), color = window.leftInk(colors.foreground), style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.SemiBold))
         }
-        ShareBar(share, 4.dp, colors.border)
+        LeftBar(window, 4.dp)
         window.resetsAt?.let { Text(stringResource(Res.string.usage_resets, timeLeft(it)), color = colors.mutedForeground, style = Nadi2Theme.type.caption) }
     }
 }

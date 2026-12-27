@@ -7,7 +7,6 @@
     <string name="usage_session">Sesi</string>
     <string name="usage_week">Mingguan</string>
     <string name="usage_month">Bulanan</string>
-    <string name="usage_percent">%1$d%</string>
     <string name="usage_resets">Ditetapkan semula dalam %1$s</string>
     <string name="usage_days">%1$dh %2$dj</string>
     <string name="usage_hours">%1$dj %2$dm</string>
@@ -101,8 +100,6 @@
     <string name="limit_session">sesi</string>
     <string name="limit_week">mingguan</string>
     <string name="limit_month">bulanan</string>
-    <string name="limit_used">%1$d% digunakan</string>
-    <string name="limit_used_resets">%1$d% digunakan, set semula %2$s</string>
     <string name="usage_grey_cost_day">Bar kelabu ialah hari dengan larian yang kosnya tidak diketahui.</string>
     <string name="usage_grey_cost_month">Bar kelabu ialah bulan dengan larian yang kosnya tidak diketahui.</string>
 </resources>

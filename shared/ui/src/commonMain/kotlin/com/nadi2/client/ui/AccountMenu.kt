@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -27,14 +28,10 @@ import com.nadi2.client.ui.resources.invite_open
 import com.nadi2.client.ui.resources.limit_month
 import com.nadi2.client.ui.resources.limit_name
 import com.nadi2.client.ui.resources.limit_session
-import com.nadi2.client.ui.resources.limit_used
-import com.nadi2.client.ui.resources.limit_used_resets
 import com.nadi2.client.ui.resources.limit_week
 import com.nadi2.client.ui.resources.settings_sign_out
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.theme.Nadi2Theme
-import kotlin.math.roundToInt
-import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
@@ -90,7 +87,7 @@ private val periods = listOf("session", "week", "month")
 /** The allowances, the shortest first. */
 internal fun PlanLimits.inOrder(): List<PlanWindow> = windows.sortedBy { periods.indexOf(it.period) }
 
-/** The credit left, and one bar for each allowance of the linked subscriptions. */
+/** The credit left, and one bar for what is left of each allowance of the linked subscriptions. */
 @Composable
 internal fun LimitRows(usage: UsageUiState, onCredit: () -> Unit, onUsage: () -> Unit, modifier: Modifier = Modifier) {
     val desktop = Nadi2Theme.isDesktop
@@ -99,18 +96,18 @@ internal fun LimitRows(usage: UsageUiState, onCredit: () -> Unit, onUsage: () ->
         usage.balanceUsd?.let { Limit(stringResource(Res.string.billing_credit), "$" + dollars(it), Modifier.rowButton(onCredit).then(inset)) }
         for (plan in usage.limits) for (window in plan.inOrder()) {
             Column(Modifier.fillMaxWidth().rowButton(onUsage).semantics(mergeDescendants = true) {}.then(inset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Limit(stringResource(Res.string.limit_name, plan.nameAmong(usage.limits), window.name()), window.left(), long = true)
-                ShareBar((window.usedPercent / 100).toFloat(), if (desktop) 4.dp else 6.dp, Nadi2Theme.colors.border, window.ink(Nadi2Theme.colors))
+                Limit(stringResource(Res.string.limit_name, plan.nameAmong(usage.limits), window.name()), window.leftText(), long = true, ink = window.leftInk())
+                LeftBar(window, if (desktop) 4.dp else 6.dp)
             }
         }
     }
 }
 
 @Composable
-private fun Limit(name: String, value: String, modifier: Modifier = Modifier, long: Boolean = false) = Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Limit(name: String, value: String, modifier: Modifier = Modifier, long: Boolean = false, ink: Color = Nadi2Theme.colors.mutedForeground) = Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
     val style = if (Nadi2Theme.isDesktop) Nadi2Theme.type.secondary else Nadi2Theme.type.body
     Text(name, Modifier.weight(1f), color = Nadi2Theme.colors.foreground, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(value, color = Nadi2Theme.colors.mutedForeground, style = if (long && !Nadi2Theme.isDesktop) Nadi2Theme.type.caption else style, textAlign = TextAlign.End, maxLines = 1)
+    Text(value, color = ink, style = if (long && !Nadi2Theme.isDesktop) Nadi2Theme.type.caption else style, textAlign = TextAlign.End, maxLines = 1)
 }
 
 /** The subscription's name, or the connection's where another linked one has the same. */
@@ -124,14 +121,6 @@ private fun PlanWindow.name(): String = stringResource(
         else -> Res.string.limit_month
     },
 )
-
-/** "62% used, resets 14:00": the time today, the day within a week, or the date. */
-@Composable
-private fun PlanWindow.left(): String {
-    val used = usedPercent.roundToInt()
-    val at = resetsAt ?: return stringResource(Res.string.limit_used, used)
-    return stringResource(Res.string.limit_used_resets, used, resetText(at, Clock.System.now(), chatTimeLabels()))
-}
 
 internal fun resetText(at: Instant, now: Instant, labels: ChatTimeLabels, zone: TimeZone = TimeZone.currentSystemDefault()): String {
     val local = at.toLocalDateTime(zone)

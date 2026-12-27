@@ -172,8 +172,8 @@ val LightColors = Nadi2Colors(
     pageTileLine = tokenColor("#A1A1A6"),
     skyTop = tokenColor("#A9D2F5"),
     isDark = false,
-    ringGreen = tokenColor("#1FA85A"),
-    ringAmber = tokenColor("#F08A00"),
+    ringGreen = tokenColor("#178F4A"),
+    ringAmber = tokenColor("#B86A00"),
     ringRed = tokenColor("#E8222D"),
 )
 

@@ -655,7 +655,10 @@ fun main(args: Array<String>) {
             }
             if (!phone) {
                 limitRingShots(server) { screen, usagePage, window, setup, interact ->
-                    add(Shot(screen, device, dark, loaded, setup, interact, window = window) { Home(if (usagePage) Destination.USAGE else Destination.CHATS, start = if (usagePage) HomeStart() else HomeStart(chatWithBot = FakeBots.TRAVEL)) })
+                    add(Shot(screen, device, dark, loaded, setup, interact, window = window) {
+                        val home: @Composable () -> Unit = { Home(if (usagePage) Destination.USAGE else Destination.CHATS, start = if (usagePage) HomeStart() else HomeStart(chatWithBot = FakeBots.TRAVEL)) }
+                        if (screen.endsWith("-malay")) InMalay(home) else home()
+                    })
                 }
                 add(Shot("ring-states", device, dark, { true }, {}, {}, heightOverride = 300) { LimitRingStates() })
             }

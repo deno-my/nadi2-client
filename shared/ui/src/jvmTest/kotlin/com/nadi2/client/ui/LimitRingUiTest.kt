@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -17,6 +20,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,6 +32,10 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nadi2.client.data.billing.PlanLimits
 import com.nadi2.client.data.billing.PlanWindow
 import com.nadi2.client.ui.theme.DesktopLightColors
@@ -43,6 +51,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.resetMain
@@ -189,7 +198,7 @@ class LimitRingUiTest {
 
     private val threePlans = """{"credentialId":"a","name":"Claude","label":"a@example.com","windows":[{"period":"session","usedPercent":12,"resetsAt":null}]},{"credentialId":"b","name":"ChatGPT","label":"b@example.com","windows":[{"period":"week","usedPercent":91,"resetsAt":null}]},{"credentialId":"c","name":"ChatGPT","label":"c@example.com","windows":[{"period":"week","usedPercent":85,"resetsAt":null}]}"""
 
-    /** A phone's chat list with the first [count] of three subscriptions, [width] wide and with text [scale] times as large. The numbers are read as Settings opens. */
+    /** A phone's chat list with the first [count] of three subscriptions, [width] wide and with text [scale] times as large. The numbers come by themselves. */
     private fun phone(count: Int, width: Dp = 390.dp, scale: Float = 1f, test: ComposeUiTest.() -> Unit) {
         val home = FakeHome()
         val plans = kotlinx.serialization.json.Json.parseToJsonElement("[$threePlans]") as kotlinx.serialization.json.JsonArray
@@ -197,10 +206,9 @@ class LimitRingUiTest {
         home.open(Nadi2FormFactor.TOUCH, chat = null, around = { content ->
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) { Box(Modifier.requiredSize(width, 568.dp)) { content() } }
         }) {
-            onNodeWithContentDescription("Settings", substring = true).performClick()
             waitUntil(timeoutMillis = 10_000) { "/usage/limits" in home.asked }
-            onNodeWithContentDescription("Close").performClick()
-            waitGone("Close")
+            if (count > 0) waitUntil(timeoutMillis = 10_000) { onAllNodes(hasContentDescription("% left", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            waitForIdle()
             test()
         }
     }
@@ -233,6 +241,50 @@ class LimitRingUiTest {
 
     @Test
     fun aPhoneWithoutLinkedSubscriptionsHasNoRings() = phone(0) { ring("% left").assertDoesNotExist() }
+
+    private class Window(state: Lifecycle.State) : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = state }
+    }
+
+    @Test
+    fun theLimitsAreReadWhileTheWindowIsInFront() {
+        val home = FakeHome()
+        home.answer("/usage/limits", "[$threePlans]")
+        val window = Window(Lifecycle.State.STARTED)
+        home.open(Nadi2FormFactor.DESKTOP, around = { content -> CompositionLocalProvider(LocalLifecycleOwner provides window) { content() } }) {
+            waitForIdle()
+            assertFalse("/usage/limits" in home.asked)
+            runOnIdle { window.lifecycle.currentState = Lifecycle.State.RESUMED }
+            waitUntil(timeoutMillis = 10_000) { onAllNodes(hasContentDescription("Claude, a@example.com, Session, 88% left")).fetchSemanticsNodes().isNotEmpty() }
+            // Away and back within a minute.
+            runOnIdle { window.lifecycle.currentState = Lifecycle.State.STARTED }
+            runOnIdle { window.lifecycle.currentState = Lifecycle.State.RESUMED }
+            waitForIdle()
+            assertEquals(1, home.asked.count { it == "/usage/limits" })
+        }
+    }
+
+    @Test
+    fun theAccountMenuAndTheUsagePageSayWhatIsLeftToo() = runComposeUiTest {
+        val lefts = listOf(30 to colors.ringGreen, 29 to colors.ringAmber, 10 to colors.ringAmber, 9 to colors.ringRed, 0 to null)
+        val usage = UsageUiState(limits = lefts.map { (left, _) -> plan("$left", "Plan $left", "", "week" to 100.0 - left) })
+        val model = UsageViewModel(FakeBilling(), { null }, { null }, CoroutineScope(Dispatchers.Unconfined))
+        var page by mutableStateOf(false)
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                Box(Modifier.requiredSize(700.dp)) { if (page) UsageScreen(model, usage) else LimitRows(usage, {}, {}) }
+            }
+        }
+        for (place in listOf("menu", "page")) {
+            page = place == "page"
+            waitForIdle()
+            for ((left, ink) in lefts) {
+                val row = onNode(hasText("$left% left") and if (page) hasText("Weekly") else hasText("Plan $left, weekly"))
+                for (color in listOf(colors.ringGreen, colors.ringAmber, colors.ringRed)) assertEquals(color == ink, row.draws(color), "$left% left on the $place")
+            }
+            assertTrue(onAllNodesWithText("used", substring = true).fetchSemanticsNodes().isEmpty(), place)
+        }
+    }
 
     @Test
     fun ofTwoAsCloseTheFirstShows() {

@@ -38,16 +38,6 @@ private val claude get() = plan("c1", "Claude", "Claude subscription", window("s
 private val chatGpt get() = plan("c2", "ChatGPT", "aina@example.com", window("session", 18, 1.0), window("week", 56, 100.0))
 private val weekOnly get() = plan("c2", "ChatGPT", "studio@example.com", window("week", 92, 100.0))
 
-/** Reads the limits as the app does now, when the account menu opens, and closes the menu unless it is to [stay]. */
-private fun ImageComposeScene.readLimits(stay: Boolean = false) {
-    pressNamed("Aina")
-    settle(millis = 600)
-    if (!stay) {
-        click(Offset(900f, 900f))
-        settle(millis = 700)
-    }
-}
-
 private fun ImageComposeScene.restOn(name: String) {
     val at = nodes().last { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { name in it } }.boundsInRoot.center
     sendPointerEvent(PointerEventType.Move, at)
@@ -56,28 +46,26 @@ private fun ImageComposeScene.restOn(name: String) {
 
 /** The rings of linked AI subscriptions in a Mac's icon bar, the card at them, and the same numbers in the account menu and on the Usage page. */
 internal fun limitRingShots(server: FakeNadi2Server, shot: (screen: String, usagePage: Boolean, window: Pair<Int, Int>?, setup: () -> Unit, interact: (ImageComposeScene) -> Unit) -> Unit) {
-    fun one(name: String, vararg plans: String, usagePage: Boolean = false, window: Pair<Int, Int>? = null, then: (ImageComposeScene) -> Unit = { it.readLimits() }) =
+    fun one(name: String, vararg plans: String, usagePage: Boolean = false, window: Pair<Int, Int>? = null, then: (ImageComposeScene) -> Unit = {}) =
         shot(name, usagePage, window, { server.account = FakeAccount(planWithCredit = FakeCredit.plan(), limits = plans.joinToString(",", "[", "]")) }, then)
     one("ring-rail", claude, chatGpt)
-    one("ring-hover-two", claude, weekOnly) { it.readLimits(); it.restOn("Claude, ") }
-    one("ring-hover-one", claude, weekOnly) { it.readLimits(); it.restOn("ChatGPT, ") }
-    one("ring-menu", claude, weekOnly) { it.readLimits(stay = true) }
+    one("ring-hover-two", claude, weekOnly) { it.restOn("Claude, ") }
+    one("ring-hover-one", claude, weekOnly) { it.restOn("ChatGPT, ") }
+    one("ring-menu", claude, weekOnly) { it.pressNamed("Aina"); it.settle(millis = 900) }
     one("ring-usage", claude, weekOnly, usagePage = true) { it.settle(millis = 1_000) }
-    one("ring-hover-used-up", plan("c1", "Claude", "Claude subscription", window("session", 100, 1.5), window("week", 83, 70.0)), weekOnly) { it.readLimits(); it.restOn("Claude, ") }
+    one("ring-usage-malay", claude, weekOnly, usagePage = true) { it.settle(millis = 1_000) }
+    one("ring-menu-malay", claude, weekOnly) { it.pressNamed("Aina"); it.settle(millis = 900) }
+    one("ring-hover-used-up", plan("c1", "Claude", "Claude subscription", window("session", 100, 1.5), window("week", 83, 70.0)), weekOnly) { it.restOn("Claude, ") }
     one("ring-short", claude, chatGpt, weekOnly.replace("c2", "c3"), window = 800 to 480)
 }
 
 /** The rings in an iPhone's chat list, and the sheet they open. [size] is the screen, and [text] how large its text is. */
 internal fun phoneLimitRingShots(server: FakeNadi2Server, shot: (screen: String, size: Pair<Int, Int>?, text: Float, setup: () -> Unit, interact: (ImageComposeScene) -> Unit) -> Unit) {
     val third = plan("c3", "ChatGPT", "team@example.com", window("session", 5, 1.0), window("week", 12, 100.0))
-    fun one(name: String, vararg plans: String, size: Pair<Int, Int>? = null, text: Float = 1f, sheet: Boolean = false) =
+    fun one(name: String, vararg plans: String, size: Pair<Int, Int>? = null, text: Float = 1f, sheet: Boolean = false, then: (ImageComposeScene) -> Unit = {}) =
         shot(name, size, text, { server.account = FakeAccount(planWithCredit = FakeCredit.plan(), limits = plans.joinToString(",", "[", "]")) }) { scene ->
-            // Settings reads the limits now.
-            scene.pressNamed("Aina")
-            scene.settle(millis = 900)
-            scene.pressNamed("Close")
-            scene.settle(millis = 900)
             if (sheet) scene.pressNamed("% left")
+            then(scene)
             scene.settle(millis = 900)
         }
     val small = 320 to 568
@@ -90,6 +78,8 @@ internal fun phoneLimitRingShots(server: FakeNadi2Server, shot: (screen: String,
     one("ring-small-large-text", claude, weekOnly, third, size = small, text = 2f)
     one("ring-sheet", claude, weekOnly, sheet = true)
     one("ring-sheet-three", claude, weekOnly, third, sheet = true)
+    one("ring-settings", claude, weekOnly) { it.pressNamed("Aina") }
+    one("ring-usage", claude, weekOnly) { it.pressNamed("Aina"); it.settle(millis = 900); it.press("Usage") }
     one("ring-sheet-large-text", claude, weekOnly, size = small, text = 2f, sheet = true)
 }
 

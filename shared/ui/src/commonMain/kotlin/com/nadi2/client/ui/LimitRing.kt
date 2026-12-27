@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.billing.PlanLimits
 import com.nadi2.client.data.billing.PlanWindow
@@ -187,12 +188,20 @@ private fun LimitDetails(plan: PlanLimits) = Column(verticalArrangement = Arrang
     for (window in plan.inOrder()) Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) { LeftRow(window) }
 }
 
-/** "58% left, resets 14:00", with the reset as the account menu writes it. */
+/** "58% left, resets 14:00": the time today, the day within a week, or the date. */
 @Composable
-private fun PlanWindow.leftText(): String {
+internal fun PlanWindow.leftText(): String {
     val at = resetsAt ?: return stringResource(Res.string.limit_left, leftPercent)
     return stringResource(Res.string.limit_left_resets, leftPercent, resetText(at, Clock.System.now(), chatTimeLabels()))
 }
+
+/** The colour of the words that say how much is left, [usual] unless that is nothing. */
+@Composable
+internal fun PlanWindow.leftInk(usual: Color = Nadi2Theme.colors.mutedForeground): Color = if (leftPercent == 0) Nadi2Theme.colors.destructive else usual
+
+/** How much is left of an allowance, as long and in the same colour as its ring. */
+@Composable
+internal fun LeftBar(window: PlanWindow, height: Dp) = ShareBar(window.leftPercent / 100f, height, Nadi2Theme.colors.ringTrack, window.ink(Nadi2Theme.colors))
 
 /** From here on the numbers leave no room for the name beside them on a small phone. */
 private const val LARGE_TEXT = 1.3f
@@ -203,7 +212,7 @@ private fun LeftRow(window: PlanWindow) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val name: @Composable (Modifier) -> Unit = { Text(window.title(), it, color = colors.foreground, style = if (desktop) Nadi2Theme.type.secondary else Nadi2Theme.type.body) }
-    val value: @Composable () -> Unit = { Text(window.leftText(), color = if (window.leftPercent == 0) colors.destructive else colors.mutedForeground, style = if (desktop) Nadi2Theme.type.secondary else Nadi2Theme.type.caption) }
+    val value: @Composable () -> Unit = { Text(window.leftText(), color = window.leftInk(), style = if (desktop) Nadi2Theme.type.secondary else Nadi2Theme.type.caption) }
     if (LocalDensity.current.fontScale > LARGE_TEXT) Column {
         name(Modifier)
         value()
@@ -211,7 +220,7 @@ private fun LeftRow(window: PlanWindow) {
         name(Modifier.weight(1f))
         value()
     }
-    ShareBar(window.leftPercent / 100f, if (desktop) 4.dp else 6.dp, colors.ringTrack, window.ink(colors))
+    LeftBar(window, if (desktop) 4.dp else 6.dp)
 }
 
 /** The one closest to an end, or the first of those that are as close. */
