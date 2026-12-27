@@ -2,7 +2,6 @@ package com.nadi2.client.data.thread
 
 import com.nadi2.client.core.Nadi2Error
 import kotlin.time.Instant
-import com.nadi2.client.data.meetings.MeetingTranscript
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -476,7 +475,7 @@ data class ChatMessage(
         }
 
         /** Reads the blocks of an event payload, which hold the same shapes as messages. */
-        fun blocksOf(payload: JsonObject): List<JsonElement> = (payload["blocks"] as? JsonArray)?.map(MeetingTranscript::shown).orEmpty()
+        fun blocksOf(payload: JsonObject): List<JsonElement> = (payload["blocks"] as? JsonArray)?.toList().orEmpty()
     }
 }
 

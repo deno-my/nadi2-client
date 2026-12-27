@@ -25,7 +25,9 @@ import com.nadi2.client.data.offline.KeptChat
 import com.nadi2.client.data.offline.KeptLook
 import com.nadi2.client.data.onboarding.OnboardingApi
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.api.Nadi2Json
 import com.nadi2.client.core.getOrNull
+import com.nadi2.client.data.meetings.MeetingTranscript
 import com.nadi2.client.core.map
 import com.nadi2.client.core.secureRandomBytes
 import kotlinx.coroutines.CancellationException
@@ -50,6 +52,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
@@ -730,9 +733,23 @@ class ThreadStore(
         finishedMeanwhile.clear()
     }
 
+    /** The transcript of a meeting is shown as the chat has it, not as [event] does (see [MeetingTranscript.marked]). */
+    private suspend fun readTranscript(event: ThreadsSubscribeEvent) {
+        val id = event.payload.string("messageId") ?: event.id
+        val before = event.payload.long("seq")?.plus(1)
+        val page = answered { api.threadsMessages(botId = target.botId, groupId = target.groupId, before = before) }
+        val blocks = page.getOrNull()?.messages?.firstOrNull { it.id == id }?.let { (Nadi2Json.encodeToJsonElement(it) as JsonObject)["blocks"] as? JsonArray }
+        // The whole chat has it too, and is read again when the connection is back.
+        if (blocks == null) load() else apply(event.copy(payload = JsonObject(event.payload + ("blocks" to blocks))))
+    }
+
     /** Applies one live event to the state. Internal so tests can feed events directly. */
     internal fun apply(event: ThreadsSubscribeEvent) {
         val payload = event.payload
+        if (event.type == "thread.message.created" && MeetingTranscript.marked(payload)) {
+            scope.launch { readTranscript(event) }
+            return
+        }
         val sentTo = if (event.seq > loadedUpTo) runsHeard.sentTo(event) else null
         runsHeard.hear(event)
         when (event.type) {

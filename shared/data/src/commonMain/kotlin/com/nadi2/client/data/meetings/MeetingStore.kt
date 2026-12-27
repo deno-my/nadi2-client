@@ -46,6 +46,8 @@ data class MeetingRecord(
     val interrupted: Boolean = false,
     /** The device did not take all of it. */
     val storageFailed: Boolean = false,
+    /** It was sent once, whatever came back: an answer can get lost on its way. */
+    val tried: Boolean = false,
     /** How much of the transcript the chat has, in characters. */
     val sentUpTo: Int = 0,
     /** All of it was sent. */

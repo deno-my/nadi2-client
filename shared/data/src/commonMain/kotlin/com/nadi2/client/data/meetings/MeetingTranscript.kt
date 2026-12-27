@@ -1,6 +1,6 @@
 package com.nadi2.client.data.meetings
 
-import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -45,14 +45,11 @@ object MeetingTranscript {
         else -> 1
     }
 
-    /** The transcript in the message [text] without the server's own words around it, or null when it is none. */
-    fun spoken(text: String): String? =
-        if (!text.startsWith(HEAD) || !text.endsWith(TAIL) || text.length < AROUND) null
-        else text.substring(HEAD.length, text.length - TAIL.length).replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
-
-    /** A live message has the server's words around a transcript, which the chat does not show. */
-    internal fun shown(block: JsonElement): JsonElement {
-        val text = ((block as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull ?: return block
-        return spoken(text)?.let { JsonObject(block + ("text" to JsonPrimitive(it))) } ?: block
+    /**
+     * Whether the new message a live event tells of is a transcript. The event has it with the server's
+     * own words around it, which are for the bot; the chat itself has the speech alone.
+     */
+    internal fun marked(payload: JsonObject): Boolean = (payload["blocks"] as? JsonArray).orEmpty().any { block ->
+        ((block as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull?.startsWith(HEAD) == true
     }
 }

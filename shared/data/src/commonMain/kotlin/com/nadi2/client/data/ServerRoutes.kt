@@ -3,13 +3,19 @@ package com.nadi2.client.data
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
  * What the app does only on a server that can: each needs a route that older servers do not have.
  * [path] is the route as the server's own description (`GET /openapi.json`) writes it.
  */
-enum class ServerRoute(val method: String, val path: String) {
+enum class ServerRoute(
+    val method: String,
+    val path: String,
+    /** What the server must also say it takes there, where an older one has the route without it. */
+    val field: String? = null,
+) {
     CREATE_SPACE("POST", "/spaces"),
 
     /** A server with it also deletes a space and chooses what one can use. */
@@ -69,6 +75,9 @@ enum class ServerRoute(val method: String, val path: String) {
     VAULT("GET", "/vault"),
     ACTIVITY_LOG("GET", "/audit-events"),
     TRANSCRIBE("POST", "/voice/transcribe"),
+
+    /** A transcript goes to one chat only. An older server drops the field that names it, and refuses every transcript. */
+    SEND_TRANSCRIPT("POST", "/thread/send", field = "expectedThreadId"),
     VOICE_SETTINGS("GET", "/voice/settings"),
 
     /** A server with it takes this app's own computer for the bots to use. */
@@ -190,7 +199,13 @@ suspend fun serverRoutes(transport: AppApiTransport): Set<ServerRoute>? =
     when (val spec = transport.get("/openapi.json", emptyList(), JsonObject.serializer())) {
         is Nadi2Result.Success -> {
             val paths = spec.value["paths"] as? JsonObject
-            ServerRoute.entries.filterTo(mutableSetOf()) { (paths?.get(it.path) as? JsonObject)?.containsKey(it.method.lowercase()) == true }
+            ServerRoute.entries.filterTo(mutableSetOf()) { route ->
+                val described = (paths?.get(route.path) as? JsonObject)?.get(route.method.lowercase())
+                described != null && (route.field == null || described.takes(route.field))
+            }
         }
         is Nadi2Result.Failure -> if (spec.error is Nadi2Error.Http) emptySet() else null
     }
+
+private fun JsonElement.takes(field: String): Boolean = listOf("requestBody", "content", "application/json", "schema", "properties", field)
+    .fold(this as JsonElement?) { at, name -> (at as? JsonObject)?.get(name) } != null

@@ -23568,6 +23568,15 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200
+                  },
+                  "expectedThreadId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "meetingTranscript": {
+                    "type": "string",
+                    "maxLength": 100000,
+                    "pattern": "\\S"
                   }
                 }
               }

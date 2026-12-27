@@ -36,6 +36,9 @@ sealed interface StartProblem {
     /** The person did not allow the voice service. */
     data object NoConsent : StartProblem
 
+    /** The chat is not as the person saw it when they agreed. This is how it is [now]. */
+    data class ChatChanged(val now: MeetingChat) : StartProblem
+
     data class Refused(val error: Nadi2Error) : StartProblem
 }
 
@@ -136,7 +139,7 @@ class Meetings(
     /** Which chat [chat] is now and who can read it, or as it was given when the server does not say. */
     suspend fun look(chat: MeetingChat): MeetingChat = (server.look(chat) as? Nadi2Result.Success)?.value ?: chat.copy(threadId = null, privacy = null)
 
-    /** Records for [chat] until it is stopped. Answers once the microphone is heard, or why it is not. */
+    /** Records for [chat], which is as the person saw it, until it is stopped. Answers once the microphone is heard, or why it is not. */
     suspend fun start(chat: MeetingChat): StartProblem? {
         if (recording || !turn.take(MicrophoneUser.MEETING)) return StartProblem.MicrophoneInUse
         var begun = false
@@ -150,7 +153,10 @@ class Meetings(
             // Without a connection the meeting is still recorded, and each request asks again.
             if (refused != null && refused !is Nadi2Error.Network) return StartProblem.Refused(refused)
             if (!microphone.allowed()) return StartProblem.NotAllowed
-            val record = MeetingRecord(newId(), chat, now())
+            // The chat it will go to, as it is when the recording starts.
+            val nowChat = look(chat)
+            if (nowChat.threadId != chat.threadId || nowChat.privacy != chat.privacy) return StartProblem.ChatChanged(nowChat)
+            val record = MeetingRecord(newId(), nowChat, now())
             val folder = at.folder(record.id)
             starting = record.id
             if (!withContext(work) { folder.save(record) }) return StartProblem.Storage

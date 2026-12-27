@@ -31,8 +31,11 @@ sealed interface TranscriptionPause {
 
 /** Why the transcript is not in the chat. */
 sealed interface SendProblem {
-    /** The bot's chat is not the one it was recorded for, or that cannot be told. */
-    data object ChatUnknown : SendProblem
+    /**
+     * The bot's chat, or who can read it, is not what it was. With [maybeSent] the chat from then may
+     * have some or all of it: the server says no more than that the chat moved, also of what it took before.
+     */
+    data class ChatMoved(val maybeSent: Boolean) : SendProblem
 
     data class Refused(val error: Nadi2Error) : SendProblem
 }
@@ -294,12 +297,14 @@ class Meeting internal constructor(
         // People agreed to that chat and to who reads it.
         when (val now = server.look(chat)) {
             is Nadi2Result.Failure -> return SendProblem.Refused(now.error)
-            is Nadi2Result.Success -> if (now.value.threadId != chat.threadId || now.value.privacy != chat.privacy) return SendProblem.ChatUnknown
+            is Nadi2Result.Success -> if (now.value.threadId != chat.threadId || now.value.privacy != chat.privacy) return SendProblem.ChatMoved(state.value.record.tried)
         }
+        val triedBefore = state.value.record.tried
+        keep { it.copy(tried = true) }
         for (part in MeetingTranscript.parts(state.value.text)) {
             if (part.start < state.value.record.sentUpTo) continue
             when (val sent = server.send(chat, part.text, part.nonce(id))) {
-                is Nadi2Result.Failure -> return if ((sent.error as? Nadi2Error.Http)?.code == CHAT_MOVED) SendProblem.ChatUnknown else SendProblem.Refused(sent.error)
+                is Nadi2Result.Failure -> return if ((sent.error as? Nadi2Error.Http)?.code == CHAT_MOVED) SendProblem.ChatMoved(triedBefore || part.start > 0) else SendProblem.Refused(sent.error)
                 is Nadi2Result.Success -> keep { it.copy(sentUpTo = part.start + part.text.length) }
             }
         }

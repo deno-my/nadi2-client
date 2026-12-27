@@ -247,19 +247,50 @@ class MeetingsTest {
             server.now = Nadi2Result.Success(other)
             meeting.send()
             test.runCurrent()
-            assertEquals(SendProblem.ChatUnknown, meeting.now.sendProblem)
+            assertEquals(SendProblem.ChatMoved(maybeSent = false), meeting.now.sendProblem)
         }
         assertEquals(emptyList(), server.sent)
         server.now = null
         server.sendAnswers += Nadi2Error.Http(409, "", "CHAT_MOVED")
         meeting.send()
         test.runCurrent()
-        assertEquals(SendProblem.ChatUnknown, meeting.now.sendProblem)
+        assertEquals(SendProblem.ChatMoved(maybeSent = false), meeting.now.sendProblem)
+        assertEquals(1, meetings.saved.value?.size, "the recording stays")
+    }
+
+    @Test
+    fun aChatThatMovedAfterALostAnswerMayHaveTheTranscript() = bench {
+        val meeting = begin()
+        speak(1)
+        server.sendAnswers += offline
+        end(meeting, send = true)
+        assertEquals(SendProblem.Refused(offline), meeting.now.sendProblem)
+        // The server checks the chat before it looks whether it has the message.
+        server.sendAnswers += Nadi2Error.Http(409, "", "CHAT_MOVED")
+        meeting.send()
+        test.runCurrent()
+        assertEquals(SendProblem.ChatMoved(maybeSent = true), meeting.now.sendProblem)
+        // Also in another run of the app, and when the app sees by itself that the chat moved.
+        val later = MeetingBench(test, disk, server).apply { signIn() }
+        val again = assertNotNull(later.meetings.open(meeting.id))
+        server.now = Nadi2Result.Success(NADI.copy(threadId = "another"))
+        again.send()
+        test.runCurrent()
+        assertEquals(SendProblem.ChatMoved(maybeSent = true), again.now.sendProblem)
+    }
+
+    @Test
+    fun aChatThatChangedSinceThePersonAgreedIsShownAgainFirst() = bench {
+        val shared = NADI.copy(privacy = ChatPrivacy.SHARED, threadId = "thread-shared")
+        server.now = Nadi2Result.Success(shared)
+        assertEquals(StartProblem.ChatChanged(shared), meetings.start(NADI))
+        assertNull(turn.user.value)
+        assertEquals(shared, begin(shared).now.record.chat)
     }
 
     @Test
     fun nothingIsSentWhenWhoReadsTheChatIsNotKnown() = bench {
-        val meeting = begin(NADI.copy(privacy = null))
+        val meeting = NADI.copy(privacy = null).let { server.now = Nadi2Result.Success(it); begin(it) }
         speak(1)
         end(meeting, send = true)
         assertTrue(meeting.now.complete)
