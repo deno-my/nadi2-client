@@ -927,7 +927,7 @@ fun ChatScreen(
                 self = if (header.group) members[selfId] ?: ChatMember(selfId, "", "") else ChatMember(selfId, header.title, header.botColor.orEmpty(), header.logoAvatar),
                 peer = members[peerId] ?: ChatMember(peerId, "", ""),
                 onClose = { peerChat = null },
-                onRetry = { scope.launch { open.chat.load() } },
+                onRetry = { scope.launch { open.chat.retry() } },
                 onOpenImage = { id, conversation, nameOf ->
                     val pictures = viewerImages(conversation, nameOf, captionFormat, Clock.System.now(), zone, timeLabels)
                     viewer.open(ViewerRequest(pictures, pictures.indexOfFirst { it.artifactId == id }.coerceAtLeast(0), store.target))
@@ -1008,7 +1008,7 @@ private fun BackButton(unreadElsewhere: Int, onBack: () -> Unit) {
 
 /** The top of a chat with older messages: a spinner while they load, or [offline], why they do not. */
 @Composable
-private fun OlderMessages(loading: Boolean, offline: String?, modifier: Modifier) {
+internal fun OlderMessages(loading: Boolean, offline: String?, modifier: Modifier) {
     Box(modifier.heightIn(min = OLDER_HEIGHT), contentAlignment = Alignment.Center) {
         if (offline != null) Text(
             offline,

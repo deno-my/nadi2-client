@@ -52,18 +52,32 @@ import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Parameters
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.ImageIO
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
 
 /** The conversation between two bots that "Messaged X", "Message from X" and "N messages with X" open. */
 @OptIn(ExperimentalTestApi::class)
@@ -88,7 +102,48 @@ class PeerChatUiTest {
     private fun received(from: String, value: String, intent: String = "result") =
         """{"kind":"bot_message_received","fromBotId":"${from.lowercase()}","fromBotName":"$from","text":${JsonPrimitive(value)},"intent":"$intent"}"""
 
-    private fun page(messages: List<String>) = HttpStatusCode.OK to """{"threadId":"t","olderCursor":null,"messages":[${messages.joinToString(",")}]}"""
+    /**
+     * What [messages] say between the bot and [peer], as the server's route gives it: its receipts, and
+     * what the bot wrote in a run the other one asked for.
+     */
+    private fun exchange(messages: List<String>, peer: String): List<JsonObject> {
+        val asked = mutableSetOf<String?>()
+        return messages.map { Json.parseToJsonElement(it).jsonObject }.flatMap { message ->
+            fun JsonObject.field(name: String) = this[name]?.jsonPrimitive?.content
+            val blocks = message["blocks"]!!.jsonArray.map { it.jsonObject }
+            fun entry(direction: String, text: String, shown: List<JsonObject>) = buildJsonObject {
+                put("messageId", message.field("id"))
+                put("seq", message["seq"]!!)
+                put("direction", direction)
+                put("peerBotId", peer)
+                put("peerBotName", peer.replaceFirstChar { it.uppercase() })
+                put("text", text)
+                put("blocks", JsonArray(shown))
+                put("createdAt", message.field("createdAt"))
+            }
+            val receipts = blocks.filter { it.field("kind") in setOf("bot_message_sent", "bot_message_received") }
+            if (receipts.any { it.field("intent") == "request" && it.field("fromBotId") == peer }) asked += message.field("runId")
+            val said = receipts.filter { (it.field("toBotId") ?: it.field("fromBotId")) == peer }.map {
+                val received = it.field("kind") == "bot_message_received"
+                entry(if (received) "received" else "sent", it.field("text")!!, if (received) blocks.filter { b -> b.field("kind") in setOf("file", "image") } else emptyList())
+            }
+            said.ifEmpty {
+                if (message.field("role") != "bot" || message.field("runId") == null || message.field("runId") !in asked) emptyList()
+                else listOf(entry("sent", blocks.filter { it.field("kind") == "text" }.joinToString("\n") { it.field("text")!! }, blocks))
+            }
+        }
+    }
+
+    /** The server's pages of what [messages] say, [size] at a time. */
+    private fun pages(messages: List<String>, size: Int = 50): suspend (Parameters) -> Pair<HttpStatusCode, String> = { asked ->
+        val before = asked["before"]?.toLong() ?: Long.MAX_VALUE
+        val all = exchange(messages, asked["peerBotId"]!!)
+        val page = all.filter { it["seq"]!!.jsonPrimitive.long < before }.takeLast(size)
+        val edge = page.firstOrNull()?.get("seq")?.jsonPrimitive?.long?.takeIf { page.first() != all.first() }
+        HttpStatusCode.OK to """{"messages":${JsonArray(page)},"peerBotName":null,"olderCursor":$edge}"""
+    }
+
+    private val refused: suspend (Parameters) -> Pair<HttpStatusCode, String> = { HttpStatusCode.InternalServerError to """{"code":"INTERNAL","status":500,"message":"No"}""" }
 
     private val lines = listOf(
         message("user", text("Ask Otto for the report.")),
@@ -101,8 +156,8 @@ class PeerChatUiTest {
         message("bot", sent("Copier", "Tell me when done."), runId = "r5"),
     )
 
-    private fun chat(messages: List<String> = lines, history: Pair<HttpStatusCode, String>? = page(messages)) = FakeChat(messages).also { fake ->
-        if (history == null) fake.silent += HISTORY else fake.answers[HISTORY] = history
+    private fun chat(messages: List<String> = lines, history: (suspend (Parameters) -> Pair<HttpStatusCode, String>)? = pages(messages)) = FakeChat(messages).also { fake ->
+        if (history == null) fake.silent += HISTORY else fake.answering[HISTORY] = history
     }
 
     private val viewer = ImageViewerHost()
@@ -224,11 +279,11 @@ class PeerChatUiTest {
     @Test
     fun aFailedLoadCanBeTriedAgain() {
         for (phone in listOf(false, true)) runComposeUiTest {
-            val fake = chat(history = HttpStatusCode.InternalServerError to """{"error":{"code":"INTERNAL","message":"No"}}""")
+            val fake = chat(history = refused)
             show(fake, phone)
             open("Messaged Otto")
             wait(inside and hasText("Could not load this chat."))
-            fake.answers[HISTORY] = page(lines)
+            fake.answering[HISTORY] = pages(lines)
             onNode(inside and hasText("Try again")).performClick()
             wait(inside and hasText("It is 62% full."))
             onAllNodes(hasText("Could not load this chat.")).assertCountEquals(0)
@@ -238,7 +293,7 @@ class PeerChatUiTest {
     @Test
     fun withNothingSaidItSaysSo() {
         for (phone in listOf(false, true)) runComposeUiTest {
-            show(chat(history = page(lines.take(1))), phone)
+            show(chat(history = pages(lines.take(1))), phone)
             open("Messaged Otto")
             wait(inside and hasText("No messages with Otto yet."))
         }
@@ -250,16 +305,16 @@ class PeerChatUiTest {
         show(fake, phone = false)
         open("Messaged Otto")
         wait(inside and hasText("It is 62% full."))
-        fake.answers[HISTORY] = page(lines + message("user", received("Otto", "Now 63%."), runId = "r9"))
+        fake.answering[HISTORY] = pages(lines + message("user", received("Otto", "Now 63%."), runId = "r9"))
         fun arrives(at: Int, id: String) = fake.event(at, "thread.message.created", """{"seq":$at,"role":"user","messageId":"$id","blocks":[${received("Otto", "Now")}]}""", runId = "r$at")
         arrives(30, "live-1")
         wait(inside and hasText("Now 63%."))
 
-        fake.answers[HISTORY] = HttpStatusCode.InternalServerError to "{}"
+        fake.answering[HISTORY] = refused
         arrives(31, "live-2")
         wait(inside and hasText("Could not load this chat."))
         onNode(inside and hasText("Now 63%.")).assertExists()
-        fake.answers[HISTORY] = page(lines + message("user", received("Otto", "Now 64%."), runId = "r10"))
+        fake.answering[HISTORY] = pages(lines + message("user", received("Otto", "Now 64%."), runId = "r10"))
         onNode(inside and hasText("Try again")).performClick()
         wait(inside and hasText("Now 64%."))
         onAllNodes(hasText("Could not load this chat.")).assertCountEquals(0)
@@ -274,7 +329,7 @@ class PeerChatUiTest {
         wait(inside and hasText("Turn 40"))
         onNode(inside and hasText("Turn 40")).assertIsDisplayed()
         fun arrive(vararg new: String, at: Int) {
-            fake.answers[HISTORY] = page(said + new)
+            fake.answering[HISTORY] = pages(said + new)
             fake.event(at, "thread.message.created", """{"seq":$at,"role":"user","messageId":"live-$at","blocks":[${received("Otto", "Now")}]}""", runId = "l$at")
         }
         val a = message("user", received("Otto", "Turn 41"), runId = "n1")
@@ -293,6 +348,117 @@ class PeerChatUiTest {
         assertEquals(place, onNode(inside and hasText("Turn 17")).getUnclippedBoundsInRoot())
         onNode(inside and hasContentDescription("Jump to the newest message")).performClick()
         wait(inside and hasText("Turn 43"))
+    }
+
+    private fun turns(from: Int, to: Int) = (from..to).map { if (it % 2 == 0) message("user", received("Otto", "Turn $it"), runId = "t$it") else message("bot", sent("Otto", "Turn $it"), runId = "t$it") }
+
+    private fun ComposeUiTest.rows() = onNode(inside and hasScrollToIndexAction()).fetchSemanticsNode().config[SemanticsProperties.CollectionInfo].rowCount
+
+    private fun ComposeUiTest.placeOf(text: String) = onNode(inside and hasText(text)).getUnclippedBoundsInRoot()
+
+    @Test
+    fun itOpensWithThePageOfNewestMessagesAndLoadsOlderOnesWhereTheReaderKeepsTheirPlace() {
+        for (phone in listOf(false, true)) runComposeUiTest {
+            seq = 0
+            val said = turns(1, 120)
+            val asked = CopyOnWriteArrayList<String?>()
+            val gate = CompletableDeferred<Unit>()
+            val pages = pages(said)
+            show(chat(said, history = { asked += it["before"]; if (it["before"] != null) gate.await(); pages(it) }), phone)
+            open("120 messages with Otto")
+            wait(inside and hasText("Turn 120"))
+            waitForIdle()
+            assertEquals(listOf<String?>(null), asked.toList(), "only the newest page")
+            assertEquals(51, rows(), "the messages, and the row over them")
+
+            mainClock.autoAdvance = false
+            onNode(inside and hasScrollToIndexAction()).performScrollToIndex(48)
+            waitUntil("older ones asked for", 5_000) { mainClock.advanceTimeByFrame(); asked.size == 2 }
+            waitUntil("spinner", 5_000) { mainClock.advanceTimeByFrame(); onAllNodes(inside and SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).fetchSemanticsNodes().isNotEmpty() }
+            val place = placeOf("Turn 74")
+            gate.complete(Unit)
+            waitUntil("older ones", 5_000) { mainClock.advanceTimeByFrame(); rows() == 101 }
+            repeat(5) { mainClock.advanceTimeByFrame() }
+            assertEquals(place, placeOf("Turn 74"))
+            assertEquals(listOf(null, "71"), asked.toList())
+            mainClock.autoAdvance = true
+
+            onNode(inside and hasScrollToIndexAction()).performScrollToIndex(100)
+            waitUntil("all of it", 5_000) { rows() == 120 }
+            onNode(inside and hasScrollToIndexAction()).performScrollToIndex(119)
+            onNode(inside and hasText("Turn 1")).assertIsDisplayed()
+            assertEquals(listOf(null, "71", "21"), asked.toList(), "each page once")
+        }
+    }
+
+    @Test
+    fun itGoesOnLoadingUntilTheViewIsFull() = runComposeUiTest {
+        val said = turns(1, 60)
+        val asked = CopyOnWriteArrayList<String?>()
+        val few = pages(said, size = 3)
+        show(chat(said, history = { asked += it["before"]; few(it) }), phone = false)
+        open("60 messages with Otto")
+        waitUntil("filled", 5_000) { rows() > 12 }
+        waitForIdle()
+        onNode(inside and hasText("Turn 60")).assertIsDisplayed()
+        assertTrue(rows() < 40, "it stops once the view is full: ${rows()}")
+        assertEquals(asked.distinct(), asked.toList())
+    }
+
+    @Test
+    fun olderMessagesThatDoNotLoadLeaveWhatIsThereAndCanBeTriedAgain() {
+        for (phone in listOf(false, true)) runComposeUiTest {
+            seq = 0
+            val said = turns(1, 80)
+            val asked = AtomicInteger()
+            var up = false
+            val pages = pages(said)
+            show(chat(said, history = { asked.incrementAndGet(); if (it["before"] != null && !up) refused(it) else pages(it) }), phone)
+            open("80 messages with Otto")
+            wait(inside and hasText("Turn 80"))
+            onNode(inside and hasScrollToIndexAction()).performScrollToIndex(48)
+            wait(inside and hasText("Could not load this chat."))
+            waitForIdle()
+            assertEquals(51, rows())
+            onNode(inside and hasText("Turn 34")).assertExists()
+            // Scrolling on does not ask over and over.
+            onNode(inside and hasScrollToIndexAction()).performScrollToIndex(40)
+            onNode(inside and hasScrollToIndexAction()).performScrollToIndex(50)
+            waitForIdle()
+            assertEquals(2, asked.get())
+            up = true
+            onNode(inside and hasText("Try again")).performClick()
+            waitUntil("the rest", 5_000) { rows() == 80 }
+            onAllNodes(hasText("Could not load this chat.")).assertCountEquals(0)
+            assertEquals(3, asked.get())
+        }
+    }
+
+    @Test
+    fun closingItWhileOlderMessagesLoadAndOpeningItAgainStartsAtTheNewest() = runComposeUiTest {
+        val said = turns(1, 80)
+        val pages = pages(said)
+        val asked = AtomicInteger()
+        show(chat(said, history = { asked.incrementAndGet(); if (it["before"] != null) awaitCancellation(); pages(it) }), phone = false)
+        open("80 messages with Otto")
+        wait(inside and hasText("Turn 80"))
+        mainClock.autoAdvance = false
+        onNode(inside and hasScrollToIndexAction()).performScrollToIndex(48)
+        waitUntil("asked", 5_000) { mainClock.advanceTimeByFrame(); asked.get() == 2 }
+        onNodeWithTag(PEER_CHAT_TAG).performKeyInput { pressKey(Key.Escape) }
+        mainClock.autoAdvance = true
+        closed()
+        open("80 messages with Otto")
+        wait(inside and hasText("Turn 80"))
+        onNode(inside and hasText("Turn 80")).assertIsDisplayed()
+    }
+
+    @Test
+    fun aServerWithoutTheRouteShowsTheUsualFailure() = runComposeUiTest {
+        show(chat(history = { HttpStatusCode.NotFound to """{"code":"NOT_FOUND","status":404,"message":"Not found"}""" }), phone = false)
+        open("Messaged Otto")
+        wait(inside and hasText("Could not load this chat."))
+        onNode(inside and hasText("Try again")).assertExists()
     }
 
     private val rich = listOf(
@@ -378,6 +544,6 @@ class PeerChatUiTest {
     }
 
     private companion object {
-        const val HISTORY = "/api/app/thread/messages"
+        const val HISTORY = "/api/app/thread/peer-messages"
     }
 }
