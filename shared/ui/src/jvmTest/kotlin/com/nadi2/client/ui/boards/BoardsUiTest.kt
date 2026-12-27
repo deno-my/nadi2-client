@@ -43,6 +43,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -460,6 +463,15 @@ class BoardsUiTest {
             awaits("the day is saved") { server.values("customers", "farid")?.get("next")?.jsonPrimitive?.content == "2027-01-14" }
             val body = kotlinx.serialization.json.Json.parseToJsonElement(server.sent.last { "2027-01-14" in it.body }.body).jsonObject
             assertTrue("startsAt" in body && body["allDay"]?.jsonPrimitive?.content == "true", "$body")
+        }
+    }
+
+    @Test
+    fun anItemMadeTodaySaysSoInPlainWords() {
+        val server = BoardsServer().apply { madeAt = LocalDateTime(2027, 1, 12, 9, 0).toInstant(TimeZone.currentSystemDefault()).toString() }.shop()
+        boardsApp(server) {
+            press("Aina")
+            sees("Added by you today")
         }
     }
 

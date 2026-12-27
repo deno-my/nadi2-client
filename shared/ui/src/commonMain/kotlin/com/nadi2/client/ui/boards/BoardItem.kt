@@ -86,8 +86,11 @@ import com.nadi2.client.ui.resources.boards_more
 import com.nadi2.client.ui.resources.item_a_bot
 import com.nadi2.client.ui.resources.item_add
 import com.nadi2.client.ui.resources.item_added_by_on
+import com.nadi2.client.ui.resources.item_added_by_today
 import com.nadi2.client.ui.resources.item_added_by_you
+import com.nadi2.client.ui.resources.item_added_by_you_today
 import com.nadi2.client.ui.resources.item_added_on
+import com.nadi2.client.ui.resources.item_added_today
 import com.nadi2.client.ui.resources.item_close
 import com.nadi2.client.ui.resources.item_delete
 import com.nadi2.client.ui.resources.item_discard
@@ -266,11 +269,16 @@ private fun NotSavedNote(model: BoardsViewModel, state: BoardsState, place: Item
 @Composable
 private fun AddedLine(item: BoardItem, bots: ArtifactBots, personId: String?, words: BoardWords, modifier: Modifier, align: Alignment.Horizontal = Alignment.Start) {
     val at = parseInstant(item.createdAt) ?: return
-    val day = words.day(at.toLocalDateTime(words.zone).date)
+    val date = at.toLocalDateTime(words.zone).date
+    val day = words.day(date)
+    val today = date == words.today
     val text = when {
-        item.createdByBotId != null -> stringResource(Res.string.item_added_by_on, bots[item.createdByBotId]?.name ?: stringResource(Res.string.item_a_bot), day)
-        personId != null && item.createdByUserId == personId -> stringResource(Res.string.item_added_by_you, day)
-        else -> stringResource(Res.string.item_added_on, day)
+        item.createdByBotId != null -> {
+            val bot = bots[item.createdByBotId]?.name ?: stringResource(Res.string.item_a_bot)
+            if (today) stringResource(Res.string.item_added_by_today, bot) else stringResource(Res.string.item_added_by_on, bot, day)
+        }
+        personId != null && item.createdByUserId == personId -> if (today) stringResource(Res.string.item_added_by_you_today) else stringResource(Res.string.item_added_by_you, day)
+        else -> if (today) stringResource(Res.string.item_added_today) else stringResource(Res.string.item_added_on, day)
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, align)) {
         AddedBy(item, bots, if (Nadi2Theme.isDesktop) 18.dp else 20.dp)

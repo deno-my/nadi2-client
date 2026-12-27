@@ -91,6 +91,9 @@
     <string name="item_added_by_on">Added by %1$s on %2$s</string>
     <string name="item_added_on">Added on %1$s</string>
     <string name="item_added_by_you">Added by you on %1$s</string>
+    <string name="item_added_by_today">Added by %1$s today</string>
+    <string name="item_added_today">Added today</string>
+    <string name="item_added_by_you_today">Added by you today</string>
     <string name="item_a_bot">a bot</string>
     <string name="item_close">Close item</string>
     <string name="item_delete">Delete item</string>

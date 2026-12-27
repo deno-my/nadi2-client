@@ -82,8 +82,11 @@ internal class BoardsServer(private val missing: Boolean = false) {
 
     fun item(board: String, id: String, vararg values: Pair<String, String>) = apply { items[board] = items.getValue(board) + record(id, board, JsonObject(values.associate { it.first to JsonPrimitive(it.second) })) }
 
+    /** When items are made, on the server's clock. */
+    var madeAt = "2027-01-08T03:00:00.000Z"
+
     private fun record(id: String, board: String, values: JsonObject) = Json.parseToJsonElement(
-        """{"id":"$id","collectionId":"$board","spaceId":"${spaces[board]}","values":$values,"startsAt":null,"endsAt":null,"allDay":true,"keys":[],"createdByBotId":null,"createdByUserId":"me","archivedAt":null,"createdAt":"2027-01-08T03:00:00.000Z","updatedAt":"2027-01-08T03:00:00.000Z"}""",
+        """{"id":"$id","collectionId":"$board","spaceId":"${spaces[board]}","values":$values,"startsAt":null,"endsAt":null,"allDay":true,"keys":[],"createdByBotId":null,"createdByUserId":"me","archivedAt":null,"createdAt":"$madeAt","updatedAt":"$madeAt"}""",
     ).jsonObject
 
     /** Two customers and a third with no status, and a board of the other Space. */
@@ -125,6 +128,7 @@ internal class BoardsServer(private val missing: Boolean = false) {
         if (path.startsWith("collections") || path.startsWith("sidebar-pins")) readIn += named
         when {
             path == "spaces" -> respond("""{"current":{"id":"$here","name":"Home","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[${space("home", "Home", "writer")},${space("work", "Work", "clerk")}]}""", HttpStatusCode.OK, json)
+            path == "me" -> respond("""{"ticketBoardEnabled":false,"userId":"me","email":"aina@example.com","name":"Aina","spaceId":"home","needsModel":false,"canChooseHostComputer":false,"sandboxProvider":"","avatarStyle":"robot","billingEnabled":false}""", HttpStatusCode.OK, json)
             path == "openapi.json" -> respond(ServerRoute.entries.groupBy { it.path }.entries.joinToString(",", """{"paths":{""", "}}") { (at, routes) -> routes.joinToString(",", "\"$at\":{", "}") { "\"${it.method.lowercase()}\":{}" } }, HttpStatusCode.OK, json)
             path.endsWith("events") -> respond(ByteChannel().also { events += it }, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             path == "thread" -> respond("""{"thread":{"id":"t"},"messages":[],"olderCursor":null}""", HttpStatusCode.OK, json)

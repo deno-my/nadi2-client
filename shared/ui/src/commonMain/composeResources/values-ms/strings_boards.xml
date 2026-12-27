@@ -91,6 +91,9 @@
     <string name="item_added_by_on">Ditambah oleh %1$s pada %2$s</string>
     <string name="item_added_on">Ditambah pada %1$s</string>
     <string name="item_added_by_you">Ditambah oleh anda pada %1$s</string>
+    <string name="item_added_by_today">Ditambah oleh %1$s hari ini</string>
+    <string name="item_added_today">Ditambah hari ini</string>
+    <string name="item_added_by_you_today">Ditambah oleh anda hari ini</string>
     <string name="item_a_bot">bot</string>
     <string name="item_close">Tutup item</string>
     <string name="item_delete">Padam item</string>
