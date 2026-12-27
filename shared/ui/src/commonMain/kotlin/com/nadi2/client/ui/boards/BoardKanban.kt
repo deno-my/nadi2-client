@@ -132,6 +132,8 @@ internal class ShownBoard(
     /** Adds an item called so. */
     val onAdd: (name: String) -> Unit,
     val onDelete: (BoardItem) -> Unit,
+    /** Hears which status a phone shows, as a new item starts with it. */
+    val onStatus: (String?) -> Unit = {},
 ) {
     /** A required status cannot be taken away. */
     val movesToNone: Boolean get() = board.statusColumn?.required != true
@@ -172,7 +174,7 @@ internal fun Modifier.opensItem(shown: ShownBoard, item: BoardItem, moves: Boole
 private val ColumnGap = 8.dp
 
 /** The narrowest a column gets before the Kanban scrolls sideways. */
-private val ColumnMin = 210.dp
+private val ColumnMin = 148.dp
 
 /** The card that is being dragged: where it is, and over which column. */
 @Stable
@@ -309,8 +311,7 @@ private fun DraggedCard(shown: ShownBoard, item: BoardItem, drag: CardDrag) {
                 },
             )
             .clip(RoundedCornerShape(Nadi2Radius.inset))
-            .then(if (lifted) Modifier.dashed(Nadi2Theme.colors.input) else Modifier)
-            .opensItem(shown, item, preview = card),
+            .then(if (lifted) Modifier.dashed(Nadi2Theme.colors.input) else Modifier.opensItem(shown, item, preview = card)),
     ) { Box(Modifier.alpha(if (lifted) 0.3f else 1f)) { card() } }
 }
 
@@ -324,6 +325,8 @@ internal fun PhoneKanban(shown: ShownBoard, modifier: Modifier = Modifier) {
     val groups = remember(shown.board, shown.items) { shown.board.byStatus(shown.items) }
     if (groups.isEmpty()) return
     val pager = rememberPagerState { groups.size }
+    val showing = groups.getOrNull(pager.currentPage)?.choice?.id
+    LaunchedEffect(showing) { shown.onStatus(showing) }
     val scope = rememberCoroutineScope()
     val still = LocalReduceMotion.current
     val haptics = LocalHaptics.current

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -125,8 +126,8 @@ fun BoardItemPane(model: BoardsViewModel, place: ItemPlace, bots: ArtifactBots, 
     // Another item starts at its top, with fields of its own.
     key(place) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = Nadi2Spacing.md, top = PanelTitleTop - 5.dp), verticalAlignment = Alignment.Top) {
-                Box(Modifier.weight(1f)) { if (board != null && item != null) ItemName(model, board, item, place, canEdit, words) }
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = Nadi2Spacing.md, top = PanelTitleTop), verticalAlignment = Alignment.Top) {
+                Box(Modifier.weight(1f).offset(y = (-5).dp)) { if (board != null && item != null) ItemName(model, board, item, place, canEdit, words) }
                 if (canEdit) ItemMenu(model, place)
                 Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.item_close), model::closeItem, tint = colors.mutedForeground, iconSize = 17.dp, square = true)
             }

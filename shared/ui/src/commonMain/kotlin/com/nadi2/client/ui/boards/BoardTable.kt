@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.maxLength
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -47,6 +49,7 @@ import com.nadi2.client.data.boards.ColumnType
 import com.nadi2.client.data.boards.choice
 import com.nadi2.client.data.boards.choices
 import com.nadi2.client.data.boards.days
+import com.nadi2.client.data.boards.decimals
 import com.nadi2.client.data.boards.yes
 import com.nadi2.client.ui.components.Chip
 import com.nadi2.client.ui.components.Nadi2Icon
@@ -83,6 +86,7 @@ internal fun BoardTable(shown: ShownBoard, modifier: Modifier = Modifier) = BoxW
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val columns = remember(shown.board) { shown.tableColumns() }
+    val decimals = remember(shown.board, shown.items) { columns.filter { it.type == ColumnType.NUMBER }.associate { it.id to it.decimals(shown.items) } }
     val side = if (desktop) PageInset else 0.dp
     val nameWidth = if (desktop) 250.dp else 158.dp
     val asked = nameWidth + columns.fold(0.dp) { sum, column -> sum + widthOf(column) }
@@ -100,7 +104,7 @@ internal fun BoardTable(shown: ShownBoard, modifier: Modifier = Modifier) = BoxW
         LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(bottom = if (desktop) 0.dp else 12.dp)) {
             items(shown.items, key = { it.id }) { item ->
                 HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.cardOutline)
-                ItemRow(shown, item, columns, scroll, nameWidth * grow, grow)
+                ItemRow(shown, item, columns, decimals, scroll, nameWidth * grow, grow)
             }
             if (desktop && shown.canEdit) item("add") {
                 HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.cardOutline)
@@ -126,7 +130,7 @@ private fun Head(column: BoardColumn) = Row(horizontalArrangement = Arrangement.
 }
 
 @Composable
-private fun ItemRow(shown: ShownBoard, item: BoardItem, columns: List<BoardColumn>, scroll: ScrollState, nameWidth: Dp, grow: Float) {
+private fun ItemRow(shown: ShownBoard, item: BoardItem, columns: List<BoardColumn>, decimals: Map<String, Int>, scroll: ScrollState, nameWidth: Dp, grow: Float) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     val desktop = Nadi2Theme.isDesktop
@@ -150,15 +154,15 @@ private fun ItemRow(shown: ShownBoard, item: BoardItem, columns: List<BoardColum
         for (column in columns) Box(
             Modifier.width(widthOf(column) * grow).padding(horizontal = 8.dp).clearAndSetSemantics {},
             contentAlignment = if (column.type == ColumnType.NUMBER) Alignment.CenterEnd else Alignment.CenterStart,
-        ) { Cell(shown, item, column) }
+        ) { Cell(shown, item, column, decimals[column.id] ?: 0) }
     }
 }
 
 @Composable
-private fun Cell(shown: ShownBoard, item: BoardItem, column: BoardColumn) {
+private fun Cell(shown: ShownBoard, item: BoardItem, column: BoardColumn, decimals: Int) {
     val colors = Nadi2Theme.colors
     val style = if (Nadi2Theme.isDesktop) Nadi2Theme.type.control else Nadi2Theme.type.secondary
-    val value = shown.words.value(item, column)
+    val value = shown.words.value(item, column, decimals)
     if (value.isEmpty()) return
     val isStatus = column == shown.board.statusColumn && shown.board.hasStatusLook
     when (column.type) {
@@ -180,7 +184,7 @@ private fun AddRow(onAdd: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = Nadi2Spacing.lg), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
         Nadi2Icon(Nadi2Icons.Plus, 14.dp, colors.mutedForeground)
         PlainTextField(
-            name, words, Nadi2Theme.type.control, Modifier.weight(1f), placeholderColor = colors.mutedForeground, inputTransformation = InputTransformation.maxLength(MAX_TITLE),
+            name, words, Nadi2Theme.type.control, Modifier.weight(1f), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), placeholderColor = colors.mutedForeground, inputTransformation = InputTransformation.maxLength(MAX_TITLE),
             onKeyboardAction = {
                 val typed = name.text.toString().trim()
                 if (typed.isNotEmpty()) {

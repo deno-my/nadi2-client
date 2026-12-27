@@ -2,6 +2,7 @@ package com.nadi2.client.ui.boards
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -52,11 +54,13 @@ import com.nadi2.client.data.boards.choice
 import com.nadi2.client.data.boards.choices
 import com.nadi2.client.data.boards.dayOf
 import com.nadi2.client.data.boards.days
+import com.nadi2.client.data.boards.decimals
 import com.nadi2.client.data.boards.hasStatus
 import com.nadi2.client.data.boards.number
 import com.nadi2.client.data.boards.text
 import com.nadi2.client.data.boards.timeOf
 import com.nadi2.client.data.boards.title
+import com.nadi2.client.data.boards.unit
 import com.nadi2.client.data.boards.yes
 import com.nadi2.client.ui.ChatTimeLabels
 import com.nadi2.client.ui.artifacts.ArtifactBots
@@ -178,12 +182,12 @@ internal class BoardWords(
     fun month(date: LocalDate): String = monthPattern.fill(months.getOrNull(date.month.ordinal) ?: labels.month(date.month), "${date.year}")
 
     /** What [item] has in [column]; empty when it has nothing there. */
-    fun value(item: BoardItem, column: BoardColumn): String = when (column.type) {
+    fun value(item: BoardItem, column: BoardColumn, decimals: Int = 0): String = when (column.type) {
         ColumnType.CHOICE -> item.choice(column)?.label ?: item.text(column.id)
         ColumnType.CHOICES -> item.choices(column).joinToString(", ") { it.label }
         ColumnType.YES_NO -> if (item.values[column.id] == null) "" else if (item.yes(column.id)) yes else no
         ColumnType.DATE -> item.text(column.id).let { if (it.isBlank()) "" else date(it) }
-        ColumnType.NUMBER -> item.number(column.id)
+        ColumnType.NUMBER -> item.number(column.id, decimals)
         ColumnType.LINKED -> item.links.orEmpty().filter { it.outgoing && it.columnId == column.id }.joinToString(", ") { it.title }
         else -> item.text(column.id)
     }
@@ -304,7 +308,7 @@ internal fun ViewTabs(views: List<BoardView>, selected: BoardView, onSelect: (Bo
     val label = stringResource(Res.string.boards_views)
     Box(modifier.fillMaxWidth().height(if (desktop) 40.dp else Nadi2Layout.touchTarget)) {
         Row(Modifier.fillMaxWidth().fillMaxHeight().padding(start = if (desktop) 19.dp else 6.dp, end = if (desktop) 28.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.selectableGroup().semantics { contentDescription = label }) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup().semantics { contentDescription = label }) {
                 for (view in views) {
                     val on = view == selected
                     val ink = if (on) colors.foreground else colors.mutedForeground
@@ -323,7 +327,6 @@ internal fun ViewTabs(views: List<BoardView>, selected: BoardView, onSelect: (Bo
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
             end()
         }
         HorizontalDivider(Modifier.align(Alignment.BottomCenter), Nadi2Layout.hairline, if (desktop) colors.paneDivider else colors.border)
@@ -364,8 +367,7 @@ internal fun DateLine(item: BoardItem, board: Board, words: BoardWords, style: T
 internal fun BoardWords.fact(item: BoardItem, board: Board): String? {
     val number = board.columns.firstOrNull { it.type == ColumnType.NUMBER && item.text(it.id).isNotBlank() }
     if (number != null) {
-        val unit = Regex("""\(([^()]{1,4})\)\s*$""").find(number.name)?.groupValues?.get(1)
-        return listOfNotNull(unit, item.number(number.id)).joinToString(" ")
+        return listOfNotNull(number.unit, item.number(number.id, number.decimals(listOf(item)))).joinToString(" ")
     }
     return board.columns.firstOrNull { it.type == ColumnType.CHOICE && it != board.statusColumn }?.let { item.choice(it)?.label }
 }

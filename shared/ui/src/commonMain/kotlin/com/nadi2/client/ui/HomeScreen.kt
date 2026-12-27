@@ -1791,7 +1791,8 @@ private fun HomeContent(
     }
 
     if (destination == Destination.BOARDS) {
-        ReadsBoards(boards)
+        // Not before the Space is known: the server would answer with those of another one.
+        if (artifactsSpace != null) ReadsBoards(boards)
         BoardsDialogs(boards)
     }
 

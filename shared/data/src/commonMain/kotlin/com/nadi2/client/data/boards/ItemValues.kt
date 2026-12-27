@@ -134,13 +134,22 @@ private fun numberOf(text: String): JsonPrimitive? {
     return if (whole != null) JsonPrimitive(whole) else plain.toDoubleOrNull()?.takeIf { it.isFinite() }?.let(::JsonPrimitive)
 }
 
-/** The number in a column with its thousands parted, or as it was written when it is none. */
-fun BoardItem.number(columnId: String): String {
+/** What the numbers of a column count, from the end of its name: RM in `Amount (RM)`. */
+val BoardColumn.unit: String? get() = Regex("""\(([^()]{1,4})\)\s*$""").find(name)?.groupValues?.get(1)
+
+/** How many decimals the numbers of [items] in this column are shown with, so that they line up: the most one has, and two for a unit's parts. */
+fun BoardColumn.decimals(items: List<BoardItem>): Int {
+    val most = items.maxOfOrNull { it.number(id).substringAfter('.', "").length } ?: 0
+    return if (most == 1 && unit != null) 2 else most.coerceAtMost(4)
+}
+
+/** The number in a column with its thousands parted and at least so many [decimals], or as it was written when it is none. */
+fun BoardItem.number(columnId: String, decimals: Int = 0): String {
     val value = values[columnId] as? JsonPrimitive ?: return text(columnId)
     val written = value.longOrNull?.toString() ?: value.doubleOrNull?.let(::plainDecimal) ?: return text(columnId)
     val sign = if (written.startsWith("-")) "-" else ""
     val whole = written.removePrefix("-").substringBefore('.')
-    val part = written.substringAfter('.', "").takeIf { it.isNotEmpty() && it != "0" }
+    val part = written.substringAfter('.', "").trimEnd('0').padEnd(decimals, '0').takeIf { it.isNotEmpty() }
     if (!whole.all(Char::isDigit)) return written
     return sign + whole.reversed().chunked(3).joinToString(",").reversed() + part?.let { ".$it" }.orEmpty()
 }

@@ -42,6 +42,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -54,7 +55,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import com.nadi2.client.data.boards.Board
 import com.nadi2.client.data.boards.BoardColumn
 import com.nadi2.client.data.boards.BoardItem
@@ -150,10 +153,12 @@ internal fun EditedText(
     var focused by remember { mutableStateOf(false) }
     var refused by remember { mutableStateOf(false) }
     val latest by rememberUpdatedState(value)
+    // What was saved last, until it comes back as the value: leaving the field after Enter does not save it again.
+    var saved by remember { mutableStateOf<String?>(null) }
     val save by rememberUpdatedState(onSave)
     fun commit(): Boolean {
-        val typed = field.text.toString()
-        refused = typed.trim() != latest.trim() && !save(typed.trim())
+        val typed = field.text.toString().trim()
+        refused = typed != (saved ?: latest).trim() && !save(typed).also { if (it) saved = typed }
         return !refused
     }
     val open = LocalOpenFields.current
@@ -163,7 +168,10 @@ internal fun EditedText(
         onDispose { open.remove(taken) }
     }
     // What a bot or another device writes shows, but never under the person's own typing.
-    LaunchedEffect(value) { if (!focused && !refused && field.text.toString() != value) field.setTextAndPlaceCursorAtEnd(value) }
+    LaunchedEffect(value) {
+        saved = null
+        if (!focused && !refused && field.text.toString() != value) field.setTextAndPlaceCursorAtEnd(value)
+    }
     DisposableEffect(Unit) { onDispose { if (focused) commit() } }
     if (!enabled) {
         Text(value.ifEmpty { placeholder }, modifier, color = if (value.isEmpty()) colors.faintForeground else colors.foreground, style = style)
@@ -171,10 +179,10 @@ internal fun EditedText(
     }
     val shape = RoundedCornerShape(6.dp)
     val frame = if (!framed) Modifier else if (refused) Modifier.hairline(colors.destructive, shape, 1.5.dp) else if (focused && desktop) Modifier.hairline(colors.ring, shape, 1.5.dp) else Modifier
-    Column(modifier) {
+    Column(if (framed && desktop) modifier.outset(FrameInset) else modifier) {
         PlainTextField(
             field, placeholder, style,
-            Modifier.fillMaxWidth().then(frame).then(if (framed && desktop) Modifier.heightIn(min = 28.dp).padding(horizontal = 8.dp, vertical = 5.dp) else Modifier)
+            Modifier.fillMaxWidth().then(frame).then(if (framed && desktop) Modifier.heightIn(min = 28.dp).padding(start = FrameInset, end = 4.dp, top = 5.dp, bottom = 5.dp) else Modifier)
                 .onFocusChanged {
                     if (focused && !it.hasFocus) commit()
                     focused = it.hasFocus
@@ -218,6 +226,16 @@ internal fun EditedText(
     }
 }
 
+/** The room between a computer's frame around a field and its words. */
+private val FrameInset = 8.dp
+
+/** Lets the frame of a field stand out by [by] at its start, so that its words line up with what has none. */
+private fun Modifier.outset(by: Dp) = layout { measurable, constraints ->
+    val more = by.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = more))
+    layout(placeable.width - more, placeable.height) { placeable.placeRelative(-more, 0) }
+}
+
 /** The most the server keeps in one column of an item. */
 private const val MAX_TEXT = 20_000
 
@@ -247,16 +265,14 @@ internal fun ItemValue(
     val wrong = if (column.type == ColumnType.NUMBER) stringResource(Res.string.item_not_number) else null
 
     when (column.type) {
-        // Its words go under the name of the column, where they have room.
-        ColumnType.TEXT -> ValueRow(column) { EditedText(written, column.name, style, save, Modifier.weight(1f), empty, long = true, enabled = canEdit) }
+        ColumnType.TEXT -> ValueRow(column, under = remember { written.length > 26 || '\n' in written }) { EditedText(written, column.name, style, save, Modifier.weight(1f), empty, long = true, enabled = canEdit) }
         ColumnType.NUMBER -> ValueRow(column, spread = true) {
             // At the end of a phone's row; on a computer it has the room of the others.
             val room = if (desktop) Modifier.weight(1f) else Modifier.width(150.dp)
             EditedText(written, column.name, if (desktop) style else style.copy(textAlign = TextAlign.End), save, room, empty, column.type, enabled = canEdit, wrong = wrong)
         }
-        ColumnType.PHONE, ColumnType.EMAIL, ColumnType.LINK -> ValueRow(column) {
+        ColumnType.PHONE, ColumnType.EMAIL, ColumnType.LINK -> ValueRow(column, end = { LinkButton(column.type, written) }) {
             EditedText(written, column.name, style, save, Modifier.weight(1f), empty, column.type, enabled = canEdit)
-            LinkButton(column.type, written)
         }
         ColumnType.YES_NO -> ValueRow(column, spread = true) {
             Nadi2Switch(item.yes(column.id), { onValue(JsonPrimitive(it)) }, Modifier.semantics { contentDescription = column.name }, enabled = canEdit)
@@ -290,18 +306,34 @@ internal fun CalendarDate(board: Board, item: BoardItem, words: BoardWords) {
     }
 }
 
-/** A column's name with what is in it: beside each other on a computer, and on a phone over each other. */
+/**
+ * A column's name with what is in it: beside each other on a computer, or with [under] over each
+ * other, and on a phone over each other, or with [spread] at both ends. [end] is a button after it.
+ */
 @Composable
-private fun ValueRow(column: BoardColumn, spread: Boolean = false, content: @Composable RowScope.() -> Unit) {
+private fun ValueRow(column: BoardColumn, spread: Boolean = false, under: Boolean = false, end: @Composable () -> Unit = {}, content: @Composable RowScope.() -> Unit) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     if (Nadi2Theme.isDesktop) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 38.dp).padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
-            Row(Modifier.height(32.dp).width(126.dp), verticalAlignment = Alignment.CenterVertically) {
+        val name = @Composable { modifier: Modifier ->
+            Row(modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically) {
                 Nadi2Icon(column.type.icon, 14.dp, colors.mutedForeground)
                 Line(column.name, type.control, colors.mutedForeground, Modifier.padding(start = 8.dp, end = 4.dp))
             }
-            Row(Modifier.weight(1f).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), content = content)
+        }
+        if (under) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                name(Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth().padding(start = 22.dp), content = content)
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().heightIn(min = 38.dp).padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+                name(Modifier.width(124.dp))
+                Row(Modifier.weight(1f).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                    content()
+                    end()
+                }
+            }
         }
     } else {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Nadi2Spacing.lg, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -314,6 +346,7 @@ private fun ValueRow(column: BoardColumn, spread: Boolean = false, content: @Com
                     Line(column.name, type.caption, colors.mutedForeground)
                     Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), content = content)
                 }
+                end()
             }
         }
     }

@@ -48,12 +48,12 @@ import org.jetbrains.compose.resources.stringResource
  * The screens of the computer's window that are a split panel; each remembers its own left pane
  * width, and [endPreferenceKey] the width of a pane at its right, for a screen that has one.
  */
-enum class SplitScreen(val preferenceKey: String, val defaultWidth: Dp, val endPreferenceKey: String? = null) {
+enum class SplitScreen(val preferenceKey: String, val defaultWidth: Dp, val endPreferenceKey: String? = null, val defaultEndWidth: Dp = SplitEndPaneWidth.Default) {
     /** The chat list beside the chat, and the bot profile at the right. */
     BOTS("split.bots.leftWidth", SidebarWidth, "split.bots.profileWidth"),
 
     /** Every board beside the open one, and its open item at the right. */
-    BOARDS("split.boards.leftWidth", BoardsSidebarWidth, "split.boards.itemWidth"),
+    BOARDS("split.boards.leftWidth", BoardsSidebarWidth, "split.boards.itemWidth", 360.dp),
 
     /** The Settings sections beside the section's page. */
     SETTINGS("split.settings.leftWidth", SectionsSidebarWidth),
@@ -114,7 +114,7 @@ object SplitEndPaneWidth {
 data class SplitWidthsState(val widths: Map<SplitScreen, Dp> = emptyMap(), val endWidths: Map<SplitScreen, Dp> = emptyMap()) {
     fun widthOf(screen: SplitScreen): Dp = widths[screen] ?: screen.defaultWidth
 
-    fun endWidthOf(screen: SplitScreen): Dp = endWidths[screen] ?: SplitEndPaneWidth.Default
+    fun endWidthOf(screen: SplitScreen): Dp = endWidths[screen] ?: screen.defaultEndWidth
 }
 
 /**
@@ -126,7 +126,7 @@ class SplitWidthsViewModel(private val preferences: LocalPreferences) : ViewMode
     private val mutableState = MutableStateFlow(
         SplitWidthsState(
             widths = SplitScreen.entries.associateWith { saved(it) ?: it.defaultWidth },
-            endWidths = SplitScreen.entries.filter { it.endPreferenceKey != null }.associateWith { savedEnd(it) ?: SplitEndPaneWidth.Default },
+            endWidths = SplitScreen.entries.filter { it.endPreferenceKey != null }.associateWith { savedEnd(it) ?: it.defaultEndWidth },
         ),
     )
 
@@ -167,7 +167,7 @@ class SplitWidthsViewModel(private val preferences: LocalPreferences) : ViewMode
 
     /** Puts [screen]'s end pane back to its default width, and saves that. */
     fun resetEnd(screen: SplitScreen) {
-        dragEnd(screen, SplitEndPaneWidth.Default)
+        dragEnd(screen, screen.defaultEndWidth)
         commitEnd(screen)
     }
 

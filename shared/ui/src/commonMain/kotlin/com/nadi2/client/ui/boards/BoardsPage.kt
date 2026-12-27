@@ -204,7 +204,7 @@ internal fun BoardNotes(model: BoardsViewModel, state: BoardsState, board: Board
 
 /** The view of an open board, or what stands in its place while there is nothing to show in it. */
 @Composable
-internal fun BoardViewContent(model: BoardsViewModel, state: BoardsState, board: Board, view: BoardView, search: TextFieldState, bots: ArtifactBots, day: LocalDate, onDay: (LocalDate) -> Unit, modifier: Modifier) {
+internal fun BoardViewContent(model: BoardsViewModel, state: BoardsState, board: Board, view: BoardView, search: TextFieldState, bots: ArtifactBots, day: LocalDate, onDay: (LocalDate) -> Unit, modifier: Modifier, onStatus: (String?) -> Unit = {}) {
     val desktop = Nadi2Theme.isDesktop
     val read = state.items[board.id]
     val all = remember(state, board.id) { state.itemsOf(board.id) }
@@ -221,6 +221,7 @@ internal fun BoardViewContent(model: BoardsViewModel, state: BoardsState, board:
         onNew = { status -> model.question = BoardsQuestion.NewItem(board.id, status) },
         onAdd = { name -> board.nameColumn?.let { model.add(board.id, ItemChange(JsonObject(mapOf(it.id to JsonPrimitive(name))))) } },
         onDelete = { model.question = BoardsQuestion.DeleteItem(ItemPlace(board.id, it.id)) },
+        onStatus = onStatus,
     )
     Box(modifier.fillMaxSize()) {
         when {
@@ -328,7 +329,8 @@ fun BoardsSidebar(model: BoardsViewModel) {
                 }
             }
             state.error != null && !state.unavailable -> RetryLine(stringResource(Res.string.boards_load_failed), model::refresh)
-            state.loaded || state.unavailable -> Text(stringResource(Res.string.boards_none_yet), Modifier.padding(horizontal = Nadi2Spacing.lg), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+            state.unavailable -> Unit
+            state.loaded -> Text(stringResource(Res.string.boards_none_yet), Modifier.padding(horizontal = Nadi2Spacing.lg), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
             else -> Spinner()
         }
     }
@@ -604,6 +606,7 @@ private fun PhoneBoard(model: BoardsViewModel, boardId: String, bots: ArtifactBo
     val focus = remember { FocusRequester() }
     val today = boardWords().today
     var day by remember { mutableStateOf(today) }
+    var status by remember { mutableStateOf<String?>(null) }
     val searchIn = stringResource(Res.string.boards_search_in, board.name)
     LaunchedEffect(searching) { if (searching) focus.requestFocus() }
     Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
@@ -619,11 +622,11 @@ private fun PhoneBoard(model: BoardsViewModel, boardId: String, bots: ArtifactBo
             if (searching) SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.lg, vertical = 4.dp).focusRequester(focus), placeholder = searchIn, onClear = { search.clearText() })
             ViewTabs(board.viewsFor(items), view, { model.setView(board.id, it) })
             BoardNotes(model, state, board, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 10.dp))
-            BoardViewContent(model, state, board, view, search, bots, day, { day = it }, Modifier.weight(1f))
+            BoardViewContent(model, state, board, view, search, bots, day, { day = it }, Modifier.weight(1f)) { status = it }
             val canEdit = model.canEdit(board, state)
             if (canEdit || bots.rows.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = Nadi2Spacing.lg, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (bots.rows.isNotEmpty()) AskButton(board, bots, onAsk, Modifier.weight(1f))
-                if (canEdit) Nadi2Button(stringResource(Res.string.item_new), { model.question = BoardsQuestion.NewItem(board.id, day = day.takeIf { view == BoardView.CALENDAR }) }, Modifier.weight(1f), icon = Nadi2Icons.Plus)
+                if (canEdit) Nadi2Button(stringResource(Res.string.item_new), { model.question = BoardsQuestion.NewItem(board.id, status.takeIf { view == BoardView.KANBAN }, day.takeIf { view == BoardView.CALENDAR }) }, Modifier.weight(1f), icon = Nadi2Icons.Plus)
             }
         }
         BoardsNoticeLine(model, Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp))

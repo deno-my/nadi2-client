@@ -40,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -302,10 +301,12 @@ private fun ColumnRow(editing: ColumnsEditing, column: BoardColumn) {
         Spacer(Modifier.width(Nadi2Spacing.sm))
         TypeChoice(column, fixed, name, Modifier.width(if (desktop) 158.dp else 132.dp).height(height)) { editing.draft = editing.draft.retype(column.id, it) }
         if (desktop) Spacer(Modifier.width(Nadi2Spacing.sm))
-        // Keeps its room beside the name, so the types stand under each other.
-        Nadi2IconButton(
-            Nadi2Icons.Trash2, stringResource(Res.string.columns_delete_this, name), { editing.remove(column) }, if (fixed) Modifier.alpha(0f).semantics { } else Modifier,
-            tint = colors.mutedForeground, iconSize = if (desktop) 15.dp else 18.dp, square = desktop, size = if (desktop) Nadi2Theme.dimens.iconButton else 40.dp, enabled = !fixed,
+        val size = if (desktop) Nadi2Theme.dimens.iconButton else 40.dp
+        // Room beside the name, so the types stand under each other.
+        if (fixed) Spacer(Modifier.width(size))
+        else Nadi2IconButton(
+            Nadi2Icons.Trash2, stringResource(Res.string.columns_delete_this, name), { editing.remove(column) },
+            tint = colors.mutedForeground, iconSize = if (desktop) 15.dp else 18.dp, square = desktop, size = size,
         )
     }
 }

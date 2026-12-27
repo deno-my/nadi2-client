@@ -132,6 +132,20 @@ class BoardRulesTest {
     }
 
     @Test
+    fun numbersOfAColumnLineUp() {
+        val amount = BoardColumn("n", "Amount (RM)", ColumnType.NUMBER)
+        fun item(value: Double) = BoardItem("$value", "c1", JsonObject(mapOf("n" to JsonPrimitive(value))))
+        val whole = listOf(item(12.0), item(4800.0))
+        assertEquals(0, amount.decimals(whole))
+        val cents = whole + item(84.2)
+        assertEquals(2, amount.decimals(cents))
+        assertEquals(listOf("12.00", "4,800.00", "84.20"), cents.map { it.number("n", 2) })
+        assertEquals(1, BoardColumn("n", "Hours", ColumnType.NUMBER).decimals(cents))
+        assertEquals("RM", amount.unit)
+        assertEquals(null, BoardColumn("n", "Hours (a week)", ColumnType.NUMBER).unit)
+    }
+
+    @Test
     fun searchLooksAtWhatIsShown() {
         val aina = item("1", "name" to "Aina Rashid", "status" to "won")
         assertTrue(aina.matches("aina", CUSTOMERS))
