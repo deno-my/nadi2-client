@@ -7,8 +7,14 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSTemporaryDirectory
+import platform.Foundation.NSURL
+import platform.Foundation.NSURLIsExcludedFromBackupKey
+import platform.Foundation.NSUUID
 
 class IosPhoneTest {
     private val penang = TimeZone.of("Asia/Kuala_Lumpur")
@@ -27,6 +33,20 @@ class IosPhoneTest {
         val day = EventTiming(allDay = true, start = "2026-12-29", end = "2026-12-30", timeZone = "Asia/Kuala_Lumpur")
         assertEquals(Instant.parse("2026-12-28T16:00:00Z"), day.at(day.start))
         assertEquals(Instant.parse("2026-12-29T02:00:00Z"), day.copy(allDay = false).at("2026-12-29T02:00:00Z"))
+    }
+
+    @OptIn(ExperimentalForeignApi::class)
+    @Test
+    fun whatTheWidgetsReadStaysOutOfBackupsEachTimeItIsWritten() {
+        val file = NSTemporaryDirectory().trimEnd('/') + "/" + NSUUID().UUIDString
+        try {
+            repeat(2) { time ->
+                assertTrue(writeOutOfBackups(byteArrayOf(time.toByte()), file))
+                assertEquals<Any?>(true, NSURL.fileURLWithPath(file).resourceValuesForKeys(listOf(NSURLIsExcludedFromBackupKey), null)?.get(NSURLIsExcludedFromBackupKey))
+            }
+        } finally {
+            NSFileManager.defaultManager.removeItemAtPath(file, null)
+        }
     }
 
     @Test

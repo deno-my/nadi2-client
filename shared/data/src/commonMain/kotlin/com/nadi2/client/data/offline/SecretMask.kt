@@ -249,7 +249,7 @@ class SecretMask {
         val asked = words(before).takeLast(MAX_ASKED)
         if (!LABEL_HINT.containsMatchIn(asked) || !ANY_LABEL.containsMatchIn(asked) || !ASKING.containsMatchIn(asked)) return null
         val answer = words(message).trim()
-        return answer.takeIf { it.length in MIN_AFTER_SIGN + 1..MAX_REMEMBERED && it.none { c -> c.isWhitespace() } && it.any { c -> !c.isLetter() } }?.also { found += it }
+        return answer.takeIf(::mayAnswer)?.also { found += it }
     }
 
     private fun role(message: JsonObject): String? = (message["role"] as? JsonPrimitive)?.content
@@ -350,6 +350,15 @@ class SecretMask {
         )
 
         private fun isLabelEnd(text: String): Boolean = LABEL_HINT.containsMatchIn(text) && (LABEL_END.containsMatchIn(text) || CAMEL_END.containsMatchIn(text))
+
+        /** One word that may be the password or the code somebody asked for. */
+        private fun mayAnswer(text: String): Boolean = text.length in MIN_AFTER_SIGN + 1..MAX_REMEMBERED && text.none { it.isWhitespace() } && text.any { !it.isLetter() }
+
+        /**
+         * [text], the last message of a chat as its row shows it, as it may be kept. The row does not say
+         * what the message answers, so a word that may be a password is left out.
+         */
+        fun preview(text: String): String = if (mayAnswer(text.trim())) "" else SecretMask().text(text)
 
         /** Whether [text] as a whole names a secret, as a table's cell or a field's name does. */
         internal fun isLabel(text: String): Boolean =

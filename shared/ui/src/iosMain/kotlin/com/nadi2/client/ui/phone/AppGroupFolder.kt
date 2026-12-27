@@ -8,6 +8,8 @@ import kotlinx.cinterop.usePinned
 import platform.Foundation.NSBundle
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSURL
+import platform.Foundation.NSURLIsExcludedFromBackupKey
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.create
 import platform.Foundation.writeToFile
@@ -27,7 +29,7 @@ internal object AppGroupFolder : SharedFolder {
     override fun write(path: String, bytes: ByteArray): Boolean {
         val to = "${root ?: return false}/$path"
         files.createDirectoryAtPath(to.substringBeforeLast('/'), withIntermediateDirectories = true, attributes = null, error = null)
-        return bytes.toNSData().writeToFile(to, atomically = true)
+        return writeOutOfBackups(bytes, to)
     }
 
     override fun delete(path: String) {
@@ -39,6 +41,11 @@ internal object AppGroupFolder : SharedFolder {
         if (root != null && group != null) NSUserDefaults(suiteName = group).removeObjectForKey("homeBots")
     }
 }
+
+/** Writes the whole file at once. It has words of the chats in it, and is made again by the app, so no backup takes it. */
+@OptIn(ExperimentalForeignApi::class)
+internal fun writeOutOfBackups(bytes: ByteArray, to: String): Boolean =
+    bytes.toNSData().writeToFile(to, atomically = true) && NSURL.fileURLWithPath(to).setResourceValue(true, forKey = NSURLIsExcludedFromBackupKey, error = null)
 
 @OptIn(ExperimentalForeignApi::class)
 private fun NSData.toByteArray(): ByteArray = ByteArray(length.toInt()).also { bytes ->

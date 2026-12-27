@@ -27,6 +27,7 @@ import com.nadi2.client.ui.ChatDrafts
 import com.nadi2.client.ui.LocalAppLanguage
 import com.nadi2.client.ui.LocalAppShell
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * What an iPhone shows and takes outside the app: widgets, the share sheet, Siri, the live card of
@@ -74,7 +76,7 @@ internal fun PhoneSystemLinks(
     phone.shelf?.let { shelf ->
         val shell = LocalAppShell.current
         val language = LocalAppLanguage.current
-        LaunchedEffect(shelf, list, language) { if (store.state.value.loaded && !store.state.value.loading) shelf.show(HomeShelf.of(list, language), shell.faceOf) }
+        LaunchedEffect(shelf, list, language) { if (store.state.value.loaded && !store.state.value.loading) shelf.show(withContext(Dispatchers.Default) { HomeShelf.of(list, language) }, shell.faceOf) }
     }
     phone.work?.let { work -> LaunchedEffect(work, store, routes) { work.follow(routes, store.state.filter { !it.loading }.map { it.list }.distinctUntilChanged(), inFront) } }
     val show by rememberUpdatedState(onShow)

@@ -3,6 +3,7 @@ package com.nadi2.client.data.phone
 import com.nadi2.client.api.Nadi2Json
 import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.offline.SecretMask
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -40,7 +41,7 @@ data class ShelfBot(
     val spaceId: String,
     val spaceName: String,
     val name: String,
-    /** The last message, one line. */
+    /** The last message, one line, without its secrets. */
     val line: String,
     val doing: BotDoing,
     /** The person put the chat away until then. A widget brings it back by itself, also while the app is closed. */
@@ -84,7 +85,7 @@ data class HomeShelf(
                         spaceId = row.spaceId ?: space.spaceId,
                         spaceName = space.title,
                         name = row.name,
-                        line = row.preview.take(MAX_LINE),
+                        line = SecretMask.preview(row.preview).take(MAX_LINE),
                         doing = row.doing,
                         snoozedUntil = row.snoozedUntil?.epochSeconds,
                         updatedAt = row.updatedAt?.epochSeconds,

@@ -652,6 +652,29 @@ class OfflineReadingTest {
     }
 
     @Test
+    fun aPasswordAnsweredInOneWordIsNotKeptInTheListEither() = runTest {
+        val server = KeptServer(this).apply {
+            say("b1", "what is your password?", role = "bot")
+            say("b1", "tr1cky-One")
+            say("b2", "Tuesday then")
+            say("b3", "Okay")
+        }
+        val disk = server.disk()
+        server.App(disk).also {
+            it.list().start()
+            settle(60_000)
+        }.quit()
+        assertFalse("tr1cky-One" in disk.text())
+        server.up = false
+        val app = server.App(disk)
+        val list = app.list()
+        list.start()
+        settle()
+        assertEquals(mapOf("b1" to "", "b2" to "Tuesday then", "b3" to "Okay"), list.state.value.list.spaces.flatMap { it.rows }.associate { it.id to it.preview })
+        app.quit()
+    }
+
+    @Test
     fun openedFilesAreThereWithoutTheServerButNotThoseWithSecrets() = runTest {
         val server = KeptServer(this)
         val disk = server.disk()

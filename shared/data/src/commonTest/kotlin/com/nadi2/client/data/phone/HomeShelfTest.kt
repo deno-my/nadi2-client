@@ -42,6 +42,14 @@ class HomeShelfTest {
     }
 
     @Test
+    fun theFileHasNoSecrets() {
+        val file = HomeShelf.of(chats(bot("a", preview = "The API key: zxy987wvu654"), bot("b", preview = "tr1cky-One"), bot("c", preview = "See you on Tuesday")), "en").encoded().decodeToString()
+        assertFalse("zxy987wvu654" in file, file)
+        assertFalse("tr1cky-One" in file, "a word alone may be the answer to a bot that asked for a password")
+        assertTrue("See you on Tuesday" in file && "The API key" in file)
+    }
+
+    @Test
     fun anArrivalIsTakenOnceAndGoneAtSignOut() {
         val arrivals = Arrivals()
         val first = Arrival("a", "s", "Hello")

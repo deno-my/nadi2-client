@@ -32,7 +32,7 @@ class KeptList(private val store: OfflineStore, private val home: String?, priva
             val before = names(value(chatsName))
             // Read before the organization had a name here.
             val unnamed = if (home == null) emptyList() else names(value("chats:"))
-            keep(listName, Nadi2Json.encodeToJsonElement(SpacesListResponse.serializer(), list))
+            keep(listName, cleanPreviews(Nadi2Json.encodeToJsonElement(SpacesListResponse.serializer(), list)))
             keep(chatsName, array(now))
             dropChats(if (unnamed.any { it in now }) before + unnamed else before, now.toSet())
             if (unnamed.isNotEmpty()) {
@@ -47,6 +47,12 @@ class KeptList(private val store: OfflineStore, private val home: String?, priva
 
     fun questions(read: Map<String, Pair<Instant?, String>>) =
         store.keep(QUESTIONS, JsonObject(read.mapValues { (_, asked) -> array(listOf(asked.first.toString(), asked.second)) }))
+
+    private fun cleanPreviews(of: JsonElement): JsonElement = when (of) {
+        is JsonArray -> JsonArray(of.map(::cleanPreviews))
+        is JsonObject -> JsonObject(of.mapValues { (key, value) -> if (key == "preview" && value is JsonPrimitive && value.isString) JsonPrimitive(SecretMask.preview(value.content)) else cleanPreviews(value) })
+        else -> of
+    }
 
     private fun array(of: List<String>) = JsonArray(of.map { JsonPrimitive(it) })
 
