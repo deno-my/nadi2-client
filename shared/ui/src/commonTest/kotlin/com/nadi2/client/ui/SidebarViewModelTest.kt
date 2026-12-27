@@ -112,14 +112,14 @@ class SidebarViewModelTest {
 
 class AppRailTest {
     @Test
-    fun botsArtifactsAndUsageOnTopConnectAndSettingsAtTheBottom() {
-        assertEquals(listOf(Destination.CHATS, Destination.ARTIFACTS, Destination.USAGE), RailTopItems.map { it.destination })
+    fun botsArtifactsBoardsAndUsageOnTopConnectAndSettingsAtTheBottom() {
+        assertEquals(listOf(Destination.CHATS, Destination.ARTIFACTS, Destination.BOARDS, Destination.USAGE), RailTopItems.map { it.destination })
         assertEquals(listOf(Destination.CONNECT, Destination.SETTINGS), RailBottomItems.map { it.destination })
     }
 
     @Test
-    fun onlyBotsUsageAndSettingsHaveASecondSidebar() {
-        assertEquals(setOf(Destination.CHATS, Destination.USAGE, Destination.SETTINGS), Destination.entries.filter { it.hasSecondSidebar }.toSet())
+    fun onlyBotsBoardsUsageAndSettingsHaveASecondSidebar() {
+        assertEquals(setOf(Destination.CHATS, Destination.BOARDS, Destination.USAGE, Destination.SETTINGS), Destination.entries.filter { it.hasSecondSidebar }.toSet())
         Destination.entries.forEach { assertEquals(it.hasSecondSidebar, secondSidebarWidth(it) > 0.dp, it.name) }
     }
 

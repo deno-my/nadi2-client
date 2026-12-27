@@ -353,9 +353,9 @@ class PhoneSettingsRowTest {
     fun theListHasItsGroupsInOrder() {
         assertEquals(
             listOf(
+                listOf("APP_CONNECT", "ARTIFACTS", "BOARDS", "IMPORT"),
                 listOf("GENERAL", "MODEL", "APPROVALS", "VAULT", "SPACES", "ORGANIZATION", "MEMORY", "VOICE", "COMPUTERS"),
                 listOf("USAGE", "BILLING", "STORAGE", "ACTIVITY_LOG"),
-                listOf("APP_CONNECT", "ARTIFACTS", "IMPORT"),
             ),
             PhoneSettingsGroups.map { group -> group.map { it.name } },
         )

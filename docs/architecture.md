@@ -93,6 +93,8 @@ A feature in files of its own plugs into the home through `Features` (`Features.
 
 `HomeScreen` holds what the home knows and where it goes. The open chat is in `OpenChat.kt`, the sections of Settings in `HomeSettings.kt`. `ChatScreen` lays the chat out: its rows are made in `ChatItems.kt` and drawn in `ChatMessages.kt`, and the message box is in `ChatComposer.kt`.
 
+Boards is `ui.boards` over `BoardsStore` (shared/data, `boards/`), with a model for each Space. The server calls a board a collection and an item a record; only `BoardsApi` uses those words. The store shows a change at once, keeps one that failed with its reason until it is tried again or discarded, and reads again when the server says `collections` or `pins` changed. Failed changes are held in memory only. The boards and items last read are kept in the offline cache. `BoardViews.kt` says which views a board can use and `ItemValues.kt` how a value reads. Edit columns reads the board again right before it saves, and does not write over columns that changed since it was opened.
+
 Phone haptics go through `LocalHaptics` (`ui.haptics`), not Compose's own local, so the switch in Settings and the app being in front are checked in one place, in dialogs too.
 
 ### Where the offline cache is kept

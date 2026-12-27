@@ -47,6 +47,7 @@ import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.PersonAvatar
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.boards_title
 import com.nadi2.client.ui.resources.account_menu
 import com.nadi2.client.ui.resources.home_chats
 import com.nadi2.client.ui.resources.rail_artifacts
@@ -72,6 +73,9 @@ val SidebarWidth = 300.dp
 /** The Settings sections' default width, beside the page in the Settings split panel. */
 val SectionsSidebarWidth = 290.dp
 
+/** The width of the boards beside the open one. */
+val BoardsSidebarWidth = 264.dp
+
 /** The space above a panel's large title (Bots, Settings, a section's name). */
 val PanelTitleTop = 20.dp
 
@@ -85,6 +89,7 @@ data class RailItem(val destination: Destination, val label: StringResource, val
 val RailTopItems: List<RailItem> = listOf(
     RailItem(Destination.CHATS, Res.string.home_chats, Nadi2Icons.Bot),
     RailItem(Destination.ARTIFACTS, Res.string.rail_artifacts, Nadi2Icons.Layers),
+    RailItem(Destination.BOARDS, Res.string.boards_title, Nadi2Icons.SquareKanban),
     RailItem(Destination.USAGE, Res.string.rail_usage, Nadi2Icons.ChartColumn),
 )
 
@@ -101,6 +106,7 @@ val Destination.railIcon: ImageVector
 /** The default width of the second sidebar (the split panel's left pane) for [destination], or zero when it has none. */
 fun secondSidebarWidth(destination: Destination): Dp = when (destination) {
     Destination.CHATS -> SidebarWidth
+    Destination.BOARDS -> BoardsSidebarWidth
     Destination.USAGE, Destination.SETTINGS -> SectionsSidebarWidth
     else -> 0.dp
 }

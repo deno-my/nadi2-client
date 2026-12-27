@@ -65,6 +65,7 @@ import com.nadi2.client.ui.meetings.AllMeetings
 import com.nadi2.client.ui.meetings.LocalMeetings
 import com.nadi2.client.ui.meetings.MeetingInSettings
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.boards_title
 import com.nadi2.client.ui.resources.coming_soon_body
 import com.nadi2.client.ui.resources.coming_soon_title
 import com.nadi2.client.ui.resources.common_back
@@ -110,7 +111,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * A row of the phone's Settings list. It opens [page], or the Coming soon page where there is none yet;
- * one that [waits] is not listed until there is. App Connect is a page of its own, outside Settings.
+ * one that [waits] is not listed until there is. App Connect and Boards are pages of their own, outside Settings.
  */
 enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, val page: SettingsPage? = null, val waits: Boolean = false) {
     GENERAL(Res.string.settings_general, Nadi2Icons.Settings, SettingsPage.GENERAL),
@@ -128,17 +129,18 @@ enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, va
     ACTIVITY_LOG(Res.string.settings_activity_log, Nadi2Icons.FileText, SettingsPage.ACTIVITY_LOG),
     APP_CONNECT(Res.string.rail_connect, Nadi2Icons.Blocks),
     ARTIFACTS(Res.string.rail_artifacts, Nadi2Icons.Layers, SettingsPage.ARTIFACTS),
+    BOARDS(Res.string.boards_title, Nadi2Icons.SquareKanban),
     IMPORT(Res.string.settings_import, Nadi2Icons.Download, SettingsPage.IMPORT, waits = true),
 
     /** The person's own row, over the groups. */
     PROFILE(Res.string.home_profile, Nadi2Icons.CircleUser, SettingsPage.ACCOUNT),
 }
 
-/** The groups of the phone's Settings, under the profile row, in order. */
+/** The groups of the phone's Settings, under the profile row, in order: first what the person and their bots work with. */
 val PhoneSettingsGroups: List<List<PhoneSettingsRow>> = listOf(
+    PhoneSettingsRow.APP_CONNECT..PhoneSettingsRow.IMPORT,
     PhoneSettingsRow.GENERAL..PhoneSettingsRow.COMPUTERS,
     PhoneSettingsRow.USAGE..PhoneSettingsRow.ACTIVITY_LOG,
-    PhoneSettingsRow.APP_CONNECT..PhoneSettingsRow.IMPORT,
 ).map { range -> PhoneSettingsRow.entries.filter { it in range } }
 
 /** The space between the status bar and the sheet. */
@@ -224,7 +226,7 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
     add(
         PhonePage("settings") {
             SheetPage(stringResource(Res.string.settings_title), onBack = null, onClose = close, scroll = models.homeScroll ?: rememberScrollState()) {
-                SettingsHome(state, usageState, { if (it == PhoneSettingsRow.APP_CONNECT) models.onAppConnect() else viewModel.openRow(it) }, viewModel::requestSignOut, models.onInvite, models.organizations)
+                SettingsHome(state, usageState, { if (it == PhoneSettingsRow.APP_CONNECT) models.onAppConnect() else if (it == PhoneSettingsRow.BOARDS) models.onBoards() else viewModel.openRow(it) }, viewModel::requestSignOut, models.onInvite, models.organizations)
             }
         },
     )

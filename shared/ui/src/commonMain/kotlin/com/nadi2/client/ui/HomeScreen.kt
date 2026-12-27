@@ -83,6 +83,8 @@ import com.nadi2.client.data.auth.SocialSignIn
 import com.nadi2.client.data.billing.AppApiBilling
 import com.nadi2.client.data.billing.Referral
 import com.nadi2.client.data.billing.creditBalance
+import com.nadi2.client.data.boards.BoardsApi
+import com.nadi2.client.data.boards.BoardsStore
 import com.nadi2.client.data.bots.AppApiBotRepository
 import com.nadi2.client.data.bots.ArchivedBot
 import com.nadi2.client.data.bots.AvatarDesigner
@@ -109,6 +111,7 @@ import com.nadi2.client.data.models.OwnModelsReader
 import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.offline.KeptFiles
 import com.nadi2.client.data.offline.KeptList
+import com.nadi2.client.data.offline.KeptValue
 import com.nadi2.client.data.offline.OfflineDisk
 import com.nadi2.client.data.offline.OfflineFill
 import com.nadi2.client.data.onboarding.AppApiOnboarding
@@ -153,6 +156,13 @@ import com.nadi2.client.ui.artifacts.ArtifactsViewModel
 import com.nadi2.client.ui.artifacts.PhoneArtifactViewer
 import com.nadi2.client.ui.artifacts.PhoneArtifactsContent
 import com.nadi2.client.ui.artifacts.PhoneBotArtifactsPage
+import com.nadi2.client.ui.boards.BoardItemPane
+import com.nadi2.client.ui.boards.BoardsDialogs
+import com.nadi2.client.ui.boards.BoardsPane
+import com.nadi2.client.ui.boards.BoardsSidebar
+import com.nadi2.client.ui.boards.BoardsViewModel
+import com.nadi2.client.ui.boards.ReadsBoards
+import com.nadi2.client.ui.boards.phoneBoardsPages
 import com.nadi2.client.ui.cards.CardPlace
 import com.nadi2.client.ui.cards.NewRoutine
 import com.nadi2.client.ui.chat.LocalMarkHost
@@ -219,6 +229,7 @@ import com.nadi2.client.ui.photo.BotPhotos
 import com.nadi2.client.ui.photo.LocalBotPhotos
 import com.nadi2.client.ui.phone.PhoneSystemLinks
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.boards_title
 import com.nadi2.client.ui.resources.chat_bot_profile
 import com.nadi2.client.ui.resources.home_chats
 import com.nadi2.client.ui.resources.rail_artifacts
@@ -227,6 +238,7 @@ import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_close
 import com.nadi2.client.ui.resources.settings_style_request
 import com.nadi2.client.ui.resources.settings_title
+import com.nadi2.client.ui.resources.split_resize_item
 import com.nadi2.client.ui.resources.team_asks_close
 import com.nadi2.client.ui.spaces.JoinQuestion
 import com.nadi2.client.ui.spaces.Organizations
@@ -271,13 +283,14 @@ import org.jetbrains.compose.resources.stringResource
 enum class Destination(val title: StringResource) {
     CHATS(Res.string.home_chats),
     ARTIFACTS(Res.string.rail_artifacts),
+    BOARDS(Res.string.boards_title),
     USAGE(Res.string.rail_usage),
     CONNECT(Res.string.rail_connect),
     SETTINGS(Res.string.settings_title),
     ;
 
-    /** On a computer, has a second sidebar beside the icon bar: the chat list, or the pages of Usage or Settings. */
-    val hasSecondSidebar: Boolean get() = this == CHATS || this == USAGE || this == SETTINGS
+    /** On a computer, has a second sidebar beside the icon bar: the chat list, the boards, or the pages of Usage or Settings. */
+    val hasSecondSidebar: Boolean get() = this == CHATS || this == BOARDS || this == USAGE || this == SETTINGS
 }
 
 /**
@@ -757,6 +770,13 @@ private fun HomeContent(
             apps.refresh()
         }
     }
+    // The boards of that space.
+    val boards = viewModel(key = "boards-$artifactsSpace") {
+        BoardsViewModel(
+            BoardsStore(BoardsApi(session.appTransport { artifactsSpace }), offline?.let { kept -> { name -> KeptValue(kept, "boards:$artifactsSpace:$name") } }),
+            preferences, artifactsSpace, store.boardChanges,
+        )
+    }
     // App Connect goes back to where a phone opened it: Settings, or the chats.
     var connectFromSettings by remember { mutableStateOf(false) }
     val leaveConnect = { destination = if (connectFromSettings) Destination.SETTINGS else Destination.CHATS }
@@ -766,7 +786,7 @@ private fun HomeContent(
             apps.forBot(null)
             connectFromSettings = false
         }
-        if (destination != Destination.CONNECT && destination != Destination.SETTINGS) settingsScroll.scrollTo(0)
+        if (destination != Destination.CONNECT && destination != Destination.BOARDS && destination != Destination.SETTINGS) settingsScroll.scrollTo(0)
     }
     SideEffect {
         appCards.openApp = { appId ->
@@ -1420,6 +1440,23 @@ private fun HomeContent(
             } != null
         }
     }
+    SideEffect { boards.takesChanges = ServerRoute.MAKE_BOARD in routes }
+    // On a phone Boards starts at the boards each time, and goes back to the Settings it was opened from.
+    LaunchedEffect(boards, destination) {
+        if (destination != Destination.BOARDS && !wide) {
+            boards.making = false
+            boards.leave()
+        }
+    }
+    val leaveBoards = { destination = Destination.SETTINGS }
+    val askAboutBoard: (ChatRow, String) -> Unit = { bot, words ->
+        // After what is there already: the person sends it, or says more in it first.
+        val draft = drafts.of(bot).text
+        draft.setTextAndPlaceCursorAtEnd(if (draft.text.isBlank()) words else "${draft.text.trimEnd()}\n$words")
+        openRow(bot)
+        profileBot = null
+        destination = Destination.CHATS
+    }
     val computer = LocalBotComputer.current
     // Also where the server has no Computers page: a bot that reaches this Mac can still ask.
     val deviceSettings = rememberDeviceSettings(session, routes) { spaceNow()?.spaceId }
@@ -1494,6 +1531,7 @@ private fun HomeContent(
                 Destination.CHATS -> SplitScreen.BOTS
                 Destination.SETTINGS -> SplitScreen.SETTINGS
                 Destination.USAGE -> SplitScreen.USAGE
+                Destination.BOARDS -> SplitScreen.BOARDS
                 else -> null
             }
             // In the full window the chat stands beside the computer. It stays the same one here, and all else makes way.
@@ -1506,6 +1544,11 @@ private fun HomeContent(
             var lastProfileId by remember { mutableStateOf(profileId) }
             if (profileId != null) lastProfileId = profileId
             val profileShown by animateFloatAsState(if (profileId != null) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "bot profile")
+            // The same for the open item of a board.
+            val boardItem = boards.openItems.lastOrNull()
+            var lastBoardItem by remember(boards) { mutableStateOf(boardItem) }
+            if (boardItem != null) lastBoardItem = boardItem
+            val boardItemShown by animateFloatAsState(if (boardItem != null) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "board item")
             val toggleProfile: (() -> Unit)? = if (readingArchived != null) null else open?.takeIf { it.kind == ChatRow.Kind.BOT }?.let { row -> { profileBot = if (profileBot == row.id) null else row.id } }
             Column(Modifier.fillMaxSize().background(colors.rail)) {
                 WindowStrip(
@@ -1678,6 +1721,22 @@ private fun HomeContent(
                             },
                         )
                         destination == Destination.ARTIFACTS -> ArtifactsPage(artifacts, artifactBots, onOpenBot = openBotOfArtifact, modifier = page.panel(), canDeleteMany = ServerRoute.REMOVE_ARTIFACTS in routes)
+                        destination == Destination.BOARDS -> split(
+                            SplitScreen.BOARDS,
+                            page,
+                            lastBoardItem?.takeIf { boardItemShown > 0f }?.let { item ->
+                                SplitEnd(
+                                    width = splitWidthsState.endWidthOf(SplitScreen.BOARDS),
+                                    shown = boardItemShown,
+                                    onDrag = { splitWidths.dragEnd(SplitScreen.BOARDS, it) },
+                                    onDragEnd = { splitWidths.commitEnd(SplitScreen.BOARDS) },
+                                    onReset = { splitWidths.resetEnd(SplitScreen.BOARDS) },
+                                    label = Res.string.split_resize_item,
+                                ) { BoardItemPane(boards, item, artifactBots, account.id) }
+                            },
+                            { BoardsSidebar(boards) },
+                            { BoardsPane(boards, artifactBots, askAboutBoard) },
+                        )
                         destination == Destination.CONNECT -> CompositionLocalProvider(LocalTeamChats provides teamChats) { AppConnectPage(apps, artifactBots.rows, page.panel()) }
                         destination == Destination.USAGE -> split(SplitScreen.USAGE, page, null, { UsageSidebar(usageState, usage::open) }, { UsageScreen(usage, usageState) })
                         else -> split(
@@ -1761,6 +1820,7 @@ private fun HomeContent(
                 }
                 if (linkedPageAlone && pages != null) add(page("saved page") { PhoneSavedPage(pages) })
                 if (sharedPage != null) add(page("shared page") { PhoneSavedPage(sharedPage) })
+                if (destination == Destination.BOARDS) phoneBoardsPages(boards, artifactBots, account.id, onBack = leaveBoards, onAsk = askAboutBoard).forEach { add(page(it.id, it.content)) }
                 if (destination == Destination.CONNECT) {
                     add(page("connect") { PhoneAppConnectPage(apps, artifactBots.rows, onBack = leaveConnect) })
                     appsCategory?.let { id -> add(page("connect category $id") { PhoneAppCategoryPage(apps, id, onBack = { apps.showCategory(null) }) }) }
@@ -1776,6 +1836,7 @@ private fun HomeContent(
                         destination == Destination.CONNECT && appsOpen != null -> apps.back()
                         destination == Destination.CONNECT && appsCategory != null -> apps.showCategory(null)
                         destination == Destination.CONNECT -> leaveConnect()
+                        destination == Destination.BOARDS -> if (!boards.back()) leaveBoards()
                         linkedPageAlone -> pages?.close()
                         botArtifacts != null -> botArtifacts = null
                         botComputers.open != null -> botComputers.close()
@@ -1793,12 +1854,18 @@ private fun HomeContent(
             val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels, organizations = organizations, onAppConnect = {
                 connectFromSettings = true
                 destination = Destination.CONNECT
-            }, homeScroll = settingsScroll) {
+            }, onBoards = { destination = Destination.BOARDS }, homeScroll = settingsScroll) {
                 PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it })
             }
             // A file opens full screen, which the sheet would cover; the sheet is back, on Artifacts, when it closes.
             if (destination == Destination.SETTINGS && phoneArtifact == null && sharedPage == null) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = { destination = Destination.CHATS })
         }
+    }
+
+    if (destination == Destination.BOARDS) {
+        // Not before the Space is known: the server would answer with those of another one.
+        if (artifactsSpace != null) ReadsBoards(boards)
+        BoardsDialogs(boards)
     }
 
     var newQuestion by remember { mutableStateOf<ListQuestion?>(null) }

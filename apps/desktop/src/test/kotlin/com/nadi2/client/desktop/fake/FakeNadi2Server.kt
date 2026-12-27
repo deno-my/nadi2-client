@@ -108,6 +108,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     val computers = FakeComputers()
     val organization = FakeOrganization()
     val pages = FakePages()
+
+    @Volatile
+    var boards = FakeBoards()
     val threadsServed = AtomicInteger()
     val spacesServed = AtomicInteger()
     val live = AtomicInteger()
@@ -285,6 +288,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
             }
             computers.refusal(request.url.encodedPath)?.let { (status, answer) -> return@addHandler respond(answer, HttpStatusCode.fromValue(status), json) }
+            boards.answer(request.url.encodedPath.removePrefix("/api/app/"), { query[it] }, request.method.value == "POST", bodyText(request))?.let { (status, answer) ->
+                return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
+            }
             computers.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST", bodyText(request))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             FakeTables.file(request.url.encodedPath.removePrefix("/api/app/files/"))?.let { return@addHandler respond(it.bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, it.mimeType)) }
             if (request.url.encodedPath == "/api/app/artifacts") FakeTables.page()?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }

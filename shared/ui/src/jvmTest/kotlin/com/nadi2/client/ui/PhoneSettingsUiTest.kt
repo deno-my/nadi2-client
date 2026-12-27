@@ -247,7 +247,7 @@ class PhoneSettingsUiTest {
     @Test
     fun itsRowsAreInOrderAndTheVersionEndsIt() = phone {
         openSettings()
-        val rows = listOf("General", "Models", "Approvals", "Vault", "Spaces", "Memory", "Voice", "Computers", "Usage", "Billing", "Activity log", "Artifacts", "Sign out", "Nadi Bot ${AppInfo.VERSION}")
+        val rows = listOf("App Connect", "Artifacts", "Boards", "General", "Models", "Approvals", "Vault", "Spaces", "Memory", "Voice", "Computers", "Usage", "Billing", "Activity log", "Sign out", "Nadi Bot ${AppInfo.VERSION}")
         val tops = rows.map { onNodeWithText(it).getUnclippedBoundsInRoot().top }
         assertEquals(tops.sorted(), tops)
         onNodeWithText("Nadi Bot ${AppInfo.VERSION}").performScrollTo().assertIsDisplayed()
@@ -407,7 +407,7 @@ class PhoneSettingsUiTest {
     @Test
     fun usageHasTheActivityAndLeadsToTheCredit() = phone {
         openSettings()
-        onNodeWithText("Usage").performClick()
+        onNodeWithText("Usage").performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { shows("$12.57") && shows("ChatGPT subscription") && shows("$18.40 left") }
         for (text in listOf("34%", "128", "3.6M", "GPT-6", "In 1, cached 1, out 1", "$8.92")) onNodeWithText(text).assertExists()
         onNodeWithText("By bot").performScrollTo().performClick()
