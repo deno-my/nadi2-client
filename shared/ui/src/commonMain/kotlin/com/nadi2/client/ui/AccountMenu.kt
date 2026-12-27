@@ -87,6 +87,9 @@ internal val UsageUiState.hasLimits: Boolean get() = balanceUsd != null || limit
 
 private val periods = listOf("session", "week", "month")
 
+/** The allowances, the shortest first. */
+internal fun PlanLimits.inOrder(): List<PlanWindow> = windows.sortedBy { periods.indexOf(it.period) }
+
 /** The credit left, and one bar for each allowance of the linked subscriptions. */
 @Composable
 internal fun LimitRows(usage: UsageUiState, onCredit: () -> Unit, onUsage: () -> Unit, modifier: Modifier = Modifier) {
@@ -94,17 +97,14 @@ internal fun LimitRows(usage: UsageUiState, onCredit: () -> Unit, onUsage: () ->
     val inset = if (desktop) Modifier.padding(horizontal = 6.dp, vertical = 5.dp) else Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
     Column(modifier.fillMaxWidth().padding(vertical = if (desktop) 0.dp else 8.dp)) {
         usage.balanceUsd?.let { Limit(stringResource(Res.string.billing_credit), "$" + dollars(it), Modifier.rowButton(onCredit).then(inset)) }
-        for (plan in usage.limits) for (window in plan.windows.sortedBy { periods.indexOf(it.period) }) {
+        for (plan in usage.limits) for (window in plan.inOrder()) {
             Column(Modifier.fillMaxWidth().rowButton(onUsage).semantics(mergeDescendants = true) {}.then(inset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Limit(stringResource(Res.string.limit_name, plan.nameAmong(usage.limits), window.name()), window.left(), long = true)
-                // Close to the end it turns amber.
-                ShareBar((window.usedPercent / 100).toFloat(), if (desktop) 4.dp else 6.dp, Nadi2Theme.colors.border, if (window.usedPercent >= NEARLY_USED) Nadi2Theme.colors.warning else Nadi2Theme.colors.link)
+                ShareBar((window.usedPercent / 100).toFloat(), if (desktop) 4.dp else 6.dp, Nadi2Theme.colors.border, window.ink(Nadi2Theme.colors))
             }
         }
     }
 }
-
-private const val NEARLY_USED = 80
 
 @Composable
 private fun Limit(name: String, value: String, modifier: Modifier = Modifier, long: Boolean = false) = Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

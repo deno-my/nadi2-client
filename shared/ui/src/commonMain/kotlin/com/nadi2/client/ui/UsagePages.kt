@@ -272,16 +272,20 @@ private fun PlanBars(plan: PlanLimits, modifier: Modifier) {
     }
 }
 
+/** "Session", "Weekly" or "Monthly". */
+@Composable
+internal fun PlanWindow.title(): String = stringResource(
+    when (period) {
+        "session" -> Res.string.usage_session
+        "week" -> Res.string.usage_week
+        else -> Res.string.usage_month
+    },
+)
+
 @Composable
 private fun WindowBar(window: PlanWindow, modifier: Modifier) {
     val colors = Nadi2Theme.colors
-    val label = stringResource(
-        when (window.period) {
-            "session" -> Res.string.usage_session
-            "week" -> Res.string.usage_week
-            else -> Res.string.usage_month
-        },
-    )
+    val label = window.title()
     val share = (window.usedPercent / 100).coerceIn(0.0, 1.0).toFloat()
     Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row {

@@ -1800,6 +1800,12 @@ private fun HomeContent(
                                 usage.back()
                                 destination = Destination.SETTINGS
                             },
+                            limits = usageState.limits,
+                            onReadLimits = usage::readLimits,
+                            onOpenUsage = {
+                                settingsModel.openPage(SettingsPage.USAGE)
+                                destination = Destination.SETTINGS
+                            },
                             onAppConnect = { destination = Destination.CONNECT },
                             onOpenChat = openRow,
                             finder = finder,

@@ -97,6 +97,9 @@
     <string name="usage_grey_month">A grey bar is a month with runs whose tokens the provider did not report.</string>
     <string name="usage_in_out">In %1$s, cached %2$s, out %3$s</string>
     <string name="account_menu">Account menu</string>
+    <string name="limit_left">%1$d% left</string>
+    <string name="limit_left_resets">%1$d% left, resets %2$s</string>
+    <string name="limit_open_usage">Open Usage</string>
     <string name="limit_name">%1$s, %2$s</string>
     <string name="limit_session">session</string>
     <string name="limit_week">weekly</string>

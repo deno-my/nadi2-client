@@ -648,6 +648,17 @@ fun main(args: Array<String>) {
             if (!phone) settingsMenuShots(server, settings = { Home(Destination.SETTINGS) }) { screen, malay, setup, content ->
                 shot(screen, ready = inSettings, setup = setup, interact = { it.settle(millis = 1_000) }) { if (malay) InMalay(content) else content() }
             }
+            if (phone) phoneLimitRingShots(server) { screen, size, text, setup, interact ->
+                add(Shot(screen, device, dark, loaded, setup, interact, edgeToEdge = true, window = size) {
+                    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, text)) { Home(HomeStart()) }
+                })
+            }
+            if (!phone) {
+                limitRingShots(server) { screen, usagePage, window, setup, interact ->
+                    add(Shot(screen, device, dark, loaded, setup, interact, window = window) { Home(if (usagePage) Destination.USAGE else Destination.CHATS, start = if (usagePage) HomeStart() else HomeStart(chatWithBot = FakeBots.TRAVEL)) })
+                }
+                add(Shot("ring-states", device, dark, { true }, {}, {}, heightOverride = 300) { LimitRingStates() })
+            }
             if (!phone) updateShots { screen, updates, page, interact, over -> shot(screen, ready = inSettings, interact = interact) { WithUpdates(updates, over) { if (page) Home(Destination.SETTINGS) else Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) } } }
             if (phone) {
                 shot("settings-account", ready = inSettings, interact = { it.press("Aina Rahman") }) { Home(Destination.SETTINGS) }

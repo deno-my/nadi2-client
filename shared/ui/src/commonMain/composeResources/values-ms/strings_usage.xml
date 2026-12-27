@@ -94,6 +94,9 @@
     <string name="usage_grey_month">Bar kelabu ialah bulan dengan larian yang tokennya tidak dilaporkan oleh penyedia.</string>
     <string name="usage_in_out">Masuk %1$s, cache %2$s, keluar %3$s</string>
     <string name="account_menu">Menu akaun</string>
+    <string name="limit_left">%1$d% berbaki</string>
+    <string name="limit_left_resets">%1$d% berbaki, set semula %2$s</string>
+    <string name="limit_open_usage">Buka Penggunaan</string>
     <string name="limit_name">%1$s, %2$s</string>
     <string name="limit_session">sesi</string>
     <string name="limit_week">mingguan</string>
