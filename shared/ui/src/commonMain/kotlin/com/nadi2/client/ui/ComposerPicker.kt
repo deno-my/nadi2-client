@@ -71,6 +71,8 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.data.apps.AccountKind
+import com.nadi2.client.data.apps.AppAccount
+import com.nadi2.client.data.apps.AppsApi
 import com.nadi2.client.data.apps.AppsState
 import com.nadi2.client.data.thread.ChatApi
 import com.nadi2.client.data.thread.ChatMember
@@ -294,28 +296,34 @@ internal fun rememberComposerPicker(draft: ChatDraft, offers: ComposerOffers): C
     return picker
 }
 
-/** What the composer offers in a chat with [botId]: skills from [api], and the apps the person has connected. */
+/** What the composer offers in a chat with [botId]: skills from [api], and the apps the person has connected in the chat's own space. */
 @Composable
 internal fun rememberComposerOffers(
     api: ChatApi?,
     apps: AppsViewModel?,
+    /** Reads the accounts of the chat's space. Those in [apps] are the first space's, which the server refuses in another. */
+    spaceApps: AppsApi?,
     botId: String?,
     actions: List<SlashAction>,
     onAction: (SlashAction) -> Unit,
 ): ComposerOffers {
     val scope = rememberCoroutineScope()
     var skills by remember { mutableStateOf(emptyList<Skill>()) }
+    var accounts by remember { mutableStateOf(emptyList<AppAccount>()) }
     val state = apps?.state?.collectAsState()?.value
     val latest by rememberUpdatedState(onAction)
-    return remember(api, apps, botId, actions, skills, state) {
+    return remember(api, apps, spaceApps, botId, actions, skills, accounts, state) {
         ComposerOffers(
             skills = skills,
-            apps = state?.mentions(botId).orEmpty(),
+            apps = state?.copy(accounts = accounts)?.mentions(botId).orEmpty(),
             actions = actions,
             onAction = { latest(it) },
             // A list that cannot be read keeps what it had.
             onSlash = { if (api != null) scope.launch { api.skills().getOrNull()?.let { skills = it } } },
-            onMention = { apps?.readOnce() },
+            onMention = {
+                apps?.readOnce()
+                if (spaceApps != null) scope.launch { spaceApps.accounts().getOrNull()?.let { accounts = it.accounts } }
+            },
         )
     }
 }

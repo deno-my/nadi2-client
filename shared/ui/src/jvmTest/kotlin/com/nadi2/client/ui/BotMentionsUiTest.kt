@@ -368,4 +368,20 @@ class BotMentionsUiTest {
             assertEquals(listOf("Writer", "Researcher"), listed("Writer", "Researcher", "Stranger", "Retired").sortedDescending())
         }
     }
+
+    @Test
+    fun theAppsAreThoseConnectedInTheChatsOwnSpace() {
+        fun accounts(id: String, name: String) =
+            """{"accounts":[{"id":"$id","appId":"outlook","name":"$name","status":"connected","allBots":true,"botIds":[],"kind":"microsoft"}]}"""
+        val fake = FakeHome()
+        fake.answer("/apps/catalog", """{"categories":[],"apps":[]}""")
+        // What the server says when no space is named: the apps of the first one.
+        fake.answer("/apps/accounts", accounts("c-first", "First mail"))
+        fake.answer("home:/apps/accounts", accounts("c-here", "Mail here"))
+        for (form in Nadi2FormFactor.entries) fake.open(form) {
+            onNodeWithContentDescription("Message Writer").performTextInput("@mail")
+            waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("mail", substring = true, ignoreCase = true) and inMenu).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(listOf("Mail here"), listed("Mail here", "First mail"))
+        }
+    }
 }
