@@ -131,6 +131,10 @@ While there are words in the search field, what they find takes the place of the
 
 Inside a Space the chats stand under their sections. A menu's actions are only there when the server has their route: the app reads `GET /openapi.json` (`ServerRoute`) and leaves out what the server cannot do.
 
+## Needs you
+
+A bot that waits for the person is told with a hand and the words "Needs you" in `destructive`, in every place: the chat's row, the notice under a chat's header, the button over the chats, routines, App Connect, the iPhone's widgets and its share sheet (`NeedsYouLook`). Unread stays blue, and a row can be both. The number on the button counts cards, not chats, in `destructiveFill`. The button is first in the list, over the pinned chats, on every device. A dot of that colour on Chats, and on Back on a phone, says that something waits in any Space. The tab of each Space with something waiting has it too, between its name and its unread number, as does "All", and the arrow over tabs out of view. A pinned chat has it at the top right of its picture (`NeedsYouDot`), under the same rule as the words in a row. An account in App Connect that needs a sign-in or does not work has the hand and the red on its own page as in the list. `warning` is for what may go wrong, not for this.
+
 ## A phone's pages and Settings
 
 A phone's pages are a stack (`PhonePages`): the chat list, then the archived chats or a chat, then a bot's profile. A page slides in from the right over the one before, which moves 70 points aside and darkens by 10%. The back button or a swipe from the left 32 points of the screen leads back, and the page follows the finger: past half way, or with a flick, it goes. A swipe that starts elsewhere belongs to what is under it. On the chat list itself the edge is the row's own. With Reduce Motion pages change at once, and still follow the finger.

@@ -6,8 +6,11 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 
-/** What a card asks to have typed in without it entering the chat. */
-enum class SecretKind { LOGIN, API_KEY, PASSWORD, CODE }
+/**
+ * What a card asks to have typed in without it entering the chat. [COMMAND] is a value for the bot's
+ * commands, which can run over several lines.
+ */
+enum class SecretKind { LOGIN, API_KEY, PASSWORD, CODE, COMMAND }
 
 /** One field of a login. The server types a [hidden] value only into a password field. */
 data class LoginField(val label: String, val hidden: Boolean)
@@ -23,8 +26,8 @@ const val LOGIN_VALUE_MAX = 4_096
 const val SECRET_VALUE_MAX = 16_384
 
 /**
- * A request for a login, an API key or a code as a card, or null for what this app has no form for:
- * payment cards, contacts, and variables for commands, whose values can run over several lines.
+ * A request for a login, an API key, a code or a value for commands as a card, or null for what this
+ * app has no form for: payment cards and contacts.
  */
 internal fun secretPart(o: JsonObject): MessagePart.Secret? {
     if (o.text("input") != "secret") return null
@@ -36,6 +39,7 @@ internal fun secretPart(o: JsonObject): MessagePart.Secret? {
     val origin = codeSite ?: credential?.text("origin")?.takeIf { it.isNotBlank() }
     val kind = when {
         auth == "login" -> if (origin == null) return null else SecretKind.LOGIN
+        auth == "command" -> SecretKind.COMMAND
         codeSite != null -> SecretKind.CODE
         o.text("purpose") == "api_key" -> SecretKind.API_KEY
         o.text("purpose") == "password" -> SecretKind.PASSWORD
@@ -45,7 +49,7 @@ internal fun secretPart(o: JsonObject): MessagePart.Secret? {
     return MessagePart.Secret(
         kind = kind,
         text = text,
-        origin = origin,
+        origin = origin.takeIf { kind != SecretKind.COMMAND },
         fields = when {
             kind != SecretKind.LOGIN -> emptyList()
             labels == null -> listOf(LoginField(LOGIN_USERNAME, hidden = false), LoginField(LOGIN_PASSWORD, hidden = true))
@@ -60,7 +64,7 @@ internal fun secretPart(o: JsonObject): MessagePart.Secret? {
     )
 }
 
-private val NO_FORM = setOf("card", "contact", "command")
+private val NO_FORM = setOf("card", "contact")
 
 /** The host of [origin], as the server names a site: with its port, without a leading `www.` unless [full]. */
 internal fun siteHost(origin: String, full: Boolean = false): String {

@@ -9,6 +9,8 @@ actual fun nadi2DialogProperties(dismissOnClickOutside: Boolean): DialogProperti
         dismissOnBackPress = true,
         dismissOnClickOutside = dismissOnClickOutside,
         usePlatformDefaultWidth = false,
+        // As on an iPhone, which the phone screenshots are drawn for. A computer has no such insets.
+        usePlatformInsets = false,
         scrimColor = Color.Transparent,
     )
 

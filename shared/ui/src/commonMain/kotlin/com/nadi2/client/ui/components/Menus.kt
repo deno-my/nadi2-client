@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -75,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.nadi2.client.ui.haptics.HapticMoment
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -86,6 +88,7 @@ import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.menuShadow
+import com.nadi2.client.ui.theme.nadi2DialogProperties
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 
@@ -118,6 +121,10 @@ class MenuRequest(
     val at: Offset = anchor.bottomLeft,
     /** On touch, what was pressed, shown above the menu. */
     val preview: (@Composable () -> Unit)? = null,
+    /** On touch, the [preview] is as large as it is and stays where it was pressed; otherwise it is as wide as the screen. */
+    val previewInPlace: Boolean = false,
+    /** On touch, over the choices, such as the emoji to react with. It gets what closes the menu. */
+    val top: (@Composable (close: () -> Unit) -> Unit)? = null,
     /** On touch, the choice whose [MenuItem.children] show first. */
     val openAt: MenuItem? = null,
     /** Names what the menu is open for, so it can be marked meanwhile. */
@@ -152,6 +159,9 @@ private val MENU_WIDTH = 188.dp
 private val ROOMY_WIDTH = 232.dp
 private val SUBMENU_WIDTH = 178.dp
 private val TOUCH_MENU_WIDTH = 262.dp
+
+/** The height a pressed thing keeps over a long menu. */
+private val PREVIEW_LEAST = 96.dp
 
 /** The card every menu sits on. */
 @Composable
@@ -252,6 +262,17 @@ fun MenuLayer(host: MenuHost) {
     ) {
         if (Nadi2Theme.isDesktop) PointerMenu(request, origin, keys, host::close) else TouchMenu(request, origin, host::close)
     }
+}
+
+/**
+ * Gives a bottom sheet's [content] menus of its own, over the sheet. The app's [MenuLayer] is under
+ * every sheet, so a menu opened there from inside one would not be seen.
+ */
+@Composable
+internal fun SheetMenus(content: @Composable () -> Unit) {
+    val menus = remember { MenuHost() }
+    CompositionLocalProvider(LocalMenuHost provides menus, content = content)
+    if (menus.request != null) Dialog(onDismissRequest = menus::close, properties = nadi2DialogProperties()) { MenuLayer(menus) }
 }
 
 /** Which row the keys or the pointer are on, and whether the submenu is open. */
@@ -394,6 +415,7 @@ private fun TouchMenu(request: MenuRequest, origin: Offset, close: () -> Unit) {
             Box(Modifier.keepsMenuOpen().clip(shape).background(colors.dialog)) { request.preview?.invoke() }
             Column(Modifier.width(TOUCH_MENU_WIDTH).testTag(MENU_TAG).keepsMenuOpen().menuSurface().verticalScroll(rememberScrollState())) {
                 val open = submenu
+                if (open == null) request.top?.invoke(close)
                 if (open != null) {
                     val back = stringResource(Res.string.common_back)
                     Row(
@@ -434,6 +456,19 @@ private fun TouchMenu(request: MenuRequest, origin: Offset, close: () -> Unit) {
         // Clear of the status bar and the home indicator.
         val margin = 48.dp.roundToPx()
         val gap = 10.dp.roundToPx()
+        if (request.previewInPlace) {
+            val room = constraints.maxHeight - margin * 2 - gap
+            val menu = measurables[1].measure(Constraints(maxHeight = (room - PREVIEW_LEAST.roundToPx()).coerceAtLeast(0)))
+            val preview = measurables[0].measure(Constraints(maxWidth = (constraints.maxWidth - side * 2).coerceAtLeast(0), maxHeight = (room - menu.height).coerceAtLeast(0)))
+            return@Layout layout(constraints.maxWidth, constraints.maxHeight) {
+                val x = (request.anchor.left - origin.x).roundToInt().coerceAtMost(constraints.maxWidth - side - preview.width).coerceAtLeast(side)
+                val y = (request.anchor.top - origin.y).roundToInt().coerceAtMost(constraints.maxHeight - margin - menu.height - gap - preview.height).coerceAtLeast(margin)
+                preview.place(x, y)
+                // From the picture's left edge, or its right one where there is no room.
+                val fits = x + menu.width <= constraints.maxWidth - side
+                menu.place((if (fits) x else x + preview.width - menu.width).coerceAtLeast(side), y + preview.height + gap)
+            }
+        }
         val preview = measurables[0].measure(Constraints.fixedWidth((constraints.maxWidth - side * 2).coerceAtLeast(0)))
         val menu = measurables[1].measure(Constraints(maxHeight = (constraints.maxHeight - margin * 2 - gap - preview.height).coerceAtLeast(0)))
         layout(constraints.maxWidth, constraints.maxHeight) {
@@ -488,15 +523,16 @@ private fun Modifier.onPointerEnter(action: () -> Unit): Modifier {
     }
 }
 
-/** Takes the right-click before what is inside does, such as a text selection with a menu of its own. */
+/** Takes the right-click before what is inside does, such as a text selection with a menu of its own, but not where [leaves] says so. */
 @Composable
-internal fun Modifier.onSecondaryPress(action: (Offset) -> Unit): Modifier {
+internal fun Modifier.onSecondaryPress(leaves: (Offset) -> Boolean = { false }, action: (Offset) -> Unit): Modifier {
     val latest by rememberUpdatedState(action)
+    val left by rememberUpdatedState(leaves)
     return pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed && !left(event.changes.first().position)) {
                     event.changes.forEach { it.consume() }
                     latest(event.changes.first().position)
                 }
@@ -505,14 +541,15 @@ internal fun Modifier.onSecondaryPress(action: (Offset) -> Unit): Modifier {
     }
 }
 
-/** A long press anywhere, also on a link or a button inside, which then does not act on the release. */
+/** A long press anywhere, also on a link or a button inside, which then does not act on the release, but not where [leaves] says so. */
 @Composable
-internal fun Modifier.onLongPress(action: () -> Unit): Modifier {
+internal fun Modifier.onLongPress(leaves: (Offset) -> Boolean = { false }, action: () -> Unit): Modifier {
     val latest by rememberUpdatedState(action)
+    val left by rememberUpdatedState(leaves)
     return pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (awaitLongPressOrCancellation(down.id) != null) {
+            if (!left(down.position) && awaitLongPressOrCancellation(down.id) != null) {
                 latest()
                 do {
                     val event = awaitPointerEvent(PointerEventPass.Initial)

@@ -76,6 +76,7 @@ import com.nadi2.client.data.thread.PeerConversation
 import com.nadi2.client.data.thread.PeerMessage
 import com.nadi2.client.ui.cards.RichCard
 import com.nadi2.client.ui.cards.isRich
+import com.nadi2.client.ui.chat.LocalPictureActions
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.BubbleSlot
 import com.nadi2.client.ui.components.ButtonSize
@@ -83,8 +84,11 @@ import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.CloseButton
 import com.nadi2.client.ui.components.JUMP_TO_NEWEST_DISTANCE
 import com.nadi2.client.ui.components.JumpToNewest
+import com.nadi2.client.ui.components.LocalMessageActions
+import com.nadi2.client.ui.components.LocalOnQuote
 import com.nadi2.client.ui.components.LocalTextSelecting
 import com.nadi2.client.ui.components.LocalWindowChrome
+import com.nadi2.client.ui.components.MessageActions
 import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
@@ -416,9 +420,12 @@ private fun PeerParts(message: PeerMessage) {
     val host = LocalChatFileHost.current
     val readable = host != null && LocalChatFiles.current != null
     val images = message.parts.filterIsInstance<MessagePart.Image>()
-    if (readable) PictureGrid(images, host.target, host.onOpenImage)
+    // The bots' messages cannot be answered here, so a picture's menu has Copy image and Download alone.
+    CompositionLocalProvider(LocalPictureActions provides { emptyList() }, LocalMessageActions provides MessageActions(), LocalOnQuote provides null) {
+        if (readable) PictureGrid(images, host.target, host.onOpenImage) else for (image in images) NamedPicture(image)
+    }
     for (part in message.parts) when {
-        part is MessagePart.Image -> if (!readable) FileTile(part)
+        part is MessagePart.Image -> Unit
         part is MessagePart.File -> if (readable) FileOrVideoCard(part, host.target) else FileTile(part)
         part is MessagePart.Page -> SavedPageCard(part, message.createdAt)
         part.isRich -> RichCard(part, message.messageId)

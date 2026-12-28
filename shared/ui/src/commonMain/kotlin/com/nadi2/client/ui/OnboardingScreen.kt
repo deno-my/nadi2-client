@@ -176,6 +176,7 @@ import com.nadi2.client.ui.resources.survey_work
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
@@ -221,6 +222,9 @@ class OnboardingActions(
 fun OnboardingScreen(session: SessionManager, sale: PlanSale, checks: Int, onSpace: (String) -> Unit, onDone: (OnboardingEnd) -> Unit) {
     val browser = LocalUriHandler.current
     val done by rememberUpdatedState(onDone)
+    // The check can be over while this is still being composed, and Compose drops a change of state made then.
+    val end = remember { CompletableDeferred<OnboardingEnd>() }
+    LaunchedEffect(end) { done(end.await()) }
     val scope = rememberCoroutineScope()
     val model = viewModel(key = "onboarding") {
         OnboardingViewModel(
@@ -233,7 +237,7 @@ fun OnboardingScreen(session: SessionManager, sale: PlanSale, checks: Int, onSpa
             loadRoutes = { serverRoutes(session.appTransport()) },
             sale = sale,
             openUrl = { runCatching { browser.openUri(it) } },
-            onDone = { done(it) },
+            onDone = { end.complete(it) },
             billing = AppApiBilling(session.appTransport()),
             modelRoles = AppApiModelRoles(session.appTransport()),
             loadBalance = { session.appTransport().creditBalance().getOrNull()?.balanceUsd },

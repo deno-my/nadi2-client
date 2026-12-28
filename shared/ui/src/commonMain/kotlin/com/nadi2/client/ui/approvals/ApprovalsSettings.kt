@@ -152,6 +152,7 @@ import com.nadi2.client.ui.whenText
 import kotlinx.coroutines.delay
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -314,18 +315,8 @@ private fun RulePage(viewModel: ApprovalsViewModel, state: ApprovalsState, edito
     Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.lg)) {
         state.problem?.let { ErrorLine(it.text()) }
         if (rule?.editable != false) {
-            val sentence = editor.sentence
-            LaunchedEffect(sentence) {
-                delay(CHECK_DELAY_MS)
-                viewModel.check()
-            }
             Text(stringResource(Res.string.approvals_write), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
-            Nadi2TextField(
-                editor.text, stringResource(Res.string.approvals_example_allow), enabled = !state.saving, singleLine = false, minHeight = 96.dp,
-                inputTransformation = InputTransformation.maxLength(ApprovalRule.MAX_LENGTH), label = stringResource(Res.string.approvals_rule),
-            )
-            if (sentence.isEmpty()) Text(stringResource(Res.string.approvals_write_help), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
-            else RuleReadingView(state.check?.takeIf { it.sentence == sentence }) { editor.text.setTextAndPlaceCursorAtEnd(it) }
+            RuleWords(editor, enabled = !state.saving)
         } else {
             Text(rule.sentence, color = colors.foreground, style = Nadi2Theme.type.body)
             if (rule.interpretation.isNotBlank()) Text(rule.interpretation, color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
@@ -334,16 +325,33 @@ private fun RulePage(viewModel: ApprovalsViewModel, state: ApprovalsState, edito
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
             if (rule != null) Nadi2Button(stringResource(Res.string.approvals_delete), viewModel::deleteRule, variant = ButtonVariant.SECONDARY, ink = colors.destructive, icon = Nadi2Icons.Trash2, enabled = !state.saving)
             Spacer(Modifier.weight(1f))
-            if (rule?.editable != false) {
-                val reading = state.check?.takeIf { it.sentence == editor.sentence }?.reading
-                Nadi2Button(
-                    stringResource(if (reading?.tooBroad == true) Res.string.approvals_save_anyway else Res.string.approvals_save_rule), viewModel::saveRule,
-                    enabled = editor.sentence.isNotEmpty() && editor.sentence != rule?.sentence && reading?.blocksSaving != true, busy = state.saving,
-                )
-            }
+            if (rule?.editable != false) Nadi2Button(
+                ruleSaveLabel(editor, Res.string.approvals_save_rule), viewModel::saveRule,
+                enabled = editor.canSave && editor.sentence != rule?.sentence, busy = state.saving,
+            )
         }
     }
 }
+
+/** The field a rule is written in and, under it, how it is read or how to begin. */
+@Composable
+internal fun RuleWords(editor: RuleEditor, enabled: Boolean, modifier: Modifier = Modifier) {
+    val sentence = editor.sentence
+    LaunchedEffect(editor, sentence) {
+        delay(CHECK_DELAY_MS)
+        editor.check()
+    }
+    Nadi2TextField(
+        editor.text, stringResource(Res.string.approvals_example_allow), modifier, enabled = enabled, singleLine = false, minHeight = 96.dp,
+        inputTransformation = InputTransformation.maxLength(ApprovalRule.MAX_LENGTH), label = stringResource(Res.string.approvals_rule),
+    )
+    if (sentence.isEmpty()) Text(stringResource(Res.string.approvals_write_help), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
+    else RuleReadingView(editor.check) { editor.text.setTextAndPlaceCursorAtEnd(it) }
+}
+
+/** What the button that saves a rule says: [save], or that a very broad rule is saved all the same. */
+@Composable
+internal fun ruleSaveLabel(editor: RuleEditor, save: StringResource): String = stringResource(if (editor.tooBroad) Res.string.approvals_save_anyway else save)
 
 /** How the approval model reads the rule, and what stops it or warns about it. */
 @Composable

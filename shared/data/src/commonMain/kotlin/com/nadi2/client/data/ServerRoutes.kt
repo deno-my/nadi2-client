@@ -72,6 +72,9 @@ enum class ServerRoute(
     BOT_SWITCHES("POST", "/bots/{botId}/computer/mode"),
     MEMORY("GET", "/memory"),
     APPROVAL_RULES("GET", "/approvals/rules"),
+
+    /** Saves a rule from an approval card and allows the card. A server with it also drafts the rule. */
+    RULE_FROM_CARD("POST", "/approvals/rules/save-and-allow"),
     VAULT("GET", "/vault"),
     ACTIVITY_LOG("GET", "/audit-events"),
     TRANSCRIBE("POST", "/voice/transcribe"),
@@ -94,6 +97,9 @@ enum class ServerRoute(
 
     /** A server with it also pins a page over the chats and takes it off. */
     SIDEBAR_PINS("GET", "/sidebar-pins"),
+
+    /** Every card in a Space that waits for the person. */
+    WAITING_CARDS("GET", "/waiting-cards"),
 
     /** What a team chat's run waits on. A server with it also takes the answer. */
     TEAM_CHAT_ASKS("GET", "/channels/conversations/{conversationId}/asks"),

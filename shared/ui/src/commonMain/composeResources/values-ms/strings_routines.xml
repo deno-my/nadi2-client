@@ -128,7 +128,7 @@
     <string name="run_failed_with">Gagal: %1$s</string>
     <string name="run_stopped">Dihentikan</string>
     <string name="run_running">Sedang berjalan</string>
-    <string name="run_waiting">Menunggu anda</string>
+    <string name="run_waiting">Perlukan anda</string>
     <string name="run_queued">Bermula</string>
     <string name="run_late">Bermula %1$d minit lewat</string>
     <string name="run_failed_title">Larian gagal</string>

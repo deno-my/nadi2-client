@@ -6,12 +6,14 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -25,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -39,11 +42,16 @@ import com.nadi2.client.ui.components.HoverFollow
 import com.nadi2.client.ui.components.HoverPointer
 import com.nadi2.client.ui.components.UnreadDot
 import com.nadi2.client.ui.components.followedByAvatars
+import com.nadi2.client.ui.needsyou.NeedsYouDot
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.home_pinned
 import com.nadi2.client.ui.resources.home_pinned_unread
 import com.nadi2.client.ui.resources.home_pinned_unread_working
 import com.nadi2.client.ui.resources.home_pinned_working
+import com.nadi2.client.ui.resources.needs_you_pinned
+import com.nadi2.client.ui.resources.needs_you_pinned_unread
+import com.nadi2.client.ui.resources.needs_you_pinned_unread_working
+import com.nadi2.client.ui.resources.needs_you_pinned_working
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -52,7 +60,8 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * The pinned chats at the top of the chat list: big avatars with the name below, side by side in
  * one row that scrolls sideways once they no longer fit. A few are centred, as in the mockup.
- * A working bot moves and has the green dot, and an unread chat has a dot beside its name. On a
+ * A working bot moves and has the green dot, a chat that [needsYou] has the red one at the other
+ * corner, and an unread chat has a dot beside its name. On a
  * computer the avatars are smaller and the open chat ([selected]) takes the selected fill.
  */
 @Composable
@@ -65,6 +74,8 @@ fun PinnedChats(
     itemModifier: @Composable (ChatRow) -> Modifier = { Modifier },
     /** The chat whose menu is open. */
     menuOpen: ChatKey? = null,
+    /** A card in the chat waits for the person: its picture has the red dot. */
+    needsYou: (ChatRow) -> Boolean = { false },
 ) {
     val dimens = Nadi2Theme.dimens
     val desktop = Nadi2Theme.isDesktop
@@ -74,14 +85,14 @@ fun PinnedChats(
         horizontalArrangement = Arrangement.spacedBy(if (desktop) Nadi2Spacing.xxs else Nadi2Spacing.xs, Alignment.CenterHorizontally),
     ) {
         items(rows, key = { "${it.kind}-${it.id}" }) { row ->
-            PinnedChat(row, selected == row.key, dimens.pinnedAvatar, dimens.pinnedItemWidth, menuOpen == row.key, onClick = { onOpenChat(row) }, itemModifier(row))
+            PinnedChat(row, selected == row.key, dimens.pinnedAvatar, dimens.pinnedItemWidth, menuOpen == row.key, needsYou(row), onClick = { onOpenChat(row) }, itemModifier(row))
         }
     }
 }
 
 /** One pinned chat: the avatar, and the name (with the unread dot) under it. */
 @Composable
-private fun PinnedChat(row: ChatRow, selected: Boolean, avatar: Dp, width: Dp, menuOpen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun PinnedChat(row: ChatRow, selected: Boolean, avatar: Dp, width: Dp, menuOpen: Boolean, needsYou: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     val desktop = Nadi2Theme.isDesktop
@@ -91,23 +102,26 @@ private fun PinnedChat(row: ChatRow, selected: Boolean, avatar: Dp, width: Dp, m
     val unread = row.unread && !selected
     val state = stringResource(
         when {
+            needsYou && row.working && unread -> Res.string.needs_you_pinned_unread_working
+            needsYou && row.working -> Res.string.needs_you_pinned_working
+            needsYou && unread -> Res.string.needs_you_pinned_unread
+            needsYou -> Res.string.needs_you_pinned
             row.working && unread -> Res.string.home_pinned_unread_working
             row.working -> Res.string.home_pinned_working
             unread -> Res.string.home_pinned_unread
             else -> Res.string.home_pinned
         },
     )
+    val fill = when {
+        selected || menuOpen -> colors.sidebarAccent
+        hovered && desktop -> colors.sidebarHover
+        else -> Color.Transparent
+    }
     Column(
         modifier
             .width(width)
             .clip(RoundedCornerShape(Nadi2Radius.row))
-            .background(
-                when {
-                    selected || menuOpen -> colors.sidebarAccent
-                    hovered && desktop -> colors.sidebarHover
-                    else -> Color.Transparent
-                },
-            )
+            .background(fill)
             .hoverable(interaction)
             .followedByAvatars(pointer)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
@@ -118,7 +132,10 @@ private fun PinnedChat(row: ChatRow, selected: Boolean, avatar: Dp, width: Dp, m
             .padding(vertical = if (desktop) Nadi2Spacing.sm else Nadi2Spacing.xs),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        HoverFollow(pointer) { ChatAvatar(row, avatar, working = row.working) }
+        Box {
+            HoverFollow(pointer) { ChatAvatar(row, avatar, working = row.working) }
+            if (needsYou) NeedsYouDot(fill.compositeOver(colors.background), Modifier.align(Alignment.TopEnd).offset(x = if (desktop) 2.dp else 0.dp, y = if (desktop) (-2).dp else 0.dp))
+        }
         Spacer(Modifier.height(if (desktop) 6.dp else Nadi2Spacing.sm))
         Row(Modifier.padding(horizontal = Nadi2Spacing.xxs), verticalAlignment = Alignment.CenterVertically) {
             Text(

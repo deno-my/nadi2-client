@@ -3,7 +3,7 @@
     <string name="files_open_picture">Buka gambar %1$s</string>
     <string name="files_more_pictures">%1$d lagi gambar</string>
     <string name="files_open_file">Buka %1$s</string>
-    <string name="files_save_file">Simpan %1$s</string>
+    <string name="files_save_file">Muat turun %1$s</string>
     <string name="files_loading">Memuatkan</string>
     <string name="files_picture_failed">Gambar tidak dimuatkan. Ketik untuk cuba lagi</string>
     <string name="files_open_failed">Tidak dapat membuka %1$s.</string>
@@ -11,7 +11,20 @@
     <string name="files_saved">%1$s disimpan</string>
     <string name="files_saved_photos">Disimpan ke Foto</string>
     <string name="files_photos_denied">Benarkan Nadi Bot menambah foto dalam Tetapan untuk menyimpan gambar.</string>
+    <string name="picture_copy">Salin gambar</string>
+    <string name="picture_copy_failed">Tidak dapat menyalin gambar.</string>
+    <string name="picture_download">Muat turun</string>
+    <string name="picture_download_all">Muat turun semua</string>
     <string name="files_save_title">Simpan fail</string>
+    <string name="files_save_all_title">Pilih folder untuk gambar</string>
+    <plurals name="files_saved_pictures">
+        <item quantity="other">%1$d gambar disimpan</item>
+    </plurals>
+    <plurals name="files_saved_pictures_photos">
+        <item quantity="other">%1$d gambar disimpan ke Foto</item>
+    </plurals>
+    <string name="files_saved_some">%1$d daripada %2$d gambar disimpan. Yang lain tidak dapat disimpan.</string>
+    <string name="files_saved_none">Tidak dapat menyimpan gambar.</string>
     <string name="table_cut_rows">Menunjukkan %1$s baris pertama. Buka fail dalam app lain untuk melihat semuanya.</string>
     <string name="table_cut_columns">Menunjukkan %1$s lajur pertama. Buka fail dalam app lain untuk melihat semuanya.</string>
     <string name="table_cut_both">Menunjukkan %1$s baris dan %2$s lajur pertama. Buka fail dalam app lain untuk melihat semuanya.</string>
@@ -19,7 +32,6 @@
     <string name="table_unreadable">Fail ini tidak dapat ditunjukkan sebagai jadual. Buka dalam app lain.</string>
     <string name="viewer_count">%1$d daripada %2$d</string>
     <string name="viewer_close">Tutup</string>
-    <string name="viewer_save">Simpan</string>
     <string name="viewer_share">Kongsi</string>
     <string name="viewer_open">Buka</string>
     <string name="viewer_zoom_in">Zum masuk</string>

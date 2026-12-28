@@ -132,7 +132,7 @@ class ViewerClosingUiTest {
         assertEquals(0, clicksUnder, "nothing under the viewer is pressed")
     }
 
-    // A computer. The picture is from 96 to 928 across and from 270 to 478 down.
+    // A computer. The picture shows at its own size, from 112 to 912 across and from 274 to 474 down.
 
     private fun closesFrom(x: Float, y: Float) = runComposeUiTest {
         viewer(Nadi2FormFactor.DESKTOP)
@@ -172,7 +172,7 @@ class ViewerClosingUiTest {
     fun aClickOnThePictureDoesNotCloseAndADoubleClickZooms() = runComposeUiTest {
         viewer(Nadi2FormFactor.DESKTOP)
         clickAt(500f, 370f)
-        clickAt(100f, 273f)
+        clickAt(116f, 277f)
         mainClock.advanceTimeBy(1_000)
         assertOpen()
         onRoot().performMouseInput { doubleClick(Offset(500f, 370f)) }
@@ -242,15 +242,16 @@ class ViewerClosingUiTest {
         }
         // The gaps between the buttons and right around them.
         val mark = onNodeWithText("Mark").fetchSemanticsNode().boundsInRoot
-        val save = onNodeWithText("Save").fetchSemanticsNode().boundsInRoot
+        val copy = onNodeWithText("Copy image").fetchSemanticsNode().boundsInRoot
+        val save = onNodeWithText("Download").fetchSemanticsNode().boundsInRoot
         val close = bounds("Close")
         for ((what, x, y) in listOf(
             Triple("after Zoom in", bounds("Zoom in").right + 8f, close.center.y),
-            Triple("between Mark and Save", (mark.right + save.left) / 2f, close.center.y),
+            Triple("between Mark and Copy image", (mark.right + copy.left) / 2f, close.center.y),
             Triple("before Close", close.left - 8f, close.center.y),
             Triple("after Close", close.right + 8f, close.center.y),
             Triple("over Close", close.center.x, close.top - 6f),
-            Triple("under Save", save.center.x, close.bottom + 6f),
+            Triple("under Download", save.center.x, close.bottom + 6f),
         )) {
             clickAt(x, y)
             assertOpen(what)
@@ -274,9 +275,9 @@ class ViewerClosingUiTest {
 
     @Test
     fun saveAndItsNoticeDoNotClose() = runComposeUiTest {
-        // What Save does with a picture it cannot read: a notice, and no window of the system.
+        // What Download does with a picture it cannot read: a notice, and no window of the system.
         viewer(Nadi2FormFactor.DESKTOP, Load.FAILS)
-        onNodeWithText("Save").performClick()
+        onNodeWithText("Download").performClick()
         val notice = "p2.png"
         waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText(notice, substring = true)).fetchSemanticsNodes().size == 2 }
         val box = onAllNodes(hasText(notice, substring = true)).fetchSemanticsNodes().maxBy { it.boundsInRoot.top }.boundsInRoot

@@ -11,6 +11,9 @@ import com.nadi2.client.desktop.screenshots.FIRST_QUESTION
 import com.nadi2.client.desktop.screenshots.LONG_CHAT
 import com.nadi2.client.desktop.screenshots.LONG_QUESTION
 import com.nadi2.client.desktop.screenshots.RICH_CHAT
+import com.nadi2.client.desktop.screenshots.SECRET_SCREENS
+import com.nadi2.client.desktop.screenshots.TWO_BOTS
+import com.nadi2.client.desktop.screenshots.TWO_BOTS_PICTURE
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.ktor.client.HttpClient
@@ -36,9 +39,11 @@ import java.util.concurrent.Executors
  *
  * `plan` is `paid`, `trial`, `free`, `ended` or `member` (who does not manage billing), each with credit, and
  * `thread=long` opens every chat with more than fits the screen and `thread=cards` with a long question and a permission that wait, and `thread=rich` with a table, pictures, a chart and other wide things, until `thread=usual`.
+ * `thread=command`, `apikey`, `login-card` or `code` ends every chat with that request; the value sent is not kept or printed, only how long it was.
  *
  * `peers=none` leaves what two bots said to each other empty, `peers=fail` refuses it and `peers=slow` takes a minute. `peers=long` makes it several pages,
  * of which `peers=older-fail` refuses and `peers=older-slow` delays all but the newest, until `peers=usual`.
+ * `peers=picture` opens every chat with a line to Researcher, who answered with a picture, until `peers=usual&thread=usual`.
  *
  * `ask=Hello&bot=<id>` has that bot answer in its chat, open in the app, `routine=<name>` as a routine's run, and `pace=2500` has each thing it does first take that many milliseconds.
  *
@@ -48,7 +53,7 @@ import java.util.concurrent.Executors
  * `uploads=hold` keeps every upload from ending, until `uploads=take`.
  *
  * `alert=help&bot=<id>&space=<id>&title=Writer&body=Which%20one%3F` sends an alert about a chat, and
- * `organizations=true` puts the spaces in two organizations.
+ * `organizations=true` puts the spaces in two organizations. `organization=true` has one with people, invitations and models.
  *
  * `phone=pictures` serves only the bots of the approved widget pictures, `phone=busy` puts one more of them to work, until `phone=usual`,
  * and `device=event`, `events` (a month), `day` (one day of events), `reminder` or `reminders` has the bot of the open chat ask that of the phone's Calendar or Reminders.
@@ -93,7 +98,7 @@ private fun change(fake: FakeNadi2Server, exchange: HttpExchange) {
     flag("firstBotFails") { fake.account.firstBotFails = it }
     asked["plan"]?.let { fake.account.planWithCredit = FakeCredit.planIn(it) }
     asked["thread"]?.let {
-        fake.thread = if (it == "long") LONG_CHAT else if (it == "cards") LONG_QUESTION.json() else if (it == "rich") RICH_CHAT.json() else null
+        fake.thread = if (it == "long") LONG_CHAT else if (it == "cards") LONG_QUESTION.json() else if (it == "rich") RICH_CHAT.json() else SECRET_SCREENS[it]?.json()
         fake.oneThread = fake.thread != null
     }
     asked["peers"]?.let {
@@ -101,11 +106,18 @@ private fun change(fake: FakeNadi2Server, exchange: HttpExchange) {
         fake.peerHistorySlow = it.endsWith("slow")
         fake.peerOlderOnly = it.startsWith("older-")
         fake.peerHistory = if (it == "none") NO_MESSAGES else if (it == "long" || fake.peerOlderOnly) FakePeers.long(Showcase.OTTO, "Otto") else null
+        fake.chatFiles.shown = it == "picture"
+        if (it == "picture") {
+            fake.thread = TWO_BOTS
+            fake.oneThread = true
+            fake.peerHistory = TWO_BOTS_PICTURE
+        }
     }
     asked["quotes"]?.let { fake.findsQuotes = it != "drop" }
     asked["uploads"]?.let { fake.holdsUploads = it == "hold" }
     asked["zone"]?.let { fake.account.timeZone = it }
     flag("organizations") { fake.account.twoOrganizations = it }
+    flag("organization") { fake.organization.shown = it }
     asked["pace"]?.toLongOrNull()?.let { fake.workPace = it }
     asked["writes"]?.let { fake.writesBetween = it == "between" }
     asked["ask"]?.let { fake.ask(it, asked["bot"].orEmpty(), asked["routine"]) }

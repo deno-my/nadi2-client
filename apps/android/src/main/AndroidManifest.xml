@@ -24,5 +24,15 @@
                 <data android:scheme="nadi2app" android:host="auth" android:path="/callback" />
             </intent-filter>
         </activity>
+        <!-- Lets the app a copied picture is pasted into read it, and nothing else. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
     </application>
 </manifest>

@@ -2,6 +2,7 @@ package com.nadi2.client.ui.files
 
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.unit.IntSize
 import com.nadi2.client.data.thread.FileSource
 import com.nadi2.client.data.thread.ComposerFiles
 import com.nadi2.client.data.thread.ComposerFilesState
@@ -17,6 +18,9 @@ internal interface ViewerPictures {
 
     suspend fun image(id: String): ImageBitmap?
 
+    /** The picture's own pixels, where [image] is a smaller copy of it; null when that is not known. */
+    fun ownSize(id: String): IntSize? = null
+
     fun cachedThumbnail(id: String): ImageBitmap?
 
     suspend fun thumbnail(id: String): ImageBitmap?
@@ -27,6 +31,8 @@ internal class SentPictures(private val files: ChatFiles, private val source: Fi
     override fun cachedImage(id: String) = files.cachedImage(id)
 
     override suspend fun image(id: String) = files.image(id, source)
+
+    override fun ownSize(id: String) = files.ownSize(id)
 
     override fun cachedThumbnail(id: String) = files.cachedThumbnail(id)
 

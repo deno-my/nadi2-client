@@ -67,6 +67,7 @@ import com.nadi2.client.ui.components.Nadi2Switch
 import com.nadi2.client.ui.components.NameDialog
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.needsyou.needsYou
 import com.nadi2.client.ui.pages.CoversNativeViews
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.account_all_bots
@@ -344,7 +345,7 @@ internal fun BrowserWait(name: String, text: String = stringResource(Res.string.
     }
 }
 
-/** How an account stands, in its colour: "✓ Connected, 14 tools", or a warning. */
+/** How an account stands, in its colour: "✓ Connected, 14 tools", or the red hand when bots cannot use it until the person does something. */
 @Composable
 internal fun AccountStatusLine(status: AccountStatus, tools: Int?, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
@@ -353,9 +354,9 @@ internal fun AccountStatusLine(status: AccountStatus, tools: Int?, modifier: Mod
             if (tools != null) pluralStringResource(Res.plurals.account_status_tools, tools, tools) else stringResource(Res.string.account_status_connected),
             colors.success, Nadi2Icons.Check,
         )
-        AccountStatus.NEEDS_SIGN_IN, AccountStatus.PENDING, AccountStatus.NEEDS_CLIENT -> Triple(stringResource(Res.string.account_status_needs_sign_in), colors.warning, Nadi2Icons.TriangleAlert)
+        AccountStatus.NEEDS_SIGN_IN, AccountStatus.PENDING, AccountStatus.NEEDS_CLIENT -> Triple(stringResource(Res.string.account_status_needs_sign_in), colors.needsYou, Nadi2Icons.Hand)
         AccountStatus.DISABLED -> Triple(stringResource(Res.string.account_status_off), colors.mutedForeground, null)
-        else -> Triple(stringResource(Res.string.account_status_not_working), colors.warning, Nadi2Icons.TriangleAlert)
+        AccountStatus.NOT_WORKING -> Triple(stringResource(Res.string.account_status_not_working), colors.needsYou, Nadi2Icons.Hand)
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (icon != null) Nadi2Icon(icon, 13.dp, color)

@@ -370,7 +370,7 @@ internal fun NoPreview(view: ArtifactView, commands: ArtifactCommands, why: Stri
 
 /** The same for any file. */
 @Composable
-internal fun NoPreview(icon: ImageVector, name: String, size: Long, why: String?, onOpen: () -> Unit, onSave: () -> Unit, ready: Boolean, modifier: Modifier = Modifier) {
+internal fun NoPreview(icon: ImageVector, name: String, size: Long, why: String?, onOpen: () -> Unit, onSave: () -> Unit, ready: Boolean, modifier: Modifier = Modifier, saveLabel: String = stringResource(if (Nadi2Theme.isDesktop) Res.string.artifact_download else Res.string.artifact_save_to_files)) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -382,7 +382,7 @@ internal fun NoPreview(icon: ImageVector, name: String, size: Long, why: String?
             val buttons = if (desktop) ButtonSize.SMALL else ButtonSize.DEFAULT
             Nadi2Button(stringResource(Res.string.artifact_open_in), onOpen, size = buttons, icon = Nadi2Icons.ArrowUpRight, enabled = ready)
             Nadi2Button(
-                stringResource(if (desktop) Res.string.artifact_download else Res.string.artifact_save_to_files), onSave,
+                saveLabel, onSave,
                 variant = ButtonVariant.SECONDARY, size = buttons, icon = Nadi2Icons.Download, enabled = ready,
             )
         }

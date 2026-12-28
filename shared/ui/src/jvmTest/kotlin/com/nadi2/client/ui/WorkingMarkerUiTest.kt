@@ -2,6 +2,7 @@ package com.nadi2.client.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.hasText
@@ -46,6 +48,7 @@ import com.nadi2.client.ui.components.ChatRowItem
 import com.nadi2.client.ui.components.LocalAvatarClock
 import com.nadi2.client.ui.components.WorkingRow
 import com.nadi2.client.ui.components.WorkingWord
+import com.nadi2.client.ui.needsyou.NEEDS_YOU_DOT_TAG
 import com.nadi2.client.ui.photo.BotPhotos
 import com.nadi2.client.ui.photo.LocalBotPhotos
 import com.nadi2.client.ui.theme.DesktopLightColors
@@ -133,6 +136,28 @@ class WorkingMarkerUiTest {
         onNodeWithText("Nadi").assert(says("Pinned, working"))
         onNodeWithText("Writer").assert(says("Pinned, unread, working"))
         onNodeWithText("Travel").assert(says("Pinned"))
+    }
+
+    @Test
+    fun aPinnedChatThatNeedsYouHasTheDotAndSaysSo() {
+        for (form in Nadi2FormFactor.entries) runComposeUiTest {
+            fun row(id: String, unread: Boolean, working: Boolean, kind: ChatRow.Kind = ChatRow.Kind.BOT) =
+                ChatRow(id, kind, id, "", null, "#2A92FE", if (kind == ChatRow.Kind.GROUP) listOf("#2A92FE", "#3FA266") else emptyList(), pinned = true, unread = unread, working = working)
+            val rows = listOf(row("One", false, false), row("Two", true, false), row("Three", false, true), row("Four", true, true), row("Team", false, false, ChatRow.Kind.GROUP), row("Quiet", true, false))
+            setContent {
+                Nadi2Theme(darkTheme = false, formFactor = form) {
+                    Box(Modifier.requiredWidth(700.dp)) { PinnedChats(rows, selected = rows[0].key, onOpenChat = {}, needsYou = { it.id != "Quiet" }) }
+                }
+            }
+            fun says(state: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state)
+            onNodeWithText("One").assert(says("Pinned, needs you"))
+            onNodeWithText("Two").assert(says("Pinned, needs you, unread"))
+            onNodeWithText("Three").assert(says("Pinned, needs you, working"))
+            onNodeWithText("Four").assert(says("Pinned, needs you, unread, working"))
+            onNodeWithText("Team").assert(says("Pinned, needs you"))
+            onNodeWithText("Quiet").assert(says("Pinned, unread"))
+            assertEquals(5, onAllNodesWithTag(NEEDS_YOU_DOT_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+        }
     }
 
     /** How many pixels of [content] have the green dot's colour. */

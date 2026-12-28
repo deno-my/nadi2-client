@@ -61,6 +61,9 @@ class FakeChatFiles {
     fun picture(id: String): ByteArray? = if (!shown) null else when (id) {
         POSTER -> poster
         PHOTO -> photo
+        ICON -> icon
+        BANNER -> banner
+        LARGE -> large
         else -> null
     }
 
@@ -89,6 +92,11 @@ class FakeChatFiles {
         const val POSTER = "poster-penang"
         const val PHOTO = "photo-jetty"
 
+        /** 64 by 64 and partly see-through, 300 by 120, and 2400 by 1600. */
+        const val ICON = "small-icon"
+        const val BANNER = "small-banner"
+        const val LARGE = "large-photo"
+
         private const val BOTS = """{"id":"${FakeBots.WRITER}","name":"Writer"},{"id":"${FakeBots.RESEARCHER}","name":"Researcher"}"""
         private val PINS = listOf("page-penang" to "Penang weekend", "page-week" to "Weekly plan", "page-kitchen" to "Kitchen plan and costs")
         private val FILES = listOf(
@@ -96,8 +104,8 @@ class FakeChatFiles {
             Triple("f4", "Trip budget.pdf", "application/pdf"), Triple("f5", "Ferry times.csv", "text/csv"), Triple("f6", "Price list.pdf", "application/pdf"),
         )
 
-        private fun png(width: Int, height: Int, draw: Graphics2D.() -> Unit): ByteArray {
-            val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+        private fun png(width: Int, height: Int, type: Int = BufferedImage.TYPE_INT_RGB, draw: Graphics2D.() -> Unit): ByteArray {
+            val image = BufferedImage(width, height, type)
             image.createGraphics().apply {
                 setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
                 setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
@@ -132,6 +140,32 @@ class FakeChatFiles {
         }
 
         private val photo by lazy { png(960, 540) { jetty(960, 540) } }
+
+        private val large by lazy { png(2400, 1600) { jetty(2400, 1600) } }
+
+        private val icon by lazy {
+            png(64, 64, BufferedImage.TYPE_INT_ARGB) {
+                color = Color(0x2A92FE)
+                fill(Ellipse2D.Double(2.0, 2.0, 60.0, 60.0))
+                color = Color.WHITE
+                fillPolygon(intArrayOf(14, 50, 44, 20), intArrayOf(36, 36, 46, 46), 4)
+                fillPolygon(intArrayOf(31, 31, 46), intArrayOf(14, 32, 32), 3)
+            }
+        }
+
+        private val banner by lazy {
+            png(300, 120) {
+                color = Color(0xFFF4DC)
+                fillRect(0, 0, 300, 120)
+                color = Color(0x15803D)
+                fillRect(0, 0, 8, 120)
+                color = Color(0x1F2937)
+                font = Font(Font.SANS_SERIF, Font.BOLD, 26)
+                drawString("Ferry at 8:00 AM", 28, 56)
+                font = Font(Font.SANS_SERIF, Font.PLAIN, 16)
+                drawString("Butterworth to Penang", 28, 86)
+            }
+        }
 
         private val poster by lazy {
             png(900, 1200) {

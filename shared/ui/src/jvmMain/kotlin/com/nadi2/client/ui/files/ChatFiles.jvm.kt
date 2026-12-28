@@ -8,6 +8,7 @@ import com.nadi2.client.data.thread.CacheWrite
 import com.nadi2.client.data.thread.FileCacheDisk
 import com.nadi2.client.ui.LocalWindowZoom
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.files_save_all_title
 import com.nadi2.client.ui.resources.files_save_title
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -19,8 +20,11 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import javax.swing.JFileChooser
 
 /**
  * Chat files on a computer, in the person's own cache folder ([cacheFolder]), or in the folder the
@@ -115,12 +119,60 @@ internal fun namedCopy(path: String, name: String): File {
     return copy
 }
 
+/** The person's Downloads folder, where the save dialogs start; null when there is none. */
+private fun downloads(): File? = File(System.getProperty("user.home"), "Downloads").takeIf { it.isDirectory }
+
+/** Asks for a folder, with the Mac's own dialog or Java's elsewhere. Null when the person cancelled. Runs on the AWT event thread. */
+private fun chooseFolder(title: String): File? {
+    if (!System.getProperty("os.name").orEmpty().lowercase().startsWith("mac")) {
+        val chooser = JFileChooser(downloads()).apply {
+            dialogTitle = title
+            fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+        }
+        return if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) chooser.selectedFile else null
+    }
+    val property = "apple.awt.fileDialogForDirectories"
+    val before = System.getProperty(property)
+    System.setProperty(property, "true")
+    try {
+        val dialog = FileDialog(null as Frame?, title, FileDialog.LOAD).apply {
+            downloads()?.let { directory = it.path }
+            isVisible = true
+        }
+        return dialog.file?.let { File(dialog.directory.orEmpty(), it) }
+    } finally {
+        if (before == null) System.clearProperty(property) else System.setProperty(property, before)
+    }
+}
+
+/** Copies [source] into [folder] as [name], or as "name 2" and so on where that is taken: no file is ever replaced. Null when it cannot be. */
+internal fun copyBeside(source: File, folder: File, name: String): File? {
+    val ending = name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+    val base = name.removeSuffix(ending)
+    for (n in 1..MAX_SAME_NAME) {
+        val target = File(folder, if (n == 1) name else "$base $n$ending")
+        try {
+            return Files.copy(source.toPath(), target.toPath()).toFile()
+        } catch (e: FileAlreadyExistsException) {
+            continue
+        } catch (e: IOException) {
+            return null
+        } catch (e: SecurityException) {
+            return null
+        }
+    }
+    return null
+}
+
+private const val MAX_SAME_NAME = 10_000
+
 @Composable
-actual fun rememberFileActions(): FileActions {
+internal actual fun rememberPlatformFileActions(): FileActions {
     val scope = rememberCoroutineScope()
     val title = stringResource(Res.string.files_save_title)
+    val folderTitle = stringResource(Res.string.files_save_all_title)
     val zoom = LocalWindowZoom.current
-    return remember(title, zoom) {
+    return remember(title, folderTitle, zoom) {
         object : FileActions {
             override val canShare: Boolean = MacSharePicker.available
 
@@ -141,7 +193,7 @@ actual fun rememberFileActions(): FileActions {
                 EventQueue.invokeLater {
                     val dialog = FileDialog(null as Frame?, title, FileDialog.SAVE).apply {
                         // Start in Downloads; left alone the dialog opens in the app's cache folder.
-                        File(System.getProperty("user.home"), "Downloads").takeIf { it.isDirectory }?.let { directory = it.path }
+                        downloads()?.let { directory = it.path }
                         file = name
                         isVisible = true
                     }
@@ -157,6 +209,16 @@ actual fun rememberFileActions(): FileActions {
                         }
                         // The name typed in the dialog, which may not be the one offered.
                         done(SaveResult(if (ok) SaveOutcome.SAVED else SaveOutcome.FAILED, chosen))
+                    }
+                }
+            }
+
+            override fun saveAll(pictures: List<NamedFile>, done: (SaveAllResult) -> Unit) {
+                EventQueue.invokeLater {
+                    val folder = chooseFolder(folderTitle) ?: return@invokeLater done(SaveAllResult(SaveOutcome.CANCELLED, 0))
+                    scope.launch {
+                        val saved = withContext(Dispatchers.IO) { pictures.count { copyBeside(File(it.path), folder, it.name) != null } }
+                        done(SaveAllResult(if (saved > 0) SaveOutcome.SAVED else SaveOutcome.FAILED, saved))
                     }
                 }
             }

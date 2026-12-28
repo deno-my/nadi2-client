@@ -29,6 +29,11 @@ class SecretsTest {
         val run = ""","activeRuns":[{"id":"r1","userId":"u1","botId":"b1","threadId":"t1","taskId":"k","status":"waiting_input","trigger":"user","createdAt":"2026-12-09T10:00:00.000Z"}]"""
         server.json("/api/app/thread", thread(listOf(message), extra = run))
         server.json("/api/app/thread/answer", """{"ok":true}""")
+        server.json(
+            "/api/app/me",
+            """{"ticketBoardEnabled":false,"userId":"u1","email":"a@example.test","name":"A","spaceId":"s","needsModel":false,""" +
+                """"canChooseHostComputer":false,"sandboxProvider":"x","avatarStyle":"organic","billingEnabled":false}""",
+        )
         return server to ThreadStore(server.api, ChatTarget(botId = "b1"), backgroundScope)
     }
 
@@ -60,6 +65,47 @@ class SecretsTest {
         assertFalse(secret("""$login,"status":"answered","answer":"","remembered":false}""").remembered)
     }
 
+    /** Every kind the server sends, and one it may send later. Null is a plain line with the title: this app has no form for it yet. */
+    @Test
+    fun howEachKindOfRequestShows() {
+        fun credential(auth: String, origin: String = "", purpose: String = "api_key") =
+            """{"kind":"ask","text":"Asked","input":"secret","purpose":"$purpose","credential":{"name":"x","origin":"$origin","auth":$auth}}"""
+        val site = "https://api.example.com"
+        val kinds = listOf(
+            credential("""{"type":"login"}""", site, "password") to SecretKind.LOGIN,
+            credential("""{"type":"bearer"}""", site) to SecretKind.API_KEY,
+            credential("""{"type":"header","name":"X-Api-Key"}""", site) to SecretKind.API_KEY,
+            credential("""{"type":"basic","username":"aina"}""", site, "password") to SecretKind.PASSWORD,
+            """{"kind":"ask","text":"Asked","input":"secret","purpose":"password"}""" to SecretKind.PASSWORD,
+            """{"kind":"ask","text":"Asked","input":"secret","purpose":"otp"}""" to SecretKind.CODE,
+            "$code}" to SecretKind.CODE,
+            credential("""{"type":"command"}""") to SecretKind.COMMAND,
+            credential("""{"type":"command"}""", purpose = "password") to SecretKind.COMMAND,
+            credential("""{"type":"card"}""") to null,
+            credential("""{"type":"contact"}""") to null,
+            // A type newer than this app goes by its purpose.
+            credential("""{"type":"passport"}""", site) to SecretKind.API_KEY,
+            credential("""{"type":"passport"}""", site, "password") to SecretKind.PASSWORD,
+            credential("""{"type":"passport"}""", site, "otp") to SecretKind.CODE,
+        )
+        for ((json, kind) in kinds) {
+            val part = ChatMessage.partOf(Nadi2Json.parseToJsonElement(json))
+            if (kind == null) assertEquals(MessagePart.Notice("Asked"), part, json) else assertEquals(kind, assertIs<MessagePart.Secret>(part, json).kind, json)
+        }
+        assertEquals(SecretKind.entries.toSet(), kinds.mapNotNull { it.second }.toSet())
+        assertEquals(null, secret(credential("""{"type":"command"}""")).site)
+    }
+
+    @Test
+    fun aValueForCommandsKeepsItsLines() = runTest {
+        val (server, store) = waiting("""{"kind":"ask","text":"Deploy key","input":"secret","purpose":"api_key","credential":{"name":"deploy-key","origin":"","auth":{"type":"command"}}}""")
+        store.load()
+        assertTrue(store.state.value.needingYou.isNotEmpty())
+        assertTrue(store.answerSecret("m1", "$typed\nline 2\n"))
+        assertEquals("""{"botId":"b1","runId":"r1","messageId":"m1","answer":"$typed\nline 2\n"}""", server.answer())
+        assertFalse(typed in store.state.value.toString())
+    }
+
     @Test
     fun onlyLabelsThatNameAPersonShowTheirValue() {
         for (label in listOf("Username", "Email address", "E-mail", "Phone number", "Teléfono", "Nama pengguna", "Last 4 digits of your ID")) assertTrue(isIdentifierLabel(label), label)
@@ -76,7 +122,7 @@ class SecretsTest {
     fun aKeyGoesOnlyToTheAnswerRoute() = runTest {
         val (server, store) = waiting("$key}")
         store.load()
-        assertTrue(store.state.value.waitingForApproval)
+        assertTrue(store.state.value.needingYou.isNotEmpty())
         assertTrue(store.answerSecret("m1", typed))
         assertEquals("""{"botId":"b1","runId":"r1","messageId":"m1","answer":"$typed"}""", server.answer())
         assertFalse(typed in store.state.value.toString())

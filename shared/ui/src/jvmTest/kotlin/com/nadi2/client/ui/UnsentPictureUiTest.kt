@@ -106,7 +106,7 @@ class UnsentPictureUiTest {
         waitForPicture("two.png")
         onNodeWithText("2 of 3").assertExists()
         // They need a file the server has.
-        for (action in listOf("Save", "Share", "Open")) onNodeWithContentDescription(action).assertDoesNotExist()
+        for (action in listOf("Copy image", "Download", "Share", "Open")) onNodeWithContentDescription(action).assertDoesNotExist()
 
         onNodeWithContentDescription("two.png").performTouchInput { swipeLeft() }
         waitForPicture("notes.png")
@@ -123,9 +123,10 @@ class UnsentPictureUiTest {
         chat(composer("one.png"), Nadi2FormFactor.DESKTOP)
         onNodeWithContentDescription("View one.png").performClick()
         waitForPicture("one.png")
-        for (action in listOf("Save", "Share", "Open")) onNodeWithText(action).assertDoesNotExist()
+        for (action in listOf("Copy image", "Download", "Share", "Open")) onNodeWithText(action).assertDoesNotExist()
         onNodeWithContentDescription("Zoom in").performClick()
-        onNodeWithText("150%").assertExists()
+        // It opened fitted, at less than its own size.
+        onNodeWithText("75%").assertExists()
     }
 
     @Test

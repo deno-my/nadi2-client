@@ -5,6 +5,7 @@ import com.nadi2.client.data.thread.FakeThreadServer.Companion.message
 import com.nadi2.client.data.thread.FakeThreadServer.Companion.thread
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -22,7 +23,8 @@ class ThreadReactTest {
     private fun reaction(id: String, seq: Long, emoji: String, author: String, to: String = "m2") =
         """{"id":"$id","threadId":"t1","seq":$seq,"role":"user","blocks":[{"kind":"text","text":"$emoji"}],"author":{"id":"$author","name":"A"},"replyToMessageId":"$to","createdAt":"2026-12-09T10:05:00.000Z"}"""
 
-    private fun TestScope.started(vararg extra: String): Pair<FakeThreadServer, ThreadStore> {
+    /** An open chat with [extra] messages. Not [known], it opened before the server's routes were read. */
+    private fun TestScope.started(vararg extra: String, known: Boolean = true): Pair<FakeThreadServer, ThreadStore> {
         val server = FakeThreadServer(this)
         server.json("/api/app/thread", thread(listOf(message("m1", 0, "user", "Where should we stay?"), message("m2", 1, "bot", "George Town", "b1")) + extra))
         server.json(
@@ -30,7 +32,7 @@ class ThreadReactTest {
             """{"ticketBoardEnabled":false,"userId":"me","email":"a@example.test","name":"A","spaceId":"s","needsModel":false,""" +
                 """"canChooseHostComputer":false,"sandboxProvider":"x","avatarStyle":"organic","billingEnabled":false}""",
         )
-        val store = ThreadStore(server.api, target, backgroundScope, reactions = true)
+        val store = ThreadStore(server.api, target, backgroundScope, reactions = known)
         store.start()
         runCurrent()
         return server to store
@@ -104,6 +106,107 @@ class ThreadReactTest {
         assertEquals(emptyMap(), store.state.value.pendingReactions)
         assertEquals(listOf(ReactionCount("❤️", 1, mine = true)), store.chips())
         store.stop()
+    }
+
+    @Test
+    fun aChatOpenBeforeTheRoutesLearnsWhoIsSignedInOnce() = runTest {
+        val (server, store) = started(reaction("x1", 2, "👍", "me"), known = false)
+        assertEquals(listOf(ReactionCount("👍", 1)), store.chips())
+        assertEquals(emptyList(), server.paths("/api/app/me"))
+
+        val answer = holdMe(server)
+        // The routes are read again while the answer is on its way.
+        for (known in listOf(true, true, false, true)) store.reactions = known
+        runCurrent()
+        assertEquals(1, server.paths("/api/app/me").size)
+        answer.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(ReactionCount("👍", 1, mine = true)), store.chips())
+        for (known in listOf(false, true)) store.reactions = known
+        runCurrent()
+        assertEquals(1, server.paths("/api/app/me").size)
+        assertEquals(1, server.paths("/api/app/thread").size, "the chat was not loaded again")
+        store.stop()
+    }
+
+    @Test
+    fun afterLateRoutesAReactionIsAddedAndTakenBack() = runTest {
+        val (server, store) = started(known = false)
+        store.reactions = true
+        runCurrent()
+        server.json("/api/app/thread/react", """{"ok":true,"reacted":true}""")
+        backgroundScope.launch { store.react("m2", "👍") }
+        runCurrent()
+        assertTrue(""""active":true""" in server.bodies.last())
+        server.send(event(20, "thread.message.created", """{"messageId":"x1","seq":20,"role":"user","blocks":[{"kind":"text","text":"👍"}],"author":{"id":"me","name":"A"},"replyToMessageId":"m2"}""", runId = null))
+        runCurrent()
+        assertEquals(emptyMap(), store.state.value.pendingReactions)
+        assertEquals(listOf(ReactionCount("👍", 1, mine = true)), store.chips())
+
+        server.json("/api/app/thread/react", """{"ok":true,"reacted":false}""")
+        backgroundScope.launch { store.react("m2", "👍") }
+        runCurrent()
+        assertTrue(""""active":false""" in server.bodies.last())
+        server.send(event(21, "thread.message.reaction", """{"messageId":"x1","replyToMessageId":"m2","reaction":"👍","removed":true}""", runId = null))
+        runCurrent()
+        assertEquals(emptyMap(), store.state.value.pendingReactions)
+        assertNull(store.chips())
+        store.stop()
+    }
+
+    @Test
+    fun aReactionSentBeforeTheChatKnowsWhoIsSignedInSettlesOnceItDoes() = runTest {
+        val (server, store) = started(known = false)
+        val answer = holdMe(server)
+        store.reactions = true
+        server.json("/api/app/thread/react", """{"ok":true,"reacted":true}""")
+        backgroundScope.launch { store.react("m2", "👍") }
+        runCurrent()
+        server.send(event(20, "thread.message.created", """{"messageId":"x1","seq":20,"role":"user","blocks":[{"kind":"text","text":"👍"}],"author":{"id":"me","name":"A"},"replyToMessageId":"m2"}""", runId = null))
+        runCurrent()
+        assertEquals(mapOf(ReactionKey("m2", "👍") to true), store.state.value.pendingReactions)
+
+        answer.complete(Unit)
+        runCurrent()
+        assertEquals(emptyMap(), store.state.value.pendingReactions)
+        assertEquals(listOf(ReactionCount("👍", 1, mine = true)), store.chips())
+        store.stop()
+    }
+
+    @Test
+    fun aKeptChatOpenedAgainAfterTheRoutesLearnsWhoIsSignedIn() = runTest {
+        val stores = ThreadStores(backgroundScope)
+        val (server, first) = started(reaction("x1", 2, "👍", "me"), known = false)
+        first.stop()
+        val store = stores.open("b1") { ThreadStore(server.api, target, it) }
+        store.start()
+        runCurrent()
+        // A message that did not go out keeps the store.
+        server.routes["/api/app/thread/send"] = { throw IllegalStateException("connection refused") }
+        store.send("Hi")
+        runCurrent()
+        stores.leave(store)
+        store.reactions = true
+        runCurrent()
+        assertEquals(emptyList(), server.paths("/api/app/me"), "nobody looks at the chat")
+
+        assertTrue(stores.open("b1") { error("kept") } === store)
+        store.start()
+        runCurrent()
+        assertEquals(1, server.paths("/api/app/me").size)
+        assertEquals(listOf(ReactionCount("👍", 1, mine = true)), store.chips())
+        stores.close()
+    }
+
+    /** Holds back who is signed in until the answer is completed. */
+    private fun holdMe(server: FakeThreadServer): CompletableDeferred<Unit> {
+        val held = CompletableDeferred<Unit>()
+        val me = server.routes.getValue("/api/app/me")
+        server.routes["/api/app/me"] = { request ->
+            held.await()
+            me(request)
+        }
+        return held
     }
 
     @Test

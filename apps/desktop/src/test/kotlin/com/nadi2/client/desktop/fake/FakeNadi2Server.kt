@@ -364,6 +364,15 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     replies[chatKey(botId, groupId)] = replyScope.launch { streamReply(chatKey(botId, groupId), botId ?: FakeBots.TRAVEL, runId, text, body, said) }
                     respond("""{"taskId":"task-$runId","runId":"$runId","seq":$said}""", HttpStatusCode.OK, json)
                 }
+                // A secret that was asked for: told by its length only, and its card is then answered.
+                "/api/app/thread/answer" -> {
+                    val body = Json.parseToJsonElement(bodyText(request)).jsonObject
+                    val answer = body["answer"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val dismissed = body["dismiss"]?.jsonPrimitive?.contentOrNull == "true"
+                    if (showcase) println("Demo server: ${if (dismissed) "a request was dismissed" else "an answer of ${answer.length} characters with ${answer.count { it == '\n' }} line feeds and ${answer.count { it == '\r' }} carriage returns"}")
+                    thread = thread?.replace("\"input\":\"secret\"", "\"input\":\"secret\",\"status\":\"answered\",\"answer\":\"\",\"dismissed\":$dismissed")
+                    respond("""{"ok":true}""", HttpStatusCode.OK, json)
+                }
                 "/api/app/thread/stop" -> {
                     val body = Json.parseToJsonElement(bodyText(request)).jsonObject
                     val key = chatKey(body["botId"]?.jsonPrimitive?.contentOrNull, body["groupId"]?.jsonPrimitive?.contentOrNull)

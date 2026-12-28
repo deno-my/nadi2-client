@@ -7,6 +7,7 @@ import com.nadi2.client.api.app.ThreadsAnswerRequest
 import com.nadi2.client.api.app.ThreadsAnswerToolQuestionRequest
 import com.nadi2.client.api.app.ThreadsGetResponse
 import com.nadi2.client.api.app.ThreadsMarkReadRequest
+import com.nadi2.client.api.app.ThreadsMarkReadResponse
 import com.nadi2.client.api.app.ThreadsMessagesResponse
 import com.nadi2.client.api.app.ThreadsReactRequest
 import com.nadi2.client.api.app.ThreadsStopHelperRequest
@@ -29,6 +30,7 @@ import com.nadi2.client.core.getOrNull
 import com.nadi2.client.data.meetings.MeetingTranscript
 import com.nadi2.client.core.map
 import com.nadi2.client.core.secureRandomBytes
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
@@ -40,6 +42,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -171,6 +174,8 @@ data class ThreadState(
     val notice: FailedAction? = null,
     /** Answers sent from cards, by message id. */
     val answers: Map<String, CardSend> = emptyMap(),
+    /** The rules saved from cards here, by message id. The server keeps such a card as allowed once. */
+    val savedRules: Map<String, SavedRule> = emptyMap(),
     /** The signed-in person, once a card needed to know. */
     val userId: String? = null,
     /**
@@ -215,9 +220,11 @@ data class ThreadState(
     private fun waitsOnForm(message: ChatMessage): Boolean =
         answers[message.id]?.busy != true && message.parts.any { it is MessagePart.ToolQuestion && it.status == ToolQuestionStatus.PENDING }
 
-    /** A request for permission, or for a login, key or code, waits for this person. */
-    val waitingForApproval: Boolean
-        get() = messages.any { m -> m.parts.any { ((it is MessagePart.Ask && it.approval && !it.answered) || (it is MessagePart.Secret && !it.answered) || (it is MessagePart.Computer && it.request == ComputerRequest.WAITING)) && cardAccess(m, it) == CardAccess.OPEN } }
+    /** The loaded messages with a card that waits for this person, oldest first. One whose reader is not known yet is left out. */
+    val needingYou: List<ChatMessage>
+        get() = messages.filter { m ->
+            m.parts.any { it.waitsForPerson && cardAccess(m, it) == CardAccess.OPEN } && runs.none { it.runId == m.runId && it.userId != null && it.userId != userId }
+        }
 
     /**
      * Whether [card], a part of [message] without an answer yet, can take one. A question waits
@@ -229,6 +236,7 @@ data class ThreadState(
         val run = runs.firstOrNull { it.runId == message.runId } ?: return CardAccess.CLOSED
         return when {
             run.userId != null && userId != null && run.userId != userId -> CardAccess.SOMEONE_ELSE
+            card.isHeld -> CardAccess.HELD
             run.waiting == (card !is MessagePart.ToolQuestion) -> CardAccess.OPEN
             else -> CardAccess.BUSY
         }
@@ -255,15 +263,26 @@ class ThreadStore(
     val files: ComposerFiles? = null,
     private val readOnly: Boolean = false,
     private val onboarding: OnboardingApi? = null,
-    /** The server takes reactions (`POST /thread/react`), so the chat learns who is signed in to mark their own. */
-    private val reactions: Boolean = false,
+    reactions: Boolean = false,
     /** Takes the answers to a helper at work; without it they go to the bot. */
     private val chat: ChatApi? = null,
     private val kept: KeptChat? = null,
 ) {
     private val mutableState = MutableStateFlow(ThreadState(opening = kept != null))
     private val loadLock = Mutex()
+    private val userLock = Mutex()
     private var olderCursor: Long? = null
+
+    /**
+     * The server takes reactions (`POST /thread/react`), so the chat learns who is signed in to mark
+     * their own. A chat can open before that is known, and is told here once it is.
+     */
+    var reactions: Boolean = reactions
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value && job?.isActive == true) scope.launch { askUser() }
+        }
 
     /** The server's id of this chat, known once it has loaded. */
     var threadId: String? = null
@@ -271,6 +290,14 @@ class ThreadStore(
     private var cursor: Long? = null
     private var job: Job? = null
     private var readJob: Job? = null
+    /** The chat is to be marked read, once the pause is over and the person has the app in front of them. */
+    @Volatile
+    private var readWaits = false
+    @Volatile
+    private var front = true
+
+    /** Marks the chat read where the chat list does it (`ChatListStore.read`); without it the chat asks the server itself. */
+    var markReadInList: (() -> Deferred<ThreadsMarkReadResponse?>)? = null
     private var settling: Job? = null
     /** The first answer of this visit says where the unread messages start; later ones do not. */
     private var readBoundaryKnown = false
@@ -321,9 +348,7 @@ class ThreadStore(
     /** Loads the chat and follows it until [stop]. Calling it again does nothing while it runs. */
     fun start() {
         if (job?.isActive == true) return
-        if (reactions && state.value.userId == null) {
-            scope.launch { api.me().getOrNull()?.userId?.let { me -> mutableState.update { it.copy(userId = me) } } }
-        }
+        if (reactions) scope.launch { askUser() }
         job = scope.launch {
             if (state.value.opening) showKept()
             // Opened again: what came while it was away, and where that starts.
@@ -344,6 +369,9 @@ class ThreadStore(
     }
 
     fun stop() {
+        readNow()
+        // Opened again, the chat is marked read as it loads.
+        readWaits = false
         job?.cancel()
         job = null
         again?.cancel()
@@ -531,16 +559,25 @@ class ThreadStore(
     private suspend fun learnUser() {
         val s = state.value
         if (s.userId != null || s.runs.none { it.userId != null } || s.messages.none { it.hasOpenCard }) return
-        val me = api.me().getOrNull()?.userId ?: return
+        askUser()
+    }
+
+    /** Asks who is signed in, one request at a time and none once it is known. */
+    private suspend fun askUser() = userLock.withLock {
+        if (state.value.userId != null) return@withLock
+        val me = api.me().getOrNull()?.userId ?: return@withLock
         mutableState.update { it.copy(userId = me) }
+        settleReactions()
     }
 
     /**
      * Makes sure [messageId] is loaded, reading older pages until it is, at most [maxPages] of
-     * them. Returns false when the chat no longer has it.
+     * them. Returns false when the chat no longer has it. A chat that is still opening, or a page
+     * already on its way, is waited for: until then nothing says what the chat has.
      */
     suspend fun reveal(messageId: String, maxPages: Int = 25): Boolean {
         repeat(maxPages) {
+            state.first { s -> s.messages.any { it.id == messageId } || (!s.loading && !s.loadingOlder) }
             if (state.value.messages.any { it.id == messageId }) return true
             if (!state.value.hasOlder) return false
             val before = olderCursor
@@ -717,6 +754,9 @@ class ThreadStore(
                         q.string("quote")?.let { QuotedPassage(q.string("messageId").orEmpty(), it, q.string("comment")) }
                     },
                     preview = (payload["replyPreview"] as? JsonObject)?.let { ChatMessage.previewLine(it.string("text"), (it["attachment"] as? JsonObject)?.string("name"), it.bool("page")) },
+                    previewPicture = (payload["replyPreview"] as? JsonObject)?.let { preview ->
+                        (preview["attachment"] as? JsonObject)?.let { ChatMessage.previewPicture(preview.string("text"), it.string("kind"), it.string("artifactId"), it.string("name"), it.string("mimeType"), preview.bool("page")) }
+                    },
                 ).copy(createdAt = known?.createdAt ?: if (early) before else told)
                 mutableState.update { s ->
                     s.copy(
@@ -738,7 +778,7 @@ class ThreadStore(
             "thread.message.updated" -> {
                 val id = payload.string("messageId") ?: return
                 val blocks = ChatMessage.blocksOf(payload)
-                val parts = blocks.mapNotNull(ChatMessage::partOf)
+                val parts = ChatMessage.partsOf(blocks)
                 val facts = BlockFacts.of(blocks)
                 mutableState.update { s ->
                     s.copy(messages = s.messages.map { if (it.id == id) it.copy(parts = parts, blocks = facts) else it })
@@ -1189,6 +1229,19 @@ class ThreadStore(
         api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, answer))
     }
 
+    /**
+     * Allows the request on message [messageId] together with a rule that [save] writes for it: it gets
+     * the reply's id, and answers whether the person had that rule already.
+     */
+    suspend fun allowWithRule(messageId: String, save: suspend (runId: String) -> Nadi2Result<Boolean>): Boolean = sendAnswer(messageId, ANSWER_ALLOW) { runId ->
+        save(runId).also { saved ->
+            if (saved is Nadi2Result.Success) mutableState.update { it.copy(savedRules = it.savedRules + (messageId to if (saved.value) SavedRule.ALREADY else SavedRule.NEW)) }
+        }
+    }
+
+    /** Forgets that the last answer from message [messageId] did not go through. */
+    fun forgetFailedAnswer(messageId: String) = mutableState.update { if (it.answers[messageId]?.busy == false) it.copy(answers = it.answers - messageId) else it }
+
     /** Turns down a question that can be dismissed. */
     suspend fun dismiss(messageId: String): Boolean = sendAnswer(messageId, "") { runId ->
         api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, answer = "", dismiss = true))
@@ -1274,14 +1327,45 @@ class ThreadStore(
 
     private fun scheduleRead() {
         readJob?.cancel()
+        readWaits = true
+        if (!front) return
         readJob = scope.launch {
             delay(READ_DEBOUNCE_MILLIS)
             markRead()
         }
     }
 
+    /**
+     * Whether the person has the app in front of them. What they were shown before they left is
+     * read. While they are away nothing marks the chat read, and once they are back it is, after the pause.
+     */
+    fun inFront(active: Boolean) {
+        if (front == active) return
+        if (!active) readNow()
+        front = active
+        if (active && readWaits) scheduleRead()
+    }
+
+    /** The person looks away: what they were shown is marked read without the rest of the pause. */
+    private fun readNow() {
+        if (!front || !readWaits) return
+        readWaits = false
+        readJob?.cancel()
+        val read = markReadInList
+        if (read != null) read() else scope.launch { sendRead() }
+    }
+
     private suspend fun markRead() {
-        val answer = api.threadsMarkRead(ThreadsMarkReadRequest(botId = target.botId, groupId = target.groupId)).getOrNull() ?: return
+        // Set before asking, so a person who comes back in between finds it waiting.
+        readWaits = true
+        if (!front) return
+        readWaits = false
+        sendRead()
+    }
+
+    private suspend fun sendRead() {
+        val inList = markReadInList
+        val answer = (if (inList != null) inList().await() else api.threadsMarkRead(ThreadsMarkReadRequest(botId = target.botId, groupId = target.groupId)).getOrNull()) ?: return
         if (readBoundaryKnown) return
         readBoundaryKnown = true
         mutableState.update { it.copy(readUpTo = answer.unreadAfterSeq) }
@@ -1343,7 +1427,7 @@ class ThreadStore(
         val WAITING = setOf("waiting_input", "waiting_takeover")
 
         private val ChatMessage.hasOpenCard: Boolean
-            get() = parts.any { (it is MessagePart.Ask && !it.answered) || (it is MessagePart.Secret && !it.answered) || (it is MessagePart.ToolQuestion && it.status == ToolQuestionStatus.PENDING) || (it is MessagePart.Computer && it.request == ComputerRequest.WAITING) }
+            get() = parts.any { it.waitsForPerson }
 
         /** A card a tool posts while the reply is still written: the reply goes on under it. */
         private val ChatMessage.isMidTurnCard: Boolean get() = blocks.kinds.isNotEmpty() && blocks.kinds.all { it == "products" || it == "feedback_receipt" }
@@ -1490,7 +1574,7 @@ class ThreadStore(
 }
 
 internal fun ThreadsGetResponse.MessagesItem.toChatMessage() =
-    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) })
+    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) }, previewPicture = replyPreview?.let { p -> p.attachment?.let { ChatMessage.previewPicture(p.text, it.kind, it.artifactId, it.name, it.mimeType, p.page == true) } })
 
 internal fun ThreadsMessagesResponse.MessagesItem.toChatMessage() =
-    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) })
+    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) }, previewPicture = replyPreview?.let { p -> p.attachment?.let { ChatMessage.previewPicture(p.text, it.kind, it.artifactId, it.name, it.mimeType, p.page == true) } })

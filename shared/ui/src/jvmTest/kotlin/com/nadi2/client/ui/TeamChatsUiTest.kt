@@ -173,7 +173,7 @@ class TeamChatsUiTest {
         }
         server.open(Nadi2FormFactor.DESKTOP, chat = null) {
             waitForIdle()
-            assertFalse(shows("Waiting for you"))
+            assertFalse(shows("Team chats that need you"))
         }
         assertTrue(server.asked.none { it.endsWith("/asks") })
     }
@@ -182,7 +182,7 @@ class TeamChatsUiTest {
     fun aQuestionOfATeamChatIsAnsweredInTheChatsPlace() {
         val server = server().apply { asks(ask("m1", 1, question), ask("m2", 2, open)) }
         server.open(Nadi2FormFactor.DESKTOP, chat = "a") {
-            waitFor("Waiting for you")
+            waitFor("Team chats that need you")
             onNodeWithText("#launch").performClick()
             waitFor("Post it now?")
             assertFalse(shows("Here is the plan"))
@@ -199,7 +199,7 @@ class TeamChatsUiTest {
             onNodeWithText("Send").performClick()
             waitFor("Nothing is waiting on you here.")
             assertContains(server.sentTo("/channels/conversations/c1/answer").last(), """"answer":"The big one"""")
-            waitGone("Waiting for you")
+            waitGone("Team chats that need you")
 
             onNodeWithContentDescription("Close").performClick()
             waitFor("Here is the plan")
@@ -213,7 +213,7 @@ class TeamChatsUiTest {
             answer("/channels/conversations/c1/answer", """{"code":"BAD_REQUEST","status":400,"message":"Not now"}""", 400)
         }
         server.open(Nadi2FormFactor.DESKTOP, chat = null) {
-            waitFor("Waiting for you")
+            waitFor("Team chats that need you")
             onNodeWithText("#launch").performClick()
             waitFor("Yes")
             onNodeWithText("Yes").performClick()
@@ -229,7 +229,7 @@ class TeamChatsUiTest {
     fun aChatThatIsGoneSaysSo() {
         val server = server().apply { asks(ask("m1", 1, question)) }
         server.open(Nadi2FormFactor.DESKTOP, chat = null) {
-            waitFor("Waiting for you")
+            waitFor("Team chats that need you")
             server.answer("/channels/conversations/c1/asks", """{"code":"NOT_FOUND","status":404,"message":"Not found"}""", 404)
             onNodeWithText("#launch").performClick()
             waitFor("This conversation isn't available.")
@@ -241,7 +241,7 @@ class TeamChatsUiTest {
         val server = server().apply { asks(ask("m1", 1, question)) }
         server.open(Nadi2FormFactor.TOUCH, chat = null) {
             waitForIdle()
-            assertFalse(shows("Waiting for you"))
+            assertFalse(shows("Team chats that need you"))
         }
     }
 

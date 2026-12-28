@@ -34,7 +34,7 @@ import kotlin.test.assertTrue
 class FakeThreadServer(private val scope: TestScope) {
     val requests = mutableListOf<HttpRequestData>()
     val bodies = mutableListOf<String>()
-    val routes = mutableMapOf<String, MockRequestHandleScope.(HttpRequestData) -> HttpResponseData>()
+    val routes = mutableMapOf<String, suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData>()
     var stream: ByteChannel = ByteChannel()
     /** False while the live connection cannot be opened. */
     var streamUp = true

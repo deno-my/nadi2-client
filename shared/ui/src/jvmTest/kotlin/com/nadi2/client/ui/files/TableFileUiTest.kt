@@ -92,7 +92,7 @@ class TableFileUiTest {
         val text = "n\n" + (1..2_500).joinToString("\n") { "row $it" }
         chat("long.csv", text.encodeToByteArray(), Nadi2FormFactor.TOUCH) { read = it }
         waitFor("Showing the first 2,000 rows. Open the file in another app to see them all.")
-        assertTrue(shows("Save to Files"))
+        assertTrue(shows("Download") && !shows("Save to Files"))
         assertEquals(text.length.toLong(), read?.size, "the whole file is there to save and to open")
         assertTrue(shows("row 1") && !shows("row 1500"), "only the rows in sight are laid out")
     }

@@ -64,6 +64,8 @@ import com.nadi2.client.ui.components.Nadi2TextField
 import com.nadi2.client.ui.components.SectionHeader
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.needsyou.NeedsYouCount
+import com.nadi2.client.ui.needsyou.needsYou
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.team_asks_again
 import com.nadi2.client.ui.resources.team_asks_answer
@@ -172,9 +174,9 @@ private fun WaitingRow(waiting: WaitingTeamChat, selected: Boolean, onClick: () 
             .height(34.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { Nadi2Icon(Nadi2Icons.CircleQuestionMark, 16.dp, colors.mutedForeground) }
+        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { Nadi2Icon(Nadi2Icons.Hand, 16.dp, colors.needsYou) }
         Text(waiting.chat.title(), Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("${waiting.count}", color = colors.mutedForeground, style = Nadi2Theme.type.footnote)
+        NeedsYouCount(waiting.count)
     }
 }
 

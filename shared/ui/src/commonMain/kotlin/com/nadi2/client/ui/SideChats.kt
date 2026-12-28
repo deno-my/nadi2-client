@@ -68,7 +68,7 @@ class SideChatHost(internal val store: SideChatsStore) {
 }
 
 /** How a chat drawn as a side chat is named, and its way out on a computer. */
-class SidePane(val onClose: () -> Unit)
+class SidePane(val onClose: () -> Unit, /** The side chat it is. */ val id: String? = null)
 
 /** Under the message side chats were started at: a line for each, which opens it. */
 @Composable

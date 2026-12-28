@@ -178,7 +178,7 @@ struct HomeBotsView: View {
         VStack(spacing: 2) {
             BotPicture(bot: bot, side: side, doing: doing(bot), corner: true).padding(.bottom, 6)
             Text(bot?.name ?? words("Unavailable bot")).font(name).foregroundStyle(Paint.ink).lineLimit(1).minimumScaleFactor(0.85)
-            Text(status(bot)).font(emphasis(bot, detail)).foregroundStyle(colour(bot)).lineLimit(1).minimumScaleFactor(0.85)
+            said(bot, detail).lineLimit(1).minimumScaleFactor(0.85)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)
@@ -191,8 +191,8 @@ struct HomeBotsView: View {
                 Text(words("Bots")).font(.system(size: 17, weight: .semibold)).foregroundStyle(Paint.ink)
                 Spacer(minLength: 8)
                 if entry.needing > 0 {
-                    Text(entry.needing == 1 ? words("1 needs you") : words("%@ need you", entry.needing.formatted()))
-                        .font(.system(size: 14)).foregroundStyle(Paint.muted)
+                    NeedsYouWords(entry.needing == 1 ? words("1 needs you") : words("%@ need you", entry.needing.formatted()))
+                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(Paint.needsYou)
                 }
             }
             ForEach(Array(entry.bots.enumerated()), id: \.offset) { _, bot in
@@ -215,7 +215,7 @@ struct HomeBotsView: View {
             case .unread:
                 Circle().fill(Paint.unread).frame(width: 9, height: 9).accessibilityLabel(words("Unread"))
             case .quiet where bot?.snoozed(at: entry.date) != true: EmptyView()
-            default: Text(status(bot)).font(emphasis(bot, .system(size: 13))).foregroundStyle(colour(bot)).fixedSize()
+            default: said(bot, .system(size: 13)).fixedSize()
             }
         }
         .frame(maxHeight: .infinity)
@@ -259,14 +259,21 @@ struct HomeBotsView: View {
 
     private func colour(_ bot: HomeShelf.Bot?) -> Color {
         switch doing(bot) {
-        case .needsYou: Paint.warning
+        case .needsYou: Paint.needsYou
         case .working: Paint.success
         case .unread: Paint.link
         case .quiet: Paint.muted
         }
     }
 
-    private func emphasis(_ bot: HomeShelf.Bot?, _ font: Font) -> Font { doing(bot) == .needsYou ? font.weight(.semibold) : font }
+    @ViewBuilder
+    private func said(_ bot: HomeShelf.Bot?, _ font: Font) -> some View {
+        if doing(bot) == .needsYou {
+            NeedsYouWords(status(bot)).font(font.weight(.semibold)).foregroundStyle(colour(bot))
+        } else {
+            Text(status(bot)).font(font).foregroundStyle(colour(bot))
+        }
+    }
 }
 
 // MARK: The bots at work
@@ -324,7 +331,7 @@ struct WorkLiveActivity: Widget {
     @ViewBuilder
     private func signal(_ state: Work, _ words: Words) -> some View {
         if state.waiting > 0 {
-            Image(systemName: "hand.raised").font(.system(size: 15, weight: .medium)).foregroundStyle(Paint.liveWarning)
+            Image(systemName: "hand.raised").font(.system(size: 15, weight: .medium)).foregroundStyle(Paint.liveNeedsYou)
                 .accessibilityLabel(words("Needs you"))
         } else {
             Circle().fill(Paint.dot).frame(width: 9, height: 9).accessibilityLabel(words("Working"))
@@ -396,9 +403,15 @@ private struct WorkCardView: View {
     }
 
     private func status(_ row: Work.Row, _ words: Words) -> some View {
-        Text(words(row.status == .waiting ? "Needs you" : "Working")).font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(row.status == .waiting ? Paint.liveWarning : Paint.liveSuccess)
-            .fixedSize()
+        Group {
+            if row.status == .waiting {
+                NeedsYouWords(words("Needs you")).foregroundStyle(Paint.liveNeedsYou)
+            } else {
+                Text(words("Working")).foregroundStyle(Paint.liveSuccess)
+            }
+        }
+        .font(.system(size: 14, weight: .semibold))
+        .fixedSize()
     }
 
     @ViewBuilder
@@ -598,7 +611,7 @@ private enum Paint {
     static let ink = pair(0x26282C, 0xE3E5E8)
     static let muted = pair(0x555A63, 0xA4A8B0)
     static let success = pair(0x006A3C, 0x4BAD70)
-    static let warning = pair(0x7F5303, 0xDB941E)
+    static let needsYou = pair(0xB51721, 0xFF9592)
     static let link = pair(0x0C64C1, 0x459FFE)
     static let unread = pair(0x006CEB, 0x006CEB)
     static let dot = pair(0x3FA266, 0x3FA266)
@@ -606,7 +619,7 @@ private enum Paint {
     // A Live Activity is dark in light mode too.
     static let liveCard = pair(0x1C1C1F, 0x1C1C1F)
     static let liveSuccess = pair(0x6BD08F, 0x6BD08F)
-    static let liveWarning = pair(0xF5B94A, 0xF5B94A)
+    static let liveNeedsYou = pair(0xFF9592, 0xFF9592)
     static let liveRed = pair(0xFF8A80, 0xFF8A80)
     static let liveMuted = Color.white.opacity(0.68)
     static let liveFill = Color.white.opacity(0.16)
@@ -616,6 +629,20 @@ private enum Paint {
             let rgb = traits.userInterfaceStyle == .dark ? dark : light
             return UIColor(red: CGFloat(rgb >> 16) / 255, green: CGFloat(rgb >> 8 & 255) / 255, blue: CGFloat(rgb & 255) / 255, alpha: 1)
         })
+    }
+}
+
+/// That a bot waits for the person, with the hand it has everywhere in the app.
+private struct NeedsYouWords: View {
+    let words: String
+
+    init(_ words: String) { self.words = words }
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "hand.raised").accessibilityHidden(true)
+            Text(words)
+        }
     }
 }
 

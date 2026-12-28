@@ -6,6 +6,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.window.application
 import com.nadi2.client.core.AppInfo
+import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.data.auth.InMemorySecureStore
+import com.nadi2.client.data.auth.SessionManager
+import com.nadi2.client.data.auth.SessionTokenStore
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.JavaLocalPreferences
 import com.nadi2.client.desktop.onLinks
@@ -24,6 +28,7 @@ import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.screenshots.FIRST_QUESTION
 import com.nadi2.client.desktop.screenshots.LONG_QUESTION
 import com.nadi2.client.desktop.screenshots.RICH_CHAT
+import com.nadi2.client.desktop.screenshots.SECRET_SCREENS
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.update.MacUpdateSource
 import com.nadi2.client.ui.PlanSale
@@ -39,9 +44,11 @@ import com.nadi2.client.ui.Nadi2App
 import com.nadi2.client.ui.notify.MacNotifications
 import com.nadi2.client.ui.toCommand
 import java.io.File
+import java.net.URI
 import java.util.prefs.Preferences
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 
 /**
  * The real desktop app in a window, signed in to [FakeNadi2Server] with the screenshot harness's
@@ -57,10 +64,12 @@ import kotlinx.coroutines.delay
  * NADI2_DEMO_PLAN gives it credit and a plan in a state [FakeCredit.planIn] names.
  * NADI2_DEMO_PACE is how many milliseconds each thing a bot does before it writes its reply takes.
  * NADI2_DEMO_THREAD=cards opens every chat with a long question and a permission that wait, and =rich with a table, pictures and other wide things.
+ * It also takes the names of SECRET_SCREENS, such as =command and =apikey, for a chat that asks for that.
  * NADI2_DEMO_WRITES=between has a bot write the start of its reply between two of its tools.
  * NADI2_DEMO_SPACE is the space shown last on this device, such as one the person has since left.
  * NADI2_DEMO_UPLOADS=hold keeps every upload from ending.
  * NADI2_DEMO_LINK is a `nadi2://` link to open once the app is there, such as `nadi2://page?pageId=page-penang`.
+ * NADI2_DEMO_SERVER is a real server on this computer to use in place of the made-up one, with NADI2_DEMO_TOKEN, an app token of a test account there.
  * NADI2_DEMO_STEPS names a file whose lines work the window, for screenshots (see [followSteps]).
  *
  * Dev only: this file is in the test source set, so it is not in the app's classpath or in any
@@ -79,7 +88,7 @@ fun main() {
     if (System.getenv("NADI2_DEMO_UNVERIFIED") == "true") server.account.verified = false
     System.getenv("NADI2_DEMO_ZONE")?.let { server.account.timeZone = it }
     System.getenv("NADI2_DEMO_PLAN")?.let { server.account.planWithCredit = FakeCredit.planIn(it) }
-    mapOf("cards" to LONG_QUESTION, "rich" to RICH_CHAT)[System.getenv("NADI2_DEMO_THREAD")]?.let {
+    (mapOf("cards" to LONG_QUESTION, "rich" to RICH_CHAT) + SECRET_SCREENS)[System.getenv("NADI2_DEMO_THREAD")]?.let {
         server.thread = it.json()
         server.oneThread = true
     }
@@ -87,8 +96,9 @@ fun main() {
     server.holdsUploads = System.getenv("NADI2_DEMO_UPLOADS") == "hold"
     System.getenv("NADI2_DEMO_PACE")?.toLongOrNull()?.let { server.workPace = it }
     server.pages.onAsked = { path, body -> println("Page: $path $body") }
-    val session = server.session(signedIn = start == null)
-    println("Nadi Bot demo: made-up data from an in-memory server, nothing goes over the network.")
+    val real = System.getenv("NADI2_DEMO_SERVER")?.takeIf { it.isNotBlank() }
+    val session = if (real != null) sessionAt(real, System.getenv("NADI2_DEMO_TOKEN").orEmpty()) else server.session(signedIn = start == null)
+    println(if (real != null) "Nadi Bot demo: the server at $real." else "Nadi Bot demo: made-up data from an in-memory server, nothing goes over the network.")
     val preferences = System.getenv("NADI2_DEMO_PREFS_NODE")?.takeIf { it.isNotBlank() }
         ?.let { JavaLocalPreferences(Preferences.userRoot().node(it)) }
         ?: InMemoryLocalPreferences()
@@ -139,6 +149,19 @@ fun main() {
                 val count by unreadCount.collectAsState()
                 MacMenuBarIcon(remember { menuBarIcon() }, shell, count, commands, window)
             })
+        }
+    }
+}
+
+/** Signed in with [token], which is kept in memory only. */
+private fun sessionAt(server: String, token: String): SessionManager {
+    val config = Nadi2Config.fromUserInput(server)
+    check(URI(config.baseUrl).host == "127.0.0.1") { "Only a server on this computer" }
+    val tokens = SessionTokenStore(InMemorySecureStore())
+    return SessionManager(tokens, browser = { null }, defaultConfig = config).also {
+        runBlocking {
+            tokens.saveToken(config, token)
+            it.restore()
         }
     }
 }

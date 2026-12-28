@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="needs_you">Perlukan anda</string>
+    <string name="needs_you_colon">Perlukan anda:</string>
+    <string name="needs_you_email">Luluskan penghantaran e-mel</string>
+    <string name="needs_you_at">%1$d daripada %2$d</string>
+    <string name="needs_you_next">Seterusnya</string>
+    <string name="needs_you_open">Buka dalam chat</string>
+    <string name="needs_you_only_chat">Anda hanya boleh menjawabnya dalam chat.</string>
+    <string name="needs_you_empty">Tiada apa-apa yang perlukan anda</string>
+    <string name="needs_you_empty_body">Kelulusan dan soalan daripada bot anda dipaparkan di sini.</string>
+    <string name="needs_you_now">Baru sahaja ditanya</string>
+    <plurals name="needs_you_minutes">
+        <item quantity="other">Menunggu %1$d minit</item>
+    </plurals>
+    <plurals name="needs_you_hours">
+        <item quantity="other">Menunggu %1$d jam</item>
+    </plurals>
+    <plurals name="needs_you_days">
+        <item quantity="other">Menunggu %1$d hari</item>
+    </plurals>
+    <string name="needs_you_answered">Baru sahaja dijawab</string>
+    <string name="needs_you_over">Tidak lagi menunggu</string>
+    <string name="needs_you_in">Dalam %1$s</string>
+    <string name="needs_you_in_side_chat">Dalam chat sampingan</string>
+    <string name="needs_you_in_team_chat">Dalam chat pasukan</string>
+    <plurals name="needs_you_count">
+        <item quantity="other">Perlukan anda, %1$d kad</item>
+    </plurals>
+    <string name="needs_you_back">Kembali, chat lain perlukan anda</string>
+    <string name="needs_you_back_unread">Kembali, chat lain perlukan anda, %1$s belum dibaca di Ruang lain</string>
+    <string name="needs_you_space">%1$s, perlukan anda</string>
+    <string name="needs_you_space_unread">%1$s, perlukan anda, %2$s belum dibaca</string>
+    <string name="needs_you_more_spaces">Lagi Ruang, perlukan anda</string>
+    <string name="needs_you_more_spaces_unread">Lagi Ruang, perlukan anda, %1$s belum dibaca</string>
+    <string name="needs_you_pinned">Disemat, perlukan anda</string>
+    <string name="needs_you_pinned_unread">Disemat, perlukan anda, belum dibaca</string>
+    <string name="needs_you_pinned_working">Disemat, perlukan anda, sedang bekerja</string>
+    <string name="needs_you_pinned_unread_working">Disemat, perlukan anda, belum dibaca, sedang bekerja</string>
+    <string name="needs_you_gone">Kad ini tiada lagi dalam chat.</string>
+</resources>

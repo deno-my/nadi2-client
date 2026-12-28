@@ -1,5 +1,9 @@
 package com.nadi2.client.ui
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.semantics.stateDescription
+import com.nadi2.client.ui.resources.needs_you
+import com.nadi2.client.ui.needsyou.NeedsYouDot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -96,7 +100,7 @@ val RailTopItems: List<RailItem> = listOf(
 
 /** The icon bar's bottom group, above the profile avatar. */
 val RailBottomItems: List<RailItem> = listOf(
-    RailItem(Destination.CONNECT, Res.string.rail_connect, Nadi2Icons.Plug),
+    RailItem(Destination.CONNECT, Res.string.rail_connect, Nadi2Icons.Blocks),
     RailItem(Destination.SETTINGS, Res.string.settings_title, Nadi2Icons.Settings),
 )
 
@@ -164,7 +168,7 @@ fun WindowStrip(
  * profile avatar, which opens the account menu. The chosen place gets a rounded fill.
  */
 @Composable
-fun AppRail(selected: Destination, account: Account, onSelect: (Destination) -> Unit, modifier: Modifier = Modifier, usage: UsageUiState = UsageUiState(), menu: AccountMenuActions = AccountMenuActions()) {
+fun AppRail(selected: Destination, account: Account, onSelect: (Destination) -> Unit, modifier: Modifier = Modifier, usage: UsageUiState = UsageUiState(), menu: AccountMenuActions = AccountMenuActions(), /** A card waits for the person in any Space: Chats has the red dot. */ needsYou: Boolean = false) {
     val railLabel = stringResource(Res.string.rail_label)
     Column(
         modifier.width(RailWidth).fillMaxHeight().selectableGroup().semantics { contentDescription = railLabel },
@@ -175,7 +179,7 @@ fun AppRail(selected: Destination, account: Account, onSelect: (Destination) -> 
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs),
         ) {
-            RailTopItems.forEach { item -> RailButton(item, item.destination == selected) { onSelect(item.destination) } }
+            RailTopItems.forEach { item -> RailButton(item, item.destination == selected, needsYou && item.destination == Destination.CHATS) { onSelect(item.destination) } }
         }
         Column(
             Modifier.padding(top = Nadi2Spacing.xs),
@@ -193,11 +197,12 @@ fun AppRail(selected: Destination, account: Account, onSelect: (Destination) -> 
 
 /** One place in the icon bar: its icon as a tab, named in a tooltip. */
 @Composable
-private fun RailButton(item: RailItem, selected: Boolean, onClick: () -> Unit) {
+private fun RailButton(item: RailItem, selected: Boolean, needsYou: Boolean = false, onClick: () -> Unit) {
     val colors = Nadi2Theme.colors
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val label = stringResource(item.label)
+    val waits = stringResource(Res.string.needs_you)
     HoverLabel(label, HoverLabelPlace.END) {
         Box(
             Modifier
@@ -206,9 +211,15 @@ private fun RailButton(item: RailItem, selected: Boolean, onClick: () -> Unit) {
                 .background(if (selected) colors.railAccent else if (hovered) colors.accent else Color.Transparent)
                 .hoverable(interaction)
                 .selectable(selected, interaction, indication = null, role = Role.Tab, onClick = onClick)
-                .semantics { contentDescription = label },
+                .semantics {
+                    contentDescription = label
+                    if (needsYou) stateDescription = waits
+                },
             contentAlignment = Alignment.Center,
-        ) { Nadi2Icon(item.icon, 20.dp, if (selected) colors.foreground else colors.mutedForeground) }
+        ) {
+            Nadi2Icon(item.icon, 20.dp, if (selected) colors.foreground else colors.mutedForeground)
+            if (needsYou) NeedsYouDot(if (selected) colors.railAccent else colors.rail, Modifier.align(Alignment.TopStart).offset(x = 22.dp, y = 4.dp))
+        }
     }
 }
 

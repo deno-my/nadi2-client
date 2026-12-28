@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -106,6 +107,7 @@ import com.nadi2.client.ui.attach.PasteMenuAttaches
 import com.nadi2.client.ui.attach.attachmentDropTarget
 import com.nadi2.client.ui.attach.rememberAttachmentPicker
 import com.nadi2.client.ui.cards.CardHost
+import com.nadi2.client.ui.cards.CardRuleHost
 import com.nadi2.client.ui.cards.ChatCards
 import com.nadi2.client.ui.cards.DraftFormState
 import com.nadi2.client.ui.cards.LocalCardHost
@@ -169,9 +171,18 @@ import com.nadi2.client.ui.quotes.ANSWER_LIMIT
 import com.nadi2.client.ui.quotes.MAX_CITES
 import com.nadi2.client.ui.quotes.Passage
 import com.nadi2.client.ui.quotes.citeInto
+import com.nadi2.client.ui.needsyou.CardSide
+import com.nadi2.client.ui.needsyou.LocalNeedsYou
+import com.nadi2.client.ui.needsyou.NeedsYouDot
+import com.nadi2.client.ui.needsyou.NeedsYouNotice
+import com.nadi2.client.ui.needsyou.NoticePlace
+import com.nadi2.client.ui.needsyou.neededCards
+import com.nadi2.client.ui.needsyou.subject
+import com.nadi2.client.ui.resources.needs_you_back
+import com.nadi2.client.ui.resources.needs_you_back_unread
+import com.nadi2.client.ui.resources.needs_you_gone
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.billing_resubscribe
-import com.nadi2.client.ui.resources.card_waiting_for_you
 import com.nadi2.client.ui.resources.chat_bot_profile
 import com.nadi2.client.ui.resources.chat_bots_paused
 import com.nadi2.client.ui.resources.chat_copied
@@ -220,7 +231,10 @@ import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.video.LocalVideoHost
 import kotlin.time.Clock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -277,6 +291,8 @@ fun ChatScreen(
     onBack: () -> Unit,
     /** The unread chats of the other spaces, told on the phone's Back button. */
     unreadElsewhere: Int = 0,
+    /** Another chat of any Space has a card that waits for the person, told there too. */
+    needsYouElsewhere: Boolean = false,
     /** What was typed before, when the chat is opened again. */
     draft: ChatDraft = remember { ChatDraft() },
     /** Wide layout with the chat list hidden: the header's button that brings the list back. */
@@ -324,7 +340,11 @@ fun ChatScreen(
     onConnectModel: (() -> Unit)? = null,
     /** A message to show as the chat opens, such as a routine run's reply; [onJumpHandled] runs once it was looked for. */
     jumpRequest: String? = null,
+    /** [jumpRequest] has a card that waits for the person. */
+    jumpToCard: Boolean = false,
     onJumpHandled: () -> Unit = {},
+    /** Shows a card that waits in one of this chat's side chats. */
+    onOpenSideCard: ((sideChatId: String, messageId: String) -> Unit)? = null,
     /** What `/` and `@` offer in the composer. */
     offers: ComposerOffers = ComposerOffers(),
     /** The side chats beside this chat, which `/btw` starts; null where there are none. */
@@ -361,20 +381,25 @@ fun ChatScreen(
     val pinsState = pins?.state?.collectAsState()?.value
     val pinnedIds = remember(pinsState?.pins) { pinsState?.pins?.mapTo(HashSet()) { it.messageId }.orEmpty() }
     val onPin: ((ChatMessage) -> Unit)? = if (pins != null && readOnlyBanner == null) ({ message ->
-        scope.launch { pins.setPinned(message.id, message.id !in pinnedIds, message.plainText.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(140)) }
+        scope.launch { pins.setPinned(message.id, message.id !in pinnedIds, message.plainText.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(140), image = message.parts.any { it is MessagePart.Image }) }
     }) else null
     val pinDetail = chatPinDetail(state.messages, header, now, zone, timeLabels)
-    // A pin picked from the list: the message, loaded if need be, ringed for a moment.
-    var ringed by remember(store) { mutableStateOf<String?>(null) }
-    var jumpTo by remember(store) { mutableStateOf<String?>(null) }
+    // A pin picked from the list or a card that waits: the message, loaded if need be, ringed for a moment.
+    var ringed by remember(store) { mutableStateOf<Pair<String, JumpRing>?>(null) }
+    var jumpTo by remember(store) { mutableStateOf<Pair<String, JumpRing>?>(null) }
     var pinNotice by remember(store) { mutableStateOf<String?>(null) }
     val goneNotice = stringResource(Res.string.pins_gone)
+    val cardGone = stringResource(Res.string.needs_you_gone)
+    val showCard: suspend (String) -> Unit = { id ->
+        pinNotice = null
+        if (store.reveal(id)) jumpTo = id to JumpRing.NEEDS_YOU else pinNotice = cardGone
+    }
     LaunchedEffect(jumpRequest) {
         val id = jumpRequest ?: return@LaunchedEffect
-        // The first page has to arrive before older ones can be read.
-        snapshotFlow { store.state.value.loading }.first { !it }
-        pinNotice = null
-        if (store.reveal(id)) jumpTo = id else pinNotice = goneNotice
+        if (jumpToCard) showCard(id) else {
+            pinNotice = null
+            if (store.reveal(id)) jumpTo = id to JumpRing.JUMP else pinNotice = goneNotice
+        }
         onJumpHandled()
     }
     LaunchedEffect(pins) {
@@ -382,7 +407,7 @@ fun ChatScreen(
         pins.load()
         pins.jumps.collect { id ->
             pinNotice = null
-            if (store.reveal(id)) jumpTo = id else pinNotice = goneNotice
+            if (store.reveal(id)) jumpTo = id to JumpRing.JUMP else pinNotice = goneNotice
         }
     }
     LaunchedEffect(ringed) {
@@ -532,7 +557,7 @@ fun ChatScreen(
     val showInChat: (String) -> Unit = { id ->
         scope.launch {
             pinNotice = null
-            if (store.reveal(id)) jumpTo = id else pinNotice = goneNotice
+            if (store.reveal(id)) jumpTo = id to JumpRing.JUMP else pinNotice = goneNotice
         }
     }
     val files = store.files
@@ -617,10 +642,16 @@ fun ChatScreen(
         onToolAnswer = { id, values -> scope.launch { store.answerToolQuestion(id, values) } },
         onSecret = { id, value -> scope.launch { store.answerSecret(id, value) } },
         onOpenLogin = { loginFor = it },
-        forms = toolForms, drafts = draftForms,
+        forms = toolForms, drafts = draftForms, savedRule = state.savedRules::get,
     )
+    val cardRules = cards?.rules
+    cardRules?.open?.let { rule ->
+        // Answered elsewhere, the card takes no rule any more. What became of an answer from here still shows.
+        val waits = cardHost != null && (rule.messageId in state.answers || cardRules.waits(rule.messageId))
+        if (waits) CardRuleHost(cardRules, rule, state.answers[rule.messageId]) else LaunchedEffect(rule) { cardRules.close() }
+    }
     val loginMessage = loginFor?.let { id -> state.messages.firstOrNull { it.id == id } }
-    val loginCard = loginMessage?.parts?.firstNotNullOfOrNull { it as? MessagePart.Secret }
+    val loginCard = loginMessage?.parts?.firstNotNullOfOrNull { part -> (part as? MessagePart.Secret)?.takeIf { !it.held } }
     if (cardHost != null && loginMessage != null && loginCard != null && !loginCard.answered && state.cardAccess(loginMessage, loginCard) == CardAccess.OPEN) {
         val id = loginMessage.id
         LoginFormHost(
@@ -631,23 +662,51 @@ fun ChatScreen(
         )
     }
     val rows = remember(items, failures, writing, workingLine != null) { chatRows(items, failures, writing, atWork = workingLine != null) }
+    val latestRows by rememberUpdatedState(rows)
+    // What waits for the person here, also in messages that are not loaded, where the server lists it.
+    val needsYou = LocalNeedsYou.current
+    val waitingCards = needsYou?.store?.state?.collectAsState()?.value
+    val sideChatId = sidePane?.id
+    val listed = remember(waitingCards, store, sideChatId, onOpenSideCard != null) {
+        waitingCards?.inChat(store.target, sideChatId).orEmpty().filter { it.sideChatId == sideChatId || onOpenSideCard != null }
+    }
+    val needed = remember(state.messages, state.runs, state.userId, listed, sideChatId, readOnlyBanner == null) {
+        if (readOnlyBanner != null) emptyList() else neededCards(state, listed, sideChatId)
+    }
+    val noticePlace = remember(store) { NoticePlace() }
+    // A card that came or went here is news for every other place that shows it.
+    val waitingHere = remember(state.messages, state.runs, state.userId) { state.needingYou.map { it.id } }
+    val waitedBefore = remember(store) { arrayOf<List<String>?>(null) }
+    LaunchedEffect(waitingHere) {
+        if (waitedBefore[0] != null) needsYou?.store?.refreshSoon()
+        waitedBefore[0] = waitingHere
+    }
     // Failed replies, then replies being written.
     val liveKeys = failures.map { "fail-${it.runId}" } + writing.map { "run-${it.runId}" }
 
     LoadOlderWhenAtTop(listState, store, state)
     // Read here and not in its row, which is first drawn in the middle of a scroll.
     val olderOffline = stringResource(Res.string.chat_older_offline)
-    val jumpIndex by rememberUpdatedState(jumpTo?.let { id ->
+    val jumpIndex by rememberUpdatedState(jumpTo?.let { (id) ->
         rows.asReversed().indexOfFirst { row -> ((row as? ChatRowItem.Item)?.item as? ChatItem.Message)?.message?.id == id }.takeIf { it >= 0 }
     })
     LaunchedEffect(jumpTo) {
-        val id = jumpTo ?: return@LaunchedEffect
+        val jump = jumpTo ?: return@LaunchedEffect
         // The message may be a page or two back, still being drawn.
-        val index = withTimeoutOrNull(3_000) { snapshotFlow { jumpIndex }.filterNotNull().first() } ?: return@LaunchedEffect
+        val index = withTimeoutOrNull(3_000) { snapshotFlow { jumpIndex }.filterNotNull().first() }
+        if (index == null) {
+            jumpTo = null
+            return@LaunchedEffect
+        }
         // In a chat that has just opened, how much shows is known once it is drawn.
         withTimeoutOrNull(3_000) { snapshotFlow { room.box > 0 && listState.layoutInfo.viewportSize.height > 0 && listState.layoutInfo.beforeContentPadding >= room.covered }.first { it } }
-        listState.animateScrollToItem(index, -listState.shownHeight / 3)
-        ringed = id
+        try {
+            listState.animateScrollToItem(index, -listState.shownHeight / 3)
+        } catch (e: CancellationException) {
+            // Another scroll took over, such as the person's own: the ring still says which one it is.
+            currentCoroutineContext().ensureActive()
+        }
+        ringed = jump
         jumpTo = null
     }
     // The current match scrolls to the middle of the transcript.
@@ -667,12 +726,13 @@ fun ChatScreen(
             // above as much of that as leaves it in view. With less under it this is the bottom.
             val index = rows.asReversed().indexOfFirst { it.key == sending.key }.coerceAtLeast(0)
             listState.animateScrollToItem(index, -listState.shownHeight * 3 / 5)
-        } else if (listState.firstVisibleItemIndex <= 2) {
+        } else if (jumpTo == null && listState.firstVisibleItemIndex <= 2) {
             listState.animateScrollToItem(0)
         }
     }
     LaunchedEffect(liveKeys.lastOrNull()) {
-        if (liveKeys.isNotEmpty() && listState.firstVisibleItemIndex <= 2) listState.animateScrollToItem(0)
+        // A chat that opens for a jump hears of its bots at work in the middle of it.
+        if (jumpTo == null && liveKeys.isNotEmpty() && listState.firstVisibleItemIndex <= 2) listState.animateScrollToItem(0)
     }
 
     val picking = remember(store) { MessagePicking() }
@@ -760,22 +820,41 @@ fun ChatScreen(
                 } else {
                     TopBar(
                         hairline = true,
-                        leading = { BackButton(unreadElsewhere, onBack) },
+                        leading = { BackButton(unreadElsewhere, onBack, needsYouElsewhere) },
                         trailing = {
                             if (place != null) ChatFeatureButtons(place.features, place.row)
                             if (pins != null) PinnedMessagesButton(pins, pinDetail)
                         },
                         center = {
-                            ChatTitle(
-                                header, 28.dp, onOpenProfile,
-                                sub = if (state.waitingForApproval && readOnlyBanner == null) stringResource(Res.string.card_waiting_for_you) else null,
-                            )
+                            ChatTitle(header, 28.dp, onOpenProfile)
                         },
                     )
                 }
                 if (readOnlyBanner != null) {
                     val inset = if (wide) Nadi2Spacing.lg else Nadi2Spacing.md
                     Box(Modifier.fillMaxWidth().padding(start = inset, end = inset, top = Nadi2Spacing.md)) { readOnlyBanner() }
+                }
+                if (needed.isNotEmpty()) {
+                    val at = noticePlace.of(needed)
+                    val go: (Int) -> Unit = { index ->
+                        noticePlace.show(needed, index)
+                        val card = needed[index]
+                        if (card.sideChatId != null) onOpenSideCard?.invoke(card.sideChatId, card.messageId) else scope.launch { showCard(card.messageId) }
+                    }
+                    val side by remember(listState, needed) {
+                        derivedStateOf {
+                            val id = needed.singleOrNull()?.takeIf { it.sideChatId == null }?.messageId
+                            val index = if (id == null) -1 else latestRows.asReversed().indexOfFirst { row -> ((row as? ChatRowItem.Item)?.item as? ChatItem.Message)?.message?.id == id }
+                            val shown = listState.layoutInfo.visibleItemsInfo
+                            when {
+                                // One that is not loaded is further up.
+                                index < 0 || shown.isEmpty() || index > shown.last().index -> CardSide.ABOVE
+                                index < shown.first().index -> CardSide.BELOW
+                                else -> CardSide.IN_VIEW
+                            }
+                        }
+                    }
+                    NeedsYouNotice(needed[at].subject(), at + 1, needed.size, side, onOpen = { go(at) }, onNext = { go((at + 1) % needed.size) })
                 }
                 val neverLoaded = state.messages.isEmpty() && state.unreachable
                 val listOffline = LocalListOffline.current
@@ -844,7 +923,7 @@ fun ChatScreen(
                                                     SwipedRow(swipe.takeIf { item.message.role != MessageRole.SYSTEM }, item.key, time, fingers) {
                                                         PickableMessage(item.message, picking) { MessageRow(
                                                             item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onOpenPeer = openPeerChat, onReact = onReact,
-                                                            onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed == item.message.id,
+                                                            onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed?.takeIf { it.first == item.message.id }?.second,
                                                             onShowInChat = showInChat,
                                                             sideChats = sideLines[item.message.id].orEmpty(), onOpenSideChat = { sideChats?.open(it) },
                                                         ) }
@@ -984,14 +1063,19 @@ internal fun ChatTitle(header: ChatHeader, avatarSize: Dp, onOpenProfile: (() ->
     }
 }
 
-/** Back to the list, and how much is unread in the spaces the list does not show. */
+/** Back to the list, how much is unread in the spaces the list does not show, and whether another chat needs the person. */
 @Composable
-private fun BackButton(unreadElsewhere: Int, onBack: () -> Unit) {
-    if (unreadElsewhere == 0) {
+private fun BackButton(unreadElsewhere: Int, onBack: () -> Unit, needsYou: Boolean = false) {
+    if (unreadElsewhere == 0 && !needsYou) {
         Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp)
         return
     }
-    val said = stringResource(Res.string.home_back_unread, unreadElsewhere.toString())
+    val unread = unreadElsewhere.toString()
+    val said = when {
+        !needsYou -> stringResource(Res.string.home_back_unread, unread)
+        unreadElsewhere == 0 -> stringResource(Res.string.needs_you_back)
+        else -> stringResource(Res.string.needs_you_back_unread, unread)
+    }
     Row(
         Modifier
             .height(Nadi2Layout.touchTarget)
@@ -1001,8 +1085,11 @@ private fun BackButton(unreadElsewhere: Int, onBack: () -> Unit) {
             .padding(start = 9.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Nadi2Icon(Nadi2Icons.ChevronLeft, 26.dp, Nadi2Theme.colors.foreground)
-        CountBadge(unreadElsewhere)
+        Box {
+            Nadi2Icon(Nadi2Icons.ChevronLeft, 26.dp, Nadi2Theme.colors.foreground)
+            if (needsYou) NeedsYouDot(Nadi2Theme.colors.background, Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-3).dp))
+        }
+        if (unreadElsewhere > 0) CountBadge(unreadElsewhere, Modifier.padding(start = if (needsYou) 2.dp else 0.dp))
     }
 }
 

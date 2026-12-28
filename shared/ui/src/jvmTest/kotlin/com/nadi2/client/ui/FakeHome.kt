@@ -17,6 +17,7 @@ import com.nadi2.client.data.auth.InMemorySecureStore
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SessionTokenStore
+import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.offline.OfflineDisk
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
@@ -31,8 +32,10 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.writeStringUtf8
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -64,8 +67,35 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
     @Volatile
     var up = true
 
+    /** Holds back what the server says it can do, until this is completed. */
+    @Volatile
+    var routesHeld: CompletableDeferred<Unit>? = null
+
     lateinit var session: SessionManager
         private set
+
+    /** The live news of the account, on the connection that is open. */
+    @Volatile
+    private var news: ByteChannel? = null
+
+    /** Tells the open app that something of [type] changed. */
+    fun tell(type: String) = runBlocking {
+        news!!.writeStringUtf8("data: {\"type\":\"$type\"}\n\n")
+        news!!.flush()
+    }
+
+    /** The live events of the chat that is open, on the connection opened last. */
+    @Volatile
+    private var chatNews: ByteChannel? = null
+
+    /** Whether the open chat is followed, so that [reply] reaches it. */
+    val followed: Boolean get() = chatNews != null
+
+    /** Tells the open chat of a new message of the bot's. */
+    fun reply(id: String, seq: Int, text: String) = runBlocking {
+        chatNews!!.writeStringUtf8("event: message\ndata: {\"id\":\"e$id\",\"spaceId\":\"home\",\"threadId\":\"t\",\"botId\":\"a\",\"seq\":$seq,\"type\":\"thread.message.created\",\"runId\":\"r$id\",\"createdAt\":\"2026-12-24T01:20:00.000Z\",\"payload\":{\"messageId\":\"$id\",\"seq\":$seq,\"role\":\"bot\",\"blocks\":[{\"kind\":\"text\",\"text\":\"$text\"}]}}\n\n")
+        chatNews!!.flush()
+    }
 
     private val engine = MockEngine { request ->
         check(up) { "connection refused" }
@@ -80,19 +110,21 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         if (request.method.value == "POST") posted += path to body
         val answer = request.headers["x-nadi2-space-id"]?.let { answers["$it:$path"] } ?: answers[path]
         when {
-            path == "/openapi.json" -> respond(
+            path == "/openapi.json" -> routesHeld?.await().let { respond(
                 (ServerRoute.entries - without).groupBy({ it.path }, { it.method.lowercase() }).entries.joinToString(",", """{"openapi":"3.1.0","paths":{""", "}}") { (route, methods) -> methods.joinToString(",", "\"$route\":{", "}") { "\"$it\":${described(route, it)}" } },
                 HttpStatusCode.OK, json,
-            )
+            ) }
             "/files/" in path -> respond(files[path.substringAfterLast('/')] ?: ByteArray(0), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
             answer != null -> answer(body).let { (status, said) -> respond(said, HttpStatusCode.fromValue(status), json) }
+            path == "/notifications/events" -> respond(ByteChannel().also { news = it }, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            path == "/thread/events" -> respond(ByteChannel().also { chatNews = it }, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             path.endsWith("/events") -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             else -> respond("""{"code":"NOT_FOUND","status":404,"message":"Not found"}""", HttpStatusCode.NotFound, json)
         }
     }
 
-    /** Opens the app, and the chat of [chat] in it. [shown] is a text to wait for, [offlineDisk] is what the device keeps, [size] is a computer's window, and [around] goes around the home. */
-    fun open(form: Nadi2FormFactor, chat: String? = "a", shown: String = if (chat == null) "Writer" else "Here is the plan", destination: Destination = Destination.CHATS, start: HomeStart = HomeStart(chatWithBot = chat), offlineDisk: OfflineDisk? = null, size: DpSize = DpSize(1000.dp, 700.dp), preferences: LocalPreferences = InMemoryLocalPreferences(), commands: AppCommands = AppCommands(), around: @Composable (@Composable () -> Unit) -> Unit = { it() }, test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(maxOf(1024, size.width.value.toInt()), maxOf(768, size.height.value.toInt())) {
+    /** Opens the app, and the chat of [chat] in it. [shown] is a text to wait for, [offlineDisk] is what the device keeps, [size] is a computer's window and [touchSize] the screen of anything else, [still] leaves out the motion, and [around] goes around the home. */
+    fun open(form: Nadi2FormFactor, chat: String? = "a", shown: String = if (chat == null) "Writer" else "Here is the plan", destination: Destination = Destination.CHATS, start: HomeStart = HomeStart(chatWithBot = chat), offlineDisk: OfflineDisk? = null, size: DpSize = DpSize(1000.dp, 700.dp), touchSize: DpSize = DpSize(390.dp, 700.dp), preferences: LocalPreferences = InMemoryLocalPreferences(), commands: AppCommands = AppCommands(), notifications: AppNotifications = AppNotifications.None, still: Boolean = true, around: @Composable (@Composable () -> Unit) -> Unit = { it() }, test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(maxOf(1024, size.width.value.toInt()), maxOf(768, size.height.value.toInt())) {
         val config = Nadi2Config("https://example.test")
         val tokens = SessionTokenStore(InMemorySecureStore())
         session = SessionManager(tokens, browser = { null }, defaultConfig = config, engine = engine)
@@ -102,9 +134,9 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
             session.state.value as SessionState.SignedIn
         }
         setContent {
-            Nadi2Theme(darkTheme = false, formFactor = form, reduceMotion = true) {
-                Box(if (form == Nadi2FormFactor.DESKTOP) Modifier.requiredSize(size) else Modifier.requiredSize(390.dp, 700.dp)) {
-                    around { HomeScreen(session, signedIn, initialDestination = destination, start = start, offlineDisk = offlineDisk, preferences = preferences, commands = commands) }
+            Nadi2Theme(darkTheme = false, formFactor = form, reduceMotion = still) {
+                Box(Modifier.requiredSize(if (form == Nadi2FormFactor.DESKTOP) size else touchSize)) {
+                    around { HomeScreen(session, signedIn, initialDestination = destination, start = start, offlineDisk = offlineDisk, preferences = preferences, notifications = notifications, commands = commands) }
                 }
             }
         }

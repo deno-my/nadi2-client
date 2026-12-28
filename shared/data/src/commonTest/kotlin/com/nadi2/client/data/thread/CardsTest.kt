@@ -1,6 +1,8 @@
 package com.nadi2.client.data.thread
 
 import com.nadi2.client.api.Nadi2Json
+import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.thread.FakeThreadServer.Companion.JSON
 import com.nadi2.client.data.thread.FakeThreadServer.Companion.decode
 import com.nadi2.client.data.thread.FakeThreadServer.Companion.event
@@ -8,6 +10,8 @@ import com.nadi2.client.data.thread.FakeThreadServer.Companion.thread
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import io.ktor.utils.io.errors.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -78,7 +82,6 @@ class CardsTest {
     @Test
     fun cardsItDoesNotKnowStayPlainLines() {
         assertEquals(MessagePart.Notice("Card"), part("""{"kind":"ask","text":"Card","input":"secret","credential":{"name":"x","auth":{"type":"card"}}}"""))
-        assertEquals(MessagePart.Notice("Deploy key"), part("""{"kind":"ask","text":"Deploy key","input":"secret","credential":{"name":"x","auth":{"type":"command"}}}"""))
         // A permission with an action this app does not know must not look like a harmless question.
         assertEquals(MessagePart.Notice("Allow?"), part("""{"kind":"ask","text":"Allow?","approvalEffectId":"e","actions":[{"id":"allow","label":""},{"id":"burn","label":""}]}"""))
         assertEquals(MessagePart.Notice("Changed"), part("""{"kind":"ask","text":"Changed","settingsUpdate":{"botId":"b"}}"""))
@@ -117,12 +120,33 @@ class CardsTest {
     }
 
     @Test
+    fun onlyCardsThatWaitForThePersonNeedThem() = runTest {
+        val (mine, store) = waiting("$question}")
+        assertEquals(emptyList(), store.state.value.needingYou)
+        store.load()
+        assertEquals(listOf("m1"), store.state.value.needingYou.map { it.id })
+        mine.json("/api/app/thread", thread(listOf(card("m1", """$question,"status":"answered","answer":"a"}""")), extra = runs("running")))
+        store.load()
+        assertEquals(emptyList(), store.state.value.needingYou, "answered on another device")
+
+        val (_, theirs) = waiting("$question}", user = "someone")
+        theirs.load()
+        assertEquals(emptyList(), theirs.state.value.needingYou, "it waits for someone else")
+        val (_, going) = waiting("$form\"pending\"}", status = "running")
+        going.load()
+        assertEquals(1, going.state.value.needingYou.size, "a form waits while the reply goes on")
+        val (_, over) = waiting("$question}", status = "running")
+        over.load()
+        assertEquals(emptyList(), over.state.value.needingYou)
+    }
+
+    @Test
     fun answeringSendsTheIdsAndShowsTheNextRead() = runTest {
         val (server, store) = waiting("$approval}")
         store.load()
         assertEquals(CardAccess.OPEN, store.card())
         assertFalse(store.state.value.working) // the composer can send while a card waits
-        assertTrue(store.state.value.waitingForApproval)
+        assertTrue(store.state.value.needingYou.isNotEmpty())
 
         server.json("/api/app/thread", thread(listOf(card("m1", """$approval,"status":"answered","answer":"allow"}""")), extra = runs("queued")))
         store.answer("m1", "allow")
@@ -190,6 +214,73 @@ class CardsTest {
         store.answer("m1", "a")
         assertEquals(CardError.Closed, store.state.value.answers["m1"]?.error)
         assertEquals("b", assertIs<MessagePart.Ask>(store.state.value.messages.single().parts.single()).answer)
+    }
+
+    private val command =
+        """{"kind":"ask","text":"Allow this command?","detail":"pnpm test","detailFormat":"code","approvalEffectId":"e1",""" +
+            """"actions":[{"id":"allow","label":"Allow"},{"id":"deny","label":"Deny"}]"""
+    private val draft = """"ruleDraft":{"toolName":"bash","command":"pnpm test","cwd":"/work/app","deviceId":"d1"}"""
+
+    @Test
+    fun aPermissionTakesARuleUnderTheWebsConditions() {
+        fun ruleDraft(json: String) = assertIs<MessagePart.Ask>(part(json)).ruleDraft
+        val read = ruleDraft("""$command,"standingAllowed":true,$draft}""")!!
+        assertEquals("""{"toolName":"bash","command":"pnpm test","cwd":"/work/app","deviceId":"d1"}""", read.action.toString())
+        assertEquals("d1" to true, read.deviceId to read.isCommand)
+        assertFalse(ruleDraft("""$command,"standingAllowed":true,"ruleDraft":{"toolName":"gmail_send"}}""")!!.isCommand)
+        // What cannot be judged alone, but always asks anyway, is the server's to refuse.
+        assertTrue(ruleDraft("""$command,"standingAllowed":true,$draft,"rulesCannotApprove":true}""") != null)
+        assertTrue(ruleDraft("""$command,"standingAllowed":true,$draft,"rulesCannotApprove":true,"rulesCannotCover":true,"alwaysAsks":true}""") != null)
+
+        assertNull(ruleDraft("""$command,$draft}"""), "a server that does not say so")
+        assertNull(ruleDraft("""$command,"standingAllowed":false,$draft}"""))
+        assertNull(ruleDraft("""$command,"standingAllowed":true}"""), "the rule is there already")
+        assertNull(ruleDraft("""$command,"standingAllowed":true,"existingRule":"Always allow pnpm test"}"""))
+        assertNull(ruleDraft("""$command,"standingAllowed":true,$draft,"rulesCannotApprove":true,"rulesCannotCover":true}"""))
+        assertNull(ruleDraft("""$command,"standingAllowed":true,$draft,"unapprovedRoutine":{"approval":"new","routines":[{"id":"r1","name":"Digest"}]}}"""))
+        assertNull(ruleDraft("""$approval,"standingAllowed":true,$draft}"""), "an older card with Always of its own")
+        assertNull(ruleDraft("""$question,"standingAllowed":true,$draft}"""), "a question is not an approval")
+    }
+
+    @Test
+    fun aRuleSavedFromACardAllowsItAndIsRememberedHere() = runTest {
+        for ((already, saved) in listOf(false to SavedRule.NEW, true to SavedRule.ALREADY)) {
+            val (server, store) = waiting("$command}")
+            store.load()
+            val runs = mutableListOf<String>()
+            val gate = CompletableDeferred<Unit>()
+            val saving = async {
+                store.allowWithRule("m1") { run ->
+                    runs += run
+                    gate.await()
+                    server.json("/api/app/thread", thread(listOf(card("m1", """$command,"status":"answered","answer":"allow"}"""))))
+                    Nadi2Result.Success(already)
+                }
+            }
+            runCurrent()
+            assertEquals(CardSend("allow"), store.state.value.answers["m1"], "the card is busy")
+            // Neither a second press nor another button does anything meanwhile.
+            assertFalse(store.allowWithRule("m1") { error("saved twice") })
+            store.answer("m1", "deny")
+            assertTrue(server.bodies.none { "deny" in it })
+            gate.complete(Unit)
+            assertTrue(saving.await())
+            assertEquals(listOf("r1"), runs)
+            assertEquals(mapOf("m1" to saved), store.state.value.savedRules)
+            assertTrue(assertIs<MessagePart.Ask>(store.state.value.messages.single().parts.single()).answered)
+        }
+    }
+
+    @Test
+    fun aRuleThatIsNotSavedLeavesTheCardOpen() = runTest {
+        val (_, store) = waiting("$command}")
+        store.load()
+        assertFalse(store.allowWithRule("m1") { Nadi2Result.Failure(Nadi2Error.Http(400, "This always asks.", "BAD_REQUEST")) })
+        assertEquals(CardSend("allow", CardError.Refused("This always asks.")), store.state.value.answers["m1"])
+        assertEquals(CardAccess.OPEN, store.card())
+        assertTrue(store.state.value.savedRules.isEmpty())
+        store.forgetFailedAnswer("m1")
+        assertTrue(store.state.value.answers.isEmpty())
     }
 
     @Test
@@ -325,5 +416,28 @@ class CardsTest {
         val ask = assertIs<MessagePart.Ask>(part(approval + ""","instructionUpdate":{"botId":"b1","before":"Old","after":"New","reason":""}}"""))
         assertTrue(ask.instructionUpdate)
         assertEquals("New", ask.newInstructions)
+    }
+
+    @Test
+    fun onlyTheFirstOpenAskOfAMessageTakesAnAnswer() = runTest {
+        val secret = """{"kind":"ask","text":"The key?","input":"secret","purpose":"password","status":"pending"}"""
+        val (server, store) = waiting("$question},$question},$secret")
+        store.load()
+        fun access() = store.state.value.messages.single().let { m -> m.parts.map { store.state.value.cardAccess(m, it) } }
+        assertEquals(listOf(CardAccess.OPEN, CardAccess.HELD, CardAccess.HELD), access())
+        assertEquals(listOf(true, false, false), store.state.value.messages.single().parts.map { it.waitsForPerson })
+        assertEquals(1, store.state.value.needingYou.size)
+
+        server.json("/api/app/thread", thread(listOf(card("m1", """$question,"status":"answered","answer":"a"},$question},$secret""")), extra = runs("waiting_input")))
+        store.load()
+        assertEquals(listOf(CardAccess.OPEN, CardAccess.HELD), access().drop(1), "its turn comes once the first is answered")
+
+        // This version cannot draw the first one, and the answer would still go to it.
+        val unknown = """{"kind":"ask","text":"Pay RM 40?","approvalEffectId":"e","actions":[{"id":"pay_now","label":"Pay"}],"status":"pending"}"""
+        server.json("/api/app/thread", thread(listOf(card("m1", "$unknown,$question}")), extra = runs("waiting_input")))
+        store.load()
+        assertIs<MessagePart.Notice>(store.state.value.messages.single().parts.first())
+        assertEquals(CardAccess.HELD, access().last())
+        assertEquals(emptyList(), store.state.value.needingYou, "no card here can be answered")
     }
 }

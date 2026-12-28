@@ -33,8 +33,8 @@
     <string name="card_done_answered">Answered</string>
     <string name="card_done_answer">Answered: %1$s</string>
     <string name="card_closed">No longer active</string>
+    <string name="card_held">Answer the card above first</string>
     <string name="card_someone_else">Waiting for someone else to answer</string>
-    <string name="card_waiting_for_you">Waiting for you</string>
     <string name="card_sending">Sending</string>
     <string name="card_error_offline">Not sent. Check your connection and try again.</string>
     <string name="card_error_closed">This can no longer be answered.</string>
@@ -219,4 +219,11 @@
     <string name="card_routine_messaging">Also send replies to the chat app</string>
     <string name="card_routine_yes">Yes</string>
     <string name="card_routine_no">No</string>
+    <string name="card_always_allow">Always allow...</string>
+    <string name="card_rule_title">Always allow this?</string>
+    <string name="card_rule_from_command">I drafted a rule from the command. Edit it if you like.</string>
+    <string name="card_rule_from_action">I drafted a rule from this action. Edit it if you like.</string>
+    <string name="card_rule_save">Save and allow</string>
+    <string name="card_done_rule_saved">Allowed, and your rule is saved</string>
+    <string name="card_done_rule_already">Allowed. This rule was already saved</string>
 </resources>
