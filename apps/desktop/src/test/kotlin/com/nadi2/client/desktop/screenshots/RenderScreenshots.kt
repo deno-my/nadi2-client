@@ -1697,7 +1697,7 @@ private fun render(out: File, shot: Shot): File? {
  * A screen that is always in front. The app's flows watch it from the main thread while the scene is
  * composed on this one, and the usual lifecycle, made for one thread, can then loop for ever.
  */
-private class ShownLifecycle : LifecycleOwner {
+internal class ShownLifecycle : LifecycleOwner {
     private val registry = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
 
     override val lifecycle = object : Lifecycle() {

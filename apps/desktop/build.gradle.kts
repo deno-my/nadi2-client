@@ -67,6 +67,15 @@ tasks.register<JavaExec>("renderScreenshots") {
     outputs.upToDateWhen { false }
 }
 
+// Mockups only: the iPad's clock, battery and keyboard. -Pnadi2.mockOut=<folder> -Pnadi2.mockCaptures=<folder of captures> [-Pnadi2.only=<name prefix>]
+tasks.register<JavaExec>("renderIpadInsetsMock") {
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.nadi2.client.desktop.screenshots.IpadInsetsMockKt")
+    args(providers.gradleProperty("nadi2.mockOut").getOrElse(""), providers.gradleProperty("nadi2.mockCaptures").getOrElse(""), providers.gradleProperty("nadi2.only").getOrElse(""))
+    systemProperty("java.awt.headless", "true")
+    systemProperty("nadi2.cacheDir", layout.buildDirectory.dir("tmp/files").get().asFile.path)
+}
+
 // Opens the real desktop app with the screenshot harness's made-up data and in-memory server: no
 // network, no real account. Dev only: the entry point is in src/test, which no package includes.
 // Run: ./gradlew :apps:desktop:runDemo
