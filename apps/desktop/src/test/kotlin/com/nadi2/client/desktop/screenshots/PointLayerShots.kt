@@ -56,7 +56,7 @@ private val TABLE = listOf(
 )
 private const val ROW = 48
 
-private fun row(index: Int) = PointPick(PointSource("Numbers", PointRole.ROW, TABLE[index][0], TABLE[index].joinToString(" ")), ScreenBox(142, 184 + index * ROW, 720, ROW), 1)
+internal fun row(index: Int) = PointPick(PointSource("Numbers", PointRole.ROW, TABLE[index][0], TABLE[index].joinToString(" ")), ScreenBox(142, 184 + index * ROW, 720, ROW), 1)
 
 /** The clear layer of Point and Ask, over a made-up desktop. */
 internal fun pointLayerShots(shot: (screen: String, malay: Boolean, content: @Composable () -> Unit) -> Unit) {
@@ -106,7 +106,7 @@ internal fun pointedChat(malay: Boolean): String {
 }
 
 @Composable
-private fun Desktop() {
+internal fun Desktop() {
     val dark = Nadi2Theme.colors.isDark
     val paper = if (dark) Color(0xFF1E1E20) else Color.White
     val bar = if (dark) Color(0xFF2B2B2E) else Color(0xFFF0F0F2)

@@ -655,6 +655,9 @@ fun main(args: Array<String>) {
             if (!phone) pointLayerShots { screen, malay, content ->
                 add(Shot(screen, device, dark, { true }, {}, {}, window = 1280 to 800, heightOverride = 800) { if (malay) InMalay(content) else content() })
             }
+            if (!phone) pointAnswerShots { screen, malay, interact, content ->
+                add(Shot(screen, device, dark, { true }, {}, interact, window = 1280 to 800, heightOverride = 800) { if (malay) InMalay(content) else content() })
+            }
             for (malay in listOf(false, true)) shot("point-chat${if (malay) "-malay" else ""}", ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = pointedChat(malay) }, interact = {
                 it.settle(millis = 600)
                 it.press("Electricity")
