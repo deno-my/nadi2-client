@@ -172,8 +172,7 @@ private fun SecretInput(card: MessagePart.Secret, sent: CardSend?, onSend: (Stri
         stringResource(
             when (card.kind) {
                 SecretKind.CODE -> Res.string.secret_code_note
-                // The bot's own commands can read it, so it is not said to stay hidden.
-                SecretKind.COMMAND -> Res.string.secret_login_note
+                // True of a value for commands too: the server takes it out of what a command prints.
                 else -> Res.string.secret_key_note
             },
         ),

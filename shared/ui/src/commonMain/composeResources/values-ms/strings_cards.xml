@@ -86,7 +86,7 @@
     <string name="secret_vault">Simpan ke Vault</string>
     <string name="secret_vault_note">Bot anda boleh log masuk semula tanpa bertanya.</string>
     <string name="secret_login_note">Apa yang anda taip tidak akan dimasukkan ke dalam chat.</string>
-    <string name="secret_key_note">Kekal tersembunyi dan tidak akan dimasukkan ke dalam chat.</string>
+    <string name="secret_key_note">Bot tidak akan nampak apa yang anda taip.</string>
     <string name="secret_code_note">Digunakan sekali dan tidak disimpan.</string>
     <string name="secret_code_only">Masukkan hanya kod yang dihantar oleh %1$s kepada anda.</string>
     <string name="secret_dismiss_request">Tutup permintaan</string>
