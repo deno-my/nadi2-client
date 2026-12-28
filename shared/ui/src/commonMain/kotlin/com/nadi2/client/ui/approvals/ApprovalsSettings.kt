@@ -347,7 +347,7 @@ private fun RulePage(viewModel: ApprovalsViewModel, state: ApprovalsState, edito
 
 /** How the approval model reads the rule, and what stops it or warns about it. */
 @Composable
-private fun RuleReadingView(check: RuleCheck?, onSuggestion: (String) -> Unit) {
+internal fun RuleReadingView(check: RuleCheck?, onSuggestion: (String) -> Unit) {
     val colors = Nadi2Theme.colors
     val reading = check?.reading
     if (check?.failed == true || reading?.checked == false) {
