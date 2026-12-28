@@ -94,11 +94,13 @@ What is refused, without any text of the screen in the answer:
 | `protected` | The thing or any of its parents is a password field. None of its text is read. |
 | `secret` | Any text that would be given looks like a well-known kind of key |
 | `locked` | The screen is locked |
-| `failed` | The app took over half a second, or it says nothing and it cannot be known whether the window is private |
+| `failed` | The app took over half a second, or it cannot be known whether the window is private |
 
 An app that does not describe what it shows gives its window and no `elements`.
 
-A browser that does not say in a window's title that it is private is not noticed. Neither is a password that is shown as ordinary text and has no known shape.
+**When the title is missing.** A browser window is refused unless Accessibility gives its title. The window server's title is not enough: Safari adds "Private Browsing" only to the one Accessibility gives. An app counts as a browser when its name is in the list, or when the place is in a web page. Any other app may have a window without a title, and is refused only when it also describes nothing and Screen Recording is off.
+
+A browser that does not say in a window's title that it is private is not noticed, and nor is one that is not in the list, has no title and is pointed at outside its page. Neither is a password that is shown as ordinary text and has no known shape.
 
 `front` remembers the app in front and `restore` goes back to it, once. It does so only when the app that started the helper is in front: any other app is one the person went to.
 

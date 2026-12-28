@@ -470,10 +470,12 @@ impl<D: Desktop> Session<D> {
         }
         let (x, y) = (ask.x.floor() as i32, ask.y.floor() as i32);
         let window = self.under_layers(x, y, &ask.layers)?;
-        point::refuse_private_app(&self.desktop.names(window.pid))?;
+        let names = self.desktop.names(window.pid);
+        point::refuse_private_app(&names)?;
         point::refuse_private_title(&window.title)?;
 
         let found = self.desktop.find(&window, x, y)?;
+        point::refuse_unknown_title(&names, found.as_ref())?;
         let (title, described) = match found {
             Some(found) => {
                 point::refuse_private_title(&found.title)?;

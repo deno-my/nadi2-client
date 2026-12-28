@@ -75,6 +75,51 @@ fn private_browser_windows_are_known_in_many_languages() {
     }
 }
 
+/// As Safari puts it together: the title of the page, a comma, and these words.
+#[test]
+fn private_safari_windows_are_known_in_all_its_languages() {
+    for title in [
+        "Bank, Private Browsing",
+        "Bank, Pelayaran Peribadi",
+        "Bank, „Privates Surfen“",
+        "Banque, navigation privée",
+        "Banco con navegación privada",
+        "Banca, navigazione privata",
+        "銀行、プライベートブラウズ",
+        "银行，无痕浏览",
+        "銀行，「私密瀏覽」",
+        "은행, 개인정보 보호 브라우징",
+        "Банк, частный доступ",
+        "Банк, приватний перегляд",
+        "Banka, Özel Dolaşma",
+        "\u{200f}بنك، التصفح الخاص",
+        "\u{200f}בנק, בגלישה פרטית",
+        "ท่องเว็บแบบส่วนตัวเรื่องธนาคาร",
+        "बैंक, गोपनीय ब्राउज़िंग",
+    ] {
+        assert!(is_private_title(title), "{title}");
+    }
+}
+
+#[test]
+fn browsers_are_known_by_a_part_of_their_name() {
+    for app in [
+        "com.apple.Safari",
+        "com.google.Chrome.canary",
+        "org.mozilla.firefox",
+        "com.microsoft.edgemac",
+        "com.brave.Browser",
+        "company.thebrowser.Browser",
+        "com.operasoftware.Opera",
+        "Tor Browser",
+    ] {
+        assert!(is_browser(&names(&[app])), "{app}");
+    }
+    for app in ["com.apple.Notes", "com.apple.TextEdit", "com.apple.mail"] {
+        assert!(!is_browser(&names(&[app])), "{app}");
+    }
+}
+
 #[test]
 fn a_password_field_is_known_by_its_role_or_its_subrole() {
     assert!(is_secure("AXTextField", "AXSecureTextField"));

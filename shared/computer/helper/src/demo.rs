@@ -414,8 +414,13 @@ impl Desktop for Demo {
         let title = state.titles.iter().find(|(id, _)| *id == window.id);
         let title = title.map_or(window.title.clone(), |(_, title)| title.clone());
         let secure = found.iter().any(|n| is_secure(&n.role, ""));
+        let page = state.page.is_some();
         state.found = found;
-        Ok(Some(Found { title, secure }))
+        Ok(Some(Found {
+            title,
+            secure,
+            page,
+        }))
     }
 
     fn describe(&mut self) -> Answer<Described> {

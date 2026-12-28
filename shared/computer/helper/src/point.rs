@@ -23,6 +23,8 @@ pub struct Found {
     pub title: String,
     /// It is a password field, or is inside one.
     pub secure: bool,
+    /// It is in a web page.
+    pub page: bool,
 }
 
 /// One thing on the screen, as Accessibility describes it.
@@ -84,6 +86,25 @@ const PRIVATE_APP_IDS: [&str; 5] = [
     "com.apple.systemuiserver.passwords",
     "com.apple.passwords",
 ];
+/// Browsers, by a part of the name. An app that is wrongly taken for one is only refused when its window has
+/// no title.
+const BROWSERS: [&str; 15] = [
+    "browser",
+    "safari",
+    "chrome",
+    "chromium",
+    "firefox",
+    "edgemac",
+    "operasoftware",
+    "vivaldi",
+    "kagimacos",
+    "duckduckgo",
+    "librewolf",
+    "waterfox",
+    "floorp",
+    "perplexity.comet",
+    "openai.atlas",
+];
 /// Browsers name a private window in its title, in the language they are used in.
 const PRIVATE_TITLES: [&str; 21] = [
     "التصفح الخاص",
@@ -107,6 +128,38 @@ const PRIVATE_TITLES: [&str; 21] = [
     "duyệt web riêng tư",
     "隐私浏览",
     "隱私瀏覽",
+];
+/// What Safari 27.3 adds to the title of a private window, in its other languages. It adds this only to the
+/// title Accessibility gives, not to the one the window server has.
+const PRIVATE_IN_SAFARI: [&str; 28] = [
+    "privates surfen",
+    "ιδιωτική περιήγηση",
+    "プライベートブラウズ",
+    "无痕浏览",
+    "私密瀏覽",
+    "zasebno brskanje",
+    "privat browser",
+    "navigazione privata",
+    "anonymné prezeranie",
+    "navegação privada",
+    "pelayaran peribadi",
+    "privat surfning",
+    "anonymní procházení",
+    "개인정보 보호 브라우징",
+    "privat nettlesing",
+    "privát böngészés",
+    "özel dolaşma",
+    "przeglądanie prywatne",
+    "duyệt riêng tư",
+    "частный доступ",
+    "yksityinen selaus",
+    "penelusuran pribadi",
+    "privémodus",
+    "ท่องเว็บแบบส่วนตัว",
+    "navigare privată",
+    "privatno pretraživanje",
+    "गोपनीय ब्राउज़िंग",
+    "navegació privada",
 ];
 /// These are ordinary words as well, so they count only when they stand alone in brackets.
 const PRIVATE_IN_BRACKETS: [&str; 16] = [
@@ -152,7 +205,8 @@ pub fn is_private_app(names: &[String]) -> bool {
 /// `title` has to be in the composed form (NFC), and whole: the words are at its end.
 pub fn is_private_title(title: &str) -> bool {
     let title = title.to_lowercase();
-    PRIVATE_TITLES.iter().any(|words| title.contains(words))
+    let mut anywhere = PRIVATE_TITLES.iter().chain(&PRIVATE_IN_SAFARI);
+    anywhere.any(|words| title.contains(words))
         || PRIVATE_WORDS.iter().any(|words| has_words(&title, words))
         || PRIVATE_IN_BRACKETS.iter().any(|words| {
             title.match_indices(words).any(|(at, _)| {
@@ -160,6 +214,26 @@ pub fn is_private_title(title: &str) -> bool {
                     && title[at + words.len()..].starts_with([')', '）'])
             })
         })
+}
+
+/// Whether a title says that the window is private can only be judged when there is one. A browser has to give
+/// it to Accessibility: Safari says it nowhere else. An app that is not known as a browser counts as one where
+/// it shows a web page. Other apps may have windows without a title.
+pub fn refuse_unknown_title(names: &[String], found: Option<&Found>) -> Answer<()> {
+    let may_be_private = found.is_some_and(|found| found.page) || is_browser(names);
+    let is_known = found.is_some_and(|found| !found.title.trim().is_empty());
+    if may_be_private && !is_known {
+        let message = "It cannot be known whether the window is private";
+        return Err(Refusal::new(Code::Failed, message));
+    }
+    Ok(())
+}
+
+fn is_browser(names: &[String]) -> bool {
+    let mut names = names
+        .iter()
+        .map(|name| name.to_lowercase().replace(char::is_whitespace, ""));
+    names.any(|name| BROWSERS.iter().any(|part| name.contains(part)))
 }
 
 fn has_words(text: &str, words: &str) -> bool {

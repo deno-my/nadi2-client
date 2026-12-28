@@ -1115,6 +1115,44 @@ fn an_app_that_says_nothing_can_still_be_pointed_at() {
 }
 
 #[test]
+fn a_browser_window_without_a_title_gives_no_text() {
+    let mut rig = Rig::new();
+    rig.demo.state().names[0].1 = vec!["com.apple.Safari".into()];
+    // Without Screen Recording neither title is there.
+    rig.demo.state().permissions.screen_recording = false;
+    rig.demo.state().windows[0].title.clear();
+    assert_eq!(refused_unread(&mut rig, &["Press me"]), Code::Failed);
+    rig.demo.state().titles = vec![(TARGET, " ".into())];
+    assert_eq!(refused_unread(&mut rig, &["Press me"]), Code::Failed);
+
+    // Safari does not tell the window server that a window is private, so that title is not enough.
+    rig.demo.state().permissions.screen_recording = true;
+    rig.demo.state().windows[0].title = "Bank".into();
+    assert_eq!(refused_unread(&mut rig, &["Bank"]), Code::Failed);
+    rig.demo.state().silent = vec![APP];
+    assert_eq!(refused_unread(&mut rig, &["Bank"]), Code::Failed);
+
+    rig.demo.state().silent.clear();
+    rig.demo.state().titles = vec![(TARGET, "Bank".into())];
+    let found = rig.call("point", at_the_button()).unwrap();
+    assert_eq!(found["title"], "Bank");
+}
+
+#[test]
+fn only_a_web_page_needs_a_title_in_an_app_that_is_not_known_as_a_browser() {
+    let mut rig = Rig::new();
+    rig.demo.state().permissions.screen_recording = false;
+    rig.demo.state().windows[0].title.clear();
+    rig.demo.state().page = Some(Page::default());
+    assert_eq!(refused_unread(&mut rig, &["Press me"]), Code::Failed);
+
+    rig.demo.state().page = None;
+    let found = rig.call("point", at_the_button()).unwrap();
+    assert_eq!(found["title"], "");
+    assert_eq!(found["elements"][0]["name"], "Press me");
+}
+
+#[test]
 fn nothing_is_pointed_at_when_locked_or_not_allowed_or_outside() {
     let mut rig = Rig::new();
     let nowhere = json!({"x": 5, "y": 5});

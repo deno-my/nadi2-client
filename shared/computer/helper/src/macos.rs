@@ -811,10 +811,12 @@ impl Desktop for Mac {
         if !right {
             return Err(unclear());
         }
+        let page = pointed.page.is_some();
         self.pointed = Some(pointed);
         Ok(Some(Found {
             title: composed(&text_of(&root, "AXTitle")),
             secure: is_secure,
+            page,
         }))
     }
 
