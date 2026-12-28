@@ -64,6 +64,15 @@ val KeyChord.knownClash: KnownClash?
         else -> null
     }
 
+/** Why pointing did not start. The page says it, as there is no layer to say it on. */
+enum class PointAskNeed {
+    /** The system does not let this app read the screen. */
+    ACCESSIBILITY,
+
+    /** Every bot's chat is also read by others. */
+    BOT,
+}
+
 data class PointAskState(
     val on: Boolean = false,
     /** Null when the person cleared it. */
@@ -77,6 +86,8 @@ data class PointAskState(
     val listening: Boolean = false,
     /** Keys were pressed that cannot be a shortcut, as they would take a letter from every app. */
     val tooPlain: Boolean = false,
+    /** What was missing when the person last began to point. */
+    val needs: PointAskNeed? = null,
 )
 
 /** The person's choices about Point and Ask, kept on this computer, and its shortcut. */

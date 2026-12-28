@@ -124,6 +124,7 @@ import com.nadi2.client.data.onboarding.checklist
 import com.nadi2.client.data.pages.PinnedPage
 import com.nadi2.client.data.pages.readPage
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.data.point.pointBots
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.serverRoutes
 import com.nadi2.client.data.settings.AppSettingsStore
@@ -557,6 +558,8 @@ private fun HomeContent(
     }
     // What opens the bot that draws the others, once the rest of the home is there to open it in.
     val openDesigner = remember(signedIn) { arrayOfNulls<suspend (String) -> Boolean>(1) }
+    // The same for the settings of Point and Ask.
+    val openPointAsk = remember(signedIn) { arrayOf({}) }
     val shownSpaceId = { preferences.string(SPACE_KEY) }
     val recorder = LocalMeetings.current
     val settingsModel = viewModel {
@@ -1151,6 +1154,7 @@ private fun HomeContent(
         onDispose { shell.clear() }
     }
     LaunchedEffect(shell, state.list) { shell.mutableRecentBots.value = recentBots(state.list.spaces.flatMap { space -> space.rows.map { if (it.spaceId == null) it.copy(spaceId = space.spaceId) else it } }, Clock.System.now()) }
+    LaunchedEffect(shell, state.list, openChat) { shell.mutablePointBots.value = if (state.list.spaces.isNotEmpty()) pointBots(state.list, lastChat = preferences.string(LAST_CHAT_KEY)?.substringAfter('/')) else null }
     SideEffect { shell.busy = openChat?.let { open -> state.list.spaces.any { space -> space.rows.any { it.key == open.key && it.working } } } == true }
     // Chat news becomes a system notification, but for the chat the person is looking at.
     LaunchedEffect(store, notifications) {
@@ -1397,6 +1401,7 @@ private fun HomeContent(
                     sidebar.setExpanded(true)
                 }
                 AppCommand.Settings -> destination = Destination.SETTINGS
+                AppCommand.PointAskSettings -> openPointAsk[0]()
                 AppCommand.CommandMenu -> {
                     shortcutsOpen = false
                     commandMenu.open = !commandMenu.open
@@ -1593,6 +1598,13 @@ private fun HomeContent(
         onArtifacts = { if (desktopSettings) destination = Destination.ARTIFACTS else settingsModel.openPage(SettingsPage.ARTIFACTS) },
     )
     LaunchedEffect(settingsAreas) { settingsModel.serve(settingsAreas.keys) }
+    SideEffect {
+        openPointAsk[0] = {
+            settingsModel.openPage(SettingsPage.COMPUTERS)
+            computers?.openPointAsk()
+            destination = Destination.SETTINGS
+        }
+    }
     val settingsPage: @Composable () -> Unit = {
         val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = {
             usage.turnTo(UsagePage.CREDIT)

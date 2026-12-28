@@ -35,7 +35,7 @@ class MacPointAsk internal constructor(private val preferences: LocalPreferences
     override fun turn(on: Boolean) {
         stopListening()
         preferences.setBoolean(ON, on)
-        mutableState.update { it.copy(on = on) }
+        mutableState.update { it.copy(on = on, needs = null) }
         register()
     }
 
@@ -81,6 +81,9 @@ class MacPointAsk internal constructor(private val preferences: LocalPreferences
         if (state.value.on) start()
     }
 
+    /** Has the page say what is missing to point; null when nothing is. */
+    fun needs(what: PointAskNeed?) = mutableState.update { it.copy(needs = what) }
+
     private val PointAskState.wanted: KeyChord? get() = shortcut.takeIf { on && !listening }
 
     private fun register() {
@@ -94,7 +97,7 @@ class MacPointAsk internal constructor(private val preferences: LocalPreferences
 
     companion object {
         /** Null while Point and Ask is hidden, and on other systems. [start] is what the shortcut does. */
-        fun orNull(preferences: LocalPreferences, shown: Boolean = POINT_AND_ASK, start: () -> Unit): PointAsk? = if (shown && onMac) MacPointAsk(preferences, CarbonKeys, start) else null
+        fun orNull(preferences: LocalPreferences, shown: Boolean = POINT_AND_ASK, start: () -> Unit): MacPointAsk? = if (shown && onMac) MacPointAsk(preferences, CarbonKeys, start) else null
 
         private const val ON = "pointask.on"
         private const val SHORTCUT = "pointask.shortcut"

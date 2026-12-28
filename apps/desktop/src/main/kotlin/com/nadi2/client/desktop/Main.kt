@@ -96,8 +96,8 @@ fun main() {
     window.listen()
     val icon = menuBarIcon()
     val speech = macSpeech()
-    // What the shortcut opens is not built yet, so it is hidden (`POINT_AND_ASK`).
-    val pointAsk = macPointAsk(preferences) {}
+    // Not finished, so it is hidden (`POINT_AND_ASK`).
+    val pointAsk = macPointAsk(preferences, environment.settings, shell, commands, window)
     application {
         window.onQuit = ::exitApplication
         window.Content(AppInfo.NAME) {

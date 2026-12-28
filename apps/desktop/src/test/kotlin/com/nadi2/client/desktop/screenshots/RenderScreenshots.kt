@@ -652,6 +652,9 @@ fun main(args: Array<String>) {
                     CompositionLocalProvider(LocalPointAsk provides pointAsk) { WithComputer(computer) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) } }
                 }
             }
+            if (!phone) pointLayerShots { screen, malay, content ->
+                add(Shot(screen, device, dark, { true }, {}, {}, window = 1280 to 800, heightOverride = 800) { if (malay) InMalay(content) else content() })
+            }
             if (!phone) macAppsShots { screen, malay, computer, interact ->
                 shot(screen, ready = inSettings, setup = { server.computers.shown = true }, interact = interact) { WithComputer(computer) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) } }
             }

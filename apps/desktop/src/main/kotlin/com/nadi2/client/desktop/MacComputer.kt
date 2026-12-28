@@ -1,15 +1,29 @@
 package com.nadi2.client.desktop
 
+import com.nadi2.client.computer.helper.PointHelper
 import com.nadi2.client.computer.host.MacBotComputer
 import com.nadi2.client.computer.host.MacBotComputerFiles
+import com.nadi2.client.computer.host.MacSystem
 import com.nadi2.client.data.auth.SecureStore
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.prefs.LocalPreferences
+import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.update.MacUpdateSource
+import com.nadi2.client.ui.AppCommand
+import com.nadi2.client.ui.AppCommands
+import com.nadi2.client.ui.AppShell
 import com.nadi2.client.ui.pointask.MacPointAsk
+import com.nadi2.client.ui.pointask.MacPointing
 import com.nadi2.client.ui.pointask.PointAsk
 import com.nadi2.client.ui.speech.MacSpeech
 import com.nadi2.client.ui.speech.SystemSpeech
+import java.awt.Desktop
+import java.awt.desktop.ScreenSleepEvent
+import java.awt.desktop.ScreenSleepListener
+import java.awt.desktop.SystemSleepEvent
+import java.awt.desktop.SystemSleepListener
+import java.awt.desktop.UserSessionEvent
+import java.awt.desktop.UserSessionListener
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.coroutines.CoroutineScope
@@ -41,8 +55,37 @@ internal fun macComputer(session: SessionManager, secrets: SecureStore, preferen
 /** The Mac's own speech recognition, for dictation; null in an app without its helper, as above. */
 internal fun macSpeech(): SystemSpeech? = MacUpdateSource.runningBundle()?.let { helperIn(it.toPath(), "nadi2-speech") }?.let(::MacSpeech)
 
-/** Point and Ask; null while it is hidden, and in an app without the helper, as above. */
-internal fun macPointAsk(preferences: LocalPreferences, start: () -> Unit): PointAsk? =
-    MacUpdateSource.runningBundle()?.let { helperIn(it.toPath(), "nadi2-computer-helper") }?.let { MacPointAsk.orNull(preferences, start = start) }
+/**
+ * Point and Ask; null while it is hidden, and in an app without the helper, as above. What it needs of the person,
+ * a sign-in or a permission, is in the app's [window].
+ */
+internal fun macPointAsk(preferences: LocalPreferences, settings: AppSettingsStore, shell: AppShell, commands: AppCommands, window: MainWindow): PointAsk? {
+    val helper = MacUpdateSource.runningBundle()?.let { helperIn(it.toPath(), "nadi2-computer-helper") } ?: return null
+    // Its helper starts with the first time of pointing.
+    var pointing: MacPointing? = null
+    val pointAsk = MacPointAsk.orNull(preferences) { pointing?.toggle() } ?: return null
+    pointing = MacPointing.create(pointAsk.state.map { it.on }, PointHelper(helper), shell, settings, MacSystem::screenLocked, openApp = window::show) { need ->
+        pointAsk.needs(need)
+        if (need != null) {
+            window.show()
+            commands.send(AppCommand.PointAskSettings)
+        }
+    }
+    onSleep(pointing::close)
+    return pointAsk
+}
+
+/** Calls [gone] when the Mac or its screens go to sleep, or another user takes over. */
+private fun onSleep(gone: () -> Unit) {
+    if (!Desktop.isDesktopSupported()) return
+    Desktop.getDesktop().addAppEventListener(object : SystemSleepListener, ScreenSleepListener, UserSessionListener {
+        override fun systemAboutToSleep(e: SystemSleepEvent?) = gone()
+        override fun systemAwoke(e: SystemSleepEvent?) = Unit
+        override fun screenAboutToSleep(e: ScreenSleepEvent?) = gone()
+        override fun screenAwoke(e: ScreenSleepEvent?) = Unit
+        override fun userSessionDeactivated(e: UserSessionEvent?) = gone()
+        override fun userSessionActivated(e: UserSessionEvent?) = Unit
+    })
+}
 
 private fun helperIn(bundle: Path, name: String): Path? = bundle.resolve("Contents/Helpers/$name").takeIf(Files::isExecutable)

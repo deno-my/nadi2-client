@@ -49,6 +49,8 @@ import com.nadi2.client.ui.resources.pointask_clear
 import com.nadi2.client.ui.resources.pointask_footer
 import com.nadi2.client.ui.resources.pointask_listening
 import com.nadi2.client.ui.resources.pointask_menu_bar
+import com.nadi2.client.ui.resources.pointask_needs_accessibility
+import com.nadi2.client.ui.resources.pointask_needs_bot
 import com.nadi2.client.ui.resources.pointask_not_set
 import com.nadi2.client.ui.resources.pointask_plain
 import com.nadi2.client.ui.resources.pointask_refused
@@ -103,7 +105,10 @@ internal fun PointAskPage(pointAsk: PointAsk, computer: BotComputer) {
                 row(menuBar, trailing = SettingsTrailing.Switch(state.inMenuBar, pointAsk::showInMenuBar))
             }
         }
-        if (state.on) Permissions(computer)
+        if (state.on) {
+            if (state.needs == PointAskNeed.BOT) Missing(stringResource(Res.string.pointask_needs_bot))
+            Permissions(computer, asked = state.needs == PointAskNeed.ACCESSIBILITY)
+        }
     }
 }
 
@@ -153,9 +158,15 @@ private fun Note(icon: ImageVector, tint: Color, text: String, ink: Color) = Row
     Text(text, color = ink, style = Nadi2Theme.type.caption)
 }
 
-/** Only Accessibility is needed. Without Screen Recording there are no pictures of an area. */
+/** Why nothing opened when the person began to point. */
 @Composable
-private fun Permissions(computer: BotComputer) {
+private fun Missing(text: String) = Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+    Note(Nadi2Icons.TriangleAlert, Nadi2Theme.colors.warning, text, Nadi2Theme.colors.foreground)
+}
+
+/** Only Accessibility is needed, which is said when the person [asked] to point without it. Without Screen Recording there are no pictures of an area. */
+@Composable
+private fun Permissions(computer: BotComputer, asked: Boolean) {
     LaunchedEffect(computer) { computer.watchPermissions() }
     val state by computer.state.collectAsStateWithLifecycle()
     // Nothing is said before the system has answered, or an allowed one would flash as missing.
@@ -166,6 +177,7 @@ private fun Permissions(computer: BotComputer) {
     val control = permissionName(ComputerPermission.ACCESSIBILITY, computer.systemVersion)
     val controlDetail = stringResource(Res.string.pointask_accessibility_detail)
     val open = stringResource(Res.string.computers_open)
+    if (asked && ComputerPermission.ACCESSIBILITY !in allowed) Missing(stringResource(Res.string.pointask_needs_accessibility, control))
     SettingsSection(stringResource(Res.string.computers_permissions), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
         row(screen, subtitle = screenDetail, trailing = permissionTrailing(ComputerPermission.SCREEN_RECORDING, allowed, open, computer::openSettings))
         row(control, subtitle = controlDetail, trailing = permissionTrailing(ComputerPermission.ACCESSIBILITY, allowed, open, computer::openSettings))

@@ -1,7 +1,6 @@
 package com.nadi2.client.ui.pointask
 
 import com.nadi2.client.ui.files.MacSharePicker
-import com.nadi2.client.ui.pages.MacWebView
 import com.sun.jna.Callback
 import com.sun.jna.CallbackReference
 import com.sun.jna.CallbackThreadInitializer
@@ -139,12 +138,6 @@ internal object CarbonKeys : MacKeys {
     }
 
     private val carbon by lazy { Native.load("Carbon", Carbon::class.java) }
-    private val o by lazy { Native.load("objc", MacWebView.WebObjC::class.java) }
-
-    private fun cls(name: String): Pointer? = o.objc_getClass(name)
-    private fun send(receiver: Pointer?, selector: String): Pointer? = o.objc_msgSend(receiver, o.sel_registerName(selector))
-    private fun send(receiver: Pointer?, selector: String, argument: Pointer?): Pointer? = o.objc_msgSend(receiver, o.sel_registerName(selector), argument)
-    private fun send(receiver: Pointer?, selector: String, a: Pointer?, b: Pointer?): Pointer? = o.objc_msgSend(receiver, o.sel_registerName(selector), a, b)
 
     @Suppress("FunctionName")
     private interface Carbon : Library {

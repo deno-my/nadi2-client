@@ -176,6 +176,9 @@ Lets the person's bots use this Mac, for the packaged Mac app only: the terminal
 - The packaged Mac app holds the helper and the two Swift programs in `Contents/Helpers`. An app run from Gradle has none, as macOS would give the permissions to the terminal it was started from, so its Settings has no Computers page.
 - `PilotMain` (in `src/test`) tries the helper on a Mac outside the app, on windows of its own.
 - Point and Ask (`shared/ui`, `ui/pointask`) lets the person point at something on the screen and ask a bot about it. It is not finished, so `POINT_AND_ASK` hides it: while that is false the app makes no `PointAsk`, and no page, menu line or shortcut follows from it. `MacPointAsk` holds the choices, and `CarbonKeys` registers the shortcut with macOS, only while Point and Ask is on. macOS does not say when another app has the same shortcut, so the page warns of the known ones and shows when a press arrives.
+  - The shortcut opens a clear layer over each screen (`MacPointing`, `PointPanels`). It takes the mouse and the keyboard, yet the app behind stays the one in front. That depends on how Java makes a window of the type `POPUP`, which `PointWindowTest` checks. While the layer is open macOS calls our app the active one, so never take "our app is active" to mean that the person looks at Nadi Bot; `MainWindow.active` follows the focus of the app's own window.
+  - `Pointing` in `shared/data` has the rules: one place asked about at a time, the newest, for half a second; what a click, Shift and Tab do; and which of the things under the pointer is meant (`pickAt`). `PointHelper` in `shared/computer` reads the screen with a helper process of its own, so a bot at work does not hold up the pointer. It never logs what it reads.
+  - A pick ends in `MacPointing.ask`, where the question box is to open inside the layer's own window. Only bots whose chat nobody else reads are offered (`pointBots`).
 
 ## Dependency direction
 

@@ -39,7 +39,7 @@ import kotlinx.coroutines.test.setMain
 /** Settings, Computers, Point and Ask. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 class PointAskUiTest {
-    private class FakeComputer(override val systemVersion: Int, allowed: Set<ComputerPermission>) : BotComputer {
+    internal class FakeComputer(override val systemVersion: Int, allowed: Set<ComputerPermission>) : BotComputer {
         override val state = MutableStateFlow(BotComputerState(on = false, allowed = allowed))
         val opened = mutableListOf<ComputerPermission>()
         var watching = 0
@@ -102,6 +102,25 @@ class PointAskUiTest {
         waitForIdle()
         sees("Let bots use this computer")
         assertFalse(area.back())
+    }
+
+    @Test
+    fun itSaysWhatIsMissingToPoint() {
+        for ((version, name) in listOf(26 to "Accessibility", 27 to "Device Control and Data Access")) page(systemVersion = version) { area, computer ->
+            area.openPointAsk()
+            pointAsk.turn(true)
+            waitForIdle()
+            missing("To point at things, allow Nadi Bot under $name.")
+            pointAsk.needs(PointAskNeed.ACCESSIBILITY)
+            waitForIdle()
+            sees("To point at things, allow Nadi Bot under $name.")
+            computer.state.value = BotComputerState(on = false, allowed = setOf(ComputerPermission.ACCESSIBILITY))
+            waitForIdle()
+            missing("To point at things, allow Nadi Bot under $name.")
+            pointAsk.needs(PointAskNeed.BOT)
+            waitForIdle()
+            sees("Point and Ask needs a bot whose chat only you can read. Make the chats of a bot private, or use one in a Space of your own.")
+        }
     }
 
     @Test

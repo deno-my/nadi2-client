@@ -24,6 +24,7 @@ import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.ui.computers.LocalBotComputer
 import com.nadi2.client.ui.pointask.KeyChord
 import com.nadi2.client.ui.pointask.PointAsk
+import com.nadi2.client.ui.pointask.PointAskNeed
 import com.nadi2.client.ui.pointask.PointAskState
 import kotlin.time.Instant
 import kotlinx.coroutines.awaitCancellation
@@ -147,6 +148,8 @@ internal fun pointAskShots(shot: (screen: String, malay: Boolean, computer: BotC
     page("4-refused", on.copy(shortcut = controlP, refused = true), allowed = emptySet())
     page("5-choosing", on.copy(listening = true))
     page("6-too-plain", on.copy(listening = true, tooPlain = true))
+    page("8-needs-accessibility", on.copy(needs = PointAskNeed.ACCESSIBILITY), allowed = emptySet())
+    page("9-needs-bot", on.copy(needs = PointAskNeed.BOT))
     page("7-not-set", on.copy(shortcut = null), allowed = setOf(ComputerPermission.ACCESSIBILITY))
 }
 

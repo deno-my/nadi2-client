@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.point.PointBot
 import kotlin.concurrent.Volatile
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,10 +43,15 @@ class AppShell {
     val recentBots: StateFlow<List<RecentBot>?> get() = mutableRecentBots
     internal val mutableRecentBots = MutableStateFlow<List<RecentBot>?>(null)
 
+    /** The bots Point and Ask can ask, the one to begin with first; null while nobody is signed in. */
+    val pointBots: StateFlow<List<PointBot>?> get() = mutablePointBots
+    internal val mutablePointBots = MutableStateFlow<List<PointBot>?>(null)
+
     internal fun clear() {
         faceOf = NoFace
         busy = false
         mutableRecentBots.value = null
+        mutablePointBots.value = null
     }
 
     private companion object {

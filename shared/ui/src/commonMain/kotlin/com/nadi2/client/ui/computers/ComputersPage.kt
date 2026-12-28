@@ -121,6 +121,10 @@ class ComputersArea internal constructor(
         devices?.open()
     }
 
+    internal fun openPointAsk() {
+        points = true
+    }
+
     override fun leave() {
         warns = false
         points = false
