@@ -112,7 +112,8 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
         cards.forEachIndexed { index, card ->
             val access = host?.access?.invoke(message, card) ?: CardAccess.CLOSED
-            val sent = host?.sent?.invoke(message.id)
+            // While its rule is open, the editor over the card says why an answer failed.
+            val sent = host?.sent?.invoke(message.id)?.takeIf { it.busy || rules?.open?.messageId != message.id }
             when (card) {
                 // Once answered, a permission is one quiet line that opens to what it covered.
                 is MessagePart.Ask if card.isSettled -> SettledApprovalRow(card, key = "${message.id}:$index", savedRule = host?.savedRule?.invoke(message.id))

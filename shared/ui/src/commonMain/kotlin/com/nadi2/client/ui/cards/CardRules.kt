@@ -59,7 +59,13 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /** The rule being written from the card of message [messageId]. [drafted] is false when the person starts from nothing. */
-class CardRule internal constructor(val messageId: String, val draft: RuleDraft, val editor: RuleEditor, val drafted: Boolean)
+class CardRule internal constructor(val messageId: String, val draft: RuleDraft, val editor: RuleEditor, val drafted: Boolean) {
+    /** The sentence last sent to be saved. */
+    internal var tried: String? by mutableStateOf(null)
+
+    /** Why it was not saved, until the sentence is changed. */
+    internal fun error(sent: CardSend?) = sent?.error?.takeIf { tried == editor.sentence }
+}
 
 /**
  * "Always allow..." on a chat's permissions: drafts a rule from a card, and saves it together with
@@ -94,6 +100,7 @@ class CardRules(private val api: ApprovalsApi, private val store: ThreadStore, p
     fun saveAndAllow() {
         val rule = open?.takeIf { it.editor.canSave } ?: return
         val sentence = rule.editor.sentence
+        rule.tried = sentence
         scope.launch {
             val allowed = store.allowWithRule(rule.messageId) { runId -> api.saveAndAllow(store.target, runId, rule.messageId, sentence, rule.draft.deviceId) }
             if (allowed && open === rule) close()
@@ -131,7 +138,7 @@ internal fun CardRuleDialog(rule: CardRule, sent: CardSend?, onSave: () -> Unit,
     val busy = sent?.busy == true
     ConfirmContent(
         stringResource(Res.string.card_rule_title), rule.about(), ruleSaveLabel(rule.editor, Res.string.card_rule_save), onSave, onClose,
-        confirmEnabled = rule.editor.canSave, busy = busy, error = sent?.error?.let { cardErrorText(it) },
+        confirmEnabled = rule.editor.canSave, busy = busy, error = rule.error(sent)?.let { cardErrorText(it) },
     ) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = Nadi2Spacing.md), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
             RuleWords(rule.editor, enabled = !busy, Modifier.focusRequester(focus))
@@ -143,7 +150,7 @@ internal fun CardRuleDialog(rule: CardRule, sent: CardSend?, onSave: () -> Unit,
 internal fun CardRulePage(rule: CardRule, sent: CardSend?, onSave: () -> Unit, onClose: () -> Unit) = SheetPage(stringResource(Res.string.card_rule_title), onBack = null, onClose = onClose) {
     val busy = sent?.busy == true
     Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.lg)) {
-        sent?.error?.let { ErrorLine(cardErrorText(it)) }
+        rule.error(sent)?.let { ErrorLine(cardErrorText(it)) }
         Text(rule.about(), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
         RuleWords(rule.editor, enabled = !busy)
         Row(Modifier.fillMaxWidth()) {

@@ -143,6 +143,11 @@ class CardRulesUiTest {
         onNodeWithText("Save and allow").performClick()
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("This always asks.", substring = true).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Always allow this?").assertExists()
+        // Said once: the card under the editor does not repeat it.
+        onNodeWithText("This always asks.", substring = true).assertExists()
+        // It is about these words, so it goes once they change.
+        field.performTextReplacement("Always allow pnpm test, please")
+        onNodeWithText("This always asks.", substring = true).assertDoesNotExist()
         // It can be tried again, and closing the editor leaves the card as it was.
         onNodeWithText("Save and allow").assertIsEnabled().performClick()
         waitForSaves(2)
