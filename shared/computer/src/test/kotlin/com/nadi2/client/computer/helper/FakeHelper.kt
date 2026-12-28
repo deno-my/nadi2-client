@@ -2,8 +2,10 @@ package com.nadi2.client.computer.helper
 
 import java.nio.file.Path
 import kotlin.io.path.appendText
+import kotlin.io.path.readText
 import kotlin.system.exitProcess
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -21,6 +23,8 @@ internal object FakeHelperMain {
             exitProcess(3)
         }
         if (behaviour == "silent") Thread.sleep(60_000)
+        // It is told the answer it had when it started, as macOS does.
+        val denied = behaviour == "denied" || behaviour == "learns" && log.readText().isEmpty()
         var held: Long? = null
         while (true) {
             val line = readlnOrNull() ?: break
@@ -43,11 +47,21 @@ internal object FakeHelperMain {
                 "hotkey" -> exitProcess(9)
                 "scroll" -> println("not an answer: secret")
                 "press" -> error(id, request.name())
+                "front" -> if (denied) error(id, "no_permission") else ok(id, """{"remembered":true}""")
+                "point" -> point(id, request.getValue("params").jsonObject)
                 else -> ok(id, if (method == "controls") """{"revision":"secret"}""" else "{}")
             }
         }
         log.appendText("closed\n")
         if (behaviour == "stubborn") Thread.sleep(60_000)
+    }
+
+    /** The place says what is there: a row, nothing that is understood, no answer at all, or one of [POINT_CODES]. */
+    private fun point(id: Long, params: JsonObject) = when (val x = params.getValue("x").jsonPrimitive.double.toInt()) {
+        -1 -> ok(id, ROW)
+        -2 -> ok(id, """{"window":1,"title":"secret"}""")
+        -3 -> Unit
+        else -> error(id, POINT_CODES[x])
     }
 
     /** The control's name is the code to answer with. */
@@ -56,6 +70,12 @@ internal object FakeHelperMain {
     private fun ok(id: Long, result: String) = println("""{"v":1,"id":$id,"ok":$result}""")
 
     private fun error(id: Long, code: String) = println("""{"v":1,"id":$id,"error":{"code":"$code","message":"why"}}""")
+
+    val POINT_CODES = listOf("protected", "private", "secret", "own_window", "locked", "no_permission", "ambiguous", "failed", "not_found", "bad_request")
+
+    private const val ROW = """{"window":1,"pid":100,"app":"Safari","title":"Costs","bounds":[0,0,900,700],"elements":[""" +
+        """{"role":"AXStaticText","name":"Rent","value":"","description":"","bounds":null},{"role":"AXRow","name":"","value":"RM 3,500","description":"d","bounds":[-5,2,3,4]}],""" +
+        """"page":{"title":"Shop","url":"https://example.com"}}"""
 
     private const val WINDOWS = """{"windows":[""" +
         """{"window":12,"pid":100,"started_ms":1700000000000,"app":"Notes","title":"","bounds":[1,2,3,4],"belongs_as":"menu"},""" +
