@@ -294,8 +294,8 @@ internal fun PageContent(host: PageHost, modifier: Modifier = Modifier) {
 /** The page with all it can do here, or only as it was drawn where it cannot be answered. */
 @Composable
 private fun TalkingPage(host: PageHost, page: SavedPage, web: DrawnPage?) {
-    // Not one kept from a page that has been closed.
-    val talk = host.talk?.takeIf { it.page === page }
+    // Not one kept from a page that has been closed. One that loaded again unchanged may still be the former object here.
+    val talk = host.talk?.takeIf { it.page == page }
     val quote = stringResource(Res.string.page_quote).takeIf { host.messageBox != null && talk?.request?.shared == false }
     val comment = stringResource(Res.string.page_comment)
     val touch = !Nadi2Theme.isDesktop

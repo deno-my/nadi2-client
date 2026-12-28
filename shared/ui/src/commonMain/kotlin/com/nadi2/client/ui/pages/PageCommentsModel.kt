@@ -27,6 +27,18 @@ internal enum class CommentProblem { READ, SEND, RESOLVE, ASK, DRAFT }
 /** A bot's draft being looked at, in place of the page. */
 internal class ShownDraft(val requestId: String, val draft: PageDraft)
 
+/** The comment being written on a page. It outlives a page that loads again, which starts its comments over. */
+@Stable
+internal class WrittenComment {
+    val text = TextFieldState()
+    val sectionName = TextFieldState()
+    var passage: PagePassage? by mutableStateOf(null)
+    var picked: PageSection? by mutableStateOf(null)
+
+    /** What was sent last without an answer, and its id. */
+    var submission: Pair<Pair<PageSection, String>, String>? = null
+}
+
 /** The comments on one open page. */
 @Stable
 internal class PageCommentsModel(
@@ -39,6 +51,7 @@ internal class PageCommentsModel(
     private val askSections: () -> Unit,
     private val onPublished: () -> Unit,
     private val onNotice: (PageNotice) -> Unit,
+    private val written: WrittenComment = WrittenComment(),
 ) {
     /** The newest last; null until read. */
     var items: List<PageComment>? by mutableStateOf(null)
@@ -59,22 +72,22 @@ internal class PageCommentsModel(
     var draft: ShownDraft? by mutableStateOf(null)
         private set
 
-    val text = TextFieldState()
+    val text: TextFieldState get() = written.text
 
     /** The words in the page the next comment is about, which bring their section with them. */
-    var passage: PagePassage? by mutableStateOf(null)
+    var passage: PagePassage? by written::passage
         private set
 
     /** The page's sections, one of which is chosen for a comment on no words in particular. */
     var sections: List<PageSection> by mutableStateOf(emptyList())
     val choices: List<SectionChoice> get() = sectionChoices(sections)
-    private var picked: PageSection? by mutableStateOf(null)
+    private var picked: PageSection? by written::picked
 
     /** The chosen section, while the page still has it. */
     val chosen: SectionChoice? get() = choices.firstOrNull { it.section == picked }
 
     /** What the person calls the section, on a page that names none. */
-    val sectionName = TextFieldState()
+    val sectionName: TextFieldState get() = written.sectionName
 
     /** Where the next comment goes; null until that is known. */
     private val section: PageSection?
@@ -85,7 +98,7 @@ internal class PageCommentsModel(
     /** How many comments wait. */
     val waiting: Int get() = items?.count { !it.resolved } ?: knownCount ?: 0
 
-    private var submission: Pair<Pair<PageSection, String>, String>? = null
+    private var submission by written::submission
     private var watching: Job? = null
     private var reading: Job? = null
 
