@@ -130,7 +130,7 @@ internal fun menuActions(
     add(MenuAction(stringResource(Res.string.command_new_bot), Nadi2Icons.Plus, run = onNewBot))
     onNewSection?.let { add(MenuAction(stringResource(Res.string.command_new_section), Nadi2Icons.FolderPlus, run = it)) }
     onNewSpace?.let { add(MenuAction(stringResource(Res.string.command_new_space), Nadi2Icons.Lock, run = it)) }
-    add(MenuAction(stringResource(Res.string.command_connect), Nadi2Icons.Plug) { onApps(AppsTab.ALL) })
+    add(MenuAction(stringResource(Res.string.command_connect), Nadi2Icons.Blocks) { onApps(AppsTab.ALL) })
     onTemplates?.let { add(MenuAction(stringResource(Res.string.command_templates), Nadi2Icons.LayoutTemplate, run = it)) }
     add(MenuAction(stringResource(Res.string.command_shortcuts), Nadi2Icons.Keyboard, run = onShortcuts))
     add(MenuAction(stringResource(Res.string.command_skills), Nadi2Icons.BookOpen) { onApps(AppsTab.SKILLS) })

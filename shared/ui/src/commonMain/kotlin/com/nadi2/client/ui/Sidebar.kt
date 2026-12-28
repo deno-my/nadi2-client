@@ -99,7 +99,7 @@ val RailTopItems: List<RailItem> = listOf(
 
 /** The icon bar's bottom group, above the profile avatar. */
 val RailBottomItems: List<RailItem> = listOf(
-    RailItem(Destination.CONNECT, Res.string.rail_connect, Nadi2Icons.Plug),
+    RailItem(Destination.CONNECT, Res.string.rail_connect, Nadi2Icons.Blocks),
     RailItem(Destination.SETTINGS, Res.string.settings_title, Nadi2Icons.Settings),
 )
 

@@ -118,6 +118,11 @@ class AppRailTest {
     }
 
     @Test
+    fun appConnectHasTheSameIconOnAComputerAndAPhone() {
+        assertEquals(PhoneSettingsRow.APP_CONNECT.icon, Destination.CONNECT.railIcon)
+    }
+
+    @Test
     fun onlyBotsBoardsUsageAndSettingsHaveASecondSidebar() {
         assertEquals(setOf(Destination.CHATS, Destination.BOARDS, Destination.USAGE, Destination.SETTINGS), Destination.entries.filter { it.hasSecondSidebar }.toSet())
         Destination.entries.forEach { assertEquals(it.hasSecondSidebar, secondSidebarWidth(it) > 0.dp, it.name) }
