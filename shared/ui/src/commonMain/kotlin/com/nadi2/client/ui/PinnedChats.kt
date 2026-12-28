@@ -118,6 +118,7 @@ private fun PinnedChat(row: ChatRow, selected: Boolean, avatar: Dp, width: Dp, m
             .padding(vertical = if (desktop) Nadi2Spacing.sm else Nadi2Spacing.xs),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // A dot for a bot that needs the person goes on the picture's top right, once its look is approved (NeedsYouPartBShots).
         HoverFollow(pointer) { ChatAvatar(row, avatar, working = row.working) }
         Spacer(Modifier.height(if (desktop) 6.dp else Nadi2Spacing.sm))
         Row(Modifier.padding(horizontal = Nadi2Spacing.xxs), verticalAlignment = Alignment.CenterVertically) {

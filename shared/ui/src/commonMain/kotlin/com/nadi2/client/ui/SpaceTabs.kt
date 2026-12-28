@@ -189,6 +189,7 @@ private fun SpaceTab(title: String, icon: ImageVector, unread: Int, selected: Bo
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                // A dot for a Space with something that needs the person goes here, before the count, once its look is approved (NeedsYouPartBShots).
                 if (unread > 0) CountBadge(unread)
             }
             if (selected) {
