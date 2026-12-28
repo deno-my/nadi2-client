@@ -96,8 +96,9 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * A request for a login, an API key or a one-time code. A login opens its form ([onOpenLogin]); the
- * others are typed right in the card. [onSend] gets the value once, and the field is emptied then.
+ * A request for a login, a key, a one-time code or a value for commands. A login opens its form
+ * ([onOpenLogin]); the others are typed right in the card. [onSend] gets the value once, and the field
+ * is emptied then.
  */
 @Composable
 fun SecretCard(
@@ -152,7 +153,7 @@ private fun SecretInput(card: MessagePart.Secret, sent: CardSend?, onSend: (Stri
     val ready = !busy && if (code) isOneTimeCode(value.text.toString()) else value.text.isNotBlank()
     val send = {
         if (ready) {
-            val typed = value.oneLine()
+            val typed = if (card.kind == SecretKind.COMMAND) value.asPasted() else value.oneLine()
             value.forget()
             onSend(typed)
         }
@@ -162,11 +163,21 @@ private fun SecretInput(card: MessagePart.Secret, sent: CardSend?, onSend: (Stri
         when (card.kind) {
             SecretKind.API_KEY -> Res.string.secret_api_key
             SecretKind.PASSWORD -> Res.string.secret_password
+            SecretKind.COMMAND -> Res.string.vault_value
             else -> Res.string.secret_code
         },
     )
-    SecretField(value, label, hidden = true, enabled = !busy, maxLength = SECRET_VALUE_MAX, placeholder = label, onSubmit = send)
-    LockNote(stringResource(if (code) Res.string.secret_code_note else Res.string.secret_key_note))
+    SecretField(value, label, hidden = true, enabled = !busy, maxLength = SECRET_VALUE_MAX, onSubmit = send)
+    LockNote(
+        stringResource(
+            when (card.kind) {
+                SecretKind.CODE -> Res.string.secret_code_note
+                // The bot's own commands can read it, so it is not said to stay hidden.
+                SecretKind.COMMAND -> Res.string.secret_login_note
+                else -> Res.string.secret_key_note
+            },
+        ),
+    )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
         CardButton(stringResource(if (code) Res.string.secret_continue else Res.string.secret_save), ButtonVariant.PRIMARY, enabled = ready, onClick = send)
         CardButton(stringResource(Res.string.card_dismiss), ButtonVariant.GHOST, enabled = !busy) {
@@ -355,7 +366,6 @@ private fun SecretField(
     enabled: Boolean,
     maxLength: Int,
     modifier: Modifier = Modifier,
-    placeholder: String = "",
     last: Boolean = true,
     onSubmit: () -> Unit,
 ) {
@@ -405,7 +415,6 @@ private fun SecretField(
             .alpha(if (enabled) 1f else 0.6f),
         contentAlignment = Alignment.CenterStart,
     ) {
-        if (state.text.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = colors.faintForeground, style = Nadi2Theme.type.body, maxLines = 1)
         if (hidden) {
             BasicSecureTextField(
                 state, input, enabled = enabled, inputTransformation = limit,
@@ -440,6 +449,9 @@ private fun TextFieldState.forget() {
     clearText()
     undoState.clearHistory()
 }
+
+/** The value as pasted, each line ending in LF. The field keeps the breaks, and draws a dot for each. */
+private fun TextFieldState.asPasted(): String = text.toString().replace("\r\n", "\n").replace('\r', '\n')
 
 /** A pasted value without its line breaks, which a one-line field cannot show. */
 private fun TextFieldState.oneLine(): String = text.filterNot { it == '\n' || it == '\r' }.toString()

@@ -109,8 +109,8 @@ sealed interface MessagePart {
     ) : MessagePart
 
     /**
-     * A request for a login, an API key or a one-time code. What is typed goes only to the server's
-     * answer route: the chat and this app keep no copy.
+     * A request for a login, an API key, a one-time code or a value for commands. What is typed goes
+     * only to the server's answer route: the chat and this app keep no copy.
      */
     data class Secret(
         val kind: SecretKind,

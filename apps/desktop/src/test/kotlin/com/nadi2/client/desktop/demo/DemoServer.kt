@@ -8,6 +8,7 @@ import com.nadi2.client.desktop.screenshots.FIRST_QUESTION
 import com.nadi2.client.desktop.screenshots.LONG_CHAT
 import com.nadi2.client.desktop.screenshots.LONG_QUESTION
 import com.nadi2.client.desktop.screenshots.RICH_CHAT
+import com.nadi2.client.desktop.screenshots.SECRET_SCREENS
 import com.nadi2.client.desktop.screenshots.TWO_BOTS
 import com.nadi2.client.desktop.screenshots.TWO_BOTS_PICTURE
 import com.sun.net.httpserver.HttpExchange
@@ -35,6 +36,7 @@ import java.util.concurrent.Executors
  *
  * `plan` is `paid`, `trial`, `free`, `ended` or `member` (who does not manage billing), each with credit, and
  * `thread=long` opens every chat with more than fits the screen and `thread=cards` with a long question and a permission that wait, and `thread=rich` with a table, pictures, a chart and other wide things, until `thread=usual`.
+ * `thread=command`, `apikey`, `login-card` or `code` ends every chat with that request; the value sent is not kept or printed, only how long it was.
  *
  * `peers=none` leaves what two bots said to each other empty `peers=fail` refuses it and `peers=slow` takes a minute, until `peers=usual`.
  * `peers=picture` opens every chat with a line to Researcher, who answered with a picture, until `peers=usual&thread=usual`.
@@ -92,7 +94,7 @@ private fun change(fake: FakeNadi2Server, exchange: HttpExchange) {
     flag("firstBotFails") { fake.account.firstBotFails = it }
     asked["plan"]?.let { fake.account.planWithCredit = FakeCredit.planIn(it) }
     asked["thread"]?.let {
-        fake.thread = if (it == "long") LONG_CHAT else if (it == "cards") LONG_QUESTION.json() else if (it == "rich") RICH_CHAT.json() else null
+        fake.thread = if (it == "long") LONG_CHAT else if (it == "cards") LONG_QUESTION.json() else if (it == "rich") RICH_CHAT.json() else SECRET_SCREENS[it]?.json()
         fake.oneThread = fake.thread != null
     }
     asked["peers"]?.let {

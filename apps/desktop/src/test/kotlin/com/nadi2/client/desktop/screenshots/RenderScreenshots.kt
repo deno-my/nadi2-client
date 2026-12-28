@@ -824,6 +824,7 @@ fun main(args: Array<String>) {
                         }
                         "apikey" -> scene.typeInto("API key", "x".repeat(if (phone) 24 else 32))
                         "code" -> scene.typeInto("Code", "x".repeat(6))
+                        "command-lines" -> scene.typeInto("Value", "-----BEGIN KEY-----\nmade up\n-----END KEY-----\n")
                     }
                 }) { Home(HomeStart(chatWithBot = bot.id)) }
             }
