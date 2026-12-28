@@ -140,6 +140,37 @@ class SecretCardTest {
     @Test
     fun aCommandValueKeepsItsLinesOnAPhone() = aCommandValue(Nadi2FormFactor.TOUCH)
 
+    /** What a command card sends when [text] is pasted into it. */
+    private fun sentAfterPasting(text: String): String {
+        val calls = mutableListOf<String>()
+        runComposeUiTest {
+            show {
+                CompositionLocalProvider(LocalClipboard provides holding(text)) {
+                    SecretCard(command, CardAccess.OPEN, null, {}, { calls += it }, {})
+                }
+            }
+            field("Value").performSemanticsAction(SemanticsActions.PasteText)
+            waitUntil { shown("Value").isNotEmpty() }
+            onNodeWithText("Save").performClick()
+        }
+        return calls.single()
+    }
+
+    @Test
+    fun aTokenIsSentWithoutTheLfAfterIt() {
+        assertEquals("typed-token", sentAfterPasting("typed-token\n"))
+        assertEquals(" typed token ", sentAfterPasting(" typed token \n\n"))
+    }
+
+    @Test
+    fun aTokenIsSentWithoutTheCrlfAfterIt() = assertEquals("typed-token", sentAfterPasting("typed-token\r\n"))
+
+    @Test
+    fun aKeyOfSeveralLinesKeepsItsLastLineBreak() {
+        assertEquals("typed-1\ntyped-2\n", sentAfterPasting("typed-1\ntyped-2\n"))
+        assertEquals("typed-1\ntyped-2\n", sentAfterPasting("typed-1\r\ntyped-2\r\n"))
+    }
+
     @Test
     fun aKeyIsStillOneLine() = runComposeUiTest {
         val calls = card(key)

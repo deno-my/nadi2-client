@@ -450,8 +450,14 @@ private fun TextFieldState.forget() {
     undoState.clearHistory()
 }
 
-/** The value as pasted, each line ending in LF. The field keeps the breaks, and draws a dot for each. */
-private fun TextFieldState.asPasted(): String = text.toString().replace("\r\n", "\n").replace('\r', '\n')
+/**
+ * The value as pasted, each line ending in LF. The field keeps the breaks, and draws a dot for each.
+ * A single line goes without the breaks around it, which a copied token often brings along.
+ */
+private fun TextFieldState.asPasted(): String {
+    val lines = text.toString().replace("\r\n", "\n").replace('\r', '\n')
+    return if ('\n' in lines.trim()) lines else oneLine()
+}
 
 /** A pasted value without its line breaks, which a one-line field cannot show. */
 private fun TextFieldState.oneLine(): String = text.filterNot { it == '\n' || it == '\r' }.toString()
