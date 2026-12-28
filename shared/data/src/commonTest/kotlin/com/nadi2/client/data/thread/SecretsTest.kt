@@ -2,10 +2,12 @@ package com.nadi2.client.data.thread
 
 import com.nadi2.client.api.Nadi2Json
 import com.nadi2.client.data.thread.FakeThreadServer.Companion.thread
+import com.nadi2.client.data.vault.VaultRules
 import io.ktor.http.HttpStatusCode
 import io.ktor.utils.io.errors.IOException
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -65,7 +67,7 @@ class SecretsTest {
         assertFalse(secret("""$login,"status":"answered","answer":"","remembered":false}""").remembered)
     }
 
-    /** Every kind the server sends, and one it may send later. Null is a plain line with the title: this app has no form for it yet. */
+    /** Every kind the server sends, and one it may send later. */
     @Test
     fun howEachKindOfRequestShows() {
         fun credential(auth: String, origin: String = "", purpose: String = "api_key") =
@@ -81,8 +83,8 @@ class SecretsTest {
             "$code}" to SecretKind.CODE,
             credential("""{"type":"command"}""") to SecretKind.COMMAND,
             credential("""{"type":"command"}""", purpose = "password") to SecretKind.COMMAND,
-            credential("""{"type":"card"}""") to null,
-            credential("""{"type":"contact"}""") to null,
+            credential("""{"type":"card"}""", purpose = "password") to SecretKind.CARD,
+            credential("""{"type":"contact"}""", site, "otp") to SecretKind.CONTACT,
             // A type newer than this app goes by its purpose.
             credential("""{"type":"passport"}""", site) to SecretKind.API_KEY,
             credential("""{"type":"passport"}""", site, "password") to SecretKind.PASSWORD,
@@ -90,10 +92,12 @@ class SecretsTest {
         )
         for ((json, kind) in kinds) {
             val part = ChatMessage.partOf(Nadi2Json.parseToJsonElement(json))
-            if (kind == null) assertEquals(MessagePart.Notice("Asked"), part, json) else assertEquals(kind, assertIs<MessagePart.Secret>(part, json).kind, json)
+            assertEquals(kind, assertIs<MessagePart.Secret>(part, json).kind, json)
         }
-        assertEquals(SecretKind.entries.toSet(), kinds.mapNotNull { it.second }.toSet())
-        assertEquals(null, secret(credential("""{"type":"command"}""")).site)
+        assertEquals(SecretKind.entries.toSet(), kinds.map { it.second }.toSet())
+        for (type in listOf("command", "card", "contact")) assertEquals(null, secret(credential("""{"type":"$type"}""", site)).site)
+        // Without a type it stays a plain line with the title.
+        assertEquals(MessagePart.Notice("Asked"), ChatMessage.partOf(Nadi2Json.parseToJsonElement("""{"kind":"ask","text":"Asked","input":"secret","credential":{"name":"x"}}""")))
     }
 
     @Test
@@ -104,6 +108,23 @@ class SecretsTest {
         assertTrue(store.answerSecret("m1", "$typed\nline 2\n"))
         assertEquals("""{"botId":"b1","runId":"r1","messageId":"m1","answer":"$typed\nline 2\n"}""", server.answer())
         assertFalse(typed in store.state.value.toString())
+    }
+
+    @Test
+    fun aCardAndAContactAreSentAsTheVaultsValue() = runTest {
+        val number = "4242424242424242"
+        val values = mapOf("card" to VaultRules.cardValue(number, "08/30", "123", "Aina Rahman", null)!!, "contact" to VaultRules.contactValue(mapOf("name" to "Aina Rahman"))!!)
+        for ((type, value) in values) {
+            val asked = """{"kind":"ask","text":"Asked","input":"secret","purpose":"password","credential":{"name":"x","origin":"","auth":{"type":"$type"}}"""
+            val (server, store) = waiting("$asked}")
+            store.load()
+            assertTrue(store.state.value.needingYou.isNotEmpty())
+            assertTrue(store.answerSecret("m1", value))
+            assertEquals("""{"botId":"b1","runId":"r1","messageId":"m1","answer":${JsonPrimitive(value)}}""", server.answer())
+            assertFalse("Aina" in store.state.value.toString() || number in store.state.value.toString())
+            val ended = secret("""$asked,"status":"answered","answer":"","dismissed":true}""")
+            assertTrue(ended.answered && ended.dismissed)
+        }
     }
 
     @Test

@@ -86,7 +86,7 @@
     <string name="secret_vault">Save to Vault</string>
     <string name="secret_vault_note">Your bots can sign in again without asking.</string>
     <string name="secret_login_note">What you type is never put in the chat.</string>
-    <string name="secret_key_note">Stays hidden and is never put in the chat.</string>
+    <string name="secret_key_note">The bot never sees what you type.</string>
     <string name="secret_code_note">Used once and never saved.</string>
     <string name="secret_code_only">Only enter a code %1$s sent you.</string>
     <string name="secret_dismiss_request">Dismiss request</string>

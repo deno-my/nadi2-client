@@ -35,7 +35,7 @@ data class WaitingCard(
 ) {
     val id: String get() = message.id
 
-    /** Null for a card this version does not know, such as one for a payment. Only its chat says more. */
+    /** Null for a card this version does not know. Only its chat says more. */
     val card: MessagePart? get() = message.parts.firstOrNull { it.isCard }
 
     /**

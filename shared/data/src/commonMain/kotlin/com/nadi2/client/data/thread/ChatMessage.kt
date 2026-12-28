@@ -113,7 +113,7 @@ sealed interface MessagePart {
     ) : MessagePart
 
     /**
-     * A request for a login, an API key, a one-time code or a value for commands. What is typed goes
+     * A request for a login, a key, a one-time code, a payment card or a contact. What is typed goes
      * only to the server's answer route: the chat and this app keep no copy.
      */
     data class Secret(
@@ -121,7 +121,7 @@ sealed interface MessagePart {
         val text: String,
         /** The site it is for, such as `https://api.example.com`. */
         val origin: String? = null,
-        /** What a login asks for; empty for the other kinds, which are one masked value. */
+        /** What a login asks for; empty for the other kinds. */
         val fields: List<LoginField> = emptyList(),
         /** The bot's own words about a code, such as where it was sent. */
         val detail: String? = null,

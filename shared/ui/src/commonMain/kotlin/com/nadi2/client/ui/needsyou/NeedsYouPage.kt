@@ -47,6 +47,8 @@ import com.nadi2.client.ui.cards.CardTools
 import com.nadi2.client.ui.cards.LocalCardHost
 import com.nadi2.client.ui.cards.LocalCardTools
 import com.nadi2.client.ui.cards.MessageCards
+import com.nadi2.client.ui.cards.icon
+import com.nadi2.client.ui.cards.vaultKind
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
@@ -75,6 +77,7 @@ import com.nadi2.client.ui.resources.needs_you_open
 import com.nadi2.client.ui.resources.needs_you_over
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.vault.label
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.delay
@@ -124,7 +127,7 @@ internal fun NeedsYouPane(
         onDismiss = { id -> scope.launch { store.dismiss(id) } },
         onChoose = { _, _ -> }, onDismissChoice = { }, onConnectApp = { _, _ -> },
         onToolAnswer = { id, values -> scope.launch { store.answerTool(id, values) } },
-        onSecret = { _, _ -> }, onOpenLogin = { },
+        onSecret = { _, _ -> }, onOpenForm = { },
         forms = needs.forms, drafts = needs.drafts, savedRule = state.savedRules::get, takesOwnWords = false,
     )
     val rules = if (canWriteRules) needs.rulesIn(spaceId) else null
@@ -199,14 +202,14 @@ private fun OnlyInChat(waiting: WaitingCard, onOpen: () -> Unit) {
     val computer = card is MessagePart.Computer
     CardShell(
         icon = when (card) {
-            is MessagePart.Secret -> Nadi2Icons.KeyRound
+            is MessagePart.Secret -> card.kind.icon
             is MessagePart.Computer -> Nadi2Icons.Monitor
             is MessagePart.Ask -> Nadi2Icons.CircleQuestionMark
             else -> Nadi2Icons.Hand
         },
         title = if (computer) stringResource(Res.string.computer_needs_you) else asked.subject().ifBlank { stringResource(Res.string.needs_you) },
         sub = when (card) {
-            is MessagePart.Secret -> card.origin.orEmpty()
+            is MessagePart.Secret -> card.kind.vaultKind?.let { stringResource(it.label) } ?: card.origin.orEmpty()
             is MessagePart.Computer -> stringResource(Res.string.computer_title)
             is MessagePart.Ask -> card.detail?.takeIf { !card.detailIsCode }.orEmpty()
             else -> ""

@@ -1247,7 +1247,7 @@ class ThreadStore(
         api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, answer = "", dismiss = true))
     }
 
-    /** Sends the key, password or code a card asked for. Returns whether the server took it. */
+    /** Sends the key, password, code, payment card or contact a card asked for. Returns whether the server took it. */
     suspend fun answerSecret(messageId: String, value: String): Boolean = sendAnswer(messageId, "", secret = true) { runId ->
         api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, value))
     }

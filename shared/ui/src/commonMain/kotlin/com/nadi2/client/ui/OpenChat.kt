@@ -56,6 +56,7 @@ import com.nadi2.client.data.thread.SlashAction
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.ThreadStores
 import com.nadi2.client.data.thread.sideChatStart
+import com.nadi2.client.data.vault.savedContacts
 import com.nadi2.client.data.voice.MicrophoneTurn
 import com.nadi2.client.data.voice.MicrophoneUser
 import com.nadi2.client.data.voice.VoiceApi
@@ -356,6 +357,7 @@ internal fun OpenChat(
                                 onVoiceSettings = LocalOpenVoiceSettings.current,
                                 sideChats = sideChats,
                                 onConnectApp = { message, card -> appCards?.connect(card.appId, message.botId ?: row.target.botId, message.id) },
+                                billingContacts = { savedContacts(session.appTransport { row.spaceId }) },
                             )
                         }
                     }
@@ -459,6 +461,7 @@ private fun SideChatPane(
         onOpenBot = onOpenBot, knownBots = knownBots, onAddCredit = onAddCredit, onResubscribe = onResubscribe,
         onChooseModel = chooseModel, onConnectModel = onConnectModel, offers = offers, cards = cards, readAloud = rememberReadAloud(session, routes, scope, row, open.id), dictation = rememberDictation(session, routes, scope, row), onVoiceSettings = LocalOpenVoiceSettings.current, sidePane = SidePane(host::close, open.id),
         jumpRequest = jump?.messageId, jumpToCard = true, onJumpHandled = onJumpHandled,
+        billingContacts = { savedContacts(session.appTransport { row.spaceId }) },
     )
 }
 

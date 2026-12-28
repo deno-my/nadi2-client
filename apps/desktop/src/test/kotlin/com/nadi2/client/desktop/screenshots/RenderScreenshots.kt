@@ -851,6 +851,7 @@ fun main(args: Array<String>) {
                             scene.typeInto("Username", "aina@example.com")
                             scene.typeInto("Password", "x".repeat(12))
                         }
+                        "payment-card-form", "contact-form" -> scene.press("Continue")
                         "apikey" -> scene.typeInto("API key", "x".repeat(if (phone) 24 else 32))
                         "code" -> scene.typeInto("Code", "x".repeat(6))
                         "command-lines" -> scene.typeInto("Value", "-----BEGIN KEY-----\nmade up\n-----END KEY-----\n")

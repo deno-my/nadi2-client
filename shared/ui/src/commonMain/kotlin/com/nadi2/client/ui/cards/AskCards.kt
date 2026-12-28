@@ -95,7 +95,8 @@ class CardHost(
     val onConnectApp: (message: ChatMessage, card: MessagePart.AppConnect) -> Unit,
     val onToolAnswer: (messageId: String, values: JsonObject?) -> Unit,
     val onSecret: (messageId: String, value: String) -> Unit,
-    val onOpenLogin: (messageId: String) -> Unit,
+    /** Opens the form of a login, a payment card or a contact. */
+    val onOpenForm: (messageId: String) -> Unit,
     /** What is filled in so far, kept while a card is scrolled out of view. */
     val forms: MutableMap<String, ToolFormState>,
     val drafts: MutableMap<String, DraftFormState>,
@@ -144,7 +145,7 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
                 )
                 is MessagePart.Secret -> SecretCard(
                     card, access, sent,
-                    onOpenLogin = { host?.onOpenLogin?.invoke(message.id) },
+                    onOpenForm = { host?.onOpenForm?.invoke(message.id) },
                     onSend = { host?.onSecret?.invoke(message.id, it) },
                     onDismiss = { host?.onDismiss?.invoke(message.id) },
                 )

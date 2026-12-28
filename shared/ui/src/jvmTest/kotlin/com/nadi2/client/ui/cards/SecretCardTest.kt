@@ -191,6 +191,20 @@ class SecretCardTest {
         }
     }
 
+    /** A bot can see a login's username, so only a key, a password and a value for commands say that it sees nothing. */
+    @Test
+    fun theNoteSaysWhoSeesWhatIsTyped() = runComposeUiTest {
+        var card by mutableStateOf(key)
+        show { SecretCard(card, CardAccess.OPEN, null, {}, {}, {}) }
+        for (asked in listOf(key, key.copy(kind = SecretKind.PASSWORD), command)) {
+            card = asked
+            onNodeWithText("The bot never sees what you type.").assertExists()
+        }
+        card = code
+        onNodeWithText("Used once and never saved.").assertExists()
+        onNodeWithText("The bot never sees what you type.").assertDoesNotExist()
+    }
+
     @Test
     fun aCodeHasToLookLikeOne() = runComposeUiTest {
         val calls = card(code)
@@ -220,6 +234,7 @@ class SecretCardTest {
             if (form == Nadi2FormFactor.DESKTOP) LoginFormCard(login, typed, state, onSend, {}, {}) else LoginFormSheet(login, typed, state, onSend, {}, {})
         }
         onNodeWithText("Save").assertIsNotEnabled()
+        onNodeWithText("What you type is never put in the chat.").assertExists()
         // The label is above the field, once, and the field itself is blank.
         for (label in listOf("Username", "Password")) {
             onNodeWithText(label).assertExists()
