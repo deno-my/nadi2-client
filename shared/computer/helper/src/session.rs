@@ -18,10 +18,11 @@ use serde_json::{Value, json};
 
 use crate::belonging::{Kind, Related};
 use crate::crop::cut;
-use crate::desktop::{Answer, Bounds, Desktop, Window, failed};
+use crate::desktop::{Answer, Bounds, Desktop, Height, Window, failed};
+use crate::point;
 use crate::protocol::{
-    Call, Click, Code, Controls, Explain, Fill, Hotkey, Open, Pick, Press, Refusal, Screenshot,
-    Scroll, Seen, Type, VERSION,
+    Call, Click, Code, Controls, Explain, Fill, Hotkey, Open, Pick, Point, Press, Refusal,
+    Screenshot, Scroll, Seen, Type, VERSION,
 };
 
 const TREES_KEPT: usize = 8;
@@ -37,6 +38,8 @@ const MENU_PAUSE: Duration = Duration::from_millis(40);
 const PIECE_UNITS: usize = 20;
 const MAX_TEXT: usize = 100_000;
 const MAX_SCROLL: i32 = 100;
+/// No screen is this far away, in points.
+const FARTHEST: f64 = 1_000_000.0;
 
 /// Tells a running action to stop: the number has moved on since the action was asked for.
 #[derive(Clone)]
@@ -145,6 +148,7 @@ impl<D: Desktop> Session<D> {
             Call::Scroll(ask) => self.scroll(ask, stop),
             Call::Type(ask) => self.type_text(ask, stop),
             Call::Hotkey(ask) => self.hotkey(ask, stop),
+            Call::Point(ask) => self.point(ask),
             Call::Cancel => {
                 self.release();
                 Ok(json!({}))
@@ -447,6 +451,87 @@ impl<D: Desktop> Session<D> {
         self.check(Place::Keyboard, stop)?;
         self.desktop.hotkey(&ask.keys)?;
         Ok(json!({}))
+    }
+
+    /// What is under the pointer, for the app to outline and to ask about. The order of the checks counts:
+    /// what a private window or a password field says is not even read.
+    fn point(&mut self, ask: &Point) -> Answer<Value> {
+        self.need_unlocked()?;
+        self.need_accessibility()?;
+        let usable = |at: f64| at.is_finite() && at.abs() < FARTHEST;
+        if !usable(ask.x) || !usable(ask.y) {
+            let message = "The place is not usable";
+            return Err(Refusal::new(Code::BadRequest, message));
+        }
+        let (x, y) = (ask.x.floor() as i32, ask.y.floor() as i32);
+        let window = self.under_layers(x, y, &ask.layers)?;
+        point::refuse_private_app(&self.desktop.names(window.pid))?;
+        point::refuse_private_title(&window.title)?;
+
+        let found = self.desktop.find(&window, x, y)?;
+        let (title, described) = match found {
+            Some(found) => {
+                point::refuse_private_title(&found.title)?;
+                point::refuse_secure(&found)?;
+                (found.title, point::allowed(self.desktop.describe()?)?)
+            }
+            // Without Screen Recording the system leaves the title out, and the window could be private.
+            None if !self.desktop.permissions().screen_recording => {
+                let message = "The app does not say what is there";
+                return Err(Refusal::new(Code::Failed, message));
+            }
+            None => Default::default(),
+        };
+        let title = if title.is_empty() {
+            &window.title
+        } else {
+            &title
+        };
+        Ok(json!({
+            "window": window.id,
+            "pid": window.pid,
+            "app": point::title(&window.app)?,
+            "title": point::title(title)?,
+            "bounds": window.bounds.as_array(),
+            "elements": described.elements,
+            "page": described.page,
+        }))
+    }
+
+    /// The window a person sees at a place, below the app's own `layers`.
+    fn under_layers(&self, x: i32, y: i32, layers: &[u32]) -> Answer<Window> {
+        let own = self.desktop.own_app();
+        for window in self.desktop.windows()? {
+            let is_layer = window.pid == own && layers.contains(&window.id);
+            if is_layer
+                || window.invisible
+                || window.height == Height::Pointer
+                || !window.bounds.contains(x, y)
+            {
+                continue;
+            }
+            if window.pid == own {
+                let message = "One of the app's own windows is there";
+                return Err(Refusal::new(Code::OwnWindow, message));
+            }
+            if window.height == Height::Above {
+                if !self.desktop.covers(&window, x, y) {
+                    continue;
+                }
+                let message = "Something is over the windows at that place";
+                return Err(Refusal::new(Code::Ambiguous, message));
+            }
+            return Ok(window);
+        }
+        let message = "There is no window at that place";
+        Err(Refusal::new(Code::NotFound, message))
+    }
+
+    fn need_unlocked(&self) -> Answer<()> {
+        if self.desktop.locked() {
+            return Err(Refusal::new(Code::Locked, "The screen is locked"));
+        }
+        Ok(())
     }
 
     fn opened(&self, number: u64) -> Answer<&Target> {

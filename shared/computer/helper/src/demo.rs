@@ -11,13 +11,16 @@ use axp_cu::{
 use crate::belonging::{
     self, Fit, Listed, Middle, Own, OwnWindows, Shown, fit, not_on_screen, of_the_process,
 };
-use crate::desktop::{Answer, Bounds, Desktop, Focus, Permissions, Window};
+use crate::desktop::{Answer, Bounds, Desktop, Focus, Height, Permissions, Window};
+use crate::point::{Described, Element, Found, Page, is_secure};
 use crate::protocol::{Code, Refusal};
 
 pub const TARGET: u32 = 11;
 pub const DECOY: u32 = 22;
 pub const APP: i32 = 100;
 pub const OTHER_APP: i32 = 200;
+/// The app that started the helper.
+pub const OWN_APP: i32 = 300;
 pub const STARTED: u64 = 1_700_000_000_000;
 
 type Change = Box<dyn FnOnce(&mut State) + Send>;
@@ -41,6 +44,17 @@ pub struct State {
     pub cursor: (i32, i32),
     pub nodes: Vec<(u32, A11yNode)>,
     pub colour: u8,
+    pub locked: bool,
+    pub names: Vec<(i32, Vec<String>)>,
+    /// The windows above others that show nothing where the pointer is.
+    pub clear: Vec<u32>,
+    /// The titles Accessibility gives windows, when they are not those of the window server.
+    pub titles: Vec<(u32, String)>,
+    /// The apps that say nothing of what they show.
+    pub silent: Vec<i32>,
+    pub page: Option<Page>,
+    /// What `find` found, from the inside outwards.
+    pub found: Vec<A11yNode>,
     /// Everything that was done to it.
     pub sent: Vec<String>,
     /// Happens right after the next call of that name.
@@ -65,6 +79,7 @@ pub fn window(id: u32, pid: i32, bounds: [i32; 4]) -> Window {
         },
         invisible: false,
         system_overlay: false,
+        height: Height::Ordinary,
     }
 }
 
@@ -124,6 +139,16 @@ impl Default for Demo {
                 (DECOY, node("AXButton", "Press me", button)),
             ],
             colour: 200,
+            locked: false,
+            names: vec![
+                (APP, vec!["com.example.app".into()]),
+                (OTHER_APP, vec!["com.example.other".into()]),
+            ],
+            clear: Vec::new(),
+            titles: Vec::new(),
+            silent: Vec::new(),
+            page: None,
+            found: Vec::new(),
             sent: Vec::new(),
             after: VecDeque::new(),
         })))
@@ -353,6 +378,60 @@ impl Desktop for Demo {
 
     fn hotkey(&mut self, keys: &[String]) -> Answer<()> {
         self.sent("hotkey", format!("hotkey {}", keys.join("+")))
+    }
+
+    fn own_app(&self) -> i32 {
+        OWN_APP
+    }
+
+    fn locked(&self) -> bool {
+        self.state().locked
+    }
+
+    fn names(&self, pid: i32) -> Vec<String> {
+        let state = self.state();
+        let known = state.names.iter().find(|(p, _)| *p == pid);
+        known.map(|(_, names)| names.clone()).unwrap_or_default()
+    }
+
+    fn covers(&self, window: &Window, _x: i32, _y: i32) -> bool {
+        !self.state().clear.contains(&window.id)
+    }
+
+    fn find(&mut self, window: &Window, x: i32, y: i32) -> Answer<Option<Found>> {
+        let mut state = self.state();
+        if state.silent.contains(&window.pid) {
+            return Ok(None);
+        }
+        let mut found: Vec<A11yNode> = state
+            .nodes
+            .iter()
+            .filter(|(id, _)| *id == window.id)
+            .map(|(_, node)| node.clone())
+            .filter(|n| x >= n.x && y >= n.y && x < n.x + n.w && y < n.y + n.h)
+            .collect();
+        found.sort_by_key(|n| i64::from(n.w) * i64::from(n.h));
+        let title = state.titles.iter().find(|(id, _)| *id == window.id);
+        let title = title.map_or(window.title.clone(), |(_, title)| title.clone());
+        let secure = found.iter().any(|n| is_secure(&n.role, ""));
+        state.found = found;
+        Ok(Some(Found { title, secure }))
+    }
+
+    fn describe(&mut self) -> Answer<Described> {
+        let (elements, page) = {
+            let state = self.state();
+            let elements = state.found.iter().map(|n| Element {
+                role: n.role.clone(),
+                name: n.name.clone(),
+                value: n.text.clone(),
+                description: String::new(),
+                bounds: Some([n.x, n.y, n.w, n.h]),
+            });
+            (elements.collect(), state.page.clone())
+        };
+        self.sent("describe", "describe".into())?;
+        Ok(Described { elements, page })
     }
 
     fn release(&mut self) {

@@ -36,6 +36,16 @@ pub enum Code {
     Cancelled,
     /// It was waiting behind an action that found the window changed or the user in control.
     Dropped,
+    /// One of the app's own windows is at that place.
+    OwnWindow,
+    /// A password field.
+    Protected,
+    /// A private browser window, a password manager or a password prompt.
+    Private,
+    /// Its text looks like a password or a key.
+    Secret,
+    /// The screen is locked.
+    Locked,
     Failed,
 }
 
@@ -89,6 +99,7 @@ pub enum Call {
     Scroll(Scroll),
     Type(Type),
     Hotkey(Hotkey),
+    Point(Point),
     Cancel,
     Close,
 }
@@ -109,6 +120,7 @@ impl Call {
             Self::Scroll(_) => "scroll",
             Self::Type(_) => "type",
             Self::Hotkey(_) => "hotkey",
+            Self::Point(_) => "point",
             Self::Cancel => "cancel",
             Self::Close => "close",
         }
@@ -255,6 +267,18 @@ pub struct Hotkey {
     pub keys: Vec<String>,
 }
 
+/// What a person points at. Needs no open target and changes nothing.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Point {
+    pub x: f64,
+    pub y: f64,
+    /// The app's own clear windows over the screen, to look through. Another app's window is never looked
+    /// through, whatever its number.
+    #[serde(default)]
+    pub layers: Vec<u32>,
+}
+
 #[derive(Deserialize)]
 struct Envelope {
     v: u64,
@@ -294,6 +318,7 @@ pub fn parse(line: &[u8]) -> Result<Request, (Option<u64>, Refusal)> {
         "scroll" => read(params).map(Call::Scroll),
         "type" => read(params).map(Call::Type),
         "hotkey" => read(params).map(Call::Hotkey),
+        "point" => read(params).map(Call::Point),
         "cancel" => Ok(Call::Cancel),
         "close" => Ok(Call::Close),
         _ => return Err((Some(id), bad("There is no such method"))),

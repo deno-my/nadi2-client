@@ -3,6 +3,7 @@
 use axp_cu::{A11ySnapshot, ClickButton, RawFrame};
 
 use crate::belonging::{OwnWindows, Related};
+use crate::point::{Described, Found};
 use crate::protocol::{Code, Refusal};
 
 pub type Answer<T> = Result<T, Refusal>;
@@ -25,6 +26,18 @@ impl Bounds {
     }
 }
 
+/// How high a window is, for what a person can point at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Height {
+    /// An ordinary or floating window.
+    Ordinary,
+    /// Above those: menus, the Dock, and what other apps draw over the screen. It may show nothing at a
+    /// place inside it, so `Desktop::covers` has to say.
+    Above,
+    /// The picture of the pointer itself.
+    Pointer,
+}
+
 /// A window that is on the screen now.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Window {
@@ -39,6 +52,7 @@ pub struct Window {
     pub invisible: bool,
     /// The system's own layer over the whole screen that lets clicks through, such as the Dock's.
     pub system_overlay: bool,
+    pub height: Height,
 }
 
 /// Where typed keys go.
@@ -108,6 +122,27 @@ pub trait Desktop: Send {
     fn type_text(&mut self, text: &str) -> Answer<()>;
 
     fn hotkey(&mut self, keys: &[String]) -> Answer<()>;
+
+    /// The process that started this one: the app whose windows are ours.
+    fn own_app(&self) -> i32;
+
+    /// Also when it cannot be told.
+    fn locked(&self) -> bool;
+
+    /// Everything an app is known by, or nothing when that is not known. See `point::is_private_app`.
+    fn names(&self, pid: i32) -> Vec<String>;
+
+    /// Whether a window shows something at a place. Asked of its app and not of the system, and yes when
+    /// the app does not say.
+    fn covers(&self, window: &Window, x: i32, y: i32) -> bool;
+
+    /// The thing at a place in this window, whatever is in front of the window. Asks the window's own app:
+    /// the system would answer with our layer. None when the app does not describe what it shows there.
+    /// Remembers the thing for `describe` and reads no text but the window's title.
+    fn find(&mut self, window: &Window, x: i32, y: i32) -> Answer<Option<Found>>;
+
+    /// The texts of the thing of the last `find`, and of its parents.
+    fn describe(&mut self) -> Answer<Described>;
 
     /// Lets go of every key and button this program holds.
     fn release(&mut self);

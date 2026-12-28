@@ -7,6 +7,7 @@ mod demo;
 mod desktop;
 #[cfg(target_os = "macos")]
 mod macos;
+mod point;
 mod protocol;
 mod server;
 mod session;

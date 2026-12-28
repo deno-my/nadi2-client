@@ -69,3 +69,25 @@ fn its_log_never_has_what_was_typed() {
     assert!(log.contains("type: WrongTarget"), "{log}");
     assert!(!log.contains("hunter2") && !line.contains("hunter2"));
 }
+
+#[test]
+fn what_was_pointed_at_is_answered_and_not_logged() {
+    let mut child = start();
+    let mut input = child.stdin.take().unwrap();
+    let ask = r#"{"v":1,"id":3,"method":"point","params":{"x":130,"y":130}}"#;
+    writeln!(input, "{ask}").unwrap();
+    writeln!(input, "{}", ask.replace("130}", "3}")).unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    output.read_line(&mut line).unwrap();
+    assert!(line.contains("Press me"), "{line}");
+    output.read_line(&mut line).unwrap();
+    drop(input);
+    let log = child.wait_with_output().unwrap().stderr;
+    let log = String::from_utf8_lossy(&log);
+    assert!(log.contains("point: NotFound"), "{log}");
+    assert!(
+        !log.contains("Press me") && !log.contains("Window"),
+        "{log}"
+    );
+}

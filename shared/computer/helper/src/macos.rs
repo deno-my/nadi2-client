@@ -3,9 +3,14 @@
 //! app is in front. They are made with the same system calls and crates that axp-cu uses.
 
 use std::collections::HashMap;
+use std::ffi::{CStr, c_char, c_void};
+use std::time::{Duration, Instant};
 
 use accessibility_ng::{AXAttribute, AXUIElement, AXUIElementAttributes};
-use accessibility_sys_ng::{AXUIElementCopyElementAtPosition, AXUIElementRef, kAXErrorSuccess};
+use accessibility_sys_ng::{
+    AXError, AXUIElementCopyElementAtPosition, AXUIElementRef, kAXErrorAttributeUnsupported,
+    kAXErrorNoValue, kAXErrorSuccess,
+};
 use axp_cu::macos::MacOsBackend;
 use axp_cu::macos::a11y_native::{
     NativeA11yCache, a11y_invoke_native, a11y_set_value_native, new_native_a11y_cache,
@@ -13,12 +18,17 @@ use axp_cu::macos::a11y_native::{
 };
 use axp_cu::{A11ySnapshot, ClickButton, InputInjector, RawFrame, Rect, ScreenCapture};
 use core_foundation::base::{CFType, TCFType};
-use core_foundation::dictionary::CFDictionary;
+use core_foundation::boolean::CFBoolean;
+use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
 use core_foundation::number::CFNumber;
-use core_foundation::string::CFString;
-use core_foundation_09::base::TCFType as _;
+use core_foundation::string::{
+    CFMutableStringRef, CFString, CFStringCreateMutableCopy, CFStringNormalize,
+    kCFStringNormalizationFormC,
+};
+use core_foundation_09::base::{CFType as CFType09, TCFType as _};
 use core_foundation_09::boolean::CFBoolean as CFBoolean09;
 use core_foundation_09::string::CFString as CFString09;
+use core_foundation_09::url::CFURL as CFURL09;
 use core_graphics::access::ScreenCaptureAccess;
 use core_graphics::geometry::CGRect;
 use core_graphics::window::{
@@ -26,18 +36,27 @@ use core_graphics::window::{
     kCGWindowListOptionOnScreenOnly,
 };
 use core_graphics_types_01::geometry::{CGPoint, CGSize};
-use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use tokio::runtime::Runtime;
 
 use crate::belonging::{
     self, Fit, Listed, Middle, Order, Own, OwnWindows, Shown, fit, not_on_screen, of_the_process,
 };
-use crate::desktop::{Answer, Bounds, Desktop, Focus, Permissions, Window, failed};
+use crate::desktop::{Answer, Bounds, Desktop, Focus, Height, Permissions, Window, failed};
+use crate::point::{Described, Element, Found, MAX_ELEMENTS, Page, is_secure};
 use crate::protocol::{Code, Refusal};
 
 /// `kCGPopUpMenuWindowLevel`.
 const MENU_LAYER: i32 = 101;
+/// `kCGFloatingWindowLevel` and `kCGCursorWindowLevel`.
+const FLOATING_LAYER: i32 = 3;
+const POINTER_LAYER: i32 = 2_147_483_630;
 const TIMEOUT_SECONDS: f32 = 1.0;
+/// Pointing follows the mouse, so it gives up early: on one question, and on all of them.
+const POINT_TIMEOUT_SECONDS: f32 = 0.25;
+const POINT_TIME: Duration = Duration::from_millis(500);
+/// A web page can be much deeper than an app's own window.
+const POINT_DEPTH: usize = 256;
 const MAX_DEPTH: usize = 64;
 /// How many controls are asked which window they are in, in case some of them do not know.
 const ASKED: usize = 8;
@@ -60,10 +79,19 @@ struct Known {
     window: AXUIElement,
 }
 
+/// The thing at a place and its parents, found but not read.
+struct Pointed {
+    chain: Vec<AXUIElement>,
+    page: Option<AXUIElement>,
+    started: Instant,
+}
+
 pub struct Mac {
     backend: MacOsBackend,
     runtime: Runtime,
     known: HashMap<u32, Known>,
+    own_app: i32,
+    pointed: Option<Pointed>,
 }
 
 impl Mac {
@@ -75,6 +103,8 @@ impl Mac {
             backend: MacOsBackend::new(),
             runtime,
             known: HashMap::new(),
+            own_app: std::os::unix::process::parent_id() as i32,
+            pointed: None,
         })
     }
 
@@ -207,24 +237,164 @@ fn focused_app() -> Answer<AXUIElement> {
     Ok(app)
 }
 
-#[allow(unsafe_code)]
 fn element_at(x: i32, y: i32) -> Option<AXUIElement> {
     let system = AXUIElement::system_wide();
     let _ = system.set_messaging_timeout(TIMEOUT_SECONDS);
+    element_in(&system, x, y).ok().flatten()
+}
+
+/// What an app shows at a place, whatever other apps have over it. With the system-wide element, what
+/// anything shows there.
+#[allow(unsafe_code)]
+fn element_in(app: &AXUIElement, x: i32, y: i32) -> Result<Option<AXUIElement>, AXError> {
     let mut found: AXUIElementRef = std::ptr::null_mut();
-    // SAFETY: `system` lives through the call, and `found` is only used when the call says it was set.
+    // SAFETY: `app` lives through the call, and `found` is only used when the call says it was set.
     // The caller owns what a function with Copy in its name returns.
     unsafe {
         let error = AXUIElementCopyElementAtPosition(
-            system.as_concrete_TypeRef(),
+            app.as_concrete_TypeRef(),
             x as f32,
             y as f32,
             &mut found,
         );
-        if error != kAXErrorSuccess || found.is_null() {
+        if error == kAXErrorNoValue || (error == kAXErrorSuccess && found.is_null()) {
+            return Ok(None);
+        }
+        if error != kAXErrorSuccess {
+            return Err(error);
+        }
+        Ok(Some(AXUIElement::wrap_under_create_rule(found)))
+    }
+}
+
+/// An app that is asked while the mouse moves.
+fn pointed_app(pid: i32) -> AXUIElement {
+    let app = AXUIElement::application(pid);
+    let _ = app.set_messaging_timeout(POINT_TIMEOUT_SECONDS);
+    app
+}
+
+fn unclear() -> Refusal {
+    let message = "It cannot be told which window that place is in";
+    Refusal::new(Code::Ambiguous, message)
+}
+
+fn in_time(started: Instant) -> Answer<()> {
+    if started.elapsed() < POINT_TIME {
+        return Ok(());
+    }
+    let message = "The app took too long to say what is there";
+    Err(Refusal::new(Code::Failed, message))
+}
+
+/// A text attribute, or nothing when it is not there or is not text.
+fn text_of(element: &AXUIElement, attribute: &str) -> String {
+    let attribute = AXAttribute::<CFType09>::new(&CFString09::new(attribute));
+    let value = element.attribute(&attribute).ok();
+    let text = value.and_then(|value| value.downcast::<CFString09>());
+    text.map(|text| text.to_string()).unwrap_or_default()
+}
+
+/// Whether it is a password field. An app that does not say so is not read.
+fn secure(element: &AXUIElement, role: &str) -> Answer<bool> {
+    let none = [kAXErrorNoValue, kAXErrorAttributeUnsupported];
+    match element.subrole() {
+        Ok(subrole) => Ok(is_secure(role, &subrole.to_string())),
+        Err(accessibility_ng::Error::Ax(e)) if none.contains(&e) => Ok(is_secure(role, "")),
+        Err(e) => Err(ax(&e)),
+    }
+}
+
+fn described(element: &AXUIElement) -> Element {
+    let role = role(element);
+    let mut described = Element::new(&role, frame(element));
+    // The page's title is given on its own, and its value can be the whole page.
+    if role != "AXWebArea" {
+        let title = text_of(element, "AXTitle");
+        described.name = if title.is_empty() {
+            text_of(element, "AXDescription")
+        } else {
+            title
+        };
+        described.value = text_of(element, "AXValue");
+        described.description = text_of(element, "AXHelp");
+    }
+    described
+}
+
+fn page(area: &AXUIElement) -> Page {
+    let url = area
+        .attribute(&AXAttribute::<CFType09>::new(&CFString09::new("AXURL")))
+        .ok()
+        .and_then(|url| url.downcast::<CFURL09>());
+    Page {
+        title: text_of(area, "AXTitle"),
+        url: url
+            .map(|url| url.get_string().to_string())
+            .unwrap_or_default(),
+    }
+}
+
+/// The composed form (NFC), so that a title can be compared with words.
+#[allow(unsafe_code)]
+fn composed(text: &str) -> String {
+    let text = CFString::new(text);
+    // SAFETY: `text` lives through the call, and the caller owns the copy, which is freed with `copy`.
+    unsafe {
+        let copy: CFMutableStringRef =
+            CFStringCreateMutableCopy(std::ptr::null(), 0, text.as_concrete_TypeRef());
+        if copy.is_null() {
+            return text.to_string();
+        }
+        CFStringNormalize(copy, kCFStringNormalizationFormC);
+        CFString::wrap_under_create_rule(copy.cast_const().cast()).to_string()
+    }
+}
+
+#[link(name = "CoreGraphics", kind = "framework")]
+#[allow(unsafe_code)]
+unsafe extern "C" {
+    fn CGSessionCopyCurrentDictionary() -> CFDictionaryRef;
+}
+
+#[link(name = "objc")]
+#[link(name = "AppKit", kind = "framework")]
+#[allow(unsafe_code)]
+unsafe extern "C" {
+    fn objc_getClass(name: *const c_char) -> *mut c_void;
+    fn sel_registerName(name: *const c_char) -> *mut c_void;
+    fn objc_msgSend();
+    fn objc_autoreleasePoolPush() -> *mut c_void;
+    fn objc_autoreleasePoolPop(pool: *mut c_void);
+}
+
+/// `[[NSRunningApplication runningApplicationWithProcessIdentifier:pid] bundleIdentifier]`. The Mac's own
+/// record of the app: nothing is read from the app's folder, which can be on another disk.
+#[allow(unsafe_code)]
+fn bundle_id(pid: i32) -> Option<String> {
+    type OfPid = unsafe extern "C" fn(*mut c_void, *mut c_void, i32) -> *mut c_void;
+    type Plain = unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void;
+    // SAFETY: each message has the arguments and the result its method is declared with, and may be sent to
+    // nil. The text is copied before the pool frees the objects.
+    unsafe {
+        let class = objc_getClass(c"NSRunningApplication".as_ptr());
+        if class.is_null() {
             return None;
         }
-        Some(AXUIElement::wrap_under_create_rule(found))
+        let of_pid: OfPid = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        let plain: Plain = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        let name = |name: &CStr| sel_registerName(name.as_ptr());
+        let pool = objc_autoreleasePoolPush();
+        let app = of_pid(
+            class,
+            name(c"runningApplicationWithProcessIdentifier:"),
+            pid,
+        );
+        let id = plain(app, name(c"bundleIdentifier"));
+        let id = (!id.is_null())
+            .then(|| CFString::wrap_under_get_rule(id.cast_const().cast()).to_string());
+        objc_autoreleasePoolPop(pool);
+        id
     }
 }
 
@@ -278,7 +448,7 @@ fn window_of(info: &Info) -> Option<(Window, i32)> {
     let window = Window {
         id: number(info, "kCGWindowNumber")? as u32,
         pid: number(info, "kCGWindowOwnerPID")? as i32,
-        title: text(info, "kCGWindowName"),
+        title: composed(&text(info, "kCGWindowName")),
         bounds: Bounds {
             x: rect.origin.x.round() as i32,
             y: rect.origin.y.round() as i32,
@@ -289,6 +459,11 @@ fn window_of(info: &Info) -> Option<(Window, i32)> {
         // These cover the screen while showing nothing. Looking through one also needs `owner_at` to agree,
         // so another app gains nothing by taking the name.
         system_overlay: layer > 0 && matches!(app.as_str(), "Dock" | "Window Server"),
+        height: match layer {
+            POINTER_LAYER if app == "Window Server" => Height::Pointer,
+            _ if layer > FLOATING_LAYER => Height::Above,
+            _ => Height::Ordinary,
+        },
         app,
     };
     Some((window, layer))
@@ -529,6 +704,133 @@ impl Desktop for Mac {
             .map_err(|e| failed("Pressing the shortcut", &e))
     }
 
+    fn own_app(&self) -> i32 {
+        self.own_app
+    }
+
+    #[allow(unsafe_code)]
+    fn locked(&self) -> bool {
+        // SAFETY: the caller owns what a function with Copy in its name returns. It has text keys, and each
+        // value is checked for its type before it is used.
+        let session: Info = unsafe {
+            let session = CGSessionCopyCurrentDictionary();
+            if session.is_null() {
+                return true;
+            }
+            TCFType::wrap_under_create_rule(session)
+        };
+        let says = |key: &str| {
+            let value = session.find(CFString::new(key))?;
+            let yes = value.downcast::<CFBoolean>().map(bool::from);
+            yes.or_else(|| Some(value.downcast::<CFNumber>()?.to_i64()? != 0))
+        };
+        says("CGSSessionScreenIsLocked") == Some(true)
+            || says("kCGSSessionOnConsoleKey") == Some(false)
+    }
+
+    fn names(&self, pid: i32) -> Vec<String> {
+        let mut names: Vec<String> = bundle_id(pid).into_iter().collect();
+        let Some(pid) = u32::try_from(pid).ok().map(Pid::from_u32) else {
+            return names;
+        };
+        let Ok(mut system) = System::new() else {
+            return names;
+        };
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&[pid]),
+            false,
+            ProcessRefreshKind::nothing().with_exe(UpdateKind::Always),
+        );
+        if let Some(program) = system.process(pid).and_then(|process| process.exe()) {
+            // Its own name, and the apps it is inside of.
+            let parts = program.iter().filter_map(|part| part.to_str()).rev();
+            let apps = parts.clone().skip(1).filter_map(|p| p.strip_suffix(".app"));
+            names.extend(parts.take(1).chain(apps).map(String::from));
+        }
+        names
+    }
+
+    fn covers(&self, window: &Window, x: i32, y: i32) -> bool {
+        match element_in(&pointed_app(window.pid), x, y) {
+            Ok(None) => false,
+            Ok(Some(element)) => {
+                let _ = element.set_messaging_timeout(POINT_TIMEOUT_SECONDS);
+                match frame(&element) {
+                    Some(frame) => frame.contains(x, y),
+                    None => role(&element) != "AXApplication",
+                }
+            }
+            Err(_) => true,
+        }
+    }
+
+    fn find(&mut self, window: &Window, x: i32, y: i32) -> Answer<Option<Found>> {
+        self.pointed = None;
+        let started = Instant::now();
+        let Ok(Some(mut at)) = element_in(&pointed_app(window.pid), x, y) else {
+            return Ok(None);
+        };
+        let mut pointed = Pointed {
+            chain: Vec::new(),
+            page: None,
+            started,
+        };
+        let mut is_secure = false;
+        // Up to the window, also past the parents that are given: all of them can be a password field.
+        let root = loop {
+            in_time(started)?;
+            let _ = at.set_messaging_timeout(POINT_TIMEOUT_SECONDS);
+            let role = at.role().map_err(|e| ax(&e))?.to_string();
+            if role == "AXWindow" {
+                break at;
+            }
+            if role == "AXApplication" || pointed.chain.len() >= POINT_DEPTH {
+                return Err(unclear());
+            }
+            is_secure |= secure(&at, &role)?;
+            if role == "AXWebArea" && pointed.page.is_none() {
+                pointed.page = Some(at.clone());
+            }
+            let parent = at.parent().map_err(|e| ax(&e))?;
+            pointed.chain.push(at);
+            at = parent;
+        };
+        // The app answers for all of its windows, so it has to be this one.
+        let windows = windows_and_layers()?;
+        let own = of_process(window.pid, windows.iter().map(|(w, _)| w));
+        let listed = ax_windows(window.pid)?;
+        let shown: Vec<Shown> = listed.iter().map(placed).collect();
+        let is_root = |i: &usize| listed[*i] == root;
+        let right = match fit(window, &own, &shown) {
+            Fit::Same(at) => at.iter().any(is_root),
+            Fit::Margin(i) => is_root(&i),
+            // A sheet or a popover, which Accessibility has inside the window it belongs to.
+            Fit::Nothing => listed.contains(&root),
+            Fit::Unclear(_) => false,
+        };
+        if !right {
+            return Err(unclear());
+        }
+        self.pointed = Some(pointed);
+        Ok(Some(Found {
+            title: composed(&text_of(&root, "AXTitle")),
+            secure: is_secure,
+        }))
+    }
+
+    fn describe(&mut self) -> Answer<Described> {
+        let Some(pointed) = self.pointed.take() else {
+            return Err(Refusal::new(Code::Failed, "Nothing was found to describe"));
+        };
+        let mut elements = Vec::new();
+        for element in pointed.chain.iter().take(MAX_ELEMENTS) {
+            in_time(pointed.started)?;
+            elements.push(described(element));
+        }
+        let page = pointed.page.as_ref().map(page);
+        Ok(Described { elements, page })
+    }
+
     fn release(&mut self) {
         if let Err(e) = self.runtime.block_on(self.backend.release_all_inputs()) {
             eprintln!("{}", failed("Letting go of the keys", &e).message);
@@ -550,6 +852,40 @@ mod tests {
         assert!(started.is_some());
         assert_eq!(started, mac.process_start(own));
         assert_eq!(mac.process_start(i32::MAX), None);
+    }
+
+    #[test]
+    fn an_app_is_known_by_its_program_too() {
+        let mac = Mac::new().unwrap();
+        let own = i32::try_from(std::process::id()).unwrap();
+        let program = std::env::current_exe().unwrap();
+        let program = program.file_name().unwrap().to_str().unwrap();
+        assert_eq!(mac.names(own), [program]);
+        assert_eq!(mac.names(i32::MAX), Vec::<String>::new());
+    }
+
+    /// The Mac's own apps are only known by their bundle id. The Dock runs wherever someone is signed in.
+    #[test]
+    fn an_app_is_known_by_its_bundle_id() {
+        let mut system = System::new().unwrap();
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::All,
+            false,
+            ProcessRefreshKind::nothing(),
+        );
+        let dock = system.processes_by_exact_name("Dock".as_ref()).next();
+        let Some(dock) = dock.map(|process| process.pid().as_u32()) else {
+            return;
+        };
+        let names = Mac::new().unwrap().names(i32::try_from(dock).unwrap());
+        assert_eq!(names, ["com.apple.dock", "Dock", "Dock"]);
+    }
+
+    #[test]
+    fn a_title_in_pieces_is_put_together_before_it_is_judged() {
+        let title = "Banque \u{2014} Navigation prive\u{301}e";
+        assert!(!crate::point::is_private_title(title));
+        assert!(crate::point::is_private_title(&composed(title)));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # nadi2-computer-helper
 
-Sees and controls one window of the desktop for the app that started it. It uses the unmodified [axp-cu](https://crates.io/crates/axp-cu) 0.20.0 library. macOS only for now. The Mac app ships it in `Contents/Helpers`, signed with the app, and the licences of its crates in `Contents/Resources/computer-helper-notices.txt`.
+Sees and controls one window of the desktop for the app that started it, and says what a person points at. It uses the unmodified [axp-cu](https://crates.io/crates/axp-cu) 0.20.0 library. macOS only for now. The Mac app ships it in `Contents/Helpers`, signed with the app, and the licences of its crates in `Contents/Resources/computer-helper-notices.txt`.
 
 It talks over its own stdin and stdout and nothing else: no port, no socket, no file. It ends when stdin closes, and lets go of what it holds first. It starts no other program. Its log on stderr has method names, error codes and times only.
 
@@ -30,12 +30,13 @@ A request with a field that is not known is refused. Bounds are `[x, y, width, h
 | `scroll` | `target`, `x`, `y`, `clicks` | |
 | `type` | `target`, `text` | |
 | `hotkey` | `target`, `keys` | |
+| `point` | `x`, `y`, `layers`? | `window`, `pid`, `app`, `title`, `bounds`, `elements`, `page` (see Pointing) |
 | `cancel` | | Once nothing runs and nothing is held |
 | `close` | | The same, and the target is forgotten |
 
 `control` is `id`, `role`, `name` and `bounds` as `controls` gave them. With `image` (`[width, height]`), `x` and `y` are pixels of a picture of that size; without it, screen points.
 
-Codes: `bad_request`, `unsupported_version`, `no_permission`, `wrong_target`, `window_gone`, `window_changed`, `not_in_front`, `covered`, `outside_window`, `stale`, `not_found`, `ambiguous`, `user_took_over`, `cancelled`, `dropped`, `failed`.
+Codes: `bad_request`, `unsupported_version`, `no_permission`, `wrong_target`, `window_gone`, `window_changed`, `not_in_front`, `covered`, `outside_window`, `stale`, `not_found`, `ambiguous`, `user_took_over`, `cancelled`, `dropped`, `own_window`, `protected`, `private`, `secret`, `locked`, `failed`.
 
 Started with `--explain`, the helper also answers `explain` with a `target`: for each window of the target's process its layer, order, bounds, its frame without a clear margin, what Accessibility lists it as, and why it was counted or not. It gives no titles. Only the pilot does this, with its own test windows.
 
@@ -74,6 +75,30 @@ Menus, sheets and popovers are not listed, so a margin around one of them is not
 `src/belonging.rs` has these rules.
 
 When a window cannot be matched to one Accessibility window for certain, the action is refused as `ambiguous`.
+
+## Pointing
+
+`point` says what a person points at in any app, for the app to outline and to ask about. It needs Accessibility, no open target and no Screen Recording, takes no picture and changes nothing. `x` and `y` are screen points.
+
+`elements` is the thing at that place first, then up to 8 parents outwards, without the window. Each has `role`, `name`, `value`, `description` and `bounds`. `page` is the `title` and `url` of the web page around it, or null. The address is given only for https, without its query and fragment. A name, value or description has at most 4,000 characters, a title 200.
+
+**Our own layer.** The app has a clear layer of its own over the screen while it is pointing, so the system would answer with that layer. The helper goes through the list of windows instead, and asks the app of the first one that is not in `layers`. `layers` are window numbers, and only windows of the app that started the helper are looked through. Its other windows are refused as `own_window`. A window above ordinary ones, such as a menu, the Dock or what another app draws over the screen, is `ambiguous` where it shows something, and is looked through where it does not.
+
+What is refused, without any text of the screen in the answer:
+
+| Code | When |
+| --- | --- |
+| `private` | A password manager, a password prompt, an app without a name, or a private browser window, known by the words in its title. None of its text is read. |
+| `protected` | The thing or any of its parents is a password field. None of its text is read. |
+| `secret` | Any text that would be given looks like a well-known kind of key |
+| `locked` | The screen is locked |
+| `failed` | The app took over half a second, or it says nothing and it cannot be known whether the window is private |
+
+An app that does not describe what it shows gives its window and no `elements`.
+
+A browser that does not say in a window's title that it is private is not noticed. Neither is a password that is shown as ordinary text and has no known shape.
+
+`src/point.rs` has these rules.
 
 ## Out of date
 
