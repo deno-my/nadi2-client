@@ -102,6 +102,11 @@ data class Nadi2Colors(
     /** A bubble in the conversation between two bots, and a file's card on the page: white on a computer in light mode, as [botBubble] is. */
     val peerBubble: Color = muted,
     val fileCard: Color = card,
+    /** The usage rings and their bars: enough left, little left and almost nothing left, and the full circle behind. For shapes only, not words. */
+    val ringGreen: Color,
+    val ringAmber: Color,
+    val ringRed: Color,
+    val ringTrack: Color = mutedForeground.copy(alpha = 0.15f),
     /** An item on the Kanban: white in light mode, and in dark mode the bot bubble's shade, lighter than its column. */
     val boardCard: Color = glassFill,
     /** A column of a computer's Kanban: darker than the page in dark mode. A phone has no columns: its cards are on the page. */
@@ -169,6 +174,9 @@ val LightColors = Nadi2Colors(
     pageTileLine = tokenColor("#A1A1A6"),
     skyTop = tokenColor("#A9D2F5"),
     isDark = false,
+    ringGreen = tokenColor("#178F4A"),
+    ringAmber = tokenColor("#B86A00"),
+    ringRed = tokenColor("#E8222D"),
 )
 
 /** The dark palette of every device: the phone and the computer look the same in dark mode. */
@@ -232,6 +240,9 @@ val DarkColors = Nadi2Colors(
     boardColumn = tokenColor("#101113"),
     // The same as the accent.
     searchFill = tokenColor("#78788052"),
+    ringGreen = tokenColor("#31CF76"),
+    ringAmber = tokenColor("#FF9412"),
+    ringRed = tokenColor("#FD2F3B"),
 )
 
 /**
@@ -244,6 +255,7 @@ val DesktopLightColors = LightColors.copy(
     card = tokenColor("#E9E9EC"),
     muted = tokenColor("#E9E9EC"),
     mutedForeground = tokenColor("#52575F"),
+    ringTrack = tokenColor("#52575F26"),
     faintForeground = tokenColor("#646972"),
     chatUser = tokenColor("#DFE1E7"),
     sidebarAccent = tokenColor("#DADADB"),

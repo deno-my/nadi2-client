@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -79,7 +80,7 @@ val BoardsSidebarWidth = 264.dp
 /** The space above a panel's large title (Bots, Settings, a section's name). */
 val PanelTitleTop = 20.dp
 
-private val RailButtonSize = 36.dp
+internal val RailButtonSize = 36.dp
 
 /** One place in the icon bar: where it leads, its name (the tooltip), and the icon. */
 @Immutable
@@ -158,7 +159,8 @@ fun WindowStrip(
 
 /**
  * The computer's left icon bar, under the top strip. It always stays, and has icons only: each
- * place ([RailTopItems]) names itself in a tooltip. At the bottom are App Connect, Settings and the
+ * place ([RailTopItems]) names itself in a tooltip. At the bottom are a ring for each linked AI
+ * subscription ([LimitRingButton]), App Connect, Settings and the
  * profile avatar, which opens the account menu. The chosen place gets a rounded fill.
  */
 @Composable
@@ -180,6 +182,7 @@ fun AppRail(selected: Destination, account: Account, onSelect: (Destination) -> 
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs),
         ) {
+            for (plan in usage.limits) if (plan.windows.isNotEmpty()) key(plan.credentialId) { LimitRingButton(plan, menu.onUsage) }
             RailBottomItems.forEach { item -> RailButton(item, item.destination == selected) { onSelect(item.destination) } }
             LocalAppUpdates.current?.let { UpdateRailButton(it) }
             ProfileButton(account, usage, menu)

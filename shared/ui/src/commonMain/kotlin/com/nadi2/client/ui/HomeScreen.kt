@@ -55,7 +55,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nadi2.client.api.app.PreferencesUpdateRequest
@@ -743,9 +745,13 @@ private fun HomeContent(
                 if (readable) session.appTransport().creditBalance().getOrNull()?.balanceUsd else null
             },
             loadCatalog = { botsIn(spaceNow()?.spaceId).models().getOrNull() },
+            home = session.homeSpace,
         )
     }
     val usageState by usage.state.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(usage, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { usage.followLimits() } }
+    LaunchedEffect(usage, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { usage.dropOldLimits() } }
     LaunchedEffect(destination) { if (destination == Destination.USAGE) usage.open() }
     // How many files a message may carry and how large, as the server says; its defaults until it answers.
     LaunchedEffect(signedIn) {
@@ -1798,6 +1804,12 @@ private fun HomeContent(
                                 settingsModel.closePage()
                                 billing.back()
                                 usage.back()
+                                destination = Destination.SETTINGS
+                            },
+                            limits = usageState.limits,
+                            onReadLimits = { usage.readPlanLimits() },
+                            onOpenUsage = {
+                                settingsModel.openPage(SettingsPage.USAGE)
                                 destination = Destination.SETTINGS
                             },
                             onAppConnect = { destination = Destination.CONNECT },

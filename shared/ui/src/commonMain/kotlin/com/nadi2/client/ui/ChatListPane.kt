@@ -64,6 +64,7 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.billing.PlanLimits
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.chats.ChatSearch
@@ -244,6 +245,10 @@ fun ChatListPane(
     /** Whose picture the phone's Settings button shows, and what it opens. */
     account: Account? = null,
     onOpenSettings: () -> Unit = {},
+    /** The linked AI subscriptions, whose rings are beside the phone's plus button; a press on them reads the numbers again. */
+    limits: List<PlanLimits> = emptyList(),
+    onReadLimits: () -> Unit = {},
+    onOpenUsage: () -> Unit = {},
     /** The phone's App Connect button. */
     onAppConnect: () -> Unit = {},
     /** The open chat, highlighted in the wide layout. */
@@ -489,7 +494,10 @@ fun ChatListPane(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         AccountButton(account, onOpenSettings)
-                        NewMenu(onNewBot, onFromTemplate, newSpace) { label, open -> GlassButton(Nadi2Icons.Plus, label, open, iconSize = 24.dp) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                            PhoneLimitRings(limits, onReadLimits, onOpenUsage)
+                            NewMenu(onNewBot, onFromTemplate, newSpace) { label, open -> GlassButton(Nadi2Icons.Plus, label, open, iconSize = 24.dp) }
+                        }
                     }
                 }
             }

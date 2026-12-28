@@ -25,6 +25,8 @@ class FakeAccount(
     var firstBotFails: Boolean = false,
     /** Its plan as `GET /billing/plan` answers it, which also gives it credit and a history of it; null for one without any. */
     var planWithCredit: String? = null,
+    /** What `/usage/limits` answers, in place of the plan's own. */
+    var limits: String? = null,
     /** What is left of all its credit, when that is not what the plan's sources add up to. */
     private val balance: Double? = null,
     /** The person's picture, as a `data:` address. */
@@ -91,7 +93,7 @@ class FakeAccount(
         "/api/app/usage/credit" -> planWithCredit?.let { ok(FakeCredit.PAGE) }
         "/api/app/usage/credit/calls" -> ok(FakeCredit.CALLS)
         "/api/app/usage" -> planWithCredit?.let { ok(FakeCredit.USAGE) }
-        "/api/app/usage/limits" -> ok(if (planWithCredit == null) "[]" else FakeCredit.LIMITS)
+        "/api/app/usage/limits" -> ok(limits ?: if (planWithCredit == null) "[]" else FakeCredit.LIMITS)
         "/api/app/billing/refresh" -> {
             if (paid) plan = "active"
             ok(planJson())

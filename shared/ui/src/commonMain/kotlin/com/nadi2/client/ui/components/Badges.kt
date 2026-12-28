@@ -92,6 +92,23 @@ fun HoverLabel(text: String?, place: HoverLabelPlace, modifier: Modifier = Modif
     ) }
 }
 
+/** A small card of facts beside a control while the pointer rests on it. The control's own name has to say the same. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun HoverCard(card: @Composable () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val gap = with(LocalDensity.current) { Nadi2Spacing.sm.roundToPx() }
+    val position = remember(gap) { BesideAnchor(gap, HoverLabelPlace.END) }
+    Box(modifier) { TooltipBox(
+        positionProvider = position,
+        tooltip = {
+            CoversNativeViews()
+            card()
+        },
+        state = rememberTooltipState(),
+        content = content,
+    ) }
+}
+
 /** Centred on the anchor, just past the side it names, and inside the window. */
 private class BesideAnchor(private val gap: Int, private val place: HoverLabelPlace) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {

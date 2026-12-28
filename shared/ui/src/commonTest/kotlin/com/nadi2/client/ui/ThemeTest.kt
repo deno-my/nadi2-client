@@ -124,6 +124,19 @@ class ThemeTest {
     }
 
     @Test
+    fun theUsageRingsShowOnTheIconBarAndOnWhite() {
+        fun rings(colors: Nadi2Colors) = listOf(colors.ringGreen, colors.ringAmber, colors.ringRed)
+        for (light in listOf(LightColors, DesktopLightColors)) for (ink in rings(light)) for (surface in listOf(light.rail, light.card, light.glassFill, light.popover)) {
+            assertTrue(contrastRatio(ink, surface) >= 3, "${contrastRatio(ink, surface)} for $ink on $surface")
+        }
+        assertEquals(listOf("#31CF76", "#FF9412", "#FD2F3B").map(::tokenColor), rings(DarkColors))
+        for ((name, colors) in palettes) {
+            assertEquals(colors.mutedForeground.copy(alpha = 1f), colors.ringTrack.copy(alpha = 1f), name)
+            assertEquals(0.15f, colors.ringTrack.alpha, 0.003f, name)
+        }
+    }
+
+    @Test
     fun theNumberOnAPictureMarkReads() {
         assertTrue(contrastRatio(MarkRed, Color.White) >= 4.5)
     }

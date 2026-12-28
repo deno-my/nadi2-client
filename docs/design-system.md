@@ -66,6 +66,8 @@ The design tokens have a phone palette and a Mac palette. The apps start from on
 | warning | `#7F5303` | `#DB941E` |
 | unread dot | `#006CEB` | `#006CEB` |
 | working dot | `#3FA266` | `#3FA266` |
+| usage ring green / amber / red | `#178F4A` / `#B86A00` / `#E8222D` | `#31CF76` / `#FF9412` / `#FD2F3B` |
+| usage ring track | muted foreground at 15% | muted foreground at 15% |
 | default star / edge | `#FDC700` / `#F0B100` | `#FDC700` / `#F0B100` |
 | overlay | `rgba(0,0,0,0.19)` | `rgba(0,0,0,0.28)` |
 | page tile / edge / line | `#ECECEE` / `#DADADD` / `#A1A1A6` | `#343434` / `#414141` / `#626262` |
@@ -114,6 +116,12 @@ Radii: 6 marks, 8 controls, 10 insets, 12 rows, 14 cards, 16 grouped settings, 1
 ## The computer's window
 
 The window is `rail` grey (`#E5E5E8` / `#0F0F0F`). Chats and Settings are each one split panel on it (`SplitPanel`): the left pane (the chat list, or the Settings sections), a 1 point line in `paneDivider` (`#DEDEE0` / `#262628`), and the right pane (the chat, or the section's page). The line can be dragged to resize the left pane from 220 to 420 points, never past 45% of the window; a double-click puts back the default (320 for the chat list, 290 for the sections) and saves no number, so the pane follows the default from then on, and Chats and Settings each remember their width. Collapsing the chat list leaves the right pane filling the panel; the Bots icon always brings it back. The list of boards collapses the same way, with the same button and shortcut, and the Boards icon brings it back. Each of the two lists keeps its own choice. Each Settings section has its icon (`SettingsPage.icon`) before its name, 16 with a gap of 10, in the name's colour, starting under the panel's title. A Settings page is centred in its pane (`SettingsPageWidth`): 990 wide when there is room, with the same space on its left and right; as the window narrows that space shrinks to 32 on each side, then the page shrinks to 480, and a pane narrower than that scrolls sideways. Its groups are outlined in `cardOutline` with no fill, rows parted by the same line. Panels (the split panel, a Coming soon page, the inspector) are `background` colour (`#F3F3F5` on a computer in light mode), 12 radius, no outline, 8 apart and 8 from the window's right and bottom edges (`Modifier.panel()`, `Nadi2Radius.panel`, `Nadi2Layout.panelGap`). The strip across the top is 44 tall (`WindowStrip`) and the icon bar 52 wide, icons only, each named in a tooltip.
+
+## Usage rings
+
+A linked AI subscription with limits has a ring for each of its two shortest ones around its logo (`LimitRing`), the longer one outside. A ring is as long as what is left, from 12 o'clock, and only its track when nothing is; a red badge with "!" then says so. It is green from 30% left, amber below that and red below 10%, by the rounded number written beside it and never by the provider. The bars in the hover card, the phone's sheet, the account menu and the Usage page (`LeftBar`) take the same length and colours from the same place. In light mode the three colours have at least 3:1 on the rail and on white; a test holds them to it. They are for shapes, not words. On a computer each subscription has its rings above App Connect. On a phone one button left of plus has one or two, and from three on only the one closest to its limit and how many more there are.
+
+Limits are read when the home opens, when the app comes back to the front, every five minutes there and shortly after a reset (`UsageViewModel.followLimits`). A number goes once its reading is 30 minutes old or its reset has passed. One that cannot be read shows nothing, never 0%.
 
 ## Spaces and sections
 
