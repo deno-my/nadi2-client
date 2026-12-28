@@ -41,6 +41,7 @@
     <string name="vault_hidden">Hidden</string>
     <string name="vault_visible">Visible</string>
     <string name="vault_hidden_of">Hide %1$s</string>
+    <string name="vault_hidden_unseen">Bots never see hidden fields.</string>
     <string name="vault_label">Label</string>
     <string name="vault_label_example">Home</string>
     <string name="vault_name">Name</string>
@@ -67,6 +68,7 @@
     <string name="vault_header_is">Header "%1$s"</string>
     <string name="vault_basic_is">Basic auth (%1$s)</string>
     <string name="vault_value">Value</string>
+    <string name="vault_value_unseen">Bots never see what you type here.</string>
     <string name="vault_value_kept">Leave it empty to keep the saved value.</string>
     <string name="vault_variable_name">Variable name</string>
     <string name="vault_variable_help">Available to shell commands as %1$s</string>

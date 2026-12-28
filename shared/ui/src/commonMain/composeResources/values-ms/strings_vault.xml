@@ -40,6 +40,7 @@
     <string name="vault_hidden">Tersembunyi</string>
     <string name="vault_visible">Kelihatan</string>
     <string name="vault_hidden_of">Sembunyikan %1$s</string>
+    <string name="vault_hidden_unseen">Bot tidak akan nampak medan tersembunyi.</string>
     <string name="vault_label">Label</string>
     <string name="vault_label_example">Rumah</string>
     <string name="vault_name">Nama</string>
@@ -66,6 +67,7 @@
     <string name="vault_header_is">Header "%1$s"</string>
     <string name="vault_basic_is">Basic auth (%1$s)</string>
     <string name="vault_value">Nilai</string>
+    <string name="vault_value_unseen">Bot tidak akan nampak apa yang anda taip di sini.</string>
     <string name="vault_value_kept">Biarkan kosong untuk mengekalkan nilai yang disimpan.</string>
     <string name="vault_variable_name">Nama pemboleh ubah</string>
     <string name="vault_variable_help">Tersedia kepada arahan shell sebagai %1$s</string>

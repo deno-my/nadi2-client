@@ -106,6 +106,16 @@ internal fun LabelledField(label: String, modifier: Modifier = Modifier, help: S
     }
 }
 
+/** Who sees what is typed over it, or where it goes: small, beside a lock. */
+@Composable
+internal fun LockNote(text: String) {
+    val colors = Nadi2Theme.colors
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Nadi2Icon(Nadi2Icons.Lock, if (Nadi2Theme.isDesktop) 12.dp else 14.dp, colors.mutedForeground, Modifier.padding(top = 1.dp))
+        Text(text, color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+    }
+}
+
 /** A one-line field of the provider forms. A [secret] shows dots until the eye is pressed. */
 @Composable
 internal fun ProviderField(

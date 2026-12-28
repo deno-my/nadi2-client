@@ -23,6 +23,7 @@ import com.nadi2.client.data.vault.VaultKind
 import com.nadi2.client.data.vault.VaultRules
 import com.nadi2.client.ui.LabelledField
 import com.nadi2.client.ui.LinkText
+import com.nadi2.client.ui.LockNote
 import com.nadi2.client.ui.ProviderField
 import com.nadi2.client.ui.SelectField
 import com.nadi2.client.ui.SelectOption
@@ -65,6 +66,7 @@ import com.nadi2.client.ui.resources.vault_full_name
 import com.nadi2.client.ui.resources.vault_header
 import com.nadi2.client.ui.resources.vault_hidden
 import com.nadi2.client.ui.resources.vault_hidden_of
+import com.nadi2.client.ui.resources.vault_hidden_unseen
 import com.nadi2.client.ui.resources.vault_label
 import com.nadi2.client.ui.resources.vault_label_example
 import com.nadi2.client.ui.resources.vault_name
@@ -84,6 +86,7 @@ import com.nadi2.client.ui.resources.vault_type
 import com.nadi2.client.ui.resources.vault_username
 import com.nadi2.client.ui.resources.vault_value
 import com.nadi2.client.ui.resources.vault_value_kept
+import com.nadi2.client.ui.resources.vault_value_unseen
 import com.nadi2.client.ui.resources.vault_variable_help
 import com.nadi2.client.ui.resources.vault_variable_name
 import com.nadi2.client.ui.resources.vault_variable_reserved
@@ -135,6 +138,8 @@ private fun Exact(state: TextFieldState, label: String, enabled: Boolean, placeh
 private fun LoginForm(editor: VaultEditor, on: Boolean) {
     Exact(editor.origin, stringResource(Res.string.vault_site), on && editor.item == null, "https://www.example.com")
     editor.login.forEachIndexed { index, field -> key(field) { LoginFieldRow(editor, index, field, on) } }
+    // Not of all of them: a bot can see a username.
+    LockNote(stringResource(Res.string.vault_hidden_unseen))
     if (editor.login.size < VaultRules.MAX_FIELDS) LinkText(stringResource(Res.string.vault_add_field), { editor.login += LoginFieldEditor("", "", hidden = true) })
     if (editor.keyShown) Exact(
         editor.key, stringResource(Res.string.vault_otp), on, secret = true,
@@ -241,7 +246,11 @@ private fun VariableForm(editor: VaultEditor, on: Boolean) {
 @Composable
 private fun ValueField(editor: VaultEditor, on: Boolean) {
     val saved = editor.item != null
-    Exact(editor.value, stringResource(Res.string.vault_value), on, if (saved) "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" else "", secret = true, help = if (saved) stringResource(Res.string.vault_value_kept) else null)
+    val label = stringResource(Res.string.vault_value)
+    LabelledField(label, help = if (saved) stringResource(Res.string.vault_value_kept) else null) {
+        ProviderField(editor.value, label, placeholder = if (saved) "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" else "", secret = true, enabled = on)
+        LockNote(stringResource(Res.string.vault_value_unseen))
+    }
 }
 
 /** Whether bots may use it, and which. */

@@ -77,6 +77,7 @@ import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.SECRET_VALUE_MAX
 import com.nadi2.client.data.thread.SecretKind
 import com.nadi2.client.data.thread.isOneTimeCode
+import com.nadi2.client.ui.LockNote
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.CloseButton
@@ -84,7 +85,6 @@ import com.nadi2.client.ui.components.DialogSurface
 import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Dialog
-import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2Switch
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -460,15 +460,6 @@ private fun TextFieldState.asPasted(): String {
 
 /** A pasted value without its line breaks, which a one-line field cannot show. */
 private fun TextFieldState.oneLine(): String = text.filterNot { it == '\n' || it == '\r' }.toString()
-
-@Composable
-private fun LockNote(text: String) {
-    val colors = Nadi2Theme.colors
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Nadi2Icon(Nadi2Icons.Lock, if (Nadi2Theme.isDesktop) 12.dp else 14.dp, colors.mutedForeground, Modifier.padding(top = 1.dp))
-        Text(text, color = colors.mutedForeground, style = Nadi2Theme.type.caption)
-    }
-}
 
 private val SiteGreen = Color(0xFF1F7A5C)
 
