@@ -72,6 +72,21 @@ class HiddenTabsTest {
     @Test
     fun theStartDoesOnceScrolled() = assertEquals(HiddenTabs(before = 8, after = null), hidden(340))
 
+    /** The third tab needs the person: its dot is at 260 to 270, before its badge. */
+    @Test
+    fun theDotOfATabIsInViewOrSaidAtAnEdge() {
+        val waiting = places.mapIndexed { i, place -> place.copy(needsYou = i == 2) }
+        for (scroll in 0..340) {
+            val hidden = hiddenTabs(waiting, scroll, maxScroll = 340, viewport = 260, edge = 40, badge = 20, dot = 20)
+            val from = if (scroll > 0) scroll + 40 else 0
+            val to = if (scroll < 340) scroll + 220 else 600
+            assertEquals(260 < from, hidden.needsYouBefore, "scrolled by $scroll")
+            assertTrue(hidden.needsYouAfter || 280 <= to, "scrolled by $scroll")
+            assertEquals(hiddenTabs(places, scroll, 340, 260, 40, 20), hidden.copy(needsYouBefore = false, needsYouAfter = false), "the counts do not change")
+        }
+        assertEquals(HiddenTabs(null, 8), hidden(0), "nothing needs the person")
+    }
+
     @Test
     fun noTabIsCountedTwiceOrMissed() {
         for (scroll in 0..340) {

@@ -266,6 +266,7 @@ class NeedsYouUiTest {
         }
         server.open(Nadi2FormFactor.DESKTOP) {
             until("the dot") { dots() == 1 }
+            assertTrue(shows("Shop, needs you") && shows("Home"), "the tab of the other Space says it")
             assertFalse(shows("Needs you, 1 card"), "the button is of the open Space")
             assertFalse(has("Needs you:"))
             onNodeWithText("Shop").performClick()

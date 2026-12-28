@@ -468,7 +468,7 @@ fun ChatListPane(
     val tabs: @Composable () -> Unit = {
         if (searching) {
             if (!wide) SearchFilters(filter) { filter = it }
-        } else if (spaces.size > 1) SpaceTabs(spaces, space?.spaceId.takeUnless { all }, now, onSelect = { onSelectSpace(it) }, origins = origins)
+        } else if (spaces.size > 1) SpaceTabs(spaces, space?.spaceId.takeUnless { all }, now, onSelect = { onSelectSpace(it) }, origins = origins, needsYou = needsYou::needsYou)
     }
     // On a phone App Connect and search float over the end of the list.
     var bottomHeight by remember { mutableStateOf(0) }

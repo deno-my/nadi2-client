@@ -88,7 +88,14 @@ internal fun NeedsYouDot(surface: Color, modifier: Modifier = Modifier) {
     }
 }
 
+/** The dot beside a name, on the page and not on an icon. The control it is in says it in words. */
+@Composable
+internal fun NeedsYouNameDot(modifier: Modifier = Modifier) {
+    Box(modifier.testTag(NEEDS_YOU_NAME_DOT_TAG).size(8.dp).clip(CircleShape).background(Nadi2Theme.colors.needsYouFill))
+}
+
 /** For tests: a dot has no words of its own. */
+internal const val NEEDS_YOU_NAME_DOT_TAG = "needs you name dot"
 internal const val NEEDS_YOU_DOT_TAG = "needs you dot"
 
 /** The icon and the words, as a chat's row and the page's title have them. */
