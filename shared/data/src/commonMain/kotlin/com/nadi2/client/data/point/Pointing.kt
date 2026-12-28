@@ -39,8 +39,8 @@ sealed interface PointHover {
 
 data class PointingState(val bot: PointBot, val hover: PointHover? = null, val picks: List<PointPick> = emptyList())
 
-/** What a person picked, for [bot]. Without [picks] they only started to type, and [typed] is what they typed so far. */
-data class PointQuestion(val bot: PointBot, val picks: List<PointPick>, val typed: String = "")
+/** What a person picked, for [bot]. Without [picks] they only started to type. */
+data class PointQuestion(val bot: PointBot, val picks: List<PointPick>)
 
 /**
  * One time of pointing, from the shortcut to [ask], which is where the question begins. [look] is asked about one
@@ -79,10 +79,10 @@ class Pointing(
     }
 
     /** Goes on to the question with what was picked so far, such as when the person starts to type. */
-    fun finish(typed: String = "") {
+    fun finish() {
         if (over) return
         end()
-        ask(PointQuestion(state.value.bot, state.value.picks, typed))
+        ask(PointQuestion(state.value.bot, state.value.picks))
     }
 
     /** Nothing is asked any more, and an answer that is on its way changes nothing. */
@@ -111,7 +111,7 @@ class Pointing(
             val answer = withTimeoutOrNull(LOOK_MILLIS.milliseconds) { look(at.place) } ?: PointAnswer.Refused(PointRefusal.UNREADABLE)
             clicked = false
             val hover = when (answer) {
-                is PointAnswer.Seen -> PointHover.Thing(pickAt(answer.at, at.place))
+                is PointAnswer.Seen -> pickAt(answer.at, at.place).let { if (it.source.text == null) PointHover.Refused(PointRefusal.NOTHING_TO_READ) else PointHover.Thing(it) }
                 is PointAnswer.Refused -> PointHover.Refused(answer.why)
                 PointAnswer.Nothing -> null
             }

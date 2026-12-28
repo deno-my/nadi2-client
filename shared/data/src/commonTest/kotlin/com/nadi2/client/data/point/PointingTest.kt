@@ -42,8 +42,13 @@ class PointingTest {
             refuse?.let { return PointAnswer.Refused(it) }
             if (place.y >= 5_000) return PointAnswer.Nothing
             val row = (place.y / 100).toInt()
-            return PointAnswer.Seen(PointedAt(1, "Numbers", "Costs", ScreenBox(0, 0, 1_000, 5_000), listOf(PointedElement("AXRow", "Row $row", box = ScreenBox(0, row * 100, 1_000, 100)))))
+            return PointAnswer.Seen(PointedAt(1, "Numbers", "Costs", ScreenBox(0, 0, 1_000, 5_000), listOf(PointedElement("AXRow", if (row == EMPTY) "" else "Row $row", box = ScreenBox(0, row * 100, 1_000, 100)))))
         }
+    }
+
+    private companion object {
+        /** A row without words. */
+        const val EMPTY = 40
     }
 
     private val desk = Desk()
@@ -106,9 +111,9 @@ class PointingTest {
         advanceUntilIdle()
         val question = questions.single()
         assertEquals("Row 4", question.picks.single().source.label, "what was clicked, wherever the pointer went")
-        assertEquals("a" to "", question.bot.id to question.typed)
+        assertEquals("a", question.bot.id)
         pointing.click(row(5), more = false)
-        pointing.finish("x")
+        pointing.finish()
         advanceUntilIdle()
         assertEquals(1, questions.size)
     }
@@ -150,6 +155,15 @@ class PointingTest {
     }
 
     @Test
+    fun whatHasNoTextIsNotPicked() = test { pointing ->
+        for (more in listOf(true, false)) {
+            pointing.click(row(EMPTY), more).also { advanceUntilIdle() }
+            assertEquals(PointHover.Refused(PointRefusal.NOTHING_TO_READ), pointing.state.value.hover)
+        }
+        assertTrue(questions.isEmpty() && pointing.picked.isEmpty(), "the server takes no pick without a text or a picture")
+    }
+
+    @Test
     fun afterAClickThePointerIsFollowedAgain() = test { pointing ->
         pointing.click(row(1), more = true).also { runCurrent() }
         pointing.move(row(5))
@@ -166,15 +180,15 @@ class PointingTest {
     @Test
     fun typingGoesOnWithoutAPick() = test { pointing ->
         pointing.changeBot(1)
-        pointing.finish("h")
-        assertEquals(PointQuestion(bots[1], emptyList(), "h"), questions.single())
+        pointing.finish()
+        assertEquals(PointQuestion(bots[1], emptyList()), questions.single())
     }
 
     @Test
     fun nothingComesAfterTheEnd() = test { pointing ->
         pointing.click(row(1), more = false).also { runCurrent() }
         pointing.end()
-        pointing.finish("h")
+        pointing.finish()
         advanceUntilIdle()
         assertTrue(questions.isEmpty() && pointing.picked.isEmpty())
         assertEquals(0, desk.atOnce, "nobody waits for the answer any more")

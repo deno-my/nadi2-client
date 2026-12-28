@@ -76,6 +76,8 @@ class PointRuleTest {
         assertEquals("Rent", pick(thing("AXCell", "Rent", 100, 30)).source.shownLabel)
         val smiles = pick(thing("AXCell", "a" + "\uD83D\uDE00".repeat(3_000), 100, 30)).source.text!!
         assertTrue(!smiles.last().isHighSurrogate(), "no half of a character")
+        val page = pick(thing("AXCell", "Rent", 100, 30), title = "x$long", page = long to "https://example.com/" + "a".repeat(2_029)).source
+        assertEquals(Triple(200, 200, null), Triple(page.windowTitle?.length, page.pageTitle?.length, page.pageUrl), "half an address leads nowhere")
     }
 
     @Test

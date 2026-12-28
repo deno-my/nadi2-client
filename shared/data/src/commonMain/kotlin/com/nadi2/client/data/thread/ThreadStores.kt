@@ -28,6 +28,9 @@ class ThreadStores(private val scope: CoroutineScope) {
         return held.store
     }
 
+    /** The store of the chat [key] while it is on screen. */
+    fun shown(key: Any): ThreadStore? = open.lastOrNull { it.key == key }?.store
+
     /** The chat is no longer on screen. */
     fun leave(store: ThreadStore) {
         store.stop()

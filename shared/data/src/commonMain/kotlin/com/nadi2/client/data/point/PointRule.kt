@@ -33,6 +33,8 @@ private const val MOST_APP = 80
 private const val MOST_LABEL = 160
 private const val MOST_TEXT = 4_000
 private const val MOST_CONTEXT = 2_000
+private const val MOST_TITLE = 200
+private const val MOST_URL = 2_048
 
 /** A box with more of the window than this is a pane, not a thing in it. */
 private const val PANE_SHARE = 0.6
@@ -71,20 +73,23 @@ private class Meant(val element: PointedElement, val box: ScreenBox, val text: S
 fun pickAt(at: PointedAt, place: ScreenPlace): PointPick {
     val app = at.app.oneLine().ifEmpty { "App" }.start(MOST_APP)
     val title = at.windowTitle.oneLine().takeIf { it.isNotEmpty() }
+    val pageTitle = at.pageTitle?.start(MOST_TITLE)
+    // Half an address leads nowhere.
+    val pageUrl = at.pageUrl?.takeIf { it.length <= MOST_URL }
     val meant = meantAt(at, place)
     if (meant != null) return PointPick(
         PointSource(
             app, pointRole(meant.element.role), short(meant.text, MOST_LABEL), meant.text.start(MOST_TEXT),
             context = meant.around?.start(MOST_CONTEXT),
-            windowTitle = title?.takeIf { it != app && (at.pageTitle.isNullOrEmpty() || at.pageTitle !in it) },
-            pageTitle = at.pageTitle, pageUrl = at.pageUrl,
+            windowTitle = title?.takeIf { it != app && (at.pageTitle.isNullOrEmpty() || at.pageTitle !in it) }?.start(MOST_TITLE),
+            pageTitle = pageTitle, pageUrl = pageUrl,
         ),
         meant.box, at.processId,
     )
     val pane = at.elements.firstNotNullOfOrNull { element -> element.box?.within(at.window)?.takeIf { place in it }?.let { element to it } }
         ?.takeIf { (_, box) -> box.area < at.window.area * WHOLE_WINDOW }
     val label = pane?.first?.name?.oneLine()?.ifEmpty { null } ?: title ?: app
-    return PointPick(PointSource(app, PointRole.REGION, short(label, MOST_LABEL), pageTitle = at.pageTitle, pageUrl = at.pageUrl), pane?.second ?: at.window, at.processId)
+    return PointPick(PointSource(app, PointRole.REGION, short(label, MOST_LABEL), pageTitle = pageTitle, pageUrl = pageUrl), pane?.second ?: at.window, at.processId)
 }
 
 private fun meantAt(at: PointedAt, place: ScreenPlace): Meant? {

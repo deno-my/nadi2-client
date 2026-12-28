@@ -57,6 +57,9 @@ enum class PointRefusal {
 
     /** The app did not answer in time, or what it said is of no use. */
     UNREADABLE,
+
+    /** It has no text. A bot would need a picture of it, which cannot be sent yet. */
+    NOTHING_TO_READ,
 }
 
 sealed interface PointAnswer {
