@@ -59,7 +59,8 @@ class ChatWidthUiTest {
 
     private fun ComposeUiTest.show(form: Nadi2FormFactor, width: Dp, wide: Boolean) {
         val fake = FakeChat(lines, threadExtra = ended)
-        fake.answers["/api/app/thread/messages"] = HttpStatusCode.OK to """{"threadId":"t","olderCursor":null,"messages":[${lines.joinToString(",")}]}"""
+        fake.answers["/api/app/thread/peer-messages"] = HttpStatusCode.OK to
+            """{"olderCursor":null,"peerBotName":"Otto","messages":[{"messageId":"m4","seq":4,"direction":"sent","peerBotId":"otto","peerBotName":"Otto","text":"$said","blocks":[],"createdAt":"2026-12-09T10:04:00.000Z"}]}"""
         val store = fake.store(scope).also { it.start() }
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = form, reduceMotion = true) {

@@ -94,6 +94,7 @@ import com.nadi2.client.desktop.fake.FakeChat
 import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeMemory
 import com.nadi2.client.desktop.fake.FakeNadi2Server
+import com.nadi2.client.desktop.fake.FakePeers
 import com.nadi2.client.desktop.fake.Showcase
 import com.nadi2.client.ui.Nadi2App
 import com.nadi2.client.ui.AppCommand
@@ -603,6 +604,20 @@ fun main(args: Array<String>) {
                     server.thread = TWO_BOTS_CHAT.json()
                     server.peerHistory = TWO_BOTS_HISTORY
                 }, { it.pressNamed("Messaged Researcher") }, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
+            )
+            // Longer than a page: as it opens, while the page before loads, and when that one does not.
+            for ((screen, trouble) in listOf("two-bots-long" to null, "two-bots-older-loading" to "slow", "two-bots-older-failed" to "fail")) add(
+                Shot(screen, device, dark, { loaded() && server.threadsServed.get() > 0 }, {
+                    server.fullList()
+                    server.thread = TWO_BOTS_CHAT.json()
+                    server.peerHistory = FakePeers.long(FakeBots.RESEARCHER, "Researcher")
+                    server.peerOlderOnly = true
+                    server.peerHistorySlow = trouble == "slow"
+                    server.peerHistoryFails = trouble == "fail"
+                }, { scene ->
+                    scene.pressNamed("Messaged Researcher")
+                    if (trouble != null) scene.toTheOldest()
+                }, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
             )
             if (!phone) add(
                 Shot("own-bubble-selected", device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.thread = LIST_CHAT.json() }, { it.selectIn("Yes please, for four.", points = 130f) }, window = LAPTOP_WINDOW) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
@@ -1746,6 +1761,13 @@ internal fun ImageComposeScene.pressNamed(name: String) {
 /** Scrolls the chat [points] towards its older messages. */
 private fun ImageComposeScene.scrollBack(points: Float) {
     nodes().last { n -> SemanticsActions.ScrollToIndex in n.config && SemanticsActions.ScrollBy in n.config }.config[SemanticsActions.ScrollBy].action?.invoke(0f, points * DENSITY)
+    settle(millis = 900)
+}
+
+/** Goes to the last row of the list on top, the oldest one of a chat. More of a scroll than there is would pull a phone's sheet down. */
+private fun ImageComposeScene.toTheOldest() {
+    val list = nodes().last { n -> SemanticsActions.ScrollToIndex in n.config && SemanticsProperties.CollectionInfo in n.config }.config
+    list[SemanticsActions.ScrollToIndex].action?.invoke(list[SemanticsProperties.CollectionInfo].rowCount - 1)
     settle(millis = 900)
 }
 

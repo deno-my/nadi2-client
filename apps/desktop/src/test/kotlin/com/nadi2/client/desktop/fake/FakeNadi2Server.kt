@@ -85,7 +85,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     @Volatile
     var routines: List<Pair<String, String>> = OWN_MODEL_ROUTINES
 
-    /** What two bots said to each other in place of the demo's own, as `GET /thread/messages` JSON. */
+    /** The chat two bots talk in, in place of the demo's own, as `GET /thread` JSON. */
     @Volatile
     var peerHistory: String? = null
 
@@ -94,6 +94,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     var peerHistoryFails = false
     @Volatile
     var peerHistorySlow = false
+
+    /** The two above are only for older messages than the newest page. */
+    @Volatile
+    var peerOlderOnly = false
 
     /** [thread] also takes the place of the demo's own chats. */
     @Volatile
@@ -130,6 +134,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         thread = null
         routines = OWN_MODEL_ROUTINES
         peerHistory = null
+        peerHistoryFails = false
+        peerHistorySlow = false
+        peerOlderOnly = false
         unreadAfterSeq = null
         sideChats = "[]"
         today = false
@@ -328,10 +335,13 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     ),
                     HttpStatusCode.OK, json,
                 )
-                "/api/app/thread/messages" -> {
-                    val body = if (showcase && !oneThread && query["includePeerRuns"] == "true") Showcase.history(query["botId"], query["before"]?.toIntOrNull()) else """{"threadId":"t","olderCursor":null,"messages":[]}"""
-                    if (peerHistorySlow) delay(1.minutes)
-                    respond(peerHistory ?: body, if (peerHistoryFails) HttpStatusCode.InternalServerError else HttpStatusCode.OK, json)
+                "/api/app/thread/messages" -> respond(NO_MESSAGES, HttpStatusCode.OK, json)
+                "/api/app/thread/peer-messages" -> {
+                    val before = query["before"]?.toLongOrNull()
+                    val troubled = before != null || !peerOlderOnly
+                    if (peerHistorySlow && troubled) delay(1.minutes)
+                    val said = peerHistory ?: if (showcase && !oneThread) Showcase.history(query["botId"]) else NO_MESSAGES
+                    respond(FakePeers.page(said, query["peerBotId"], before), if (peerHistoryFails && troubled) HttpStatusCode.InternalServerError else HttpStatusCode.OK, json)
                 }
                 "/api/app/thread/events" -> {
                     val channel = ByteChannel()
@@ -977,3 +987,6 @@ internal fun fakeScreen(): String {
     javax.imageio.ImageIO.write(image, "png", out)
     return "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(out.toByteArray())
 }
+
+/** A chat with nothing in it. */
+internal const val NO_MESSAGES = """{"threadId":"t","olderCursor":null,"messages":[]}"""

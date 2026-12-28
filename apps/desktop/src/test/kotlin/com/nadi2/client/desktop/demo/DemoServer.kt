@@ -4,6 +4,9 @@ import com.nadi2.client.desktop.fake.FakeAccount
 import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeNadi2Server
+import com.nadi2.client.desktop.fake.FakePeers
+import com.nadi2.client.desktop.fake.NO_MESSAGES
+import com.nadi2.client.desktop.fake.Showcase
 import com.nadi2.client.desktop.screenshots.FIRST_QUESTION
 import com.nadi2.client.desktop.screenshots.LONG_CHAT
 import com.nadi2.client.desktop.screenshots.LONG_QUESTION
@@ -34,7 +37,8 @@ import java.util.concurrent.Executors
  * `plan` is `paid`, `trial`, `free`, `ended` or `member` (who does not manage billing), each with credit, and
  * `thread=long` opens every chat with more than fits the screen and `thread=cards` with a long question and a permission that wait, and `thread=rich` with a table, pictures, a chart and other wide things, until `thread=usual`.
  *
- * `peers=none` leaves what two bots said to each other empty `peers=fail` refuses it and `peers=slow` takes a minute, until `peers=usual`.
+ * `peers=none` leaves what two bots said to each other empty, `peers=fail` refuses it and `peers=slow` takes a minute. `peers=long` makes it several pages,
+ * of which `peers=older-fail` refuses and `peers=older-slow` delays all but the newest, until `peers=usual`.
  *
  * `ask=Hello&bot=<id>` has that bot answer in its chat, open in the app, `routine=<name>` as a routine's run, and `pace=2500` has each thing it does first take that many milliseconds.
  *
@@ -93,9 +97,10 @@ private fun change(fake: FakeNadi2Server, exchange: HttpExchange) {
         fake.oneThread = fake.thread != null
     }
     asked["peers"]?.let {
-        fake.peerHistoryFails = it == "fail"
-        fake.peerHistorySlow = it == "slow"
-        fake.peerHistory = """{"threadId":"t","olderCursor":null,"messages":[]}""".takeIf { _ -> it == "none" }
+        fake.peerHistoryFails = it.endsWith("fail")
+        fake.peerHistorySlow = it.endsWith("slow")
+        fake.peerOlderOnly = it.startsWith("older-")
+        fake.peerHistory = if (it == "none") NO_MESSAGES else if (it == "long" || fake.peerOlderOnly) FakePeers.long(Showcase.OTTO, "Otto") else null
     }
     asked["quotes"]?.let { fake.findsQuotes = it != "drop" }
     asked["uploads"]?.let { fake.holdsUploads = it == "hold" }

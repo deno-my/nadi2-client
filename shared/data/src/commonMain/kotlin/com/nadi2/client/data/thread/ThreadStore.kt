@@ -600,13 +600,19 @@ class ThreadStore(
     }
 
     /**
-     * What a bot of this chat and [peerBotId] said to each other, to read on its own. It takes the whole
-     * chat, with other bots' runs, whatever this store has loaded.
+     * What a bot of this chat and [peerBotId] said to each other, to read on its own, whatever this
+     * store has loaded. The server has pages of it for a bot's own chat. For a group it has none, so
+     * there the whole chat is read, with other bots' runs, and [botId]'s part picked out.
      */
     fun peerChat(botId: String?, peerBotId: String): PeerChat = PeerChat(botId, peerBotId) { before ->
-        val page = api.threadsMessages(botId = target.botId, groupId = target.groupId, before = before, includePeerRuns = true)
+        val owner = target.botId
+        val page = if (owner != null) peerPageInTime { api.threadsPeerMessages(botId = owner, peerBotId = peerBotId, before = before).map { it.toPage() } }
+        else loadPeerHistory { from ->
+            api.threadsMessages(groupId = target.groupId, before = from, includePeerRuns = true)
+                .map { result -> PeerHistoryPage(result.messages.map { it.toChatMessage() }, result.olderCursor) }
+        }.map { it.exchange(botId, peerBotId) }
         if (page is Nadi2Result.Failure && page.error is Nadi2Error.Unauthorized) onSessionRefused()
-        page.map { result -> PeerHistoryPage(result.messages.map { it.toChatMessage() }, result.olderCursor) }
+        page
     }
 
     private suspend fun follow(from: Long) {

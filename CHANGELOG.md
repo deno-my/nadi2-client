@@ -274,6 +274,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- What two bots said to each other opens at once, also in a long chat. It shows the newest messages first and loads older ones as you scroll up, where the app used to read the whole chat before it showed anything, and again for each new message. If older ones cannot be loaded, what is there stays and you can try again. In a group it still reads the whole chat. Works once the server can.
 - On a computer, a message with a very long row of dashes or other marks, or a very long text in brackets, shows. It could close the app each time its chat was opened.
 - The messages of a chat are in the order of the server's times, live and after opening it again. A message you sent while a bot worked could move below the reply the bot was writing, and a reply could show above the message it answers. A reply that failed is now under the messages too.
 - An answer sent to a helper at work no longer shows twice when the server's copy of it is slow to come.

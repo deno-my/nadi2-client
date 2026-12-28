@@ -27,7 +27,7 @@ internal object Showcase {
     const val OPS = "bot-ops-1"
 
     /** A bot that Planner made, kept in a section of the chat list. */
-    private const val OTTO = "bot-otto-1"
+    internal const val OTTO = "bot-otto-1"
 
     val threads: Set<String> get() = setOf(PLANNER, FakeBots.TRAVEL, OPS) + (if (files.isEmpty()) emptySet() else setOf(GUIDE))
 
@@ -101,10 +101,10 @@ internal object Showcase {
         Said("p29", 29, "user", 4.minutes, null, listOf(text("Plan my week around the two deadlines, please. Otto can help."))),
     )
 
-    /** What [botId]'s chat holds with other bots' runs, as `GET /thread/messages` answers it: what came [before], or the newest. */
-    fun history(botId: String?, before: Int?): String {
-        if (botId != PLANNER) return """{"threadId":"t","olderCursor":null,"messages":[]}"""
-        val messages = if (before == null) withOtherBots() else listOf(
+    /** All that [botId]'s chat holds, with other bots' runs, oldest first. */
+    fun history(botId: String?): String {
+        if (botId != PLANNER) return NO_MESSAGES
+        val messages = listOf(
             Said(
                 "p1", 1, "user", 1.days, "run-review",
                 listOf(
@@ -130,8 +130,8 @@ internal object Showcase {
             ),
             Said("p7", 7, "user", 1.days - 6.minutes, "run-disk", listOf(fromBot(OTTO, "Otto", "Which spare disk would you take?", "question"))),
             Said("p8", 8, "bot", 1.days - 7.minutes, "run-disk", listOf(text("The small one is enough."), """{"kind":"products","items":[{"title":"Pocket disk 1 TB","price":"RM 289"},{"title":"Desk disk 4 TB","price":"RM 499"}]}""")),
-        )
-        return """{"threadId":"t","olderCursor":${if (before == null) 21 else "null"},"messages":[${messages.joinToString(",") { it.json() }}]}"""
+        ) + withOtherBots()
+        return """{"threadId":"t","olderCursor":null,"messages":[${messages.joinToString(",") { it.json() }}]}"""
     }
 
     /**
