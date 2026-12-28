@@ -5,14 +5,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -28,6 +33,7 @@ import androidx.compose.ui.test.waitUntilExactlyOneExists
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.data.apps.AccountStatus
 import com.nadi2.client.data.apps.AppSignInMode
 import com.nadi2.client.data.apps.AppsApi
 import com.nadi2.client.data.apps.AppsStore
@@ -38,6 +44,9 @@ import com.nadi2.client.ui.cards.AppConnectCard
 import com.nadi2.client.ui.components.LocalMenuHost
 import com.nadi2.client.ui.components.MenuHost
 import com.nadi2.client.ui.components.MenuLayer
+import com.nadi2.client.ui.needsyou.needsYou
+import com.nadi2.client.ui.theme.DesktopLightColors
+import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.engine.mock.MockEngine
@@ -196,6 +205,20 @@ class AppsUiTest {
         onNodeWithText("Disconnect").performClick()
         waitUntil(timeoutMillis = 5_000) { server.requests.any { it.startsWith("POST /apps/accounts/s1/remove") } }
         waitUntilExactlyOneExists(hasText("Connect"))
+    }
+
+    @Test
+    fun anAccountThatNeedsSignInHasTheRedOfTheList() {
+        for (form in Nadi2FormFactor.entries) for (status in AccountStatus.entries) runComposeUiTest {
+            setContent { Nadi2Theme(darkTheme = false, formFactor = form) { Box(Modifier.testTag("line")) { AccountStatusLine(status, null) } } }
+            waitForIdle()
+            val colors = if (form == Nadi2FormFactor.DESKTOP) DesktopLightColors else LightColors
+            val pixels = onNodeWithTag("line").captureToImage().toPixelMap()
+            fun has(color: Color) = (0 until pixels.height).any { y -> (0 until pixels.width).any { x -> pixels[x, y] == color } }
+            val needsSignIn = status == AccountStatus.NEEDS_SIGN_IN || status == AccountStatus.PENDING || status == AccountStatus.NEEDS_CLIENT
+            assertEquals(needsSignIn, has(colors.needsYou), "$status $form")
+            assertEquals(status == AccountStatus.NOT_WORKING, has(colors.warning), "$status $form")
+        }
     }
 
     @Test
