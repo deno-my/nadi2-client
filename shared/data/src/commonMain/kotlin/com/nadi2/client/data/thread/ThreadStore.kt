@@ -261,15 +261,26 @@ class ThreadStore(
     val files: ComposerFiles? = null,
     private val readOnly: Boolean = false,
     private val onboarding: OnboardingApi? = null,
-    /** The server takes reactions (`POST /thread/react`), so the chat learns who is signed in to mark their own. */
-    private val reactions: Boolean = false,
+    reactions: Boolean = false,
     /** Takes the answers to a helper at work; without it they go to the bot. */
     private val chat: ChatApi? = null,
     private val kept: KeptChat? = null,
 ) {
     private val mutableState = MutableStateFlow(ThreadState(opening = kept != null))
     private val loadLock = Mutex()
+    private val userLock = Mutex()
     private var olderCursor: Long? = null
+
+    /**
+     * The server takes reactions (`POST /thread/react`), so the chat learns who is signed in to mark
+     * their own. A chat can open before that is known, and is told here once it is.
+     */
+    var reactions: Boolean = reactions
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value && job?.isActive == true) scope.launch { askUser() }
+        }
 
     /** The server's id of this chat, known once it has loaded. */
     var threadId: String? = null
@@ -327,9 +338,7 @@ class ThreadStore(
     /** Loads the chat and follows it until [stop]. Calling it again does nothing while it runs. */
     fun start() {
         if (job?.isActive == true) return
-        if (reactions && state.value.userId == null) {
-            scope.launch { api.me().getOrNull()?.userId?.let { me -> mutableState.update { it.copy(userId = me) } } }
-        }
+        if (reactions) scope.launch { askUser() }
         job = scope.launch {
             if (state.value.opening) showKept()
             // Opened again: what came while it was away, and where that starts.
@@ -537,8 +546,15 @@ class ThreadStore(
     private suspend fun learnUser() {
         val s = state.value
         if (s.userId != null || s.runs.none { it.userId != null } || s.messages.none { it.hasOpenCard }) return
-        val me = api.me().getOrNull()?.userId ?: return
+        askUser()
+    }
+
+    /** Asks who is signed in, one request at a time and none once it is known. */
+    private suspend fun askUser() = userLock.withLock {
+        if (state.value.userId != null) return@withLock
+        val me = api.me().getOrNull()?.userId ?: return@withLock
         mutableState.update { it.copy(userId = me) }
+        settleReactions()
     }
 
     /**
