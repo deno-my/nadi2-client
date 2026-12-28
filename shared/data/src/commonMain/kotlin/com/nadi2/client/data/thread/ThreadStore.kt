@@ -311,6 +311,8 @@ class ThreadStore(
     private val outgoingMentions = HashMap<String, List<JsonObject>>()
     /** The messages being sent that are for a helper at work, by id. They never go to the bot instead. */
     private val toHelpers = HashSet<String>()
+    /** The messages the server did not take because it no longer took the session, by id. */
+    private val refusedWithSession = HashSet<String>()
     /** The messages to send again, by id, in the order they were written. One goes out after the other. */
     private val line = ArrayDeque<String>()
     private var lineJob: Job? = null
@@ -1040,6 +1042,25 @@ class ThreadStore(
         mutableState.update { s -> s.copy(messages = s.messages.filterNot { it.id == messageId && it.delivery == Delivery.FAILED }) }
     }
 
+    /**
+     * What the server does not have yet, for another store of this chat to go on with ([goOnWith]). This one
+     * must have ended before. A message refused only because the session was over waits with the others.
+     */
+    internal fun unsent(): List<UnsentMessage> = state.value.messages.filter { it.beingSent || it.delivery == Delivery.FAILED }.map { message ->
+        val waits = message.beingSent || message.id in refusedWithSession
+        UnsentMessage(if (waits) message.notReached().copy(sendError = null, failedFile = null) else message, outgoingFiles[message.id], outgoingMentions[message.id], message.id in toHelpers)
+    }
+
+    /** Takes over what another store of this chat had not sent, under the same nonces. Call it before [start]. */
+    internal fun goOnWith(unsent: List<UnsentMessage>) {
+        for (one in unsent) {
+            one.files?.let { outgoingFiles[one.message.id] = it }
+            one.mentions?.let { outgoingMentions[one.message.id] = it }
+            if (one.toHelper) toHelpers += one.message.id
+        }
+        mutableState.update { s -> s.copy(messages = s.messages + unsent.map { it.message }) }
+    }
+
     private enum class Sent { ACCEPTED, REFUSED, UNREACHED }
 
     private suspend fun deliver(message: ChatMessage): Sent {
@@ -1051,6 +1072,7 @@ class ThreadStore(
                 is Nadi2Result.Failure -> return notSent(message, uploaded.error, file.name)
             }
         }
+        refusedWithSession -= message.id
         val request = ThreadsSendRequest(
             botId = target.botId,
             groupId = target.groupId,
@@ -1109,7 +1131,10 @@ class ThreadStore(
                 },
             )
         }
-        if (error is Nadi2Error.Unauthorized) onSessionRefused()
+        if (error is Nadi2Error.Unauthorized) {
+            refusedWithSession += message.id
+            onSessionRefused()
+        }
         if (!unreached) return Sent.REFUSED
         sendUnsentSoon()
         return Sent.UNREACHED

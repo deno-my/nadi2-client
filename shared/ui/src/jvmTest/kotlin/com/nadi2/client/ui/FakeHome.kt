@@ -52,6 +52,9 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
     val posted = CopyOnWriteArrayList<Pair<String, String>>()
     val asked = CopyOnWriteArrayList<String>()
 
+    /** The token each path was asked with, in order. */
+    val askedAs = CopyOnWriteArrayList<Pair<String, String?>>()
+
     fun answer(path: String, body: String, status: Int = 200) {
         answers[path] = { status to body }
     }
@@ -107,6 +110,7 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
             else -> ""
         }
         asked += path
+        askedAs += path to request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")
         if (request.method.value == "POST") posted += path to body
         val answer = request.headers["x-nadi2-space-id"]?.let { answers["$it:$path"] } ?: answers[path]
         when {
@@ -141,6 +145,20 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
             }
         }
         waitFor(shown)
+        test()
+    }
+
+    /** Opens the whole app with the token `t`, past its first steps. */
+    fun openApp(preferences: LocalPreferences = InMemoryLocalPreferences(mapOf(ONBOARDED to true)), test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(1024, 768) {
+        val config = Nadi2Config("https://example.test")
+        val tokens = SessionTokenStore(InMemorySecureStore())
+        session = SessionManager(tokens, browser = { null }, defaultConfig = config, engine = engine)
+        runBlocking {
+            tokens.saveToken(config, "t")
+            tokens.saveLastServer(config)
+        }
+        setContent { Nadi2App(session, browserSignInAvailable = false, preferences = preferences) }
+        waitFor("Writer")
         test()
     }
 

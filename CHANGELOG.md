@@ -282,6 +282,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Changing your password no longer drops what you typed and what waits to be sent. It also stays when the server signs the app out, as after a new password on another device, and is there when the same account signs in again before the app closes. Nobody else sees it or sends it, and signing out yourself still drops it.
 - On Windows and Linux, dates, the clock and the first day of the week follow the computer's region, also when it differs from the language: "14 Jan" and a week from Monday in Malaysia, where the app wrote "Jan 14" for everyone.
 - What two bots said to each other opens at once, also in a long chat. It shows the newest messages first and loads older ones as you scroll up, where the app used to read the whole chat before it showed anything, and again for each new message. If older ones cannot be loaded, what is there stays and you can try again. In a group it still reads the whole chat. Works once the server can.
 - After signing in, the app could very rarely stay on its opening screen until it was started again.

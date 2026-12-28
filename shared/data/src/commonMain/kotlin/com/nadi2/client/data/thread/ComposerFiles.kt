@@ -103,7 +103,8 @@ class OutgoingFile internal constructor(
     val image: Boolean get() = isAttachmentImage(mimeType)
 
     suspend fun fileId(): Nadi2Result<String> {
-        val result = running.await()
+        // An upload that ended with an earlier session starts again.
+        val result = if (running.isCancelled) null else running.await()
         if (result is Nadi2Result.Success) return Nadi2Result.Success(result.value.id)
         running = start()
         return when (val again = running.await()) {
@@ -225,6 +226,12 @@ class ComposerFiles(
         if (entry.job?.isActive == true) return
         start(entry)
     }
+
+    /** Uploads again what an earlier session had not finished, now that the scope is another one. */
+    fun goOn() = entries.values.flatMap { listOfNotNull(it, it.marked) }.forEach { if (it.job?.isCancelled == true) start(it) }
+
+    /** Forgets every file, with the app's copies of them. */
+    fun clear() = entries.keys.toList().forEach(::remove)
 
     /**
      * All of a waiting file, read from this device: it does not matter how far its upload is. Null

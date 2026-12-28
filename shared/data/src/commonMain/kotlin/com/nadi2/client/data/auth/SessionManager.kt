@@ -21,7 +21,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 sealed interface SessionState {
     data object Loading : SessionState
 
-    data class SignedOut(val config: Nadi2Config) : SessionState
+    /** @param refused The server ended the session by itself, as after a new password on another device: the person did not sign out. */
+    data class SignedOut(val config: Nadi2Config, val refused: Boolean = false) : SessionState
 
     /** The token is kept out of [toString] so it never lands in a log. */
     class SignedIn(
@@ -31,6 +32,8 @@ sealed interface SessionState {
         val passwordChanged: Boolean = false,
         /** The credit code to go on with, now that the account's address is verified. */
         val redeeming: String? = null,
+        /** The token of the same account that this one took the place of, without anyone signing in again. */
+        val replaces: String? = null,
     ) : SessionState {
         override fun toString(): String = "SignedIn(server=${config.baseUrl})"
         override fun equals(other: Any?): Boolean = other is SignedIn && other.config == config && other.token == token
@@ -52,6 +55,10 @@ class SessionManager(
     private val accounts: (Nadi2Config) -> AccountApi = { HttpAccountApi(it, engine) },
 ) {
     private val mutableState = MutableStateFlow<SessionState>(SessionState.Loading)
+
+    /** The token the person is signing out of. The server may refuse it before that is done, which is still their own sign-out. */
+    @Volatile
+    private var signingOut: String? = null
 
     val state: StateFlow<SessionState> = mutableState.asStateFlow()
 
@@ -103,7 +110,7 @@ class SessionManager(
         }
         guard { tokens.saveLastServer(config) }
         val token = guard { tokens.token(config) }
-        mutableState.value = if (token != null) SessionState.SignedIn(config, token) else SessionState.SignedOut(config)
+        mutableState.value = if (token != null) SessionState.SignedIn(config, token) else SessionState.SignedOut(config, refused = (state.value as? SessionState.SignedOut)?.let { it.refused && it.config == config } == true)
         return Nadi2Result.Success(config)
     }
 
@@ -201,6 +208,7 @@ class SessionManager(
      */
     suspend fun signOut() {
         val signedIn = state.value as? SessionState.SignedIn ?: return
+        signingOut = signedIn.token
         onSigningOut()
         withTimeoutOrNull(SIGN_OUT_TIMEOUT_MILLIS) { withAuth(signedIn.config) { it.signOut(signedIn.token) } }
         forget(signedIn.config)
@@ -219,7 +227,7 @@ class SessionManager(
         val still = appApi().me()
         if ((still as? Nadi2Result.Failure)?.error !is Nadi2Error.Unauthorized) return
         // Someone may have signed in again meanwhile.
-        onAccountDeleted(token)
+        if ((state.value as? SessionState.SignedIn)?.token == token) forget(signedIn.config, refused = signingOut != token)
     }
 
     /** The account is gone and [token] with it, so nothing is asked of the server. */
@@ -244,7 +252,7 @@ class SessionManager(
     suspend fun onPasswordChanged(token: String) {
         val signedIn = state.value as? SessionState.SignedIn ?: return
         guard { tokens.saveToken(signedIn.config, token) }
-        mutableState.value = SessionState.SignedIn(signedIn.config, token, passwordChanged = true)
+        mutableState.value = SessionState.SignedIn(signedIn.config, token, passwordChanged = true, replaces = signedIn.token)
     }
 
     /**
@@ -259,7 +267,7 @@ class SessionManager(
                 SignInAnswer.VerifyEmail -> Nadi2Result.Failure(Nadi2Error.Unexpected(""))
                 is SignInAnswer.Token -> {
                     guard { tokens.saveToken(signedIn.config, step.token) }
-                    mutableState.value = SessionState.SignedIn(signedIn.config, step.token, redeeming = redeeming)
+                    mutableState.value = SessionState.SignedIn(signedIn.config, step.token, redeeming = redeeming, replaces = signedIn.token)
                     Nadi2Result.Success(Unit)
                 }
             }
@@ -316,10 +324,10 @@ class SessionManager(
         return Nadi2Result.Success(Unit)
     }
 
-    private suspend fun forget(config: Nadi2Config) {
+    private suspend fun forget(config: Nadi2Config, refused: Boolean = false) {
         guard { onForgetting() }
         guard { tokens.clearToken(config) }
-        mutableState.value = signedOut(config)
+        mutableState.value = signedOut(config).copy(refused = refused)
     }
 
     /** Signed out of [config]. The former address gives way to the new one here, where no session is lost by it. */

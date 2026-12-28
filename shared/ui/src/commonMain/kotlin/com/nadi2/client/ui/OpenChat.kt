@@ -43,10 +43,12 @@ import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.bots.BotRepository
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.offline.OfflineStore
 import com.nadi2.client.data.offline.offlineKey
 import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.thread.ChatApi
 import com.nadi2.client.data.thread.ChatMember
+import com.nadi2.client.data.thread.ComposerFiles
 import com.nadi2.client.data.thread.HelperStatus
 import com.nadi2.client.data.thread.LiveHelper
 import com.nadi2.client.data.thread.MessagePart
@@ -168,13 +170,9 @@ internal fun OpenChat(
         val fill = LocalOfflineFill.current.takeIf { readOnlyBanner == null }
         val canReact = ServerRoute.REACT in routes && readOnlyBanner == null
         val store = remember {
-            stores.open(row.key to (readOnlyBanner != null)) { life -> ThreadStore(
-                session.appApi { row.spaceId }, row.target, life,
-                onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = draft?.files, readOnly = readOnlyBanner != null,
-                onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
-                reactions = canReact,
-                chat = ChatApi(session.appTransport { row.spaceId }), kept = offline?.chat(row.offlineKey),
-            ) }
+            stores.open(ChatDrafts.storeKey(row, readOnly = readOnlyBanner != null)) { life ->
+                chatStore(session, signedIn, row, sideChatId = null, life, draft?.files, offline, readOnly = readOnlyBanner != null, reactions = canReact)
+            }
         }
         SideEffect { store.reactions = canReact }
         DisposableEffect(store) {
@@ -427,13 +425,7 @@ private fun SideChatPane(
     val stores = LocalThreadStores.current
     val canReact = ServerRoute.REACT in routes
     val store = remember {
-        stores.open("side-${open.id}") { life -> ThreadStore(
-            session.appApi(open.id) { row.spaceId }, row.target, life,
-            onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = draft.files,
-            onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
-            reactions = canReact,
-            chat = ChatApi(session.appTransport(open.id) { row.spaceId }),
-        ) }
+        stores.open(ChatDrafts.sideStoreKey(open.id)) { life -> chatStore(session, signedIn, row, open.id, life, draft.files, offline = null, reactions = canReact) }
     }
     SideEffect { store.reactions = canReact }
     val cards = remember(store) {
@@ -534,3 +526,22 @@ private fun rememberReadAloud(session: SessionManager, routes: Set<ServerRoute>,
     DisposableEffect(aloud) { onDispose { aloud.stop() } }
     return aloud
 }
+
+/** The store of [row]'s chat, or of the side chat [sideChatId] beside it, of which the device keeps nothing. */
+internal fun chatStore(
+    session: SessionManager,
+    signedIn: SessionState.SignedIn,
+    row: ChatRow,
+    sideChatId: String?,
+    life: CoroutineScope,
+    files: ComposerFiles?,
+    offline: OfflineStore?,
+    readOnly: Boolean = false,
+    reactions: Boolean = false,
+) = ThreadStore(
+    session.appApi(sideChatId) { row.spaceId }, row.target, life,
+    onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = files, readOnly = readOnly,
+    onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
+    reactions = reactions,
+    chat = ChatApi(session.appTransport(sideChatId) { row.spaceId }), kept = if (sideChatId == null) offline?.chat(row.offlineKey) else null,
+)
