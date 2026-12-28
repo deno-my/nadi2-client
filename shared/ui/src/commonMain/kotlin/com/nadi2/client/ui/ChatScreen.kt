@@ -393,8 +393,6 @@ fun ChatScreen(
     }
     LaunchedEffect(jumpRequest) {
         val id = jumpRequest ?: return@LaunchedEffect
-        // The first page has to arrive before older ones can be read.
-        snapshotFlow { store.state.value.loading }.first { !it }
         if (jumpToCard) showCard(id) else {
             pinNotice = null
             if (store.reveal(id)) jumpTo = id to JumpRing.JUMP else pinNotice = goneNotice

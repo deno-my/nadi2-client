@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -542,10 +543,12 @@ class ThreadStore(
 
     /**
      * Makes sure [messageId] is loaded, reading older pages until it is, at most [maxPages] of
-     * them. Returns false when the chat no longer has it.
+     * them. Returns false when the chat no longer has it. A chat that is still opening, or a page
+     * already on its way, is waited for: until then nothing says what the chat has.
      */
     suspend fun reveal(messageId: String, maxPages: Int = 25): Boolean {
         repeat(maxPages) {
+            state.first { s -> s.messages.any { it.id == messageId } || (!s.loading && !s.loadingOlder) }
             if (state.value.messages.any { it.id == messageId }) return true
             if (!state.value.hasOlder) return false
             val before = olderCursor
