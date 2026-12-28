@@ -41,6 +41,7 @@ import com.nadi2.client.ui.cards.CardHint
 import com.nadi2.client.ui.cards.CardHost
 import com.nadi2.client.ui.cards.CardPlace
 import com.nadi2.client.ui.cards.CardRuleHost
+import com.nadi2.client.ui.cards.CardSendLine
 import com.nadi2.client.ui.cards.CardShell
 import com.nadi2.client.ui.cards.CardText
 import com.nadi2.client.ui.cards.CardTools
@@ -58,6 +59,7 @@ import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.card_done_dismissed
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.computer_needs_you
 import com.nadi2.client.ui.resources.computer_title
@@ -172,6 +174,7 @@ private fun NeedsYouEntry(item: NeedsYouItem, row: ChatRow?, now: Instant, modif
                 place(card)?.let { Text(it, color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 Text(
                     when {
+                        item.answered && (card.card as? MessagePart.Ask)?.dismissed == true -> stringResource(Res.string.card_done_dismissed)
                         item.answered -> stringResource(Res.string.needs_you_answered)
                         item.over -> stringResource(Res.string.needs_you_over)
                         else -> waitedText(card.since, now)
@@ -194,12 +197,14 @@ private fun place(card: WaitingCard): String? = when {
     else -> null
 }
 
-/** A card that takes a secret, a screen or the person's own words: what is asked, and the way to its chat. */
+/** A card that takes a secret, a screen or the person's own words: what is asked, and the way to its chat. A question can also be dismissed here. */
 @Composable
 private fun OnlyInChat(waiting: WaitingCard, onOpen: () -> Unit) {
     val asked = NeededCard(waiting.id, waiting.card, waiting.message.cardWords)
     val card = waiting.card
     val computer = card is MessagePart.Computer
+    val host = LocalCardHost.current
+    val sent = host?.sent?.invoke(waiting.id)
     CardShell(
         icon = when (card) {
             is MessagePart.Secret -> card.kind.icon
@@ -215,11 +220,13 @@ private fun OnlyInChat(waiting: WaitingCard, onOpen: () -> Unit) {
             else -> ""
         },
         subIsMarkdown = card is MessagePart.Ask && card.detailIsMarkdown,
+        onDismiss = if (host != null && card is MessagePart.Ask && sent?.busy != true) ({ host.onDismiss(waiting.id) }) else null,
         asks = card is MessagePart.Ask,
     ) {
         if (computer && card.text.isNotBlank()) CardText(card.text)
         CardHint(stringResource(Res.string.needs_you_only_chat), Nadi2Icons.Lock)
         Row { CardButton(stringResource(Res.string.needs_you_open), ButtonVariant.PRIMARY, enabled = true, onClick = onOpen) }
+        CardSendLine(sent)
     }
 }
 

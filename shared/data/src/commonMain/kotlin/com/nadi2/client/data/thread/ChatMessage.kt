@@ -63,7 +63,8 @@ sealed interface MessagePart {
 
     /**
      * A bot's question or request for permission, waiting for the person. An [approval] is answered
-     * with one of its [actions]; a question with one of its options or with typed words.
+     * with one of its [actions]; a question with one of its options or with typed words, or it is
+     * dismissed without an answer.
      */
     data class Ask(
         val text: String,
@@ -81,8 +82,6 @@ sealed interface MessagePart {
         val answeredByMessage: Boolean = false,
         val dismissed: Boolean = false,
         val expired: Boolean = false,
-        /** A question that can be dismissed, and waits until it is answered or dismissed. */
-        val staysOpen: Boolean = false,
         val instructionUpdate: Boolean = false,
         val draft: OutgoingDraft? = null,
         val routine: List<RoutineChange> = emptyList(),

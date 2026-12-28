@@ -216,7 +216,7 @@ fun AskCard(
                 else -> null
             },
         ).joinToString("\n"),
-        onDismiss = if (open && !busy && ask.staysOpen && !ask.approval) onDismiss else null,
+        onDismiss = if (open && !busy && !ask.approval) onDismiss else null,
         modifier = modifier,
         asks = true,
         subIsMarkdown = ask.detailIsMarkdown,

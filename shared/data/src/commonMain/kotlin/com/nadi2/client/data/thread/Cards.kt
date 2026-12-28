@@ -266,7 +266,6 @@ internal fun askPart(o: JsonObject): MessagePart.Ask? {
         answeredByMessage = o.str("answerMessageId") != null,
         dismissed = o.bool("dismissed"),
         expired = o.bool("expired"),
-        staysOpen = o.bool("staysOpen"),
         instructionUpdate = instructions != null,
         draft = (o["outgoingDraft"] as? JsonObject)?.let(::draftOf),
         routine = (o["routineUpdate"] as? JsonObject)?.objects("changes").orEmpty().map {
