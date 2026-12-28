@@ -8,6 +8,7 @@ import com.nadi2.client.api.app.ThreadsAnswerToolQuestionRequest
 import com.nadi2.client.api.app.ThreadsMessagesResponse
 import com.nadi2.client.core.map
 import com.nadi2.client.data.apps.TeamChatsApi
+import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.MessagePart
@@ -51,12 +52,21 @@ data class WaitingCard(
     /** The chat it is in; for a side chat, the bot's chat that one is beside. */
     val chat: ChatTarget get() = if (groupId != null) ChatTarget(groupId = groupId, spaceId = spaceId) else ChatTarget(botId = botId, spaceId = spaceId)
 
-    fun isIn(botId: String?, groupId: String?, sideChatId: String? = null): Boolean =
-        teamChatId == null && this.sideChatId == sideChatId && if (groupId != null) this.groupId == groupId else this.groupId == null && this.botId == botId
+    /** Whether it is in [chat], or in a side chat of it. */
+    fun isIn(chat: ChatTarget): Boolean = teamChatId == null && this.chat.let { it.groupId == chat.groupId && it.botId == chat.botId }
+
+    /** Whether the chat [row] opens leads to it. */
+    fun isOf(row: ChatRow): Boolean = isIn(if (row.kind == ChatRow.Kind.GROUP) ChatTarget(groupId = row.id) else ChatTarget(botId = row.id))
 }
 
 /** The cards that wait in one Space, oldest first. */
-data class WaitingCards(val cards: List<WaitingCard>, /** Every card that waits, also those the server did not send. */ val total: Int)
+data class WaitingCards(
+    val cards: List<WaitingCard>,
+    /** Every card that waits, also those not in [cards]. */
+    val total: Int,
+    /** More wait than the server sends at once. */
+    val more: Boolean = false,
+)
 
 /**
  * What waits for the person in a Space (`GET /waiting-cards`), and its answers, which go to the
@@ -66,8 +76,9 @@ data class WaitingCards(val cards: List<WaitingCard>, /** Every card that waits,
  */
 class WaitingCardsApi(private val spaceId: String, private val transport: (sideChatId: String?) -> AppApiTransport) {
     suspend fun list(): Nadi2Result<WaitingCards> = transport(null).get("/waiting-cards", listOf("limit" to LIMIT), Answer.serializer()).map { answer ->
-        // An answer to a message goes to its first open card, so only that one is offered.
-        WaitingCards(answer.cards.map { it.toCard(spaceId) }.distinctBy { it.id }, answer.total)
+        // An answer to a message goes to its first open ask, so only that one is offered and counted.
+        val cards = answer.cards.map { it.toCard(spaceId) }.distinctBy { it.id }
+        WaitingCards(cards, answer.total - (answer.cards.size - cards.size), more = answer.total > answer.cards.size)
     }
 
     /** Answers a question or a permission with an action's or an option's id, or a draft as it is to go. */

@@ -4,7 +4,9 @@ import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.chats.ChatSpace
 import com.nadi2.client.data.thread.CardError
+import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.FakeThreadServer
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.SavedRule
@@ -63,8 +65,8 @@ class NeedsYouStoreTest {
         assertEquals(1, state.count("other"))
         assertEquals(listOf("m1", "m2", "m3"), state.items("s").map { it.card.id })
         assertEquals(listOf("x"), state.items("other").map { it.card.id })
-        assertEquals(listOf("m2", "m1"), state.inChat("s", "b1", null).map { it.id })
-        assertEquals(emptyList(), state.inChat("other", "b1", null))
+        assertEquals(listOf("m2", "m1"), state.inChat(ChatTarget(botId = "b1", spaceId = "s")).map { it.id })
+        assertEquals(emptyList(), state.inChat(ChatTarget(botId = "b1", spaceId = "other")))
         store.refresh(listOf("other"))
         assertNull(store.state.value.count("s"), "a Space the person left is forgotten")
     }
@@ -85,6 +87,20 @@ class NeedsYouStoreTest {
         assertFalse(state.needsYou(row("b4", waiting = true)), "answered a moment ago")
         assertTrue(state.needsYou(row("b1", space = "old", waiting = true)), "an older server only has the status")
         assertNull(state.count("old"))
+    }
+
+    @Test
+    fun backSaysOnlyWhatWaitsElsewhere() = runTest {
+        val server = FakeThreadServer(this).apply { waiting(mapOf("s" to list(card("m1", 1)))) }
+        val store = store(server)
+        store.refresh(listOf("s", "old"))
+        fun space(id: String, vararg rows: ChatRow) = ChatSpace(id, id, isCurrent = false, rows = rows.toList())
+        val state = store.state.value
+        val here = space("s", row("b1"), row("b2"))
+        assertFalse(state.needsYouBeside(row("b1"), listOf(here)), "the open chat has its own notice")
+        assertTrue(state.needsYouBeside(row("b2"), listOf(here)))
+        assertTrue(state.needsYouBeside(row("b1"), listOf(here, space("old", row("x", "old", waiting = true)))), "another Space, on what its rows say")
+        assertFalse(state.needsYouBeside(row("x", "old"), listOf(space("old", row("x", "old", waiting = true)))))
     }
 
     @Test
@@ -169,7 +185,7 @@ class NeedsYouStoreTest {
         val store = store(server)
         store.refresh(listOf("s"))
         val cards = store.state.value.items("s").map { it.card }
-        assertEquals(listOf("side"), store.state.value.inChat("s", "b1", null, "side").map { it.sideChatId })
+        assertEquals(listOf("side"), store.state.value.inChat(ChatTarget(botId = "b1", spaceId = "s"), "side").map { it.sideChatId })
 
         store.answerTool("m1", buildJsonObject { put("repo", "app") })
         assertEquals(Json.parseToJsonElement("""{"botId":"b1","messageId":"m1","action":"accept","values":{"repo":"app"}}"""), Json.parseToJsonElement(server.bodies.last()))
@@ -195,5 +211,94 @@ class NeedsYouStoreTest {
         val store = store(server)
         store.refresh(listOf("s"))
         assertEquals(listOf("m1", "m2"), store.state.value.items("s").map { it.card }.filter { it.answersAnywhere }.map { it.id })
+    }
+
+    @Test
+    fun manyWhoAskWhileOneReadRunsShareTheNext() = runTest {
+        val server = FakeThreadServer(this)
+        val hold = mapOf("s" to CompletableDeferred<Unit>(), "other" to CompletableDeferred())
+        var running = 0
+        var most = 0
+        server.routes[path] = { request ->
+            val space = request.headers["x-nadi2-space-id"]
+            if (space == "s") most = maxOf(most, ++running)
+            hold[space]?.await()
+            if (space == "s") running--
+            respond(list(card("m1", 1)), HttpStatusCode.OK, FakeThreadServer.JSON)
+        }
+        fun reads(space: String) = server.paths(path).count { it.headers["x-nadi2-space-id"] == space }
+        val store = store(server)
+        val first = async { store.refresh(listOf("s", "other")) }
+        runCurrent()
+        val more = List(5) { async { store.refresh() } }
+        repeat(10) {
+            store.refreshSoon()
+            advanceTimeBy(301)
+        }
+        assertEquals(1, reads("s"), "one at a time")
+        hold.getValue("other").complete(Unit)
+        runCurrent()
+        assertEquals(1, store.state.value.count("other"), "a slow Space holds up no other")
+        assertEquals(2, reads("other"))
+        assertEquals(1, reads("s"))
+        hold.getValue("s").complete(Unit)
+        first.await()
+        more.forEach { it.await() }
+        advanceTimeBy(1_000)
+        assertEquals(2, reads("s"), "one more for all the news")
+        assertEquals(1, most)
+        store.refresh()
+        assertEquals(3, reads("s"), "later news is read again")
+    }
+
+    @Test
+    fun aReadThatWasGivenUpLeavesTheNextOne() = runTest {
+        val server = FakeThreadServer(this)
+        val hold = CompletableDeferred<Unit>()
+        server.routes[path] = { hold.await(); respond(list(card("m1", 1)), HttpStatusCode.OK, FakeThreadServer.JSON) }
+        val store = store(server)
+        val left = async { store.refresh(listOf("s")) }
+        runCurrent()
+        val next = async { store.refresh() }
+        runCurrent()
+        left.cancel()
+        hold.complete(Unit)
+        next.await()
+        assertEquals(1, store.state.value.count("s"))
+    }
+
+    @Test
+    fun aServerWithoutTheListIsNotAskedForEachPieceOfNews() = runTest {
+        val server = FakeThreadServer(this).apply { waiting(mapOf("s" to list(card("m1", 1)))) }
+        fun reads(space: String) = server.paths(path).count { it.headers["x-nadi2-space-id"] == space }
+        val store = store(server)
+        store.refresh(listOf("s", "old"))
+        repeat(4) {
+            store.refreshSoon()
+            advanceTimeBy(1_000)
+        }
+        assertEquals(5, reads("s"))
+        assertEquals(1, reads("old"))
+        assertNull(store.state.value.count("old"))
+        assertTrue(store.state.value.needsYou(row("b1", space = "old", waiting = true)), "the bot's status still says it")
+        assertTrue(store.state.value.sends.isEmpty())
+        // The app is looked at again, and the server was updated meanwhile.
+        server.waiting(mapOf("s" to list(), "old" to list(card("m2", 1))))
+        store.refreshSoon(everywhere = true)
+        advanceTimeBy(1_000)
+        assertEquals(1, store.state.value.count("old"))
+        store.refreshSoon()
+        advanceTimeBy(1_000)
+        assertEquals(3, reads("old"), "from then on it is read with the news")
+    }
+
+    @Test
+    fun onlyTheFirstOpenAskOfAMessageIsOfferedAndCounted() = runTest {
+        val server = FakeThreadServer(this).apply { waiting(mapOf("s" to list(card("m1", 1, approval), card("m1", 1, question), card("m2", 2)))) }
+        val store = store(server)
+        store.refresh(listOf("s"))
+        assertEquals(listOf("m1", "m2"), store.state.value.items("s").map { it.card.id })
+        assertEquals("Run it?", (store.state.value.items("s").first().card.card as MessagePart.Ask).text)
+        assertEquals(2, store.state.value.count("s"))
     }
 }

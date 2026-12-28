@@ -7,20 +7,21 @@ import com.nadi2.client.data.chats.ChatSpace
 import com.nadi2.client.data.thread.ANSWER_ALLOW
 import com.nadi2.client.data.thread.CardError
 import com.nadi2.client.data.thread.CardSend
+import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.DraftEdit
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.SavedRule
 import com.nadi2.client.data.thread.ToolQuestionStatus
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,9 +47,9 @@ data class NeedsYouState(
     fun items(spaceId: String?): List<NeedsYouItem> =
         (spaces[spaceId]?.cards.orEmpty().filter { it.id !in ended }.map { NeedsYouItem(it) } + ended.values.filter { it.card.spaceId == spaceId }).sortedBy { it.card.since }
 
-    /** What waits in one chat, oldest first. */
-    fun inChat(spaceId: String?, botId: String?, groupId: String?, sideChatId: String? = null): List<WaitingCard> =
-        spaces[spaceId]?.cards.orEmpty().filter { it.isIn(botId, groupId, sideChatId) }
+    /** What waits in one chat, oldest first: with a [sideChatId] in that side chat, else in the chat and all its side chats. */
+    fun inChat(chat: ChatTarget, sideChatId: String? = null): List<WaitingCard> =
+        spaces[chat.spaceId]?.cards.orEmpty().filter { it.isIn(chat) && (sideChatId == null || it.sideChatId == sideChatId) }
 
     /**
      * Whether the chat of [row] waits for the person. The server's list knows it best: it also has
@@ -56,16 +57,22 @@ data class NeedsYouState(
      */
     fun needsYou(row: ChatRow): Boolean {
         val known = spaces[row.spaceId] ?: return row.waiting
-        val listed = known.cards.any { it.teamChatId == null && if (row.kind == ChatRow.Kind.GROUP) it.groupId == row.id else it.groupId == null && it.botId == row.id }
-        return listed || row.waiting && known.total > known.cards.size
+        return known.cards.any { it.isOf(row) } || row.waiting && known.more
     }
 
     /** Whether anything in the Space waits for the person. */
     fun needsYou(space: ChatSpace): Boolean = count(space.spaceId)?.let { it > 0 } ?: space.rows.any { it.waiting }
 
-    private fun card(id: String): WaitingCard? = spaces.values.firstNotNullOfOrNull { s -> s.cards.firstOrNull { it.id == id } }
+    /** Whether anything outside the chat of [row] waits, in any of [spaces]. */
+    fun needsYouBeside(row: ChatRow?, spaces: List<ChatSpace>): Boolean = spaces.any { space ->
+        val known = this.spaces[space.spaceId] ?: return@any space.rows.any { it.waiting && (it.kind != row?.kind || it.id != row.id) }
+        known.more || known.cards.any { row == null || !it.isOf(row) }
+    }
 
-    internal fun open(id: String): WaitingCard? = card(id)?.takeIf { id !in ended }
+    /** The card can take an answer. */
+    fun waits(id: String): Boolean = open(id) != null
+
+    internal fun open(id: String): WaitingCard? = spaces.values.firstNotNullOfOrNull { s -> s.cards.firstOrNull { it.id == id } }?.takeIf { id !in ended }
 }
 
 /**
@@ -79,8 +86,9 @@ class NeedsYouStore(private val apiIn: (spaceId: String) -> WaitingCardsApi, pri
     private val mutableState = MutableStateFlow(NeedsYouState())
     val state: StateFlow<NeedsYouState> = mutableState.asStateFlow()
 
-    private val reading = Mutex()
+    private val reads = MutableStateFlow(emptyMap<String, SpaceReads>())
     private var again: Job? = null
+    private var againEverywhere = false
     private var spaceIds: List<String> = emptyList()
     /** The cards answered here, in order. A read that began before one was answered may still have it. */
     private val answered = ArrayList<String>()
@@ -88,31 +96,49 @@ class NeedsYouStore(private val apiIn: (spaceId: String) -> WaitingCardsApi, pri
     /** Reads what waits in [spaceIds], and forgets every other Space. One that cannot be read keeps what it had. */
     suspend fun refresh(spaceIds: List<String> = this.spaceIds) {
         this.spaceIds = spaceIds
-        reading.withLock {
+        mutableState.update { s -> if (s.spaces.keys.all { it in spaceIds }) s else s.copy(spaces = s.spaces.filterKeys { it in spaceIds }) }
+        coroutineScope { for (id in spaceIds) launch { read(id) } }
+    }
+
+    /**
+     * Reads one Space, and returns once a read that began after this call is in. The list is heavy
+     * for the server: one read runs at a time, and all who ask meanwhile share the one after it.
+     */
+    private suspend fun read(spaceId: String) {
+        val space = reads.updateAndGet { if (spaceId in it) it else it + (spaceId to SpaceReads()) }.getValue(spaceId)
+        val mine = space.asked.updateAndGet { it + 1 }
+        space.reading.withLock {
+            if (space.readUpTo >= mine) return
+            val covers = space.asked.value
             val from = answered.size
-            val read = coroutineScope { spaceIds.map { id -> async { id to apiIn(id).list() } }.awaitAll() }
+            val result = apiIn(spaceId).list()
             val late = answered.drop(from).toSet()
+            // An older server, or a Space the person is no longer in.
+            space.absent = ((result as? Nadi2Result.Failure)?.error as? Nadi2Error.Http)?.status in GONE
             mutableState.update { s ->
-                s.copy(spaces = read.mapNotNull { (id, result) ->
-                    val now = when (result) {
-                        is Nadi2Result.Success -> result.value.without(late)
-                        // An older server, or a Space the person is no longer in.
-                        is Nadi2Result.Failure -> if ((result.error as? Nadi2Error.Http)?.status in GONE) null else s.spaces[id]
-                    }
-                    now?.let { id to it }
-                }.toMap()).let { read -> read.copy(sends = read.sends.filter { (id, send) -> send.busy || id in read.ended || read.open(id) != null }) }
+                val now = if (result is Nadi2Result.Success) result.value.without(late) else s.spaces[spaceId].takeIf { !space.absent }
+                val read = s.copy(spaces = if (now == null || spaceId !in spaceIds) s.spaces - spaceId else s.spaces + (spaceId to now))
+                read.copy(sends = read.sends.filter { (id, send) -> send.busy || id in read.ended || read.open(id) != null })
             }
+            space.readUpTo = covers
         }
     }
 
-    /** Reads again in a moment, once for a burst of news. */
-    fun refreshSoon() {
-        if (again?.isActive == true || spaceIds.isEmpty()) return
+    /**
+     * Reads again in a moment, once for a burst of news. A Space whose server cannot list what waits
+     * is not asked again for each piece of news, only with [everywhere].
+     */
+    fun refreshSoon(everywhere: Boolean = false) {
+        if (spaceIds.isEmpty()) return
+        againEverywhere = againEverywhere || everywhere
+        if (again?.isActive == true) return
         again = scope.launch {
             delay(SETTLE_MILLIS)
             // News from here on may come too late for this read.
             again = null
-            refresh()
+            val all = againEverywhere
+            againEverywhere = false
+            for (id in spaceIds) if (all || reads.value[id]?.absent != true) launch { read(id) }
         }
     }
 
@@ -144,7 +170,7 @@ class NeedsYouStore(private val apiIn: (spaceId: String) -> WaitingCardsApi, pri
             is Nadi2Result.Success -> {
                 answered += id
                 end(NeedsYouItem(card.copy(message = card.message.copy(parts = card.message.parts.map(result))), over = true, answered = true))
-                refresh()
+                read(card.spaceId)
                 return true
             }
             is Nadi2Result.Failure -> {
@@ -153,7 +179,7 @@ class NeedsYouStore(private val apiIn: (spaceId: String) -> WaitingCardsApi, pri
                 val why = if (error is Nadi2Error.Network) CardError.Offline else if (closed) CardError.Closed else CardError.Refused(error.message)
                 mutableState.update { it.copy(sends = it.sends + (id to CardSend(answer, why))) }
                 if (closed) {
-                    refresh()
+                    read(card.spaceId)
                     // Answered elsewhere, or its reply ended. It says so before it goes.
                     if (state.value.open(id) == null) end(NeedsYouItem(card, over = true))
                 }
@@ -174,11 +200,22 @@ class NeedsYouStore(private val apiIn: (spaceId: String) -> WaitingCardsApi, pri
 
     private fun WaitingCards.without(ids: Set<String>): WaitingCards {
         val left = cards.filter { it.id !in ids }
-        return WaitingCards(left, total - (cards.size - left.size))
+        return copy(cards = left, total = total - (cards.size - left.size))
     }
 
     private fun MessagePart.answered(answer: String, written: DraftEdit? = null): MessagePart =
         if (this is MessagePart.Ask) copy(answered = true, answer = answer, draft = if (written == null) draft else draft?.copy(written = written)) else this
+
+    /** How the reads of one Space stand. All but [asked] is only touched while [reading]. */
+    private class SpaceReads {
+        val reading = Mutex()
+        /** How often it was asked for, and up to which of these a finished read answers. */
+        val asked = MutableStateFlow(0)
+        var readUpTo = 0
+        /** Its server has no such list. */
+        @Volatile
+        var absent = false
+    }
 
     private companion object {
         const val SETTLE_MILLIS = 300L
