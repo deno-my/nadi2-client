@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -18,6 +19,8 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.ServerRoute
@@ -229,6 +232,68 @@ class NeedsYouUiTest {
                     press("Back")
                     waitFor("hi Researcher")
                 }
+            }
+        }
+    }
+
+    private fun typed(type: String, title: String, end: String = "") =
+        """{"kind":"ask","text":"$title","input":"secret","purpose":"password","credential":{"name":"x","origin":"","auth":{"type":"$type"}}$end}"""
+
+    private fun ComposeUiTest.type(label: String, text: String) = onNode(hasSetTextAction() and hasContentDescription(label)).performScrollTo().performTextInput(text)
+
+    @Test
+    fun aPaymentCardAndAContactWaitUntilTheirFormIsSent() {
+        val kinds = listOf(
+            Triple("card", "Card", listOf("Card number" to "4242 4242 4242 4242", "Expiry" to "08/30")),
+            Triple("contact", "Contact", listOf("Full name" to "Aina Rahman")),
+        )
+        for ((type, label, fields) in kinds) for (form in Nadi2FormFactor.entries) {
+            val asked = "Details for the hotel"
+            val card = Card("c1", 1, typed(type, asked))
+            val server = home().apply { answer("/vault", "[]"); chat(card, after = 0); list(card) }
+            server.open(form, chat = null) {
+                waitFor("Needs you, 1 card")
+                if (form == Nadi2FormFactor.DESKTOP) assertEquals(1, dots())
+                press("Needs you, 1 card")
+                waitFor(asked)
+                assertTrue(shows(label), "the page says what is asked for")
+                onNodeWithText("Open in chat").performClick()
+                until("the notice and the card") { has("Needs you: $asked") && seen("Continue") }
+                onNodeWithText("Continue").performClick()
+                waitFor(fields.first().first)
+                for ((name, value) in fields) type(name, value)
+
+                server.chat(Card("c1", 1, typed(type, asked, ""","status":"answered","answer":"" """)), after = 0)
+                // A server names no run that is over.
+                server.answer("/thread", server.answers.getValue("/thread")("").second.replace(Regex(""""activeRuns":\[.*]"""), """"activeRuns":[]"""))
+                server.answer("/spaces", FakeHome.spaces(listOf(FakeHome.bot("a", "Writer"), FakeHome.bot("b", "Researcher"))))
+                server.list()
+                onNodeWithText("Save").performClick()
+                waitGone(fields.first().first)
+                until("nothing waits in the chat") { !has("Needs you:") }
+                if (form == Nadi2FormFactor.TOUCH) {
+                    press("Back")
+                    until("nothing waits on the page") { !shows("Open in chat") }
+                    press("Back")
+                    waitFor("hi Researcher")
+                }
+                until("nothing waits in the list") { !has("Needs you") && dots() == 0 }
+                assertEquals(1, server.sentTo("/thread/answer").size)
+            }
+        }
+    }
+
+    @Test
+    fun aFormOpensForTheAskThatWaitsAmongSeveral() {
+        val sent = typed("card", "Card for the hotel", ""","status":"answered","answer":"" """)
+        for (form in Nadi2FormFactor.entries) {
+            home().apply { chat(Card("c1", 1, "$sent,${typed("contact", "Guest for the hotel")},$email"), after = 0) }.open(form, shown = "Guest for the hotel") {
+                until("the notice") { has("Needs you: Guest for the hotel") }
+                waitFor("Answer the card above first")
+                assertFalse(shows("Allow once") || shows("Always allow..."), "a permission after it waits its turn")
+                onNodeWithText("Continue").performClick()
+                waitFor("Full name")
+                assertFalse(shows("Card number"))
             }
         }
     }
