@@ -52,4 +52,6 @@
     <string name="pointask_refused_secret">Sesuatu yang anda pilih kelihatan seperti kata laluan atau kunci. Tutup ini dan pilih yang lain.</string>
     <string name="pointask_refused_chat">Orang lain boleh membaca chat bot ini, jadi kandungan skrin anda tidak boleh dihantar ke sana.</string>
     <string name="pointask_refused_other">Pelayan tidak menerima soalan ini.</string>
+    <string name="pointask_ask_more">Tanya lagi</string>
+    <string name="pointask_change_bot">Tukar bot</string>
 </resources>

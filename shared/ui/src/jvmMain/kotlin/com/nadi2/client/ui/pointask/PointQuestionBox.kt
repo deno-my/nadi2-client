@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.then
 import androidx.compose.material3.Text
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.point.PointBot
@@ -78,6 +80,12 @@ class PointWriting {
         is PointSending.Failed -> !now.mayHaveIt
         else -> false
     }
+
+    /** For the next question. */
+    internal fun clear() {
+        text.clearText()
+        sending = PointSending.Writing
+    }
 }
 
 /** What the box needs besides the words. */
@@ -98,30 +106,33 @@ internal fun QuestionBox(box: PointBox, bot: PointBot, place: Modifier) {
         snapshotFlow { writing.text.text.isNotEmpty() }.first { it }
         onType()
     }
-    val input = remember(writing) { InputTransformation { if (!writing.editable) revertAllChanges() }.maxLength(MOST_TEXT) }
     val shape = RoundedCornerShape(24.dp)
     Column(if (writing.open) place.width(380.dp).menuShadow(shape).background(colors.popover, shape).border(Nadi2Layout.hairline, colors.glassStroke, shape) else Modifier.size(1.dp).alpha(0f)) {
         Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
             if (writing.open) Face(bot, box.faceOf)
-            PlainTextField(
-                writing.text, stringResource(Res.string.chat_composer_placeholder, bot.name), Nadi2Theme.type.body, Modifier.weight(1f).padding(vertical = 5.dp).focusRequester(focus),
-                singleLine = false, inputTransformation = input,
-            )
+            QuestionField(writing, stringResource(Res.string.chat_composer_placeholder, bot.name), Modifier.weight(1f).padding(vertical = 5.dp).focusRequester(focus))
             if (writing.open) Send(writing, box.onSend)
         }
         (writing.sending as? PointSending.Failed)?.let { NotSent(it.error) }
     }
 }
 
+/** Where the words of a question are written. They cannot change while it is on its way. */
 @Composable
-private fun Face(bot: PointBot, faceOf: suspend (String) -> BotFace?) {
-    var face by remember(bot) { mutableStateOf(BotFace(bot.id, bot.color, bot.logo)) }
-    LaunchedEffect(bot) { faceOf(bot.id)?.let { face = it } }
-    BotFacePicture(face, 32.dp)
+internal fun QuestionField(writing: PointWriting, placeholder: String, modifier: Modifier, maxLines: Int = 8) {
+    val input = remember(writing) { InputTransformation { if (!writing.editable) revertAllChanges() }.maxLength(MOST_TEXT) }
+    PlainTextField(writing.text, placeholder, Nadi2Theme.type.body, modifier, singleLine = false, inputTransformation = input, maxLines = maxLines)
 }
 
 @Composable
-private fun Send(writing: PointWriting, onSend: () -> Unit) {
+internal fun Face(bot: PointBot, faceOf: suspend (String) -> BotFace?, size: Dp = 32.dp) {
+    var face by remember(bot) { mutableStateOf(BotFace(bot.id, bot.color, bot.logo)) }
+    LaunchedEffect(bot) { faceOf(bot.id)?.let { face = it } }
+    BotFacePicture(face, size)
+}
+
+@Composable
+internal fun Send(writing: PointWriting, onSend: () -> Unit) {
     val hasWords by remember(writing) { derivedStateOf { writing.text.text.isNotBlank() } }
     if (writing.sending == PointSending.Writing || writing.sending is PointSending.Failed) {
         SendButton(Nadi2Icons.ArrowUp, stringResource(if (writing.sending is PointSending.Failed) Res.string.home_try_again else Res.string.chat_send), onSend, enabled = hasWords, iconSize = 17.dp)
@@ -132,7 +143,7 @@ private fun Send(writing: PointWriting, onSend: () -> Unit) {
 }
 
 @Composable
-private fun NotSent(error: Nadi2Error) = Row(
+internal fun NotSent(error: Nadi2Error) = Row(
     Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 14.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
 ) {

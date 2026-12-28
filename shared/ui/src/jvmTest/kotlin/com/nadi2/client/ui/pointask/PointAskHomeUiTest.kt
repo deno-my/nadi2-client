@@ -68,22 +68,22 @@ internal class PointAskHomeUiTest : BotComputerTest() {
         server.answer("/thread/send", """{"taskId":"k1","runId":"r1","seq":6}""")
         server.openHome(Nadi2FormFactor.DESKTOP, commands = commands, around = around) {
             waitUntil(timeoutMillis = 10_000) { shell.pointBots.value != null }
-            val message = runOnIdle { shell.pointMessage!!(shell.pointBots.value!!.single())!!.also { it.send("Why?", listOf(row)) } }
+            val message = runOnIdle { shell.pointChat!!(shell.pointBots.value!!.single())!!.message().also { it.send("Why?", listOf(row)) } }
             waitFor("Electricity")
             waitFor("Why?")
             waitUntil(timeoutMillis = 10_000) { runBlocking { message.state.first() } == PointSending.Sent }
             val body = server.posted.single { it.first == "/thread/send" }.second
             assertTrue(""""pointSources":[{"app":"Numbers","role":"row","label":"Electricity"""" in body && """"botId":"a"""" in body, body)
-            runOnIdle { assertNull(shell.pointMessage!!(PointBot("gone", "Gone", null)), "a bot that was deleted meanwhile") }
+            runOnIdle { assertNull(shell.pointChat!!(PointBot("gone", "Gone", null)), "a bot that was deleted meanwhile") }
         }
-        assertNull(shell.pointMessage)
+        assertNull(shell.pointChat)
     }
 
     @Test
     fun aServerThatTakesNoPicksDoesNotOfferItAndSaysSoWhenAsked() {
         ownBot(without = setOf(ServerRoute.POINT_AND_ASK)).openHome(Nadi2FormFactor.DESKTOP, commands = commands, around = around) {
             waitUntil(timeoutMillis = 10_000) { shell.pointBots.value != null }
-            assertNull(shell.pointMessage)
+            assertNull(shell.pointChat)
             commands.send(AppCommand.Settings)
             waitFor("Computers")
             onAllNodesWithText("Computers").onFirst().performClick()

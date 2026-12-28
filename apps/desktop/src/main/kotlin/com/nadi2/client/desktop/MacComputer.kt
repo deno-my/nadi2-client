@@ -64,7 +64,7 @@ internal fun macPointAsk(preferences: LocalPreferences, settings: AppSettingsSto
     // Its helper starts with the first time of pointing.
     var pointing: MacPointing? = null
     val pointAsk = MacPointAsk.orNull(preferences) { pointing?.toggle() } ?: return null
-    pointing = MacPointing.create(pointAsk.state.map { it.on }, PointHelper(helper), shell, settings, MacSystem::screenLocked, openApp = { bot ->
+    pointing = MacPointing.create(pointAsk.state.map { it.on }, PointHelper(helper), shell, settings, preferences, MacSystem::screenLocked, openApp = { bot ->
         window.show()
         if (bot != null) commands.send(AppCommand.OpenChat(bot.id, null, bot.spaceId))
     }) { need ->

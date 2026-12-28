@@ -52,4 +52,6 @@
     <string name="pointask_refused_secret">Something you picked looks like a password or key. Close this and pick something else.</string>
     <string name="pointask_refused_chat">Others can read this bot's chat, so what is on your screen can't go there.</string>
     <string name="pointask_refused_other">The server did not accept this question.</string>
+    <string name="pointask_ask_more">Ask more</string>
+    <string name="pointask_change_bot">Change bot</string>
 </resources>

@@ -185,7 +185,7 @@ private fun NeedsYouEntry(item: NeedsYouItem, row: ChatRow?, now: Instant, modif
             }
             if (here && !item.over) Nadi2Button(stringResource(Res.string.needs_you_open), onOpen, variant = ButtonVariant.OUTLINE, size = ButtonSize.SMALL, height = if (desktop) null else 36.dp)
         }
-        if (here) MessageCards(card.message) else OnlyInChat(card, onOpen)
+        if (here) MessageCards(card.message) else OnlyInChat(card.id, card.card, card.message.cardWords, onOpen)
     }
 }
 
@@ -197,14 +197,16 @@ private fun place(card: WaitingCard): String? = when {
     else -> null
 }
 
-/** A card that takes a secret, a screen or the person's own words: what is asked, and the way to its chat. A question can also be dismissed here. */
+/**
+ * A card that takes a secret, a screen or the person's own words: what is asked, and the way to its chat. A question can also be dismissed here.
+ * [card] is null for one that is not known here, which [words] tell of.
+ */
 @Composable
-private fun OnlyInChat(waiting: WaitingCard, onOpen: () -> Unit) {
-    val asked = NeededCard(waiting.id, waiting.card, waiting.message.cardWords)
-    val card = waiting.card
+internal fun OnlyInChat(messageId: String, card: MessagePart?, words: String, onOpen: () -> Unit) {
+    val asked = NeededCard(messageId, card, words)
     val computer = card is MessagePart.Computer
     val host = LocalCardHost.current
-    val sent = host?.sent?.invoke(waiting.id)
+    val sent = host?.sent?.invoke(messageId)
     CardShell(
         icon = when (card) {
             is MessagePart.Secret -> card.kind.icon
@@ -220,7 +222,7 @@ private fun OnlyInChat(waiting: WaitingCard, onOpen: () -> Unit) {
             else -> ""
         },
         subIsMarkdown = card is MessagePart.Ask && card.detailIsMarkdown,
-        onDismiss = if (host != null && card is MessagePart.Ask && sent?.busy != true) ({ host.onDismiss(waiting.id) }) else null,
+        onDismiss = if (host != null && card is MessagePart.Ask && sent?.busy != true) ({ host.onDismiss(messageId) }) else null,
         asks = card is MessagePart.Ask,
     ) {
         if (computer && card.text.isNotBlank()) CardText(card.text)

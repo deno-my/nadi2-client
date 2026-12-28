@@ -264,7 +264,7 @@ data class ChatHeader(
 )
 
 /** The server's words for a run it did not start because the subscription ended. */
-private const val PLAN_ENDED = "Your subscription has ended, so your bots are paused. Resubscribe to keep running bots."
+internal const val PLAN_ENDED = "Your subscription has ended, so your bots are paused. Resubscribe to keep running bots."
 
 /** The bots are paused until the plan is taken again, which only [onResubscribe] can do; null for someone who does not manage billing. */
 @Composable

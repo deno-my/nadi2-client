@@ -1,11 +1,15 @@
 package com.nadi2.client.ui
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.point.PointBot
-import com.nadi2.client.data.point.PointMessage
+import com.nadi2.client.data.point.PointChat
 import kotlin.concurrent.Volatile
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,9 +52,13 @@ class AppShell {
     val pointBots: StateFlow<List<PointBot>?> get() = mutablePointBots
     internal val mutablePointBots = MutableStateFlow<List<PointBot>?>(null)
 
-    /** Makes the message of Point and Ask to a bot; null for a bot that is gone. It is null itself while nobody is signed in and on a server that takes none. */
+    /** Holds the chat of a bot for Point and Ask; null for a bot that is gone. It is null itself while nobody is signed in and on a server that takes no such question. */
     @Volatile
-    var pointMessage: ((PointBot) -> PointMessage?)? = null
+    var pointChat: ((PointBot) -> PointChat?)? = null
+        internal set
+
+    /** What messages need to be drawn as in the app, around them where the shell draws some outside the window. */
+    var aroundMessages: @Composable (@Composable () -> Unit) -> Unit by mutableStateOf(Bare)
         internal set
 
     internal fun clear() {
@@ -58,11 +66,13 @@ class AppShell {
         busy = false
         mutableRecentBots.value = null
         mutablePointBots.value = null
-        pointMessage = null
+        pointChat = null
+        aroundMessages = Bare
     }
 
     private companion object {
         val NoFace: suspend (String) -> BotFace? = { null }
+        val Bare: @Composable (@Composable () -> Unit) -> Unit = { it() }
     }
 }
 

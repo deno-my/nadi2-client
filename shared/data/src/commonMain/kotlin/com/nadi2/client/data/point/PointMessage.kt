@@ -6,8 +6,6 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.Delivery
 import com.nadi2.client.data.thread.ThreadStore
-import com.nadi2.client.data.thread.ThreadStores
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -32,7 +30,7 @@ sealed interface PointSending {
  * One question to the chat of [store], sent the way the chat itself sends. However often [send] is called, the chat
  * gets it once. [asks] says whether the app waits for the person before it sends. For the thread of [store].
  */
-class PointMessage(private val store: ThreadStore, asks: Flow<Boolean>, private val leave: () -> Unit) {
+class PointMessage internal constructor(private val store: ThreadStore, asks: Flow<Boolean>, private val onSend: (nonce: String?) -> Unit) {
     private val nonce = MutableStateFlow<String?>(null)
 
     val state: Flow<PointSending> = combine(nonce, store.state, asks) { _, _, asking ->
@@ -50,13 +48,12 @@ class PointMessage(private val store: ThreadStore, asks: Flow<Boolean>, private 
             }
             else -> return
         }
-        nonce.value = store.ask(text, picks.map { it.source })
+        nonce.value = store.ask(text, picks.map { it.source }).also(onSend)
     }
 
-    /** The person is done with it. One on its way still goes out; one that failed does not when they [gaveUp]. */
-    fun close(gaveUp: Boolean) {
-        if (gaveUp) message()?.let { store.discard(it.id) }
-        leave()
+    /** The person is done with it. One on its way still goes out; one that failed does not. */
+    fun giveUp() {
+        message()?.let { store.discard(it.id) }
     }
 
     private fun message(): ChatMessage? = nonce.value?.let { sent -> store.state.value.messages.firstOrNull { it.clientNonce == sent } }
@@ -70,15 +67,6 @@ class PointMessage(private val store: ThreadStore, asks: Flow<Boolean>, private 
             message.delivery == Delivery.SENDING -> PointSending.Sending
             message.unreached -> PointSending.Failed(Nadi2Error.Network(AppMessages.NOT_REACHED), mayHaveIt = true)
             else -> (message.sendError ?: Nadi2Error.Unexpected("")).let { PointSending.Failed(it, mayHaveIt = !it.refused) }
-        }
-    }
-
-    companion object {
-        /** To the chat [key] in [stores]: its own store while the chat is open, and otherwise one from [make]. */
-        fun to(stores: ThreadStores, key: Any, asks: Flow<Boolean>, make: (CoroutineScope) -> ThreadStore): PointMessage {
-            stores.shown(key)?.let { return PointMessage(it, asks) {} }
-            val store = stores.open(key, make)
-            return PointMessage(store, asks) { stores.leave(store) }
         }
     }
 }

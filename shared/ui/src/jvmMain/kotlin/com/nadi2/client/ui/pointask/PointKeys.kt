@@ -51,6 +51,9 @@ internal val KeyChord.keptFromApp: Boolean
         return command && code !in MOVING_CODES && if (latin) name !in EDITING_LETTERS else code !in EDITING_CODES
     }
 
+/** Command W, which closes the panel it is pressed in. The app's own menu would close its window. */
+internal val KeyChord.closesPanel: Boolean get() = command && !control && !option && !shift && name == "W"
+
 /** A press that moves this far is a drag, which picks nothing. */
 private val DRAG = 6.dp
 

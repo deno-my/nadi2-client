@@ -28,14 +28,15 @@ class PointMessageTest {
     private val row = PointPick(PointSource("Numbers", PointRole.ROW, "Electricity", "Electricity RM 1,310", context = "Costs", windowTitle = "December", pageTitle = "Shop", pageUrl = "https://example.com/costs"), ScreenBox(0, 0, 10, 10), 7)
     private val asks = MutableStateFlow(false)
 
-    private class Asked(val net: FakeNetwork, val stores: ThreadStores, val message: PointMessage) {
+    private class Asked(val net: FakeNetwork, val stores: ThreadStores, val chat: PointChat) {
+        val message = chat.message()
         val bodies: List<JsonObject> get() = net.sent.map { Json.parseToJsonElement(it).jsonObject }
     }
 
     private fun TestScope.asked(): Asked {
         val net = FakeNetwork(this).also { it.takesMessages() }
         val stores = ThreadStores(backgroundScope)
-        return Asked(net, stores, PointMessage.to(stores, "b1", asks) { net.chat(it) })
+        return Asked(net, stores, PointChat.of(stores, "b1", asks) { net.chat(it) })
     }
 
     private fun TestScope.pass(millis: Long = 100) {
@@ -94,7 +95,7 @@ class PointMessageTest {
         assertEquals(PointSending.Sent, asked.message.state.first())
         assertEquals(listOf(""""Why?"""", """"Why so much?""""), asked.bodies.map { it["text"].toString() })
         assertEquals(asked.bodies[0]["pointSources"], asked.bodies[1]["pointSources"], "the picks are still there")
-        assertEquals(1, asked.stores.shown("b1")!!.state.value.messages.count { it.clientNonce != null }, "the refused one is gone from the chat")
+        assertEquals(1, asked.chat.store.state.value.messages.count { it.clientNonce != null }, "the refused one is gone from the chat")
     }
 
     @Test
@@ -121,7 +122,8 @@ class PointMessageTest {
         asked.message.send("Why?", listOf(row))
         pass()
         assertIs<Nadi2Error.Network>(assertIs<PointSending.Failed>(asked.message.state.first()).error)
-        asked.message.close(gaveUp = true)
+        asked.message.giveUp()
+        asked.chat.close()
         asked.net.up = true
         asked.stores.online()
         pass(60_000)
@@ -133,7 +135,8 @@ class PointMessageTest {
         val asked = asked()
         asked.net.up = false
         asked.message.send("Why?", listOf(row))
-        asked.message.close(gaveUp = true)
+        asked.message.giveUp()
+        asked.chat.close()
         pass()
         val chat = asked.stores.open("b1") { error("the chat finds the message") }
         assertEquals(Delivery.FAILED, chat.state.value.messages.single().delivery)
@@ -148,7 +151,7 @@ class PointMessageTest {
         val net = FakeNetwork(this).also { it.takesMessages() }
         val stores = ThreadStores(backgroundScope)
         val chat = stores.open("b1") { net.chat(it) }
-        val message = PointMessage.to(stores, "b1", asks) { error("the chat is open") }
+        val message = PointChat.of(stores, "b1", asks) { error("the chat is open") }.message()
         message.send("Why?", listOf(row))
         val shown = chat.state.value.messages.single()
         val card = MessagePart.PointedAt("Numbers", "Electricity", listOf("Electricity RM 1,310", "Costs", "December", "Shop", "https://example.com/costs"))
@@ -159,8 +162,6 @@ class PointMessageTest {
         assertEquals(2, chat.state.value.messages.size, "the same words without a pick are another message")
         chat.apply(created("m4", """{"kind":"point_source","app":"Numbers","role":"row","label":"Electricity","text":"Electricity RM 1,310"},$words"""))
         assertEquals(listOf("other", "m4"), chat.state.value.messages.map(ChatMessage::id))
-        message.close(gaveUp = false)
-        assertEquals(chat, stores.shown("b1"), "closing the question leaves the chat open")
     }
 
     @Test

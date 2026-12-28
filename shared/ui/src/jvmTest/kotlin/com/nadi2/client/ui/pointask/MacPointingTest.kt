@@ -9,7 +9,7 @@ import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.point.PointAnswer
 import com.nadi2.client.data.point.PointBot
 import com.nadi2.client.data.point.PointHover
-import com.nadi2.client.data.point.PointMessage
+import com.nadi2.client.data.point.PointChat
 import com.nadi2.client.data.point.PointReader
 import com.nadi2.client.data.point.PointRefusal
 import com.nadi2.client.data.point.PointSending
@@ -26,6 +26,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteChannel
 import java.awt.Canvas
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 /** From the shortcut to the end of pointing, without a window. */
@@ -74,6 +76,32 @@ class MacPointingTest {
         override fun close() {
             did += "close"
             view = null
+        }
+    }
+
+    private val answers = object : AnswerScreen {
+        var panel: AnswerPanel? = null
+        var about: ScreenBox? = null
+
+        override fun prepare() = Unit
+        override fun open(panel: AnswerPanel, about: ScreenBox) {
+            did += "answer"
+            this.panel = panel
+            this.about = about
+        }
+
+        override fun hide() {
+            did += "hide"
+        }
+
+        override fun show() {
+            did += "show"
+        }
+
+        override fun stayInSight() = Unit
+        override fun close() {
+            did += "gone"
+            panel = null
         }
     }
 
@@ -108,16 +136,29 @@ class MacPointingTest {
     private val asks = MutableStateFlow(false)
     private lateinit var stores: ThreadStores
 
-    private fun messageOf(test: TestScope, bot: PointBot): PointMessage? {
+    /** Every way the server was asked. */
+    private val asked = mutableListOf<String>()
+
+    private fun chatOf(test: TestScope, bot: PointBot): PointChat? {
         val engine = MockEngine.create {
             dispatcher = StandardTestDispatcher(test.testScheduler)
             addHandler { request ->
-                sent += (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
-                respond(answer.second, answer.first, headersOf(HttpHeaders.ContentType, "application/json"))
+                val path = request.url.encodedPath.removePrefix("/api/app")
+                asked += path
+                val json = headersOf(HttpHeaders.ContentType, "application/json")
+                when (path) {
+                    "/thread/send" -> {
+                        sent += (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+                        respond(answer.second, answer.first, json)
+                    }
+                    "/thread/events" -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                    "/thread" -> respond("""{"threadId":"t","botId":"${bot.id}","cursor":1,"olderCursor":null,"messages":[],"activeRuns":[]}""", HttpStatusCode.OK, json)
+                    else -> respond("""{"ok":true}""", HttpStatusCode.OK, json)
+                }
             }
         }
         val api = Nadi2AppApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine))
-        return if (here) PointMessage.to(stores, bot.id, asks) { ThreadStore(api, ChatTarget(botId = bot.id), it) } else null
+        return if (here) PointChat.of(stores, bot.id, asks) { ThreadStore(api, ChatTarget(botId = bot.id), it) } else null
     }
 
     private fun test(check: TestScope.(MacPointing) -> Unit) = runTest {
@@ -126,7 +167,7 @@ class MacPointingTest {
         try {
             check(
                 MacPointing(
-                    scope, reader, bots, screens, { place }, { locked }, messages = { if (served) { bot -> messageOf(this, bot) } else null }, faceOf = { null },
+                    scope, reader, bots, screens, answers, { place }, { locked }, chats = { if (served) { bot -> chatOf(this, bot) } else null }, faceOf = { null },
                     openApp = { did += "app" + it?.id.orEmpty() }, missing = needs::add,
                 ),
             )
@@ -217,7 +258,8 @@ class MacPointingTest {
         wait()
         assertTrue(""""botId":"a"""" in sent.single() && """"pointSources":[{"app":"Notes","role":"text","label":"Milk","text":"Milk"""" in sent.single(), sent.single())
         assertNull(screens.view)
-        assertEquals(listOf("close", "restore"), did.takeLast(2))
+        assertEquals(listOf("close", "answer"), did.takeLast(2), "the answer comes beside it, and the other app is not needed for that")
+        assertEquals(ScreenBox(0, 0, 50, 20), answers.about)
     }
 
     @Test
@@ -359,12 +401,213 @@ class MacPointingTest {
         }
     }
 
+    /** Asks, and answers the panel that opened. */
+    private fun TestScope.answered(pointing: MacPointing): AnswerPanel {
+        asked(pointing).press(KeyEvent.VK_ENTER)
+        wait()
+        did.clear()
+        return answers.panel!!
+    }
+
+    private fun AnswerPanel.ask(text: String) {
+        writing.text.setTextAndPlaceCursorAtEnd(text)
+        send()
+    }
+
+    private val AnswerPanel.shown get() = talk.value.chat.let { it.exchange(it.store.state.value).messages.map { message -> message.plainText } }
+
+    @Test
+    fun askingMoreIsAnOrdinaryMessageToTheSameChat() = test { pointing ->
+        val panel = answered(pointing)
+        panel.ask(" ")
+        answer = HttpStatusCode.OK to """{"taskId":"k2","runId":"r2","seq":5}"""
+        repeat(2) { panel.ask("And in May?") }
+        wait()
+        assertEquals(2, sent.size)
+        assertTrue(""""botId":"a"""" in sent[1] && """"text":"And in May?"""" in sent[1] && "pointSources" !in sent[1], sent[1])
+        assertEquals("" to PointSending.Writing, panel.writing.text.text.toString() to panel.writing.sending, "the box is ready for the next one")
+        assertEquals(listOf("Why?", "And in May?"), panel.shown)
+        assertTrue(did.isEmpty(), "the panel stays")
+    }
+
+    private val refused = HttpStatusCode.NotFound to """{"code":"NOT_FOUND","status":404,"message":"No"}"""
+
+    @Test
+    fun aFailedFollowUpStaysInTheBoxAndCanBeSentAgain() = test { pointing ->
+        val panel = answered(pointing)
+        answer = refused
+        panel.ask("And in May?")
+        wait()
+        assertIs<PointSending.Failed>(panel.writing.sending)
+        assertEquals("And in May?", panel.writing.text.text.toString())
+        assertEquals(listOf("Why?"), panel.shown, "it is not in the chat's part too")
+        answer = HttpStatusCode.OK to """{"taskId":"k2","runId":"r2","seq":5}"""
+        panel.send()
+        wait()
+        assertEquals(listOf("Why?", "And in May?"), panel.shown)
+    }
+
+    @Test
+    fun whoeverClosesThePanelDecidesWhatBecomesOfAFailedFollowUp() = test { pointing ->
+        for ((close, left) in listOf<Pair<(AnswerPanel) -> Unit, Int>>({ it: AnswerPanel -> it.onClose() } to 0, { _: AnswerPanel -> pointing.close() } to 1)) {
+            answer = HttpStatusCode.OK to """{"taskId":"k1","runId":"r1","seq":4}"""
+            val panel = answered(pointing)
+            answer = refused
+            panel.ask("And in May?")
+            wait()
+            val store = panel.talk.value.chat.store
+            close(panel)
+            wait()
+            assertNull(answers.panel)
+            assertEquals(left, store.state.value.messages.count { it.plainText == "And in May?" })
+        }
+    }
+
+    @Test
+    fun closedByThePersonTheOtherAppIsBackAndTheBotGoesOn() = test { pointing ->
+        val panel = answered(pointing)
+        val before = asked.size
+        panel.onClose()
+        wait(5_000)
+        assertEquals(listOf("gone", "restore"), did)
+        assertEquals(before, asked.size, "nobody stops the bot, and the chat is not followed any more: ${asked.drop(before)}")
+    }
+
+    @Test
+    fun thePanelClosesWithTheScreenAndWhenItMayNotBeThere() = test { pointing ->
+        val on = MutableStateFlow(true)
+        pointing.follow(on)
+        wait()
+        val signedIn = bots.value!!
+        val gone = mapOf<String, () -> Unit>(
+            "locked" to { locked = true }, "sleep" to pointing::close, "signed out" to { bots.value = null }, "turned off" to { on.value = false },
+            "others can read the chat" to { bots.value = signedIn.drop(1) },
+        )
+        for ((what, happen) in gone) {
+            locked = false
+            on.value = true
+            bots.value = signedIn
+            wait()
+            answered(pointing)
+            wait(1_000)
+            assertNotNull(answers.panel, what)
+            happen()
+            wait(600)
+            assertNull(answers.panel, what)
+            assertFalse("restore" in did, "$what: no app is brought to the front")
+        }
+        assertEquals(emptyList(), asked.filter { "stop" in it })
+    }
+
+    @Test
+    fun turnedOffWhilePointingTheLayerClosesToo() = test { pointing ->
+        val on = MutableStateFlow(true)
+        pointing.follow(on)
+        pointing.toggle()
+        wait()
+        assertNotNull(screens.view)
+        on.value = false
+        wait()
+        assertNull(screens.view)
+    }
+
+    @Test
+    fun theShortcutPicksAgainForTheOpenPanel() = test { pointing ->
+        val panel = answered(pointing)
+        panel.changeBot(bots.value!![1])
+        answer = HttpStatusCode.OK to """{"taskId":"k2","runId":"r2","seq":5}"""
+        val view = asked(pointing, "And this?")
+        assertEquals(listOf("front", "hide", "open"), did, "the panel makes room")
+        assertEquals("b" to false, view.pointing.state.value.bot.id to view.manyBots, "it is for the bot of the panel")
+        view.press(KeyEvent.VK_ENTER)
+        wait()
+        assertEquals(listOf("close", "show"), did.takeLast(2))
+        assertTrue(""""botId":"b"""" in sent[1] && "pointSources" in sent[1], sent[1])
+        assertEquals(panel to listOf("And this?"), answers.panel to panel.shown)
+    }
+
+    @Test
+    fun givingUpAPickBringsThePanelBack() = test { pointing ->
+        val panel = answered(pointing)
+        val view = asked(pointing)
+        view.press(KeyEvent.VK_ESCAPE)
+        wait()
+        assertEquals(listOf("close", "show"), did.takeLast(2))
+        panel.ask("And in May?")
+        wait()
+        assertEquals(2, sent.size, "and its chat is still there")
+    }
+
+    @Test
+    fun lockedWhilePickingAgainThePanelIsGoneToo() = test { pointing ->
+        answered(pointing)
+        asked(pointing)
+        locked = true
+        wait(600)
+        assertNull(screens.view)
+        assertNull(answers.panel)
+        assertFalse("show" in did)
+    }
+
+    @Test
+    fun anotherBotIsAskedInItsOwnChatAndTheFirstKeepsWhatItWasAsked() = test { pointing ->
+        val panel = answered(pointing)
+        val (first, second) = bots.value!!
+        panel.writing.text.setTextAndPlaceCursorAtEnd("And you?")
+        panel.changeBot(second)
+        wait()
+        assertEquals(emptyList(), panel.shown)
+        assertEquals("And you?", panel.writing.text.text.toString(), "what is written goes to the other one")
+        panel.send()
+        panel.changeBot(first)
+        assertEquals("b", panel.talk.value.bot.id, "not while it is on its way")
+        wait()
+        assertTrue(""""botId":"b"""" in sent[1], sent[1])
+        panel.changeBot(first)
+        assertEquals(listOf("Why?"), panel.shown)
+        panel.changeBot(second)
+        assertEquals(listOf("And you?"), panel.shown)
+    }
+
+    @Test
+    fun aRefusedFollowUpCanGoToAnotherBotButOneThatMayHaveArrivedCannot() = test { pointing ->
+        val panel = answered(pointing)
+        val second = bots.value!![1]
+        answer = HttpStatusCode.BadGateway to "{}"
+        panel.ask("And in May?")
+        wait()
+        panel.changeBot(second)
+        assertEquals("a", panel.talk.value.bot.id)
+        answer = HttpStatusCode.OK to """{"taskId":"k2","runId":"r2","seq":5}"""
+        panel.send()
+        wait()
+        answer = refused
+        panel.ask("And in June?")
+        wait()
+        val chat = panel.talk.value.chat.store
+        panel.changeBot(second)
+        assertEquals("b" to PointSending.Writing, panel.talk.value.bot.id to panel.writing.sending)
+        assertFalse(chat.state.value.messages.any { it.plainText == "And in June?" }, "the first bot does not get it later")
+    }
+
+    @Test
+    fun whatNeedsTheAppOpensItAtTheChatInPlaceOfThePanel() = test { pointing ->
+        answered(pointing).openChat()
+        wait()
+        assertEquals(listOf("appa", "gone"), did)
+        val panel = answered(pointing)
+        asks.value = true
+        panel.ask("And in May?")
+        runCurrent()
+        assertEquals(listOf("appa", "gone"), did)
+    }
+
     @Test
     fun theLayersAreMadeAheadOnceTheyCanBeUsed() = test { pointing ->
         val on = MutableStateFlow(false)
         val signedIn = bots.value
         bots.value = null
-        pointing.prepare(on)
+        pointing.follow(on)
         wait()
         on.value = true
         wait()

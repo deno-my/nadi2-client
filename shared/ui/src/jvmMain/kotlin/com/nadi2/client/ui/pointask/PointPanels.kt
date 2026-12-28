@@ -32,6 +32,7 @@ import com.nadi2.client.ui.files.isDeviceInDarkTheme
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.sun.jna.Pointer
+import java.awt.Dimension
 import java.awt.GraphicsConfiguration
 import java.awt.GraphicsEnvironment
 import java.awt.Point
@@ -77,7 +78,7 @@ internal class PointPanels(private val settings: AppSettingsStore, private val k
         }
         val numbers = onMain {
             // Java sets the level each time it shows a window, so this comes after.
-            panels.map { it.window.native }.onEach(::overEverything).map { number(send(it, "windowNumber")) }
+            panels.map { it.window.native }.onEach { overEverything(it, clearParts = true) }.map { number(send(it, "windowNumber")) }
         }
         takeKeyboard(first)
         return numbers.orEmpty()
@@ -96,10 +97,7 @@ internal class PointPanels(private val settings: AppSettingsStore, private val k
         keyboard = null
         icons.clear()
         for (panel in panels) {
-            if (panel.window.isFocused) panel.window.dispatchEvent(WindowEvent(panel.window, WindowEvent.WINDOW_LOST_FOCUS))
-            // Or the next opening would begin with the last picture of this one.
-            panel.window.renderImmediately()
-            panel.window.isVisible = false
+            panel.window.leaveScreen()
         }
     }
 
@@ -131,16 +129,10 @@ internal class PointPanels(private val settings: AppSettingsStore, private val k
         }
     }
 
-    /** Has the keyboard go to [panel] and, as Java takes no notice of that while its app is not the active one, tells it so. */
     private fun takeKeyboard(panel: Panel) {
-        keyboard?.window?.let { if (it.isFocused) it.dispatchEvent(WindowEvent(it, WindowEvent.WINDOW_LOST_FOCUS)) }
+        keyboard?.window?.loseKeyboard()
         keyboard = panel
-        val window = panel.window
-        MacSharePicker.runOnMain { send(window.native, "makeKeyWindow") }
-        val content = window.mostRecentFocusOwner?.takeIf { it !== window } ?: window.focusTraversalPolicy.getDefaultComponent(window)
-        window.dispatchEvent(WindowEvent(window, WindowEvent.WINDOW_GAINED_FOCUS))
-        // Java refuses any other cause here.
-        content?.requestFocus(FocusEvent.Cause.MOUSE_EVENT)
+        panel.window.takeKeyboard()
     }
 
     private suspend fun iconOf(processId: Long): ImageBitmap? = icons.getOrPut(processId) {
@@ -157,17 +149,20 @@ internal class PointPanels(private val settings: AppSettingsStore, private val k
     private companion object {
         const val MAIN_MILLIS = 1_000L
 
-        fun screens(): List<GraphicsConfiguration> = GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map { it.defaultConfiguration }
-
         val noCursor by lazy { PointerIcon(Toolkit.getDefaultToolkit().createCustomCursor(BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB), Point(0, 0), "none")) }
     }
 }
 
-private fun Rectangle.toScreenBox() = ScreenBox(x, y, width, height)
+internal fun screens(): List<GraphicsConfiguration> = GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map { it.defaultConfiguration }
 
-/** A clear window with a panel's manners over all of [screen], not shown yet. */
+internal fun Rectangle.toScreenBox() = ScreenBox(x, y, width, height)
+
+/**
+ * A clear window with a panel's manners over all of [screen], or as large as [size], not shown yet. [onKey] has the
+ * keys before what is drawn in it, and [onKeyLeft] those that nothing there took.
+ */
 @OptIn(ExperimentalComposeUiApi::class)
-internal fun pointWindow(screen: GraphicsConfiguration, onKey: (KeyEvent) -> Boolean, content: @Composable () -> Unit) = ComposeWindow(screen).apply {
+internal fun pointWindow(screen: GraphicsConfiguration, size: Dimension? = null, onKey: (KeyEvent) -> Boolean = { false }, onKeyLeft: (KeyEvent) -> Boolean = { false }, content: @Composable () -> Unit) = ComposeWindow(screen).apply {
     // Before it is made, as it decides what Java makes.
     type = Window.Type.POPUP
     title = AppInfo.NAME
@@ -175,20 +170,41 @@ internal fun pointWindow(screen: GraphicsConfiguration, onKey: (KeyEvent) -> Boo
     isTransparent = true
     isResizable = false
     isAlwaysOnTop = true
-    preferredSize = screen.bounds.size
-    setContent(onPreviewKeyEvent = { event -> event.awtEventOrNull?.let(onKey) == true }) { content() }
+    preferredSize = size ?: screen.bounds.size
+    setContent(onPreviewKeyEvent = { event -> event.awtEventOrNull?.let(onKey) == true }, onKeyEvent = { event -> event.awtEventOrNull?.let(onKeyLeft) == true }) { content() }
     pack()
-    bounds = screen.bounds
+    if (size == null) bounds = screen.bounds
+}
+
+/** Has the keyboard go to it and, as Java takes no notice of that while its app is not the active one, tells it so. */
+internal fun ComposeWindow.takeKeyboard() {
+    MacSharePicker.runOnMain { send(native, "makeKeyWindow") }
+    val content = mostRecentFocusOwner?.takeIf { it !== this } ?: focusTraversalPolicy.getDefaultComponent(this)
+    dispatchEvent(WindowEvent(this, WindowEvent.WINDOW_GAINED_FOCUS))
+    // Java refuses any other cause here.
+    content?.requestFocus(FocusEvent.Cause.MOUSE_EVENT)
+}
+
+private fun ComposeWindow.loseKeyboard() {
+    if (isFocused) dispatchEvent(WindowEvent(this, WindowEvent.WINDOW_LOST_FOCUS))
+}
+
+/** Takes it off the screen. What it draws by then is what it begins with the next time. */
+@OptIn(ExperimentalComposeUiApi::class)
+internal fun ComposeWindow.leaveScreen() {
+    loseKeyboard()
+    renderImmediately()
+    isVisible = false
 }
 
 /** Its window on the Mac. */
 internal val ComposeWindow.native: Pointer get() = Pointer(windowHandle)
 
-/** Above the menu bar and full screen apps, on every desktop, with the clicks on its clear parts too. AppKit's thread. */
-private fun overEverything(window: Pointer) {
+/** Above the menu bar and full screen apps, on every desktop, with the clicks on its [clearParts] too. AppKit's thread. */
+internal fun overEverything(window: Pointer, clearParts: Boolean) {
     send(window, "setLevel:", Pointer(STATUS_LEVEL))
     send(window, "setCollectionBehavior:", Pointer(EVERYWHERE))
-    send(window, "setIgnoresMouseEvents:", false)
+    if (clearParts) send(window, "setIgnoresMouseEvents:", false)
     send(window, "orderFrontRegardless")
 }
 

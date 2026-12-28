@@ -124,7 +124,7 @@ import com.nadi2.client.data.onboarding.checklist
 import com.nadi2.client.data.pages.PinnedPage
 import com.nadi2.client.data.pages.readPage
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
-import com.nadi2.client.data.point.PointMessage
+import com.nadi2.client.data.point.PointChat
 import com.nadi2.client.data.point.pointBots
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.serverRoutes
@@ -184,6 +184,7 @@ import com.nadi2.client.ui.chat.WaitingTeamChatsSection
 import com.nadi2.client.ui.components.ListOffline
 import com.nadi2.client.ui.components.LocalListOffline
 import com.nadi2.client.ui.components.LocalMenuHost
+import com.nadi2.client.ui.components.LocalServerHost
 import com.nadi2.client.ui.components.LocalTextSelecting
 import com.nadi2.client.ui.components.MenuHost
 import com.nadi2.client.ui.components.MenuLayer
@@ -1158,10 +1159,25 @@ private fun HomeContent(
     // No bots before the server has said what it takes.
     LaunchedEffect(shell, state.list, openChat, routes) { shell.mutablePointBots.value = if (state.list.spaces.isNotEmpty() && routes.isNotEmpty()) pointBots(state.list, lastChat = preferences.string(LAST_CHAT_KEY)?.substringAfter('/')) else null }
     SideEffect {
-        shell.pointMessage = if (ServerRoute.POINT_AND_ASK !in routes) null else { bot ->
+        shell.pointChat = if (ServerRoute.POINT_AND_ASK !in routes) null else { bot ->
             state.list.botRow(bot.id)?.let { row ->
-                PointMessage.to(drafts.stores, row.storeKey(), session.consent.questions.map { it.isNotEmpty() }) { life -> chatStore(session, signedIn, row, life, drafts.of(row), offline) }
+                PointChat.of(drafts.stores, row.storeKey(), session.consent.questions.map { it.isNotEmpty() }) { life -> chatStore(session, signedIn, row, life, drafts.of(row), offline) }
             }
+        }
+    }
+    val files = LocalChatFiles.current
+    val logos = LocalAppLogos.current
+    val drawings = LocalMessageDrawings.current
+    val choices = LocalChatChoices.current
+    val host = LocalServerHost.current
+    LaunchedEffect(shell, store, photos, files, logos, drawings, choices, host, links) {
+        // An invitation in a link is taken in the app's own window, so there it opens in the browser.
+        val outside = ChatLinks(links.server, links.trusted, links.openAll)
+        shell.aroundMessages = { content ->
+            CompositionLocalProvider(
+                LocalBotPhotos provides photos, LocalChatFiles provides files, LocalAppLogos provides logos, LocalMessageDrawings provides drawings,
+                LocalChatChoices provides choices, LocalServerHost provides host, LocalChatLinks provides outside,
+            ) { LinkPrompt(content) }
         }
     }
     SideEffect { shell.busy = openChat?.let { open -> state.list.spaces.any { space -> space.rows.any { it.key == open.key && it.working } } } == true }
