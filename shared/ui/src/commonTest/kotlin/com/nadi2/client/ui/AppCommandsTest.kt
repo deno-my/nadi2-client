@@ -67,4 +67,15 @@ class AppCommandsTest {
         runCurrent()
         assertEquals(emptyList(), heard)
     }
+
+    @Test
+    fun aWebLinkWaitsForTheAppEvenWithNobodySignedIn() = runTest {
+        val commands = AppCommands()
+        commands.signedIn = false
+        assertTrue(commands.openLink("https://nadi.bot/api/auth/verify-email?token=t"))
+        val opened = mutableListOf<String>()
+        backgroundScope.launch { commands.webLinks.collect { opened += it } }
+        runCurrent()
+        assertEquals(listOf("https://nadi.bot/api/auth/verify-email?token=t"), opened)
+    }
 }

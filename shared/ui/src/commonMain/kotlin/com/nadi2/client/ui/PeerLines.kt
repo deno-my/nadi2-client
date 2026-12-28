@@ -16,13 +16,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.thread.ChatMember
-import com.nadi2.client.data.thread.PeerLine
+import com.nadi2.client.data.thread.PeerExchange
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_peer_exchange
@@ -44,14 +42,13 @@ fun splitPeerLabel(label: String, peerName: String): PeerLabelParts {
 
 /**
  * "Messaged X", "Message from X" or "N messages with X": small grey text on the right with the
- * other bot's small avatar before its name. A tap opens the line, or closes it, where it has more.
+ * other bot's small avatar before its name. It is a button that opens the two bots' conversation.
  */
 @Composable
-internal fun PeerLineRow(line: PeerLine, peer: ChatMember?, onToggle: () -> Unit) {
+internal fun PeerLineRow(exchange: PeerExchange, peer: ChatMember?, onOpen: () -> Unit) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     val desktop = Nadi2Theme.isDesktop
-    val exchange = line.exchange
     val name = exchange.peerBotName.ifBlank { peer?.name.orEmpty() }
     val label = when {
         exchange.count > 1 -> pluralStringResource(Res.plurals.chat_peer_exchange, exchange.count, exchange.count, name)
@@ -59,18 +56,14 @@ internal fun PeerLineRow(line: PeerLine, peer: ChatMember?, onToggle: () -> Unit
         else -> stringResource(Res.string.chat_peer_received, name)
     }
     val parts = splitPeerLabel(label, name)
-    val tappable = line.opens
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Row(
             Modifier
                 .clip(RoundedCornerShape(50))
-                .then(if (tappable) Modifier.clickable(onClick = onToggle) else Modifier)
-                .heightIn(min = if (tappable && !desktop) Nadi2Layout.touchTarget else 24.dp)
+                .clickable(role = Role.Button, onClick = onOpen)
+                .heightIn(min = if (desktop) 24.dp else Nadi2Layout.touchTarget)
                 .padding(horizontal = 10.dp, vertical = 4.dp)
-                .clearAndSetSemantics {
-                    contentDescription = label
-                    if (tappable) role = Role.Button
-                },
+                .clearAndSetSemantics { contentDescription = label },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {

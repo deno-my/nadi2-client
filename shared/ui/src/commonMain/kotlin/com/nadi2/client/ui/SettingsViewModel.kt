@@ -1,13 +1,16 @@
 package com.nadi2.client.ui
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.ViewModel
 import com.nadi2.client.data.settings.AppLanguage
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.Appearance
 import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.data.settings.ListDensity
+import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.computers_title
 import com.nadi2.client.ui.resources.home_spaces
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_usage
@@ -17,7 +20,10 @@ import com.nadi2.client.ui.resources.settings_approvals
 import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.resources.settings_general
 import com.nadi2.client.ui.resources.settings_memory
+import com.nadi2.client.ui.resources.settings_import
 import com.nadi2.client.ui.resources.settings_models
+import com.nadi2.client.ui.resources.settings_organization
+import com.nadi2.client.ui.resources.settings_storage
 import com.nadi2.client.ui.resources.settings_vault
 import com.nadi2.client.ui.resources.settings_voice
 import com.nadi2.client.ui.resources.updates_title
@@ -49,6 +55,8 @@ data class AccountChat(
     val unifiedInbox: Boolean? = null,
     /** Links in chats open without a question first. Null in one read says the server does not keep it. */
     val openLinks: Boolean? = null,
+    /** Bots made from now on answer in short messages. Null in one read says the server does not keep it. */
+    val shortReplies: Boolean? = null,
 )
 
 /** Who is signed in, as far as the app knows yet. */
@@ -74,37 +82,42 @@ data class Account(
 /**
  * A section of Settings with its own page: an entry of the second sidebar on a computer ([DesktopSettingsPages]),
  * and the page a [PhoneSettingsRow] opens on a phone. A new section is a new entry here and its page in
- * [SettingsScreen].
+ * [SettingsScreen]. The [icon] stands before its name on a computer; a phone's is in [PhoneSettingsRow].
  */
-enum class SettingsPage(val title: StringResource) {
-    GENERAL(Res.string.settings_general),
-    MODELS(Res.string.settings_models),
-    APPROVALS(Res.string.settings_approvals),
-    VAULT(Res.string.settings_vault),
-    SPACES(Res.string.home_spaces),
-    MEMORY(Res.string.settings_memory),
-    VOICE(Res.string.settings_voice),
-    BILLING(Res.string.settings_billing),
-    ACTIVITY_LOG(Res.string.settings_activity_log),
+enum class SettingsPage(val title: StringResource, val icon: ImageVector) {
+    GENERAL(Res.string.settings_general, Nadi2Icons.Settings),
+    MODELS(Res.string.settings_models, Nadi2Icons.Cpu),
+    APPROVALS(Res.string.settings_approvals, Nadi2Icons.ShieldCheck),
+    VAULT(Res.string.settings_vault, Nadi2Icons.KeyRound),
+    SPACES(Res.string.home_spaces, Nadi2Icons.Layers),
+    ORGANIZATION(Res.string.settings_organization, Nadi2Icons.Building2),
+    MEMORY(Res.string.settings_memory, Nadi2Icons.Brain),
+    VOICE(Res.string.settings_voice, Nadi2Icons.Volume),
+
+    COMPUTERS(Res.string.computers_title, Nadi2Icons.Monitor),
+    BILLING(Res.string.settings_billing, Nadi2Icons.CreditCard),
+    STORAGE(Res.string.settings_storage, Nadi2Icons.HardDrive),
+    ACTIVITY_LOG(Res.string.settings_activity_log, Nadi2Icons.ScrollText),
+    IMPORT(Res.string.settings_import, Nadi2Icons.Import),
 
     /** Only of an app that updates itself. */
-    UPDATES(Res.string.updates_title),
+    UPDATES(Res.string.updates_title, Nadi2Icons.CloudDownload),
 
     /** A phone's only; on a computer it is part of General. */
-    ACCOUNT(Res.string.settings_account),
+    ACCOUNT(Res.string.settings_account, Nadi2Icons.CircleUser),
 
     /** A phone's only; a computer has it in the icon bar. */
-    USAGE(Res.string.rail_usage),
+    USAGE(Res.string.rail_usage, Nadi2Icons.Gauge),
 
     /** A phone's only; a computer has it in the icon bar. */
-    ARTIFACTS(Res.string.rail_artifacts),
+    ARTIFACTS(Res.string.rail_artifacts, Nadi2Icons.Layers),
 }
 
 /** A computer's sections, in the order listed. */
 val DesktopSettingsPages: List<SettingsPage> = SettingsPage.entries - setOf(SettingsPage.ACCOUNT, SettingsPage.USAGE, SettingsPage.ARTIFACTS)
 
 /** The sections only some servers or some apps have; [SettingsUiState.served] are those shown. */
-val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.SPACES, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.ACTIVITY_LOG, SettingsPage.UPDATES)
+val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.SPACES, SettingsPage.ORGANIZATION, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.COMPUTERS, SettingsPage.STORAGE, SettingsPage.ACTIVITY_LOG, SettingsPage.IMPORT, SettingsPage.UPDATES)
 
 /** A page over a phone's General. */
 enum class GeneralPage { LANGUAGE, TIME_ZONE }
@@ -143,7 +156,7 @@ data class SettingsUiState(
     val chatFailed: Boolean = false,
     /** The same for the sound of alerts. */
     val soundsFailed: Boolean = false,
-    /** The same for opening links. */
+    /** The same for opening links and for short replies. */
     val linksFailed: Boolean = false,
     /** The same for the unified inbox. */
     val inboxFailed: Boolean = false,
@@ -274,7 +287,7 @@ class SettingsViewModel(
             // A zone chosen meanwhile is newer than the one read.
             mutableState.update {
                 var read = if (zoneChanges == before) account else account.copy(timeZone = it.account.timeZone)
-                if (switchChanges != switchesBefore) read = read.copy(chat = read.chat?.copy(sounds = it.account.chat?.sounds, unifiedInbox = it.account.chat?.unifiedInbox, openLinks = it.account.chat?.openLinks))
+                if (switchChanges != switchesBefore) read = read.copy(chat = read.chat?.copy(sounds = it.account.chat?.sounds, unifiedInbox = it.account.chat?.unifiedInbox, openLinks = it.account.chat?.openLinks, shortReplies = it.account.chat?.shortReplies))
                 it.copy(account = read)
             }
             accountRead = true
@@ -322,6 +335,9 @@ class SettingsViewModel(
 
     /** Whether links in chats open without a question first. */
     fun setOpenLinks(on: Boolean) = setAccountSwitch(on, { it.openLinks }, { chat, value -> chat.copy(openLinks = value) }) { s, failed -> s.copy(linksFailed = failed) }
+
+    /** Whether bots made from now on answer in short messages. */
+    fun setShortReplies(on: Boolean) = setAccountSwitch(on, { it.shortReplies }, { chat, value -> chat.copy(shortReplies = value) }) { s, failed -> s.copy(linksFailed = failed) }
 
     /** Whether the chat list shows the chats of every organization together. */
     fun setUnifiedInbox(on: Boolean) = setAccountSwitch(on, { it.unifiedInbox }, { chat, value -> chat.copy(unifiedInbox = value) }) { s, failed -> s.copy(inboxFailed = failed) }

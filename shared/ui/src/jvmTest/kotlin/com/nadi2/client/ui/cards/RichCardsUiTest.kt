@@ -163,6 +163,6 @@ class RichCardsUiTest {
         onNodeWithText("Open Nadi Bot on the web to use this.").assertExists()
         onNodeWithText("Made Scout").assertExists()
         onNodeWithText("Finish setting up").assertExists()
-        onNodeWithText("• Daily digest").assertExists()
+        onNodeWithText("Daily digest").assertExists()
     }
 }

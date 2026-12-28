@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,9 +28,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +44,7 @@ import com.nadi2.client.data.artifacts.ArtifactDates
 import com.nadi2.client.data.artifacts.ArtifactFilters
 import com.nadi2.client.data.artifacts.ArtifactsState
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.ui.chat.PickMark
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
@@ -65,6 +69,7 @@ import com.nadi2.client.ui.resources.artifacts_no_match_title
 import com.nadi2.client.ui.resources.artifacts_this_month
 import com.nadi2.client.ui.resources.artifacts_this_week
 import com.nadi2.client.ui.resources.artifacts_today
+import com.nadi2.client.ui.resources.files_select_read_only
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -174,7 +179,15 @@ private fun BotLine(bot: ChatRow?, time: String) {
  * it is, and which bot made it when.
  */
 @Composable
-internal fun ArtifactRow(artifact: Artifact, bot: ChatRow?, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ArtifactRow(
+    artifact: Artifact,
+    bot: ChatRow?,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Whether it is one of the files selected; null while none are being selected. */
+    picked: Boolean? = null,
+) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val type = Nadi2Theme.type
@@ -192,11 +205,11 @@ internal fun ArtifactRow(artifact: Artifact, bot: ChatRow?, selected: Boolean, o
                     Modifier
                 },
             )
-            .semantics { this.selected = selected }
-            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+            .pressedOrPicked(artifact, selected, picked, interaction, onClick)
             .padding(horizontal = if (desktop) 10.dp else Nadi2Spacing.lg, vertical = if (desktop) 9.dp else 12.dp),
         horizontalArrangement = Arrangement.spacedBy(if (desktop) 10.dp else 14.dp),
     ) {
+        if (picked != null) PickMark(picked, Modifier.align(Alignment.CenterVertically).alpha(if (artifact.canRemove) 1f else 0.35f))
         KindTile(artifact.kind.icon(), if (desktop) 32.dp else 38.dp)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -223,9 +236,17 @@ internal fun ArtifactRow(artifact: Artifact, bot: ChatRow?, selected: Boolean, o
     }
 }
 
+/** Opens the file, or selects it while files are being selected. One that can only be read cannot be selected. */
+@Composable
+private fun Modifier.pressedOrPicked(artifact: Artifact, selected: Boolean, picked: Boolean?, interaction: MutableInteractionSource, onClick: () -> Unit): Modifier {
+    if (picked == null) return semantics { this.selected = selected }.clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+    val said = if (artifact.canRemove) artifact.name else stringResource(Res.string.files_select_read_only, artifact.name)
+    return semantics { contentDescription = said }.toggleable(picked && artifact.canRemove, interaction, indication = null, enabled = artifact.canRemove, role = Role.Checkbox) { onClick() }
+}
+
 /** One file as a card, for the card view on a computer. */
 @Composable
-internal fun ArtifactCard(artifact: Artifact, bot: ChatRow?, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ArtifactCard(artifact: Artifact, bot: ChatRow?, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, picked: Boolean? = null) {
     val colors = Nadi2Theme.colors
     val shape = RoundedCornerShape(Nadi2Radius.card)
     Column(
@@ -233,14 +254,14 @@ internal fun ArtifactCard(artifact: Artifact, bot: ChatRow?, selected: Boolean, 
             .clip(shape)
             .background(if (selected) colors.sidebarAccent else colors.dialog)
             .border(1.dp, colors.cardOutline, shape)
-            .semantics { this.selected = selected }
-            .clickable(role = Role.Button, onClick = onClick)
+            .pressedOrPicked(artifact, selected, picked, remember { MutableInteractionSource() }, onClick)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             KindTile(artifact.kind.icon(), 28.dp)
             Spacer(Modifier.weight(1f))
+            if (picked != null) PickMark(picked, Modifier.padding(end = 6.dp).alpha(if (artifact.canRemove) 1f else 0.35f))
             SmallBadge(typeBadge(artifact.mimeType, artifact.name))
         }
         Text(artifact.name, color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)

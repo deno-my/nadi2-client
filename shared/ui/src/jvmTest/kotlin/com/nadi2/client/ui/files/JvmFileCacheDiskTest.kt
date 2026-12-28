@@ -53,6 +53,33 @@ class JvmFileCacheDiskTest {
         assertEquals(emptyList(), folder.list()!!.toList())
     }
 
+    /** Two people of one Linux computer: each has a folder of their own in their home, never the shared temporary folder. */
+    @Test
+    fun eachPersonOfAComputerKeepsTheirFilesInTheirOwnFolder() {
+        val aina = File(folder, "home/aina")
+        val ben = File(folder, "home/ben")
+        val none: (String) -> String? = { null }
+        for (os in listOf("Linux", "FreeBSD", "Windows 11")) {
+            val first = cacheFolder(os, aina, none)
+            val second = cacheFolder(os, ben, none)
+            assertTrue(first.startsWith(aina) && second.startsWith(ben), "$os: $first, $second")
+        }
+        assertEquals(File(aina, "Library/Caches/Nadi2/files"), cacheFolder("Mac OS X", aina, none))
+        assertEquals(File(aina, ".cache/nadi-bot/files"), cacheFolder("Linux", aina, none))
+        assertEquals(File(aina, "AppData/Local/Nadi Bot/Cache/files"), cacheFolder("Windows 11", aina, none))
+    }
+
+    @Test
+    fun theSystemsOwnCacheFolderIsUsedWhenItIsSet() {
+        val home = File(folder, "home/aina")
+        val cache = File(folder, "elsewhere").absolutePath
+        val env = mapOf("XDG_CACHE_HOME" to cache, "LOCALAPPDATA" to cache)
+        assertEquals(File(cache, "nadi-bot/files"), cacheFolder("Linux", home, env::get))
+        assertEquals(File(cache, "Nadi Bot/Cache/files"), cacheFolder("Windows 10", home, env::get))
+        // Only a whole path counts; a relative one is ignored.
+        assertEquals(File(home, ".cache/nadi-bot/files"), cacheFolder("Linux", home, mapOf("XDG_CACHE_HOME" to "cache")::get))
+    }
+
     @Test
     fun piecesFromAnEarlierRunAreRemoved() {
         File(folder, "art_9-123.part").writeBytes(byteArrayOf(1))

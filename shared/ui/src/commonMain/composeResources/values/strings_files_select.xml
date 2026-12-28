@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_select">Select</string>
+    <string name="files_select_cancel">Cancel</string>
+    <string name="files_selected">%1$d selected</string>
+    <string name="files_select_all">Select all shown</string>
+    <string name="files_select_none">Deselect all</string>
+    <string name="files_select_delete">Delete</string>
+    <string name="files_select_read_only">%1$s, read-only</string>
+    <string name="files_select_too_many">You can delete up to %1$d files at a time.</string>
+    <string name="files_select_kept">Read-only files were kept.</string>
+    <plurals name="files_delete_title">
+        <item quantity="one">Delete %1$d file?</item>
+        <item quantity="other">Delete %1$d files?</item>
+    </plurals>
+    <plurals name="files_delete_text">
+        <item quantity="one">This deletes every version of it. You can't undo this.</item>
+        <item quantity="other">This deletes every version of them. You can't undo this.</item>
+    </plurals>
+</resources>

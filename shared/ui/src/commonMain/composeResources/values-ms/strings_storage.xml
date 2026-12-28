@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tetapan, Storan awan. -->
+<resources>
+    <string name="storage_in_use">%1$s digunakan</string>
+    <string name="storage_files">Fail</string>
+    <string name="storage_computers">Komputer</string>
+    <string name="storage_computer">Komputer</string>
+    <string name="storage_total">Jumlah</string>
+    <string name="storage_bot">Bot</string>
+    <plurals name="storage_files_count">
+        <item quantity="other">%1$s, %2$s fail</item>
+    </plurals>
+    <plurals name="storage_computers_count">
+        <item quantity="other">%1$s, %2$d komputer</item>
+    </plurals>
+    <string name="storage_footer">Fail dikemas kini serta-merta. Komputer dikemas kini apabila ia menyimpan.</string>
+    <string name="storage_by_bot">Mengikut bot</string>
+    <string name="storage_by_bot_footer">Bot bertanda Dikongsi menggunakan Komputer Pasukan, yang dikira sekali di bawah.</string>
+    <string name="storage_shared">Dikongsi</string>
+    <string name="storage_none">Tiada</string>
+    <string name="storage_on_team">Guna Komputer Pasukan</string>
+    <string name="storage_split">%1$s fail, %2$s komputer</string>
+    <string name="storage_people">Dimuat naik oleh orang</string>
+    <string name="storage_deleted_bots">Bot yang dipadam</string>
+    <string name="storage_not_measured">Belum diukur</string>
+    <string name="storage_and_space">%1$s, %2$s</string>
+    <string name="storage_computers_footer">Saiz salinan terakhir yang disimpan. Perubahan pada komputer yang berjalan dipaparkan selepas ia menyimpan.</string>
+    <string name="storage_computer_of">Komputer %1$s</string>
+    <string name="storage_computer_for">Komputer %1$s untuk %2$s</string>
+    <string name="storage_computer_unnamed">Komputer satu bot</string>
+    <string name="storage_saved">Disimpan %1$s</string>
+    <string name="storage_not_saved">Belum disimpan</string>
+    <string name="storage_largest">Fail terbesar</string>
+    <string name="storage_private_file">Fail peribadi</string>
+    <string name="storage_page_image">Imej dalam %1$s</string>
+    <string name="storage_page_image_unnamed">Imej dalam halaman</string>
+    <string name="storage_artifacts">Urus dalam Artifacts</string>
+    <string name="storage_empty">Belum ada apa-apa yang disimpan</string>
+    <string name="storage_failed">Tidak dapat memuatkan storan awan</string>
+</resources>

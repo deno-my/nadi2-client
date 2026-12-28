@@ -13,6 +13,8 @@ data class BotSettings(
     val canEdit: Boolean = true,
     /** `space` when everyone in the space can reach the bot, `selected` when only some can. */
     val access: String? = null,
+    /** The person may choose who can use the bot. */
+    val canManageAccess: Boolean = false,
     val computerMode: String? = null,
     val autoSpeak: Boolean? = null,
     /** The voice it speaks in; null for the account's. */
@@ -32,6 +34,9 @@ data class BotSettings(
     val instructionHistory: List<InstructionVersion> = emptyList(),
 ) {
     val privateChats: Boolean get() = conversationMode == PRIVATE
+
+    /** It may work on the computers the person has paired; null when the server does not say what is off. */
+    val usesOwnersComputer: Boolean? get() = disabledBuiltinTools?.let { "user_computer_shell" !in it }
 
     /** Whether [switch] is on, or null when the server does not say. */
     fun isOn(switch: BotSwitch): Boolean? = when (switch) {

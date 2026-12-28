@@ -15,6 +15,11 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 
@@ -22,11 +27,16 @@ import org.junit.Assume.assumeTrue
 class MacUpdateSourceTest {
     private val place: File = Files.createTempDirectory("updates").toFile()
     private val served = mutableMapOf<String, ByteArray>()
+
+    /** Nothing answers, as without a network. */
+    @Volatile
+    private var offline = false
     private val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
     private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
         createContext("/") { exchange ->
             val name = exchange.requestURI.path.trimStart('/')
             asked += name
+            if (offline) return@createContext exchange.close()
             val body = served[name]
             exchange.sendResponseHeaders(if (body == null) 404 else 200, body?.size?.toLong() ?: -1)
             body?.let { exchange.responseBody.write(it) }
@@ -46,16 +56,19 @@ class MacUpdateSourceTest {
 
     private fun run(vararg command: String): Int = ProcessBuilder(*command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor()
 
-    private fun app(folder: String, version: String, id: String = ID, line: String? = "beta", words: String = version, sign: Boolean = true): File {
+    private fun app(folder: String, version: String, id: String = ID, line: String? = "beta", words: String = version, sign: Boolean = true, opened: File? = null): File {
         val app = File(place, "$folder/Test.app")
         File(app, "Contents/MacOS").mkdirs()
         File(app, "Contents/Resources").mkdirs()
-        File("/usr/bin/true").copyTo(File(app, "Contents/MacOS/Test"), overwrite = true).setExecutable(true)
+        val program = File(app, "Contents/MacOS/Test")
+        // One that leaves a mark when it is opened, or one that does nothing.
+        if (opened == null) File("/usr/bin/true").copyTo(program, overwrite = true) else program.writeText("#!/bin/sh\necho $version >> '${opened.path}'\n")
+        program.setExecutable(true)
         File(app, "Contents/Resources/words.txt").writeText(words)
         val own = line?.let { "<key>NadiReleaseLine</key><string>$it</string>" }.orEmpty()
         File(app, "Contents/Info.plist").writeText(
             """<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>$id</string><key>CFBundleExecutable</key><string>Test</string>""" +
-                """<key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>$version</string>$own</dict></plist>""",
+                """<key>CFBundlePackageType</key><string>APPL</string><key>LSBackgroundOnly</key><true/><key>CFBundleShortVersionString</key><string>$version</string>$own</dict></plist>""",
         )
         if (sign) check(run("/usr/bin/codesign", "--force", "-s", "-", app.path) == 0)
         return app
@@ -204,6 +217,49 @@ class MacUpdateSourceTest {
         assertEquals(UpdateProblem.TURNED_OFF, source(installed, feed = "https://downloads.nadi2.com/mac").unsupported)
         onlyOnAMac()
         assertEquals(UpdateProblem.TURNED_OFF, source(installed, requirement = null).unsupported)
+    }
+
+    /** The whole way through the updater the app has, from a feed to the new version running. */
+    @Test
+    fun theAppGoesFromUpToDateToTheNewVersionRunning() = runBlocking {
+        onlyOnAMac()
+        val opened = File(place, "opened.txt")
+        val installed = app("installed", "2.0.0", opened = opened)
+        val running = ProcessBuilder("/bin/sleep", "60").start()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        var time = Instant.fromEpochSeconds(1_800_000_000)
+        try {
+            val updates = AppUpdates(source(installed, process = running.pid()), "2.0.0", scope, quit = { running.destroy() }, now = { time })
+            suspend fun check(): UpdateState {
+                time += AppUpdates.MIN_INTERVAL
+                updates.check(asked = true)
+                return updates.downloaded()
+            }
+            publish("2.0.0", byteArrayOf(1))
+            assertEquals(UpdatePhase.IDLE to null, check().let { it.phase to it.problem }, "up to date")
+
+            offline = true
+            assertEquals(UpdatePhase.IDLE to UpdateProblem.UNREACHABLE, check().let { it.phase to it.problem })
+            offline = false
+
+            publish("2.1.0", zip(app("bad", "2.1.0", sign = false)))
+            assertEquals(UpdatePhase.ERROR to UpdateProblem.UNVERIFIED, check().let { it.phase to it.problem }, "a bad signature")
+            updates.restart()
+            assertTrue(running.isAlive, "nothing to restart into")
+
+            publish("2.2.0", zip(app("good", "2.2.0", opened = opened)))
+            val ready = check()
+            assertEquals(listOf(UpdatePhase.READY, "2.2.0", 100, null), listOf(ready.phase, ready.availableVersion, ready.percent, ready.problem))
+            assertEquals("2.0.0", MacUpdateSource.readPlist(installed)?.version)
+
+            updates.restart()
+            waitFor { opened.exists() && opened.readText() == "2.2.0\n" }
+            assertFalse(running.isAlive)
+            assertEquals("2.2.0", MacUpdateSource.readPlist(installed)?.version)
+        } finally {
+            running.destroy()
+            scope.cancel()
+        }
     }
 
     private fun waitFor(done: () -> Boolean) {

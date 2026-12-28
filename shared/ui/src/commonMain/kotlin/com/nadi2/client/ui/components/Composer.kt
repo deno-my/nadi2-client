@@ -76,8 +76,8 @@ fun Composer(
             Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .background(colors.glassFill)
-                .hairline(colors.glassStroke, shape)
+                .background(colors.composerFill)
+                .hairline(colors.composerStroke, shape)
                 .padding(if (desktop) 6.dp else 5.dp),
             verticalArrangement = Arrangement.spacedBy(if (desktop) 2.dp else 0.dp),
         ) {

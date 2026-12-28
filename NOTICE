@@ -51,3 +51,7 @@ the MIT License:
   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
   DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
   OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+The Mac app bundles a program built from shared/computer/helper with axp-cu (https://github.com/ml-rust/axp-cu),
+Copyright the AXP Authors, licensed under the Apache License, Version 2.0, and other Rust crates. The notices of
+all of them are in the app, in Contents/Resources/computer-helper-notices.txt.

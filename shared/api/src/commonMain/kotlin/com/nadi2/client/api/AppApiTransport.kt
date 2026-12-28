@@ -8,6 +8,7 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareRequest
@@ -34,6 +35,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeout
 import kotlinx.io.readByteArray
 import kotlinx.serialization.DeserializationStrategy
@@ -101,6 +104,18 @@ private class StreamedBody(private val body: UploadBody, override val contentTyp
     }
 }
 
+/** [text] as a JSON body that can be read only once, so no HTTP client sends it a second time after a connection drops. */
+private class OnceBody(text: String) : OutgoingContent.WriteChannelContent() {
+    private val bytes = text.encodeToByteArray()
+    override val contentType: ContentType = ContentType.Application.Json
+    override val contentLength: Long = bytes.size.toLong()
+
+    override suspend fun writeTo(channel: ByteWriteChannel) {
+        channel.writeFully(bytes)
+        channel.flush()
+    }
+}
+
 /** A GET answer that may be unchanged since the tag the client sent. */
 sealed interface Tagged<out T> {
     data class Fresh<out T>(val value: T, val etag: String?) : Tagged<T>
@@ -139,6 +154,8 @@ class AppApiTransport(
     private val baseUrl: String = config.appApiUrl,
     /** Sent with every request: in the address of a GET and in a JSON body. */
     private val always: List<Pair<String, String>> = emptyList(),
+    /** Sent in the JSON body of a request to the path named, besides [always]. Read on every request. */
+    private val alsoTo: (path: String) -> List<Pair<String, String>> = { emptyList() },
     /** Runs before a request with a JSON body is sent. What it answers is the request's error, and nothing is sent. */
     private val before: (suspend AppApiTransport.(method: String, path: String, body: JsonObject) -> Nadi2Error?)? = null,
 ) {
@@ -156,7 +173,11 @@ class AppApiTransport(
         target(path, query + always)
     }
 
-    /** Sends a request with a JSON body and decodes the JSON answer. */
+    /**
+     * Sends a request with a JSON body and decodes the JSON answer. [once] is for a change that must not
+     * happen twice and can take minutes: the HTTP client never sends it again by itself, and waits
+     * [ONCE_WAIT_MILLIS] for the answer.
+     */
     suspend fun <B, T> send(
         method: String,
         path: String,
@@ -164,14 +185,20 @@ class AppApiTransport(
         body: B,
         bodySerializer: SerializationStrategy<B>,
         deserializer: DeserializationStrategy<T>,
+        once: Boolean = false,
     ): Nadi2Result<T> = stopped(method, path, body, bodySerializer)?.let { Nadi2Result.Failure(it) } ?: call(deserializer) {
         this.method = HttpMethod.parse(method)
         target(path, query)
-        contentType(ContentType.Application.Json)
-        setBody(
-            if (always.isEmpty()) Nadi2Json.encodeToString(bodySerializer, body)
-            else JsonObject((Nadi2Json.encodeToJsonElement(bodySerializer, body) as JsonObject) + always.map { (name, value) -> name to JsonPrimitive(value) }).toString(),
-        )
+        val added = always + alsoTo(path)
+        val text = if (added.isEmpty()) Nadi2Json.encodeToString(bodySerializer, body)
+        else JsonObject((Nadi2Json.encodeToJsonElement(bodySerializer, body) as JsonObject) + added.map { (name, value) -> name to JsonPrimitive(value) }).toString()
+        if (once) {
+            setBody(OnceBody(text))
+            timeout { socketTimeoutMillis = ONCE_WAIT_MILLIS }
+        } else {
+            contentType(ContentType.Application.Json)
+            setBody(text)
+        }
     }
 
     /**
@@ -211,11 +238,28 @@ class AppApiTransport(
         path: String,
         query: List<Pair<String, String?>>,
         deserializer: DeserializationStrategy<T>,
-    ): Flow<SseItem<T>> = channelFlow {
+    ): Flow<SseItem<T>> = events(deserializer) {
+        method = HttpMethod.Get
+        target(path, query + always)
+    }
+
+    /** Sends a POST with a JSON body whose answer is an event stream, read as [events] reads one. Nothing sends it again. */
+    fun <B, T> sendForEvents(path: String, body: B, bodySerializer: SerializationStrategy<B>, deserializer: DeserializationStrategy<T>): Flow<SseItem<T>> = flow {
+        stopped("POST", path, body, bodySerializer)?.let { throw AppApiException(it) }
+        emitAll(
+            events(deserializer) {
+                method = HttpMethod.Post
+                target(path, emptyList())
+                contentType(ContentType.Application.Json)
+                setBody(Nadi2Json.encodeToString(bodySerializer, body))
+            },
+        )
+    }
+
+    private fun <T> events(deserializer: DeserializationStrategy<T>, describe: HttpRequestBuilder.() -> Unit): Flow<SseItem<T>> = channelFlow {
         try {
             client.prepareRequest {
-                method = HttpMethod.Get
-                target(path, query + always)
+                describe()
                 header(HttpHeaders.Accept, "text/event-stream")
                 header(HttpHeaders.CacheControl, "no-cache")
             }.execute { response ->
@@ -343,6 +387,25 @@ class AppApiTransport(
         Nadi2Result.Failure(Nadi2Error.Network(e.message ?: e::class.simpleName ?: "Network error"))
     }
 
+    /**
+     * The status a GET of [url] answers, or null when it could not be asked. It is for an address that
+     * carries its own permission, such as a live screen's: nothing of the session goes with it, no
+     * redirect is followed, and no error tells of the address.
+     */
+    suspend fun statusOf(url: String): Int? {
+        val asks = client.config { followRedirects = false }
+        return try {
+            asks.prepareRequest(url) { method = HttpMethod.Get }.execute { it.status.value }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } finally {
+            // The engine is the transport's own and stays.
+            asks.close()
+        }
+    }
+
     fun close() = client.close()
 
     private suspend fun <B> stopped(method: String, path: String, body: B, serializer: SerializationStrategy<B>): Nadi2Error? =
@@ -393,13 +456,20 @@ class AppApiTransport(
         const val SPACE_HEADER: String = "x-nadi2-space-id"
         const val DEFAULT_IDLE_TIMEOUT_MILLIS: Long = 45_000
         private const val DOWNLOAD_CHUNK = 64 * 1024
+        private const val ONCE_WAIT_MILLIS = 5L * 60 * 1000
 
         /** Where [bytes] may read: the bot photos the roster links to, and the logos of the apps catalog. */
-        val FILE_PATHS: List<String> = listOf("/api/v1/bot-avatars/", "/api/app/apps/logos/")
+        val FILE_PATHS: List<String> = listOf("/api/v1/bot-avatars/", "/api/app/apps/logos/", "/api/app/apps/more/logos/")
 
         internal suspend fun errorFor(response: HttpResponse): Nadi2Error {
             val body = runCatching { response.bodyAsText() }.getOrNull()
-            val apiError = body?.let { runCatching { Nadi2Json.decodeFromString(ApiError.serializer(), it) }.getOrNull() }
+            // The sign-in routes (`/api/auth`) give a code and a message, and leave the status to the response.
+            val apiError = body?.let {
+                runCatching {
+                    val said = Nadi2Json.parseToJsonElement(it) as JsonObject
+                    Nadi2Json.decodeFromJsonElement(ApiError.serializer(), JsonObject(mapOf("status" to JsonPrimitive(response.status.value)) + said))
+                }.getOrNull()
+            }
             // A proxy says these for a server that is down; the server itself would give a reason.
             if (apiError == null && response.status.value in 502..504) return Nadi2Error.Network(response.status.description)
             return when (response.status) {

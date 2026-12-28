@@ -1,15 +1,24 @@
 package com.nadi2.client.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.onboarding.PlanStatus
@@ -94,6 +103,39 @@ class OnboardingUiTest {
     fun anIphoneShowsTheStoresTerms() = page(OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.YEARLY), store = true, forms = listOf(Nadi2FormFactor.TOUCH)) {
         onNodeWithText("$50/year. Payment is charged to your Apple Account", substring = true).assertExists()
         for (text in listOf("Restore purchases", "Terms", "Privacy")) onNodeWithText(text).assertExists()
+    }
+
+    @Test
+    fun aPhoneShowsTheBotsOverItsPlansAndAScreenReaderPassesThemBy() {
+        val state = OnboardingUiState(OnboardingStep.PLAN, offers = offers.drop(1), choice = PlanChoice.MONTHLY)
+        page(state, store = true, forms = listOf(Nadi2FormFactor.TOUCH)) {
+            val row = onNodeWithTag(BOT_ROW_TAG).assertIsDisplayed().fetchSemanticsNode()
+            assertEquals(setOf(SemanticsProperties.TestTag, SemanticsProperties.HideFromAccessibility), row.config.map { it.key }.toSet())
+            assertEquals(0, row.children.size)
+            onNodeWithContentDescription("Nadi Bot").assertDoesNotExist()
+        }
+        page(state, forms = listOf(Nadi2FormFactor.DESKTOP)) { onNodeWithTag(BOT_ROW_TAG, useUnmergedTree = true).assertDoesNotExist() }
+    }
+
+    @Test
+    fun onASmallIphoneWithLargeTextEverythingNeededToBuyCanBeReached() {
+        val state = OnboardingUiState(OnboardingStep.PLAN, offers = offers.drop(1), choice = PlanChoice.MONTHLY)
+        for (text in listOf(1f, 2f, 3f)) for ((width, height) in listOf(320.dp to 548.dp, 375.dp to 647.dp)) runComposeUiTest {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, text)) {
+                    Box(Modifier.requiredSize(width, height)) { Page(Nadi2FormFactor.TOUCH, state, store = true) }
+                }
+            }
+            waitForIdle()
+            // Subscribe is there at once; the rest is a scroll away at most.
+            onNodeWithText("Subscribe").assertIsDisplayed()
+            for (words in listOf("Monthly", "Yearly", "Restore purchases", "Terms", "Privacy")) onNodeWithText(words, substring = true).performScrollTo().assertIsDisplayed()
+            onNodeWithText("Payment is charged to your Apple Account", substring = true).performScrollTo().assertIsDisplayed()
+            pressed.clear()
+            onNodeWithText("Restore purchases").performScrollTo().performClick()
+            onNodeWithText("Subscribe").performScrollTo().performClick()
+            assertEquals(listOf("restore", "confirm"), pressed)
+        }
     }
 
     @Test

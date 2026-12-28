@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -36,15 +37,22 @@ val JUMP_TO_NEWEST_DISTANCE: Dp = 80.dp
 
 /**
  * Whether a transcript drawn newest first ([LazyListState] with `reverseLayout`) is scrolled more
- * than [distance] away from its newest message.
+ * than [distance] away from its newest message. [room] is what the first row, with the gap over it,
+ * keeps free under that message; 0 where the message is the first row itself.
  */
 @Composable
-fun rememberAwayFromNewest(listState: LazyListState, distance: Dp = JUMP_TO_NEWEST_DISTANCE): Boolean {
-    val px = with(LocalDensity.current) { distance.roundToPx() }
-    val away by remember(listState, px) {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > px }
-    }
+fun rememberAwayFromNewest(listState: LazyListState, distance: Dp = JUMP_TO_NEWEST_DISTANCE, room: Dp = 0.dp): Boolean {
+    val density = LocalDensity.current
+    val away by remember(listState, density, distance, room) { derivedStateOf { listState.isAwayFromNewest(density, room, distance) } }
     return away
+}
+
+internal fun LazyListState.isAwayFromNewest(density: Density, room: Dp, distance: Dp = JUMP_TO_NEWEST_DISTANCE): Boolean = with(density) {
+    when {
+        firstVisibleItemIndex == 0 -> firstVisibleItemScrollOffset > distance.roundToPx()
+        firstVisibleItemIndex == 1 && room > 0.dp -> room.roundToPx() + firstVisibleItemScrollOffset > distance.roundToPx()
+        else -> true
+    }
 }
 
 /**

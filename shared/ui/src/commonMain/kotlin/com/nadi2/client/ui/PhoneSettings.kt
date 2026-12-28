@@ -1,5 +1,6 @@
 package com.nadi2.client.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -60,7 +61,11 @@ import com.nadi2.client.ui.components.PersonAvatar
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.meetings.AllMeetings
+import com.nadi2.client.ui.meetings.LocalMeetings
+import com.nadi2.client.ui.meetings.MeetingInSettings
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.boards_title
 import com.nadi2.client.ui.resources.coming_soon_body
 import com.nadi2.client.ui.resources.coming_soon_title
 import com.nadi2.client.ui.resources.common_back
@@ -68,7 +73,10 @@ import com.nadi2.client.ui.resources.common_close
 import com.nadi2.client.ui.resources.home_profile
 import com.nadi2.client.ui.resources.home_spaces
 import com.nadi2.client.ui.resources.invite_open
+import com.nadi2.client.ui.resources.meeting_settings
+import com.nadi2.client.ui.resources.meeting_title
 import com.nadi2.client.ui.resources.rail_artifacts
+import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_activity_log
 import com.nadi2.client.ui.resources.settings_approvals
@@ -76,11 +84,14 @@ import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.resources.settings_change_password
 import com.nadi2.client.ui.resources.settings_computers
 import com.nadi2.client.ui.resources.settings_general
+import com.nadi2.client.ui.resources.settings_import
 import com.nadi2.client.ui.resources.settings_language
 import com.nadi2.client.ui.resources.settings_memory
 import com.nadi2.client.ui.resources.settings_models
+import com.nadi2.client.ui.resources.settings_organization
 import com.nadi2.client.ui.resources.settings_sign_out
 import com.nadi2.client.ui.resources.settings_signing_out
+import com.nadi2.client.ui.resources.settings_storage
 import com.nadi2.client.ui.resources.settings_time_zone
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.settings_vault
@@ -98,30 +109,38 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** A row of the phone's Settings list. It opens [page], or the Coming soon page where there is none yet. */
-enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, val page: SettingsPage? = null) {
+/**
+ * A row of the phone's Settings list. It opens [page], or the Coming soon page where there is none yet;
+ * one that [waits] is not listed until there is. App Connect and Boards are pages of their own, outside Settings.
+ */
+enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, val page: SettingsPage? = null, val waits: Boolean = false) {
     GENERAL(Res.string.settings_general, Nadi2Icons.Settings, SettingsPage.GENERAL),
     MODEL(Res.string.settings_models, Nadi2Icons.Cpu, SettingsPage.MODELS),
     APPROVALS(Res.string.settings_approvals, Nadi2Icons.ShieldCheck, SettingsPage.APPROVALS),
     VAULT(Res.string.settings_vault, Nadi2Icons.KeyRound, SettingsPage.VAULT),
     SPACES(Res.string.home_spaces, Nadi2Icons.LayoutGrid, SettingsPage.SPACES),
+    ORGANIZATION(Res.string.settings_organization, Nadi2Icons.Building2, SettingsPage.ORGANIZATION, waits = true),
     MEMORY(Res.string.settings_memory, Nadi2Icons.Brain, SettingsPage.MEMORY),
     VOICE(Res.string.settings_voice, Nadi2Icons.Volume, SettingsPage.VOICE),
-    COMPUTERS(Res.string.settings_computers, Nadi2Icons.Monitor),
+    COMPUTERS(Res.string.settings_computers, Nadi2Icons.Monitor, SettingsPage.COMPUTERS),
     USAGE(Res.string.rail_usage, Nadi2Icons.Gauge, SettingsPage.USAGE),
     BILLING(Res.string.settings_billing, Nadi2Icons.CreditCard, SettingsPage.BILLING),
+    STORAGE(Res.string.settings_storage, Nadi2Icons.Cloud, SettingsPage.STORAGE, waits = true),
     ACTIVITY_LOG(Res.string.settings_activity_log, Nadi2Icons.FileText, SettingsPage.ACTIVITY_LOG),
+    APP_CONNECT(Res.string.rail_connect, Nadi2Icons.Blocks),
     ARTIFACTS(Res.string.rail_artifacts, Nadi2Icons.Layers, SettingsPage.ARTIFACTS),
+    BOARDS(Res.string.boards_title, Nadi2Icons.SquareKanban),
+    IMPORT(Res.string.settings_import, Nadi2Icons.Download, SettingsPage.IMPORT, waits = true),
 
     /** The person's own row, over the groups. */
     PROFILE(Res.string.home_profile, Nadi2Icons.CircleUser, SettingsPage.ACCOUNT),
 }
 
-/** The groups of the phone's Settings, under the profile row, in order. */
+/** The groups of the phone's Settings, under the profile row, in order: first what the person and their bots work with. */
 val PhoneSettingsGroups: List<List<PhoneSettingsRow>> = listOf(
+    PhoneSettingsRow.APP_CONNECT..PhoneSettingsRow.IMPORT,
     PhoneSettingsRow.GENERAL..PhoneSettingsRow.COMPUTERS,
     PhoneSettingsRow.USAGE..PhoneSettingsRow.ACTIVITY_LOG,
-    PhoneSettingsRow.ARTIFACTS..PhoneSettingsRow.ARTIFACTS,
 ).map { range -> PhoneSettingsRow.entries.filter { it in range } }
 
 /** The space between the status bar and the sheet. */
@@ -151,6 +170,7 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
             else -> Unit
         }
     }
+    val meetings = LocalMeetings.current
     val area = models.areas[state.openPage]
     LaunchedEffect(area) { area?.open() }
     DisposableEffect(state.openPage) {
@@ -173,7 +193,7 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
                     SettingsPage.BILLING -> models.usage.back() || models.billing.back()
                     SettingsPage.USAGE -> models.usage.back()
                     SettingsPage.ACCOUNT -> models.account.close()
-                    SettingsPage.GENERAL -> viewModel.closeGeneral()
+                    SettingsPage.GENERAL -> meetings?.backInSettings() == true || viewModel.closeGeneral()
                     else -> area?.back() == true
                 }
                 if (!within) viewModel.closePage()
@@ -199,13 +219,14 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
     val accountState by account.state.collectAsStateWithLifecycle()
     val usage = models.usage
     val usageState by usage.state.collectAsStateWithLifecycle()
+    val meetings = LocalMeetings.current
     val areaPages = models.areas[state.openPage]?.let { area -> key(area) { area.pages() } }
     // Over Usage, and over Billing, which leads to it.
     val creditPage = PhonePage(UsagePage.CREDIT) { SheetPage(stringResource(Res.string.usage_credit), onBack = back, onClose = close) { CreditContent(usage, usageState) } }
     add(
         PhonePage("settings") {
-            SheetPage(stringResource(Res.string.settings_title), onBack = null, onClose = close) {
-                SettingsHome(state, usageState, viewModel::openRow, viewModel::requestSignOut, models.onInvite, models.organizations)
+            SheetPage(stringResource(Res.string.settings_title), onBack = null, onClose = close, scroll = models.homeScroll ?: rememberScrollState()) {
+                SettingsHome(state, usageState, { if (it == PhoneSettingsRow.APP_CONNECT) models.onAppConnect() else if (it == PhoneSettingsRow.BOARDS) models.onBoards() else viewModel.openRow(it) }, viewModel::requestSignOut, models.onInvite, models.organizations)
             }
         },
     )
@@ -248,6 +269,10 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
                     },
                 )
                 null -> Unit
+            }
+            if (meetings?.listInSettings == true) {
+                add(PhonePage("meetings") { SheetPage(stringResource(Res.string.meeting_settings), onBack = back, onClose = close) { AllMeetings(meetings) } })
+                meetings.meetingInSettings?.let { add(PhonePage(it) { SheetPage(stringResource(Res.string.meeting_title), onBack = back, onClose = close) { MeetingInSettings(meetings) } }) }
             }
         }
         state.openPage == SettingsPage.ACCOUNT -> {
@@ -324,15 +349,16 @@ internal fun SheetFrame(title: String, onBack: (() -> Unit)?, onClose: () -> Uni
 
 /** A [SheetFrame] whose groups scroll. */
 @Composable
-internal fun SheetPage(title: String, onBack: (() -> Unit)?, onClose: () -> Unit, content: @Composable () -> Unit) = SheetFrame(title, onBack, onClose) {
+internal fun SheetPage(title: String, onBack: (() -> Unit)?, onClose: () -> Unit, scroll: ScrollState = rememberScrollState(), content: @Composable () -> Unit) = SheetFrame(title, onBack, onClose) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = 6.dp).navigationBarsPadding().padding(bottom = 12.dp),
+        Modifier.fillMaxSize().verticalScroll(scroll).imePadding().padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = 6.dp).navigationBarsPadding().padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) { content() }
 }
 
+/** A round button in a sheet's header. */
 @Composable
-private fun SheetButton(icon: ImageVector, label: String, iconSize: Dp, modifier: Modifier, onClick: () -> Unit) {
+internal fun SheetButton(icon: ImageVector, label: String, iconSize: Dp, modifier: Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     Box(
@@ -349,7 +375,8 @@ private fun SettingsHome(state: SettingsUiState, usage: UsageUiState, onOpen: (P
     ProfileCard(state.account) { onOpen(PhoneSettingsRow.PROFILE) }
     organizations?.let { OrganizationSection(it) }
     if (usage.hasLimits) SettingsSection(null) { custom { LimitRows(usage, { onOpen(PhoneSettingsRow.BILLING) }, { onOpen(PhoneSettingsRow.USAGE) }) } }
-    PhoneSettingsGroups.forEach { group ->
+    PhoneSettingsGroups.forEach { all ->
+        val group = all.filter { !it.waits || it.page in state.served }
         val titles = group.map { stringResource(it.title) }
         SettingsSection(null) {
             group.forEachIndexed { i, entry -> row(titles[i], icon = entry.icon, trailing = SettingsTrailing.Chevron, onClick = { onOpen(entry) }) }

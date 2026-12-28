@@ -20,9 +20,9 @@ import kotlin.test.Test
 @OptIn(ExperimentalTestApi::class)
 class SettingsPageUiTest {
     @Test
-    fun aWidePaneKeepsThePageAt990StartingAt128() = runDesktopComposeUiTest(width = 1700, height = 700) {
+    fun aWidePaneKeepsThePageAt990InItsMiddle() = runDesktopComposeUiTest(width = 1700, height = 700) {
         setContent { Page(1600.dp) }
-        onNodeWithTag(SettingsPageContentTag).assertWidthIsEqualTo(990.dp).assertLeftPositionInRootIsEqualTo(128.dp)
+        onNodeWithTag(SettingsPageContentTag).assertWidthIsEqualTo(990.dp).assertLeftPositionInRootIsEqualTo(305.dp)
     }
 
     @Test

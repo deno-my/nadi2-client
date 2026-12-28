@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Who can use or edit a bot, and what it may do by itself. Malay is in values-ms. -->
+<resources>
+    <string name="access_row">Who can use it</string>
+    <string name="access_title">Who can use %1$s</string>
+    <string name="access_everyone">Everyone in %1$s</string>
+    <string name="access_selected">Selected people</string>
+    <plurals name="access_people">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
+    <string name="access_can_use">Can use</string>
+    <string name="access_can_edit">Can edit</string>
+    <string name="access_owner">Owner</string>
+    <string name="access_role_of">What %1$s can do</string>
+    <string name="access_remove">Remove</string>
+    <string name="access_add">Add a person</string>
+    <string name="access_selected_footer">You can add anyone in %1$s. Only owners can change this list.</string>
+    <string name="access_private_footer">Each person has a private chat with this bot, so nobody else can edit it.</string>
+    <string name="access_team_computer">This bot uses the Team Computer. To select people, give it its own computer.</string>
+    <string name="access_give_computer">Give it its own</string>
+    <string name="access_in_group">This bot is in a group chat, so everyone in %1$s can use it.</string>
+    <string name="access_cannot">This bot cannot be kept to selected people now.</string>
+    <string name="access_save">Save</string>
+    <string name="access_failed">Could not load who can use this bot</string>
+    <string name="access_changed">Someone else changed this. Here is how it is now.</string>
+    <string name="permissions_title">Permissions</string>
+    <string name="permissions_my_computer">Use my computer</string>
+</resources>

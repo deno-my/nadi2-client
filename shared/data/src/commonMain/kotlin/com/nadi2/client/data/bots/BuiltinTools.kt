@@ -29,3 +29,6 @@ fun toolTitle(name: String): String = name.replace('_', ' ').replaceFirstChar { 
 
 /** The tools that are off. The list also names the skills a bot skips, and tools of other versions, which are not shown and stay in it. */
 val BotSettings.toolsOff: List<String> get() = disabledBuiltinTools.orEmpty().filter { it in KnownTools }
+
+/** The tools a bot reaches the person's own computers with. They go on and off together. */
+val OwnersComputerTools: List<String> = KnownTools.filter { it.startsWith("user_computer_") }

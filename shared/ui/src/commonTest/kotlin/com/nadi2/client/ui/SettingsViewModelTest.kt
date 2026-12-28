@@ -162,6 +162,20 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun shortRepliesAreSavedByThemselvesAndGoBackWhenRefused() = runTest {
+        val saved = mutableListOf<AccountChat>()
+        val vm = model(loadAccount = { AINA.copy(chat = AccountChat(sounds = true, shortReplies = false)) }, saveChat = { saved += it; saved.size == 1 })
+        runCurrent()
+        vm.setShortReplies(true)
+        runCurrent()
+        assertEquals(AccountChat(sounds = true, shortReplies = true), vm.state.value.account.chat)
+        vm.setShortReplies(false)
+        runCurrent()
+        assertEquals(listOf(AccountChat(shortReplies = true), AccountChat(shortReplies = false)), saved)
+        assertEquals(true, vm.state.value.account.chat?.shortReplies)
+    }
+
+    @Test
     fun aSwitchChangedWhileTheAccountIsReadStays() = runTest {
         val me = CompletableDeferred<Account?>()
         val vm = model(loadAccount = { me.await() })
@@ -339,9 +353,9 @@ class PhoneSettingsRowTest {
     fun theListHasItsGroupsInOrder() {
         assertEquals(
             listOf(
-                listOf("GENERAL", "MODEL", "APPROVALS", "VAULT", "SPACES", "MEMORY", "VOICE", "COMPUTERS"),
-                listOf("USAGE", "BILLING", "ACTIVITY_LOG"),
-                listOf("ARTIFACTS"),
+                listOf("APP_CONNECT", "ARTIFACTS", "BOARDS", "IMPORT"),
+                listOf("GENERAL", "MODEL", "APPROVALS", "VAULT", "SPACES", "ORGANIZATION", "MEMORY", "VOICE", "COMPUTERS"),
+                listOf("USAGE", "BILLING", "STORAGE", "ACTIVITY_LOG"),
             ),
             PhoneSettingsGroups.map { group -> group.map { it.name } },
         )
@@ -350,7 +364,7 @@ class PhoneSettingsRowTest {
     @Test
     fun theRowsWithAPageOpenIt() {
         assertEquals(
-            mapOf(PhoneSettingsRow.USAGE to SettingsPage.USAGE, PhoneSettingsRow.ARTIFACTS to SettingsPage.ARTIFACTS, PhoneSettingsRow.GENERAL to SettingsPage.GENERAL, PhoneSettingsRow.MODEL to SettingsPage.MODELS, PhoneSettingsRow.BILLING to SettingsPage.BILLING, PhoneSettingsRow.PROFILE to SettingsPage.ACCOUNT, PhoneSettingsRow.APPROVALS to SettingsPage.APPROVALS, PhoneSettingsRow.VAULT to SettingsPage.VAULT, PhoneSettingsRow.SPACES to SettingsPage.SPACES, PhoneSettingsRow.MEMORY to SettingsPage.MEMORY, PhoneSettingsRow.VOICE to SettingsPage.VOICE, PhoneSettingsRow.ACTIVITY_LOG to SettingsPage.ACTIVITY_LOG),
+            mapOf(PhoneSettingsRow.USAGE to SettingsPage.USAGE, PhoneSettingsRow.ARTIFACTS to SettingsPage.ARTIFACTS, PhoneSettingsRow.GENERAL to SettingsPage.GENERAL, PhoneSettingsRow.MODEL to SettingsPage.MODELS, PhoneSettingsRow.BILLING to SettingsPage.BILLING, PhoneSettingsRow.PROFILE to SettingsPage.ACCOUNT, PhoneSettingsRow.APPROVALS to SettingsPage.APPROVALS, PhoneSettingsRow.VAULT to SettingsPage.VAULT, PhoneSettingsRow.SPACES to SettingsPage.SPACES, PhoneSettingsRow.MEMORY to SettingsPage.MEMORY, PhoneSettingsRow.VOICE to SettingsPage.VOICE, PhoneSettingsRow.ACTIVITY_LOG to SettingsPage.ACTIVITY_LOG, PhoneSettingsRow.COMPUTERS to SettingsPage.COMPUTERS, PhoneSettingsRow.ORGANIZATION to SettingsPage.ORGANIZATION, PhoneSettingsRow.STORAGE to SettingsPage.STORAGE, PhoneSettingsRow.IMPORT to SettingsPage.IMPORT),
             PhoneSettingsRow.entries.mapNotNull { row -> row.page?.let { row to it } }.toMap(),
         )
     }

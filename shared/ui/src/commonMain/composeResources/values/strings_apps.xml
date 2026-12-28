@@ -220,4 +220,29 @@
     <string name="bot_apps_none">No apps connected yet. Connect one and %1$s can use it.</string>
 
     <string name="card_use_in_bot">Use in %1$s</string>
+    <string name="apps_more_tab">More apps</string>
+    <string name="apps_intro_short">Connect the apps your bots use. You sign in on the app's own page.</string>
+    <string name="tag_app">App</string>
+    <string name="tag_channel">Channel</string>
+    <string name="more_available_to">Available to</string>
+    <string name="more_just_me">Just me</string>
+    <string name="more_pending">Connection to %1$s is still pending. You can close this and check again.</string>
+    <string name="more_chat_from">Chat from %1$s</string>
+    <string name="more_tools">Tools</string>
+    <string name="channel_line">Message your bots from %1$s</string>
+    <string name="channel_bot">Bot</string>
+    <string name="channel_open">Open %1$s</string>
+    <string name="channel_qr">QR code to open %1$s</string>
+    <string name="channel_code_start">Tap Start within 10 minutes, or send %1$s to %2$s.</string>
+    <string name="channel_code_scan">Scan or open %1$s to send %2$s to %3$s within 10 minutes.</string>
+    <string name="channel_code_address">Send %1$s to %2$s from %3$s within 10 minutes.</string>
+    <string name="channel_code_send">Send %1$s from %2$s within 10 minutes.</string>
+    <string name="channel_shared">Everyone in this bot's space can read the chats it gets from %1$s.</string>
+    <string name="channel_unlink">Unlink</string>
+    <string name="channel_link_dms">Link DMs</string>
+    <string name="channel_add_workspace">Add workspace</string>
+    <string name="channel_no_bots">Each of your bots already has a chat app. Unlink one first.</string>
+    <string name="channel_install_elsewhere">To add a %1$s workspace, open App Connect on a Mac or on the web.</string>
+    <string name="channel_install_browser">Finish adding the %1$s workspace there. This page updates when you are done.</string>
+    <string name="channel_disconnect_text">Your bots stop answering in this workspace. The conversations it brought in stay in Nadi Bot.</string>
 </resources>

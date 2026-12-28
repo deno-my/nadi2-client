@@ -71,10 +71,15 @@ class RichPartsTest {
         assertEquals(
             listOf(
                 MessagePart.CloudAgent("Fix the dates", "finished", "https://agent.test/x", "fix/dates", "https://git.test/pr/4"),
-                MessagePart.RoutineEvent("created", "Price check every morning"),
+                MessagePart.RoutineEvent("created", "Price check every morning", webhook = true),
                 MessagePart.FeedbackReceipt(bug = true, "The dates were a day off.", "FB-2041"),
                 MessagePart.ChildBot("b9", "Scout", "created"),
-                MessagePart.ImportSetup(listOf("DeepSeek V4", "Daily digest")),
+                MessagePart.ImportSetup(
+                    listOf(
+                        SetupItem("DeepSeek V4", listOf(SetupNeed("api_key", "deepseek")), SetupPlace.Models),
+                        SetupItem("Daily digest", listOf(SetupNeed("turn_on")), SetupPlace.Routine("r")),
+                    ),
+                ),
                 null,
                 MessagePart.ServerApproval("s", "Linear", "stdio (http)", signIn = true, ServerCardStatus.PENDING),
                 MessagePart.WebOnly("voice_call"),
@@ -82,6 +87,71 @@ class RichPartsTest {
             got,
         )
     }
+
+    @Test
+    fun aNoteOfAChangeToABotKnowsHowToUndoIt() {
+        val got = parts(
+            """[
+              {"kind":"ask","text":"Instructions updated","instructionUpdate":{"botId":"b1","before":"Old","after":"New","undoVersionId":"v3"}},
+              {"kind":"ask","text":"Settings updated","settingsUpdate":{"botId":"b1","before":{"thinkingLevel":"low"},"after":{"thinkingLevel":"high"}}},
+              {"kind":"ask","text":"Settings updated","settingsUpdate":{"before":{"modelId":"a"},"after":{"modelId":"b"}}},
+              {"kind":"ask","text":"Voice updated","settingsUpdate":{"botId":"b1","before":{"modelId":"a","autoSpeak":false},"after":{"modelId":"b","autoSpeak":true}}}
+            ]""",
+        )
+        assertEquals(MessagePart.BotChange("b1", BotUndo.Instructions("v3", "New")), got[0])
+        val settings = assertIs<BotUndo.Settings>(assertIs<MessagePart.BotChange>(got[1]).undo)
+        assertEquals("""{"thinkingLevel":"low"} {"thinkingLevel":"high"}""", "${settings.before} ${settings.expected}")
+        assertEquals(MessagePart.Notice("Settings updated"), got[2], "a note without its bot is only words")
+        assertEquals(MessagePart.Notice("Voice updated"), got[3], "the server would drop the voice and undo only half")
+    }
+
+    @Test
+    fun aMessageFromAChatAppNamesTheApp() {
+        assertEquals(
+            listOf(
+                MessagePart.ChannelMessage("Telegram (ops)", "Mei", "Is it done?"),
+                MessagePart.ChannelMessage("SMS", "Ravi", "Hello"),
+                MessagePart.ChannelMessage("Microsoft Teams", "", "Hi"),
+                null,
+            ),
+            parts(
+                """[
+                  {"kind":"channel_message","provider":"telegram-ops","fromLabel":"Mei","text":"Is it done?"},
+                  {"kind":"channel_message","provider":"photon","transport":"SMS","fromLabel":"Ravi","text":"Hello"},
+                  {"kind":"channel_message","provider":"teams","text":"Hi"},
+                  {"kind":"channel_message","provider":"slack","fromLabel":"Mei","text":" "}
+                ]""",
+            ),
+        )
+    }
+
+    @Test
+    fun whatThePersonPointedAtKeepsItsDetails() = assertEquals(
+        listOf(MessagePart.PointedAt("Safari", "Button", listOf("Pay now", "Checkout", "https://shop.test/pay")), null),
+        parts("""[{"kind":"point_source","app":"Safari","label":"Button","text":"Pay now","pageTitle":"Checkout","pageUrl":"https://shop.test/pay"},{"kind":"point_source","label":"Button"}]"""),
+    )
+
+    @Test
+    fun aPictureTheSenderKeepsFromTheBotSaysSo() = assertEquals(
+        listOf(true, false),
+        parts("""[{"kind":"image","artifactId":"a","name":"a.png","mimeType":"image/png","skipModel":true},{"kind":"image","artifactId":"b","name":"b.png","mimeType":"image/png"}]""").map { (it as MessagePart.Image).skipped },
+    )
+
+    @Test
+    fun aToolServerToFinishNamesWhatItNeeds() = assertEquals(
+        MessagePart.ImportSetup(
+            listOf(
+                SetupItem("Linear", listOf(SetupNeed("env", "LINEAR_KEY, TEAM")), SetupPlace.Server("s1")),
+                SetupItem("Files", listOf(SetupNeed("program", "uvx")), SetupPlace.Server("s2"), checkYourself = true),
+            ),
+        ),
+        parts(
+            """[{"kind":"import_setup","items":[
+              {"kind":"mcp","name":"Linear","serverId":"s1","needs":[{"kind":"env","names":["LINEAR_KEY","TEAM"]}]},
+              {"kind":"mcp","name":"Files","serverId":"s2","needs":[{"kind":"program","name":"uvx"}]}
+            ]}]""",
+        ).single(),
+    )
 
     @Test
     fun readsTheCardsOfSkillsAndTheBotsComputer() {

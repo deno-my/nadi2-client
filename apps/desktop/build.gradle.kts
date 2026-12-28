@@ -9,6 +9,7 @@ plugins {
 
 dependencies {
     implementation(project(":shared:ui"))
+    implementation(project(":shared:computer"))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.kotlinx.coroutines.swing)
@@ -39,9 +40,10 @@ val desktopJvmArgs = listOf(
     emptyList()
 }
 
-// src/test holds only the screenshot harness and the demo run (renderScreenshots, runDemo), no tests.
+// src/test holds the screenshot harness and the demo run (renderScreenshots, runDemo), and a few tests of the shell.
 tasks.test {
     failOnNoDiscoveredTests = false
+    systemProperty("nadi2.cacheDir", layout.buildDirectory.dir("tmp/files").get().asFile.path)
 }
 
 // Renders the shared screens and the design-system components offscreen with made-up data, at the
@@ -58,6 +60,8 @@ tasks.register<JavaExec>("renderScreenshots") {
     args(output.get().asFile.path)
     systemProperty("java.awt.headless", "true")
     systemProperty("nadi2.mockups", providers.gradleProperty("nadi2.mockups").getOrElse(""))
+    // Apart from the person's own app.
+    systemProperty("nadi2.cacheDir", layout.buildDirectory.dir("tmp/files").get().asFile.path)
     systemProperty("nadi2.only", providers.gradleProperty("nadi2.only").getOrElse(""))
     outputs.dir(output)
     outputs.upToDateWhen { false }
@@ -72,6 +76,9 @@ tasks.register<JavaExec>("runDemo") {
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("com.nadi2.client.desktop.demo.DemoMainKt")
     jvmArgs(desktopJvmArgs)
+    // Apart from the person's own app.
+    systemProperty("nadi2.cacheDir", layout.buildDirectory.dir("demo/files").get().asFile.path)
+    systemProperty("nadi2.offlineDir", layout.buildDirectory.dir("demo/offline").get().asFile.path)
 }
 
 // The same made-up data on a port of this computer, for the app in the iPhone simulator.
@@ -114,28 +121,95 @@ providers.gradleProperty("nadi2.macProvisioningProfile").orNull?.let { path ->
     tasks.withType<AbstractJPackageTask>().configureEach { dependsOn(signingFiles) }
 }
 
-// Why the Mac app asks for the microphone, in Malay, with the iPhone app's words. The English is in
-// Info.plist below, which macOS uses for every other language. The folder is called Resources because
-// it is added to the app's own, before the app is signed.
+// Why the Mac app asks for something of the person's, in English and Malay. macOS shows the app's own words,
+// also when one of its helpers asks, so what is asked here is also in the helpers' Info.plist, in English.
+val macReasons = run {
+    val calendars = "Allow Nadi Bot to read and add events in calendars you choose for your bots." to "Benarkan Nadi Bot membaca dan menambah acara dalam kalendar yang anda pilih untuk bot anda."
+    val reminders = "Allow Nadi Bot to read, add and complete reminders in lists you choose for your bots." to "Benarkan Nadi Bot membaca, menambah dan menyelesaikan peringatan dalam senarai yang anda pilih untuk bot anda."
+    val location = "Allow Nadi Bot to share your location with your bots when you approve it." to "Benarkan Nadi Bot berkongsi lokasi anda dengan bot anda apabila anda meluluskannya."
+    mapOf(
+        "NSSpeechRecognitionUsageDescription" to ("Write down what you say when you dictate a message." to "Menulis apa yang anda sebut semasa anda menaip mesej dengan suara."),
+        "NSCalendarsFullAccessUsageDescription" to calendars,
+        "NSCalendarsUsageDescription" to calendars,
+        "NSRemindersFullAccessUsageDescription" to reminders,
+        "NSRemindersUsageDescription" to reminders,
+        "NSContactsUsageDescription" to ("Allow Nadi Bot to look up people in your contacts for your bots." to "Benarkan Nadi Bot mencari orang dalam kenalan anda untuk bot anda."),
+        "NSAppleEventsUsageDescription" to ("Allow Nadi Bot to use your Mac’s apps for your bots when you confirm each request." to "Benarkan Nadi Bot menggunakan aplikasi Mac anda untuk bot anda apabila anda mengesahkan setiap permintaan."),
+        "NSLocationUsageDescription" to location,
+        "NSLocationWhenInUseUsageDescription" to location,
+    )
+}
+
+// The Malay ones, with the iPhone app's words for the microphone. The English are in Info.plist below, which
+// macOS uses for every other language. The folder is called Resources because it is added to the app's own,
+// before the app is signed.
 if (System.getProperty("os.name").startsWith("Mac")) {
     val macLanguages = tasks.register("macLanguages") {
         val words = rootProject.file("apps/ios/Nadi2/InfoPlist.xcstrings")
         val output = layout.buildDirectory.dir("macLanguages/Resources")
+        val malay = macReasons.mapValues { it.value.second }
         inputs.file(words)
+        inputs.property("malay", malay)
         outputs.dir(output)
         doLast {
             fun Any?.at(key: String) = checkNotNull((this as? Map<*, *>)?.get(key)) { "$words has no $key" }
-            val reason = "NSMicrophoneUsageDescription"
-            val malay = JsonSlurper().parse(words).at("strings").at(reason).at("localizations").at("ms").at("stringUnit").at("value").toString()
+            val microphone = "NSMicrophoneUsageDescription"
+            val said = JsonSlurper().parse(words).at("strings").at(microphone).at("localizations").at("ms").at("stringUnit").at("value").toString()
             val file = output.get().file("ms.lproj/InfoPlist.strings").asFile
             file.parentFile.mkdirs()
-            file.writeText("\"$reason\" = \"${malay.replace("\\", "\\\\").replace("\"", "\\\"")}\";\n")
+            file.writeText((mapOf(microphone to said) + malay).entries.joinToString("") { (key, text) -> "\"$key\" = \"${text.replace("\\", "\\\\").replace("\"", "\\\"")}\";\n" })
         }
     }
     tasks.withType<AbstractJPackageTask>().configureEach {
         if (targetFormat == TargetFormat.AppImage) {
             inputs.files(macLanguages)
             freeArgs.addAll("--app-content", layout.buildDirectory.dir("macLanguages/Resources").get().asFile.path)
+        }
+    }
+}
+
+// The programs in Contents/Helpers: the one that sees and controls the screen, with the licences of what it is
+// made of, and those that reach the Mac's own apps and its speech recognition. All are copied in before the app is signed. The packager signs what is in the Java runtime and then the app,
+// so nothing would sign the helpers with the app's own certificate: they are signed here, with whatever the app was,
+// each with only what it needs of macOS, and then the app again, as its signature covers what is inside it.
+if (System.getProperty("os.name").startsWith("Mac")) {
+    val macHelper = tasks.register<Sync>("macHelper") {
+        dependsOn(":shared:computer:helperNotices", ":shared:computer:buildMacPrograms")
+        val made = project(":shared:computer").layout.projectDirectory
+        val target = if (System.getProperty("os.arch") == "aarch64") "aarch64-apple-darwin" else "x86_64-apple-darwin"
+        from(made.file("helper/target/$target/release/nadi2-computer-helper")) { into("Helpers") }
+        from(made.dir("build/mac")) { into("Helpers") }
+        from(made.file("build/helper/computer-helper-notices.txt")) { into("Resources") }
+        into(layout.buildDirectory.dir("macHelper"))
+    }
+    val keychain = providers.gradleProperty("compose.desktop.mac.signing.keychain")
+    tasks.withType<AbstractJPackageTask>().configureEach {
+        if (targetFormat == TargetFormat.AppImage) {
+            inputs.files(macHelper)
+            for (folder in listOf("Helpers", "Resources")) freeArgs.addAll("--app-content", layout.buildDirectory.dir("macHelper/$folder").get().asFile.path)
+            val app = destinationDir.map { it.dir("${packageName.get()}.app").asFile }
+            val signingKeychain = keychain.orNull
+            val allowances = layout.projectDirectory.dir("helpers").asFile
+            inputs.dir(allowances)
+            doLast {
+                fun run(vararg command: String): String {
+                    val process = ProcessBuilder(*command).redirectErrorStream(true).start()
+                    val said = process.inputStream.bufferedReader().readText()
+                    check(process.waitFor() == 0) { "${command.take(2).joinToString(" ")} failed: $said" }
+                    return said
+                }
+                val bundle = app.get().path
+                val signedBy = Regex("^Authority=(.+)$", RegexOption.MULTILINE).find(run("codesign", "--display", "--verbose=2", bundle))?.groupValues?.get(1)
+                // Without a certificate, as in a development build, the signature names nobody.
+                val how = if (signedBy == null) listOf("--sign", "-") else listOf("--sign", signedBy, "--timestamp", "--options", "runtime") + signingKeychain?.let { listOf("--keychain", it) }.orEmpty()
+                val sign = listOf("codesign", "--force") + how
+                for ((program, name) in listOf("nadi2-computer-helper" to "computer-helper", "nadi2-mac-apps" to "mac-apps", "nadi2-speech" to "speech")) {
+                    val needs = allowances.resolve("$name.plist").takeIf { it.exists() }?.let { listOf("--entitlements", it.path) }.orEmpty()
+                    run(*(sign + listOf("--identifier", "com.nadi2.desktop.$name") + needs + "$bundle/Contents/Helpers/$program").toTypedArray())
+                }
+                run(*(sign + listOf("--preserve-metadata=identifier,entitlements", bundle)).toTypedArray())
+                run("codesign", "--verify", "--strict", "--deep", bundle)
+            }
         }
     }
 }
@@ -154,6 +228,8 @@ compose.desktop {
         nativeDistributions {
             // How each language and region writes dates; without it the packaged app knows only American English.
             modules("jdk.localedata")
+            // The line to the server over which bots use this computer.
+            modules("java.net.http")
             // macOS is the primary desktop target. Windows and Linux packages build from the same code.
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Nadi Bot"
@@ -174,7 +250,9 @@ compose.desktop {
                 val linkScheme = if (bundle == "com.nadi2.desktop") "nadi2" else "nadi2dev"
                 // What macOS says when it asks for the microphone, the first time someone dictates a message.
                 infoPlist {
-                    extraKeysRawXml = "<key>NSMicrophoneUsageDescription</key><string>Hear what you say when you dictate a message.</string>" +
+                    extraKeysRawXml = "<key>NSMicrophoneUsageDescription</key><string>Hear what you say when you dictate a message or record a meeting.</string>" +
+                        // Why it asks for the rest, for its bots and for dictation.
+                        macReasons.entries.joinToString("") { (key, words) -> "<key>$key</key><string>${words.first}</string>" } +
                         // The app takes updates of its own release line only (MacUpdateSource).
                         "<key>NadiReleaseLine</key><string>beta</string>" +
                         "<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>$bundle</string>" +

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="team_chats_title">Conversations</string>
+    <string name="team_chats_external">External conversation</string>
+    <string name="team_chats_disconnected">Disconnected</string>
+    <string name="team_chats_bot">Bot</string>
+    <string name="team_chats_replies">Replies to</string>
+    <string name="team_chats_same_as">Same as %1$s</string>
+    <string name="team_chats_every_message">Every message</string>
+    <string name="team_chats_mentions">Mentions only</string>
+    <string name="team_chats_instructions">Instructions for this room</string>
+    <string name="team_chats_reset">Reset</string>
+    <string name="team_chats_senders">Automated senders</string>
+    <string name="team_chats_ignore">Ignore</string>
+    <string name="team_chats_group">Group updates</string>
+    <string name="team_chats_act">Always act</string>
+    <string name="team_chats_person">Treat like a person</string>
+    <string name="team_chats_every">Every</string>
+    <string name="team_chats_hours">hours</string>
+    <string name="team_chats_hours_of">Hours between updates from %1$s</string>
+    <string name="team_chats_save">Save</string>
+    <string name="team_chats_saved">Saved</string>
+    <string name="team_chats_save_failed">Could not save</string>
+    <string name="team_chats_changed">It was changed somewhere else. Check it and save again.</string>
+    <string name="team_chats_remove">Remove</string>
+    <string name="team_chats_remove_title">Remove %1$s?</string>
+    <string name="team_chats_remove_text">This deletes the conversation and its chat history from Nadi Bot and can't be undone. Nothing changes in %1$s.</string>
+    <string name="team_chats_remove_failed">Could not remove</string>
+    <string name="team_asks_section">Waiting for you</string>
+    <string name="team_asks_empty">Nothing is waiting on you here.</string>
+    <string name="team_asks_gone">This conversation isn't available.</string>
+    <string name="team_asks_failed">Could not load the questions.</string>
+    <string name="team_asks_again">Try again</string>
+    <string name="team_asks_close">Close</string>
+    <string name="team_asks_answer">Your answer</string>
+    <string name="team_asks_send">Send</string>
+</resources>

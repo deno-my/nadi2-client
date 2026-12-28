@@ -1,21 +1,34 @@
 package com.nadi2.client.ui.cards
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import com.nadi2.client.data.thread.AskAction
 import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.CardError
@@ -29,11 +42,14 @@ import com.nadi2.client.data.thread.ToolField
 import com.nadi2.client.data.thread.ToolQuestionStatus
 import com.nadi2.client.ui.ChatTimeLabels
 import com.nadi2.client.ui.FixedDates
+import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.theme.Nadi2Colors
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.withSystemDates
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -123,6 +139,77 @@ class CardsUiTest {
         onNodeWithText("Or type your own answer below.").assertExists()
         onNodeWithText("Seven Terraces").performClick()
         assertEquals(listOf("b1"), answers)
+    }
+
+    /** The size, line height and colour the words [text] are drawn with. */
+    private fun ComposeUiTest.drawn(text: String): Triple<Float, Float, Color> {
+        val layouts = mutableListOf<TextLayoutResult>()
+        onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
+        return with(layouts.single().layoutInput.style) { Triple(fontSize.value, lineHeight.value, color) }
+    }
+
+    private fun ComposeUiTest.on(form: Nadi2FormFactor, width: Dp = 390.dp, content: @Composable () -> Unit): Nadi2Colors {
+        lateinit var colors: Nadi2Colors
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = form) {
+                colors = Nadi2Theme.colors
+                Box(Modifier.width(width)) { content() }
+            }
+        }
+        waitForIdle()
+        return colors
+    }
+
+    private val noted = question.copy(detail = "Both are by the sea.")
+
+    @Test
+    fun aQuestionIsReadAtOneSizeOnAComputer() = runComposeUiTest {
+        val colors = on(Nadi2FormFactor.DESKTOP) { AskCard(noted, CardAccess.OPEN, null, {}, {}) }
+        for (words in listOf("Which hotel?", "Both are by the sea.", "Areca")) assertEquals(Triple(15f, 22f, colors.foreground), drawn(words), words)
+        assertEquals(Triple(13f, 18f, colors.mutedForeground), drawn("Or type your own answer below."))
+    }
+
+    @Test
+    fun aQuestionIsReadAtOneSizeOnAPhone() = runComposeUiTest {
+        val colors = on(Nadi2FormFactor.TOUCH) { AskCard(noted, CardAccess.OPEN, null, {}, {}) }
+        for (words in listOf("Which hotel?", "Both are by the sea.", "Areca")) assertEquals(Triple(16f, 21f, colors.foreground), drawn(words), words)
+        assertEquals(Triple(14f, 18f, colors.mutedForeground), drawn("Or type your own answer below."))
+    }
+
+    @Test
+    fun anApprovalReadsAsAQuestionAndItsCommandStaysCode() = runComposeUiTest {
+        val colors = on(Nadi2FormFactor.DESKTOP) { AskCard(approval.copy(readOutsideContent = true), CardAccess.OPEN, null, {}, {}) }
+        assertEquals(Triple(15f, 22f, colors.foreground), drawn("Allow Gmail send email?"))
+        assertEquals(Triple(12f, 18f, colors.foreground), drawn("To: team@example.com"))
+    }
+
+    @Test
+    fun otherCardsKeepTheirShortQuietLine() = runComposeUiTest {
+        val colors = on(Nadi2FormFactor.DESKTOP) { CardShell(Nadi2Icons.Plug, "Trip docs", "docs.example.com") {} }
+        assertEquals(Triple(14f, 20f, colors.foreground), drawn("Trip docs"))
+        assertEquals(Triple(12f, 16f, colors.mutedForeground), drawn("docs.example.com"))
+    }
+
+    @Test
+    fun aLongQuestionShowsAllOfItsWords() = runComposeUiTest {
+        val long = (1..60).joinToString("\n") { "Line $it of what there is to know" }
+        on(Nadi2FormFactor.DESKTOP) { Box(Modifier.verticalScroll(rememberScrollState())) { AskCard(question.copy(detail = long), CardAccess.OPEN, null, {}, {}) } }
+        assertTrue(onNodeWithText(long).getUnclippedBoundsInRoot().height >= 22.dp * 60)
+    }
+
+    @Test
+    fun aLetterStaysBesideTheFirstLineOfAWrappedOption() {
+        val long = "Merge all of them once the checks have passed, and tell the team in the group chat when it is done"
+        for (form in Nadi2FormFactor.entries) runComposeUiTest {
+            on(form, 320.dp) { AskCard(question.copy(actions = listOf(AskAction("a1", long), AskAction("b1", "Not now"))), CardAccess.OPEN, null, {}, {}) }
+            val line = if (form == Nadi2FormFactor.DESKTOP) 22.dp else 21.dp
+            for ((n, words) in listOf(long, "Not now").withIndex()) {
+                val option = onNodeWithText(words, useUnmergedTree = true).getUnclippedBoundsInRoot()
+                val letter = onAllNodesWithTag(OPTION_LETTER_TAG, useUnmergedTree = true)[n].getUnclippedBoundsInRoot()
+                assertEquals((option.top + line / 2).value, (letter.top + letter.height / 2).value, 0.6f, "$form $words")
+                if (words == long) assertTrue(option.height >= line * 2, "wraps")
+            }
+        }
     }
 
     private val focus = MessagePart.Choice("What do you want me on first?", listOf(ChoiceOption("day", "A", "Day-to-day work"), ChoiceOption("inbox", "B", "Inbox & email")))
@@ -253,6 +340,13 @@ class CardsUiTest {
         onNodeWithText("Accept").performClick()
         assertEquals("""{"title":"Dinner","remind":"60","call":true}""", sent.single().toString())
         onNodeWithText("Fill this in.").assertDoesNotExist()
+    }
+
+    @Test
+    fun aToolsQuestionIsAsLargeAsABots() = runComposeUiTest {
+        val card = tool()
+        val colors = on(Nadi2FormFactor.DESKTOP) { ToolQuestionCard(card, CardAccess.OPEN, null, { ToolFormState(card.fields, it) }, {}) }
+        assertEquals(Triple(15f, 22f, colors.foreground), drawn(card.message))
     }
 
     @Test

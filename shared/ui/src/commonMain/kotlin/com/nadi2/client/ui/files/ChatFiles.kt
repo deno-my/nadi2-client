@@ -11,9 +11,10 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.artifacts.TableText
 import com.nadi2.client.data.thread.ChatFileCache
-import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.FileCacheDisk
+import com.nadi2.client.data.thread.FileSource
 import com.nadi2.client.ui.photo.decodePhoto
 import com.nadi2.client.ui.video.VideoPoster
 import com.nadi2.client.ui.video.videoPoster
@@ -26,7 +27,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * The chat files of the signed-in session: each file read once and kept on disk by id
- * ([ChatFileCache]; a null target reads a file of the Space's Artifacts, which has no chat), and pictures decoded for the chat (small) and the viewer (whole), the most
+ * ([ChatFileCache]), and pictures decoded for the chat (small) and the viewer (whole), the most
  * recent kept in memory.
  */
 @Stable
@@ -43,18 +44,18 @@ class ChatFiles(val cache: ChatFileCache) {
     fun cachedImage(artifactId: String): ImageBitmap? = whole[artifactId]
 
     /** The picture for a chat bubble; null when it cannot be read or is not a picture. */
-    suspend fun thumbnail(artifactId: String, target: ChatTarget?): ImageBitmap? {
+    suspend fun thumbnail(artifactId: String, source: FileSource?): ImageBitmap? {
         small[artifactId]?.let { return it }
-        val image = whole[artifactId] ?: decoded(artifactId, target) ?: return null
+        val image = whole[artifactId] ?: decoded(artifactId, source) ?: return null
         val thumb = withContext(Dispatchers.Default) { shrink(image, THUMBNAIL_EDGE) }
         small[artifactId] = thumb
         return thumb
     }
 
     /** The whole picture for the viewer, at most [VIEWER_EDGE] pixels on its longest edge. */
-    suspend fun image(artifactId: String, target: ChatTarget?): ImageBitmap? {
+    suspend fun image(artifactId: String, source: FileSource?): ImageBitmap? {
         whole[artifactId]?.let { return it }
-        val image = decoded(artifactId, target) ?: return null
+        val image = decoded(artifactId, source) ?: return null
         whole[artifactId] = image
         return image
     }
@@ -63,20 +64,23 @@ class ChatFiles(val cache: ChatFileCache) {
     fun cachedPoster(artifactId: String): VideoPoster? = posters[artifactId]
 
     /** The first picture and length of the video [name]; null when it cannot be read or played here. */
-    suspend fun poster(artifactId: String, name: String, mimeType: String, target: ChatTarget?): VideoPoster? {
+    suspend fun poster(artifactId: String, name: String, mimeType: String, source: FileSource?): VideoPoster? {
         posters[artifactId]?.let { return it }
-        val path = (cache.file(artifactId, target) as? Nadi2Result.Success)?.value ?: return null
+        val path = (cache.file(artifactId, source) as? Nadi2Result.Success)?.value ?: return null
         return videoPoster(path, openFileName(name, mimeType, fallback = "video"))?.also { posters[artifactId] = it }
     }
 
     /** Where the file is on this device, reading it first when needed. */
-    suspend fun path(artifactId: String, target: ChatTarget?): Nadi2Result<String> = cache.file(artifactId, target)
+    suspend fun path(artifactId: String, source: FileSource?): Nadi2Result<String> = cache.file(artifactId, source)
 
     /** The name to open, save or share the file stored at [path] under, see [openFileName]. */
     suspend fun openName(path: String, name: String, mimeType: String): String {
         val head = if (needsBytesToName(name, mimeType)) withContext(Dispatchers.Default) { cache.read(path, FILE_HEAD_BYTES) } else null
         return openFileName(name, mimeType, head)
     }
+
+    /** The CSV or TSV file at [path] as a table; null when it cannot be shown as one. Only its start is read. */
+    suspend fun table(path: String, tabs: Boolean): TableText? = withContext(Dispatchers.Default) { cache.read(path, TableText.MAX_BYTES)?.let { TableText.read(it, tabs) } }
 
     /** Forgets every file and picture, as signing out does. */
     fun clear() {
@@ -86,8 +90,8 @@ class ChatFiles(val cache: ChatFileCache) {
         cache.clear()
     }
 
-    private suspend fun decoded(artifactId: String, target: ChatTarget?): ImageBitmap? {
-        val path = (cache.file(artifactId, target) as? Nadi2Result.Success)?.value ?: return null
+    private suspend fun decoded(artifactId: String, source: FileSource?): ImageBitmap? {
+        val path = (cache.file(artifactId, source) as? Nadi2Result.Success)?.value ?: return null
         // One big decode at a time keeps memory steady when a chat opens with many pictures.
         return decodeLock.withLock {
             withContext(Dispatchers.Default) {
@@ -132,8 +136,10 @@ fun shrink(image: ImageBitmap, edge: Int): ImageBitmap {
 }
 
 /** A small map that forgets its least recently used entry past [capacity]. */
-private class Lru<K, V>(private val capacity: Int) {
+internal class Lru<K, V>(private val capacity: Int) {
     private val map = LinkedHashMap<K, V>()
+
+    val size: Int get() = map.size
 
     operator fun get(key: K): V? = map.remove(key)?.also { map[key] = it }
 
@@ -190,10 +196,6 @@ interface FileActions {
 /** The platform's [FileActions]. */
 @Composable
 expect fun rememberFileActions(): FileActions
-
-/** While this is in the composition, the system's status bar draws light on dark, as over the viewer. */
-@Composable
-expect fun DarkSystemBars()
 
 private const val MAX_FILE_NAME = 120
 private const val MAX_FILE_NAME_BYTES = 200

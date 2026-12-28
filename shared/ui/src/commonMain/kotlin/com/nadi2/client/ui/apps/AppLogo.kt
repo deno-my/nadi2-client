@@ -30,20 +30,24 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.photo.decodePhoto
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** The catalog's logos, drawn once and kept while the session lasts. */
 class AppLogoPainters(private val logos: AppLogos) {
-    private val painters = HashMap<String, Painter>()
-    private val lock = Mutex()
+    private val painters = LinkedHashMap<String, Painter>()
+    // A few at a time: a long list asks for many at once.
+    private val readers = Semaphore(READ_AT_ONCE)
 
     fun cached(path: String): Painter? = painters[path]
 
     suspend fun painter(path: String, density: Density): Painter? {
         painters[path]?.let { return it }
-        return lock.withLock {
-            painters[path] ?: logos.bytes(path)?.let { decode(it, density) }?.also { painters[path] = it }
+        return readers.withPermit {
+            painters[path] ?: logos.bytes(path)?.let { decode(it, density) }?.also {
+                painters[path] = it
+                if (painters.size > KEPT) painters.remove(painters.keys.first())
+            }
         }
     }
 
@@ -62,6 +66,11 @@ class AppLogoPainters(private val logos: AppLogos) {
         }
     }
 }
+
+private const val READ_AT_ONCE = 6
+
+/** How many drawn logos stay in memory; the rest are read from the disk again. */
+private const val KEPT = 400
 
 /** Draws the SVG in [bytes]; null where the platform has no way to. */
 internal expect fun svgPainter(bytes: ByteArray, density: Density): Painter?

@@ -3,12 +3,13 @@ package com.nadi2.client.ui.components
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -21,6 +22,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -48,8 +50,8 @@ fun NameDialog(
     val focus = remember { FocusRequester() }
     val ready = name.text.isNotBlank() && !busy
     val confirm = { if (ready) onConfirm(name.text.toString().trim()) }
-    LaunchedEffect(Unit) { focus.requestFocus() }
     Nadi2Dialog(onDismiss) {
+        FocusOnOpen(focus)
         DialogSurface(width = if (desktop) 360.dp else null) {
             Text(title, Modifier.semantics { heading() }, color = colors.foreground, style = dialogTitleStyle)
             if (message != null) Text(message, Modifier.padding(top = Nadi2Spacing.xs), color = colors.mutedForeground, style = if (desktop) Nadi2Theme.type.control else Nadi2Theme.type.secondary)
@@ -61,8 +63,10 @@ fun NameDialog(
                     if (it.type == KeyEventType.KeyDown) confirm()
                     true
                 },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 inputTransformation = InputTransformation.maxLength(maxLength),
                 label = label,
+                onKeyboardAction = KeyboardActionHandler { confirm() },
             )
             if (error != null) Text(error, Modifier.padding(top = Nadi2Spacing.sm), color = colors.destructive, style = Nadi2Theme.type.caption)
             Spacer(Modifier.height(Nadi2Spacing.lg))

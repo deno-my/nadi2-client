@@ -61,18 +61,65 @@ class SidebarViewModelTest {
         vm.setExpanded(false)
         assertEquals(listOf(false), writes)
     }
+
+    @Test
+    fun whatStandsBesideTheChatHidesItWhereItDoesNotFitAndGivesTheKeptChoiceBack() {
+        val prefs = InMemoryLocalPreferences()
+        val vm = SidebarViewModel(prefs)
+        vm.besideChat("a", fits = true)
+        assertTrue(vm.state.value.expanded)
+        vm.besideChat("a", fits = false)
+        assertFalse(vm.state.value.expanded)
+        vm.besideChat(null, fits = false)
+        assertTrue(vm.state.value.expanded)
+        assertNull(prefs.boolean(SidebarViewModel.KEY_EXPANDED))
+    }
+
+    @Test
+    fun aChoiceLastsUntilNothingStandsBesideTheChatAndIsNotKept() {
+        val prefs = InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to false))
+        val vm = SidebarViewModel(prefs)
+        vm.besideChat("a", fits = false)
+        vm.setExpanded(true)
+        assertTrue(vm.state.value.expanded)
+        // The window gets narrower: what the person asked for stays.
+        vm.besideChat("a", fits = true)
+        vm.besideChat("a", fits = false)
+        assertTrue(vm.state.value.expanded)
+        // Beside another chat it starts afresh.
+        vm.besideChat("b", fits = false)
+        assertFalse(vm.state.value.expanded)
+        vm.toggle()
+        assertTrue(vm.state.value.expanded)
+        vm.besideChat(null, fits = true)
+        assertFalse(vm.state.value.expanded)
+        assertEquals(false, prefs.boolean(SidebarViewModel.KEY_EXPANDED))
+        // What was chosen before is forgotten: the same chat starts afresh too.
+        vm.setExpanded(true)
+        vm.besideChat("b", fits = false)
+        assertFalse(vm.state.value.expanded)
+    }
+
+    @Test
+    fun aListThePersonHidStaysHiddenWhereItFits() {
+        val vm = SidebarViewModel(InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to false)))
+        vm.besideChat("a", fits = true)
+        assertFalse(vm.state.value.expanded)
+        vm.besideChat(null, fits = true)
+        assertFalse(vm.state.value.expanded)
+    }
 }
 
 class AppRailTest {
     @Test
-    fun botsArtifactsAndUsageOnTopConnectAndSettingsAtTheBottom() {
-        assertEquals(listOf(Destination.CHATS, Destination.ARTIFACTS, Destination.USAGE), RailTopItems.map { it.destination })
+    fun botsArtifactsBoardsAndUsageOnTopConnectAndSettingsAtTheBottom() {
+        assertEquals(listOf(Destination.CHATS, Destination.ARTIFACTS, Destination.BOARDS, Destination.USAGE), RailTopItems.map { it.destination })
         assertEquals(listOf(Destination.CONNECT, Destination.SETTINGS), RailBottomItems.map { it.destination })
     }
 
     @Test
-    fun onlyBotsUsageAndSettingsHaveASecondSidebar() {
-        assertEquals(setOf(Destination.CHATS, Destination.USAGE, Destination.SETTINGS), Destination.entries.filter { it.hasSecondSidebar }.toSet())
+    fun onlyBotsBoardsUsageAndSettingsHaveASecondSidebar() {
+        assertEquals(setOf(Destination.CHATS, Destination.BOARDS, Destination.USAGE, Destination.SETTINGS), Destination.entries.filter { it.hasSecondSidebar }.toSet())
         Destination.entries.forEach { assertEquals(it.hasSecondSidebar, secondSidebarWidth(it) > 0.dp, it.name) }
     }
 

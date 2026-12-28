@@ -25,11 +25,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +44,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import com.nadi2.client.ui.LocalFindMarks
 import com.nadi2.client.ui.findMarked
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -49,6 +58,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.nadi2.client.data.thread.BotTag
+import com.nadi2.client.ui.LocalFindTint
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copy_code
@@ -62,7 +73,24 @@ import com.nadi2.client.ui.resources.page_updated
 import com.nadi2.client.ui.drawings.appendFormula
 import com.nadi2.client.ui.drawings.formulaContent
 import com.nadi2.client.ui.drawings.mathAt
+import com.nadi2.client.ui.quotes.MAX_CITES
+import com.nadi2.client.ui.quotes.SHOWN_AFTER
+import com.nadi2.client.ui.quotes.SHOWN_AS
+import com.nadi2.client.ui.quotes.SHOWN_BEFORE
+import com.nadi2.client.ui.quotes.TextPlace
+import com.nadi2.client.ui.quotes.asServerShows
+import com.nadi2.client.ui.quotes.codeSpanAt
+import com.nadi2.client.ui.quotes.emphasisMarks
+import com.nadi2.client.ui.quotes.entityAt
+import com.nadi2.client.ui.quotes.htmlEnd
+import com.nadi2.client.ui.quotes.isAddressBracket
+import com.nadi2.client.ui.quotes.isEscape
+import com.nadi2.client.ui.quotes.linkAt
+import com.nadi2.client.ui.quotes.placed
+import com.nadi2.client.ui.resources.card_show_less
+import com.nadi2.client.ui.resources.chat_show_more
 import com.nadi2.client.ui.theme.BubbleColors
+import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2Colors
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
@@ -82,6 +110,7 @@ fun DateSeparator(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun UnreadDivider(modifier: Modifier = Modifier) {
     val color = Nadi2Theme.colors.unread
+    val ink = Nadi2Theme.colors.link
     val said = stringResource(Res.string.chat_new_messages)
     Row(
         modifier.fillMaxWidth().padding(vertical = 6.dp).clearAndSetSemantics { contentDescription = said },
@@ -91,7 +120,7 @@ fun UnreadDivider(modifier: Modifier = Modifier) {
         HorizontalDivider(Modifier.weight(1f), thickness = 1.dp, color = color.copy(alpha = 0.5f))
         Text(
             stringResource(Res.string.chat_new).uppercase(),
-            color = color,
+            color = ink,
             style = Nadi2Theme.type.footnote.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp),
         )
         HorizontalDivider(Modifier.weight(1f), thickness = 1.dp, color = color.copy(alpha = 0.5f))
@@ -101,29 +130,69 @@ fun UnreadDivider(modifier: Modifier = Modifier) {
 /**
  * Your own message: right-aligned, in [colors] (the bot's colour in a bot's chat, the neutral
  * grey in a group, see [com.nadi2.client.ui.theme.userBubbleColors]), at most 82% of the width
- * on touch and 70% on desktop, with what it quotes [above] its text. [copyText] gives it the message menu, which copies that.
+ * on touch, and 70% on desktop up to 624 points, with what it quotes [above] its text. [copyText] gives it the message menu, which copies that.
+ * The bots its text names are [tags], and [onOpenBot] opens one.
  */
 @Composable
-fun UserBubble(text: String, colors: BubbleColors, modifier: Modifier = Modifier, copyText: String? = null, above: (@Composable () -> Unit)? = null) {
+fun UserBubble(
+    text: String,
+    colors: BubbleColors,
+    modifier: Modifier = Modifier,
+    copyText: String? = null,
+    tags: List<BotTag> = emptyList(),
+    onOpenBot: ((botId: String) -> Unit)? = null,
+    above: (@Composable () -> Unit)? = null,
+) {
     val dimens = Nadi2Theme.dimens
+    val selection = LocalTextSelectionColors.current
+    val selected = remember(colors, selection) { colors.highlight?.let { TextSelectionColors(handleColor = selection.handleColor, backgroundColor = it) } ?: selection }
     BubbleSlot(dimens.userBubbleMaxFraction, atEnd = true, copyText, modifier) {
-        Column(
-            Modifier
-                .jumpRing()
-                .clip(RoundedCornerShape(Nadi2Radius.bubble))
-                .background(colors.background)
-                .padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            above?.invoke()
-            if (above == null || text.isNotBlank()) Text(remember(text, colors) { withWebAddresses(text, colors.foreground) }.findMarked(0), color = colors.foreground, style = Nadi2Theme.type.body)
+        CompositionLocalProvider(LocalTextSelectionColors provides selected, LocalFindTint provides colors.highlight) {
+            Column(
+                Modifier
+                    .jumpRing()
+                    .clip(RoundedCornerShape(Nadi2Radius.bubble))
+                    .background(colors.background)
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                above?.invoke()
+                if (above == null || text.isNotBlank()) {
+                    val words = remember(text, colors, tags) { withWebAddresses(text, colors.foreground, tags).placed(OWN_WORDS) }.findMarked(0)
+                    val spot = rememberQuotable(words)
+                    // A long one folds, such as a meeting's transcript. What is searched for in the chat must be seen.
+                    var all by rememberSaveable(text) { mutableStateOf(false) }
+                    var folds by remember(text) { mutableStateOf(false) }
+                    val open = all || LocalFindMarks.current != null
+                    Text(
+                        words, Modifier.quotable(spot), color = colors.foreground, style = Nadi2Theme.type.body,
+                        maxLines = if (open) Int.MAX_VALUE else FOLDED_LINES, overflow = TextOverflow.Ellipsis,
+                        inlineContent = namedBots(words, tags, colors.foreground, onOpenBot),
+                        onTextLayout = {
+                            spot?.layout = it
+                            if (!open) folds = it.hasVisualOverflow
+                        },
+                    )
+                    if (folds) Text(
+                        stringResource(if (all) Res.string.card_show_less else Res.string.chat_show_more),
+                        Modifier.clip(RoundedCornerShape(Nadi2Radius.mark)).clickable(role = Role.Button) { all = !all }.padding(vertical = Nadi2Spacing.xs),
+                        color = colors.foreground, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                }
+            }
         }
     }
 }
 
+/** The lines of a message of yours that show before "Show more". */
+internal const val FOLDED_LINES = 12
+
+/** Your own words in a message of yours, after the comments on what it quotes. */
+private val OWN_WORDS = TextPlace(0, MAX_CITES)
+
 /**
- * The bot's message: left-aligned on the muted fill, at most 90% of the width on touch and 85%
- * on desktop. Fill it with [BubbleText], [BubbleList] and [CodeBlock]; parts stack 8 points apart.
+ * The bot's message: left-aligned on its own fill, at most 90% of the width on touch and 85%
+ * on desktop, up to 624 points there. Fill it with [BubbleText], [BubbleList] and [CodeBlock]; parts stack 8 points apart.
  * [copyText] gives it the message menu, which copies that.
  */
 @Composable
@@ -134,7 +203,7 @@ fun BotBubble(modifier: Modifier = Modifier, copyText: String? = null, content: 
             Modifier
                 .jumpRing()
                 .clip(RoundedCornerShape(Nadi2Radius.bubble))
-                .background(Nadi2Theme.colors.muted)
+                .background(Nadi2Theme.colors.botBubble)
                 .padding(dimens.bubblePadding),
             verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
             content = content,
@@ -176,21 +245,33 @@ fun MessageSlot(fraction: Float, alignment: Alignment, modifier: Modifier = Modi
 fun BubbleText(text: AnnotatedString, modifier: Modifier = Modifier) {
     val color = Nadi2Theme.colors.foreground
     val style = Nadi2Theme.type.body
-    Text(text, modifier, color = color, style = style, inlineContent = formulaContent(text, style, color))
+    val spot = rememberQuotable(text)
+    Text(text, modifier.quotable(spot), color = color, style = style, inlineContent = formulaContent(text, style, color), onTextLayout = { spot?.layout = it })
 }
 
 /** A bulleted or numbered list inside a message: faint markers in an 18-point gutter. */
 @Composable
-fun BubbleList(items: List<AnnotatedString>, ordered: Boolean = false, modifier: Modifier = Modifier) {
+fun BubbleList(items: List<AnnotatedString>, ordered: Boolean = false, modifier: Modifier = Modifier, start: Int = 1) =
+    ListRows(items, modifier, number = { if (ordered) start + it else null })
+
+/** A list with lists inside it: each item is as far in as its [levels], and numbered where [numbers] has one. */
+@Composable
+internal fun NestedList(items: List<AnnotatedString>, levels: List<Int>, numbers: List<Int?>, modifier: Modifier = Modifier) =
+    ListRows(items, modifier, number = numbers::get, level = levels::get)
+
+@Composable
+private fun ListRows(items: List<AnnotatedString>, modifier: Modifier, number: (Int) -> Int?, level: (Int) -> Int = { 0 }) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     val desktop = Nadi2Theme.isDesktop
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
         items.forEachIndexed { index, item ->
-            Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                Box(Modifier.width(18.dp).padding(top = if (ordered) 0.dp else if (desktop) 8.dp else 9.dp), contentAlignment = Alignment.TopCenter) {
-                    if (ordered) {
-                        Text("${index + 1}.", color = colors.faintForeground, style = type.body.copy(fontSize = type.body.fontSize * 0.9f))
+            val numbered = number(index)
+            Row(Modifier.padding(start = LIST_INDENT * level(index).coerceAtMost(MAX_LIST_LEVEL)), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                Box(Modifier.width(18.dp).padding(top = if (numbered != null) 0.dp else if (desktop) 8.dp else 9.dp), contentAlignment = Alignment.TopCenter) {
+                    if (numbered != null) {
+                        // Not part of the message's words, so never of a selection, a copy or a quote.
+                        DisableSelection { Text("$numbered.", color = colors.faintForeground, style = type.body.copy(fontSize = type.body.fontSize * 0.9f)) }
                     } else {
                         Box(Modifier.size(5.dp).clip(CircleShape).background(colors.faintForeground))
                     }
@@ -201,71 +282,129 @@ fun BubbleList(items: List<AnnotatedString>, ordered: Boolean = false, modifier:
     }
 }
 
+private val LIST_INDENT = 18.dp
+
+/** Deeper lists are drawn no further in: a phone's bubble has no room. */
+private const val MAX_LIST_LEVEL = 4
+
 /**
  * Light inline formatting for message text: `**bold**`, `` `code` `` and `[label](url)`. Blocks
  * (lists, code, headings) are split by [com.nadi2.client.ui.MarkdownContent].
  */
 @Composable
-fun inlineMarkdown(source: String): AnnotatedString {
+fun inlineMarkdown(source: String): AnnotatedString = inlineMarkdown(source, emptyList())
+
+/** [inlineMarkdown], with the [lineMarks] of the source drawn as they are written. */
+@Composable
+internal fun inlineMarkdown(source: String, lineMarks: List<IntRange>): AnnotatedString {
     val colors = Nadi2Theme.colors
     val mono = Nadi2Theme.type.mono
-    return remember(source, colors) { parseInlineMarkdown(source, colors, mono.fontFamily ?: FontFamily.Monospace) }
+    return remember(source, colors, lineMarks) { parseInlineMarkdown(source, colors, mono.fontFamily ?: FontFamily.Monospace, lineMarks) }
 }
 
 /**
  * The inline marks a message line uses: `**bold**`, `` `code` `` (with a space either side, which
  * pads its grey background), `[label](url)`, a web address written out and maths ([mathAt]), which
- * keeps its source as its text. A mark without its closing half stays as text.
+ * keeps its source as its text. A mark without its closing half stays as text. Where the server
+ * shows other text than is drawn, such as no `*` around words in italics, the text is annotated
+ * with that ([SHOWN_AS]), so that it can be quoted. [lineMarks] are marks of the line itself.
  */
-internal fun parseInlineMarkdown(source: String, colors: Nadi2Colors, mono: FontFamily): AnnotatedString = buildAnnotatedString {
-    var i = 0
-    while (i < source.length) {
-        val math = mathAt(source, i)
-        val address = webAddressEnd(source, i)
-        when {
-            math != null -> {
-                appendFormula(math, source.substring(i, math.end))
-                i = math.end
-            }
-            // How a price is written so that it is not read as maths.
-            source.startsWith("\\$", i) -> {
-                append('$')
-                i += 2
-            }
-            source.startsWith("**", i) && source.indexOf("**", i + 2) > 0 -> {
-                val end = source.indexOf("**", i + 2)
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(parseInlineMarkdown(source.substring(i + 2, end), colors, mono)) }
-                i = end + 2
-            }
-            source[i] == '`' && source.indexOf('`', i + 1) > 0 -> {
-                val end = source.indexOf('`', i + 1)
-                withStyle(SpanStyle(fontFamily = mono, fontSize = 0.88.em, background = colors.secondary)) {
-                    append(" ${source.substring(i + 1, end)} ")
+internal fun parseInlineMarkdown(source: String, colors: Nadi2Colors, mono: FontFamily, lineMarks: List<IntRange> = emptyList()): AnnotatedString =
+    InlineParser(colors, mono).parse(source, emphasisMarks(source), lineMarks)
+
+/** The text the server shows for [source], where nothing is maths. */
+internal fun serverText(source: String, lineMarks: List<IntRange> = emptyList()): String =
+    InlineParser(LightColors, FontFamily.Monospace, maths = false).parse(source, emphasisMarks(source), lineMarks).asServerShows()
+
+private class InlineParser(private val colors: Nadi2Colors, private val mono: FontFamily, private val maths: Boolean = true) {
+    /** [marks] says which characters of [source] the server takes for emphasis. */
+    fun parse(source: String, marks: BooleanArray, lineMarks: List<IntRange> = emptyList(), links: Boolean = true): AnnotatedString = buildAnnotatedString {
+        fun inner(from: Int, to: Int, links: Boolean) = parse(source.substring(from, to), marks.copyOfRange(from, to), links = links)
+        var i = 0
+        while (i < source.length) {
+            val lineMark = lineMarks.firstOrNull { it.first == i }
+            val math = if (maths) mathAt(source, i) else null
+            val code = codeSpanAt(source, i)
+            val link = if (links) linkAt(source, i) else null
+            val image = if (source[i] == '!' && i + 1 < source.length) linkAt(source, i + 1) else null
+            val address = if (links) webAddressEnd(source, i) else null
+            val tag = htmlEnd(source, i)
+            val entity = entityAt(source, i)
+            when {
+                lineMark != null -> {
+                    appendShownAs("", source.substring(lineMark))
+                    i = lineMark.last + 1
                 }
-                i = end + 1
-            }
-            source[i] == '[' && source.indexOf("](", i) > 0 && source.indexOf(')', source.indexOf("](", i)) > 0 -> {
-                val mid = source.indexOf("](", i)
-                val end = source.indexOf(')', mid)
-                val label = source.substring(i + 1, mid)
-                val url = source.substring(mid + 2, end)
-                withLink(
-                    androidx.compose.ui.text.LinkAnnotation.Url(
-                        url,
-                        linkStyles(colors.link),
-                    ),
-                ) { append(label) }
-                i = end + 1
-            }
-            address != null -> {
-                append(withWebAddresses(source.substring(i, address), colors.link))
-                i = address
-            }
-            else -> {
-                append(source[i])
-                i++
+                math != null -> {
+                    val written = source.substring(i, math.end)
+                    val at = length
+                    appendFormula(math, written)
+                    addStringAnnotation(SHOWN_AS, serverText(written), at, length)
+                    i = math.end
+                }
+                source.startsWith("\\\n", i) -> i++
+                isEscape(source, i) -> {
+                    append(source[i + 1])
+                    i += 2
+                }
+                source.startsWith("**", i) && source.indexOf("**", i + 2) > 0 -> {
+                    val end = source.indexOf("**", i + 2)
+                    val at = length
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(inner(i + 2, end, links)) }
+                    // Stars the server does not take for bold are part of its text.
+                    val before = "**".filterIndexed { k, _ -> !marks[i + k] }
+                    val after = "**".filterIndexed { k, _ -> !marks[end + k] }
+                    if (length > at && before.isNotEmpty()) addStringAnnotation(SHOWN_BEFORE, before, at, at + 1)
+                    if (length > at && after.isNotEmpty()) addStringAnnotation(SHOWN_AFTER, after, length - 1, length)
+                    i = end + 2
+                }
+                code != null -> {
+                    withStyle(SpanStyle(fontFamily = mono, fontSize = 0.88.em, background = colors.secondary)) {
+                        appendShownAs("", " ")
+                        append(source.substring(code.from, code.to))
+                        appendShownAs("", " ")
+                    }
+                    i = code.end
+                }
+                image != null -> {
+                    val at = length
+                    append('!')
+                    val label = source.substring(i + 2, image.labelEnd)
+                    if (links) withLink(LinkAnnotation.Url(image.address, linkStyles(colors.link))) { append(label) } else append(label)
+                    addStringAnnotation(SHOWN_AS, "", at, length)
+                    i = image.end
+                }
+                link != null -> {
+                    val at = length
+                    withLink(LinkAnnotation.Url(link.address, linkStyles(colors.link))) { append(inner(i + 1, link.labelEnd, links = false)) }
+                    if (!link.valid && length > at) {
+                        addStringAnnotation(SHOWN_BEFORE, "[", at, at + 1)
+                        addStringAnnotation(SHOWN_AFTER, source.substring(link.labelEnd, link.end), length - 1, length)
+                    }
+                    i = link.end
+                }
+                address != null -> {
+                    append(withWebAddresses(source.substring(i, address), colors.link))
+                    i = address
+                }
+                tag != null -> {
+                    appendShownAs("", source.substring(i, tag))
+                    i = tag
+                }
+                entity != null -> {
+                    appendShownAs(entity.first, source.substring(i, entity.second))
+                    i = entity.second
+                }
+                marks[i] || isAddressBracket(source, i) -> appendShownAs("", source[i++].toString())
+                else -> append(source[i++])
             }
         }
+    }
+
+    private fun AnnotatedString.Builder.appendShownAs(shown: String, drawn: String) {
+        val at = length
+        append(drawn)
+        addStringAnnotation(SHOWN_AS, shown, at, length)
     }
 }
 
@@ -275,10 +414,15 @@ internal fun parseInlineMarkdown(source: String, colors: Nadi2Colors, mono: Font
  * colour, strings the success colour, comments the faint colour.
  */
 @Composable
-fun CodeBlock(code: String, language: String, onCopy: () -> Unit, modifier: Modifier = Modifier) {
+fun CodeBlock(code: String, language: String, onCopy: () -> Unit, modifier: Modifier = Modifier) = CodeBlock(code, language, onCopy, place = null, modifier)
+
+/** [CodeBlock] whose code has its [place] in the message, so that it can be quoted. */
+@Composable
+internal fun CodeBlock(code: String, language: String, onCopy: () -> Unit, place: TextPlace?, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
-    val highlighted = remember(code, colors) { highlightCode(code, colors) }
+    val highlighted = remember(code, colors, place) { highlightCode(code, colors).placed(place) }
+    val spot = rememberQuotable(highlighted)
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Nadi2Radius.inset)).background(colors.secondary)) {
         Row(
             Modifier.fillMaxWidth().padding(start = Nadi2Spacing.md, end = Nadi2Spacing.xs, top = Nadi2Spacing.xs, bottom = Nadi2Spacing.xs),
@@ -290,10 +434,11 @@ fun CodeBlock(code: String, language: String, onCopy: () -> Unit, modifier: Modi
         HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
         Text(
             highlighted,
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Nadi2Spacing.md, vertical = 10.dp),
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Nadi2Spacing.md, vertical = 10.dp).quotable(spot),
             color = colors.foreground,
             style = type.mono,
             softWrap = false,
+            onTextLayout = { spot?.layout = it },
         )
     }
 }

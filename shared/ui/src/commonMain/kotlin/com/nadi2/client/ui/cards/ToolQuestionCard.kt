@@ -147,12 +147,15 @@ fun ToolQuestionCard(
         title = stringResource(Res.string.card_tool_title, card.source),
         sub = if (open && expiresAt != null) expiresText(expiresAt, now) else "",
         modifier = modifier,
+        asks = true,
+        // How long it can still be answered, not a part of the question.
+        subIsDetail = false,
     ) {
         when {
             open -> {
                 val form = remember(card.fields) { formOf(TimeZone.currentSystemDefault()) }
                 val busy = sent?.busy == true
-                if (card.message.isNotBlank()) CardText(card.message)
+                if (card.message.isNotBlank()) Text(card.message, color = Nadi2Theme.colors.foreground, style = if (Nadi2Theme.isDesktop) askTextStyle() else Nadi2Theme.type.body)
                 if (form.fields.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         for (field in form.fields) ToolFormField(field, form.field(field.name), form.problem(field), enabled = !busy)

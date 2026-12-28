@@ -6,7 +6,6 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
-import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -106,19 +105,23 @@ class PagesUiTest {
         val paper = FakePaper()
         val notices = CopyOnWriteArrayList<String>()
         openPage(paper, notices)
-        onNodeWithContentDescription("Print").performClick()
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Print").performClick()
         assertEquals(listOf("Plan for the week"), paper.printed)
-        onNodeWithContentDescription("Download PDF").performClick()
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Download PDF").performClick()
         waitForIdle()
         assertEquals(listOf("The PDF could not be made. Try again."), notices)
-        onNodeWithContentDescription("Download PDF").assertIsEnabled()
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Download PDF").assertExists()
     }
 
     @Test
     fun aPageOffersOnlyWhatItsViewCanDo() = runComposeUiTest {
         openPage(FakePaper(makesPdf = false))
-        onNodeWithContentDescription("Print").assertExists()
-        onNodeWithContentDescription("Download PDF").assertDoesNotExist()
-        onNodeWithContentDescription("Download page").assertExists()
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Print").assertExists()
+        onNodeWithText("Download PDF").assertDoesNotExist()
+        onNodeWithText("Download page").assertExists()
     }
 }

@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatSpace
 import com.nadi2.client.ui.AccountViewModel
@@ -24,6 +25,7 @@ import com.nadi2.client.ui.resources.home_new_space
 import com.nadi2.client.ui.resources.home_rename
 import com.nadi2.client.ui.resources.home_space_name
 import com.nadi2.client.ui.resources.home_spaces
+import com.nadi2.client.ui.resources.rules_limit_tools
 import com.nadi2.client.ui.resources.spaces_apart
 import com.nadi2.client.ui.resources.spaces_delete
 import com.nadi2.client.ui.resources.spaces_delete_body
@@ -68,13 +70,18 @@ class SpacesViewModel(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     /** The settings a space can have of its own; null in tests of the rest. */
     ownSettings: ((CoroutineScope) -> SpaceOwnSettings)? = null,
+    parts: SpaceParts = SpaceParts(),
+    /** The models a space's bots can run on. */
+    catalogOf: suspend (spaceId: String) -> ModelCatalog? = { null },
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(SpacesState())
 
     val state: StateFlow<SpacesState> = mutableState.asStateFlow()
 
     /** The people of the space whose page is open. */
-    val members = SpaceMembersModel(store.spaces, scope)
+    val members = SpaceMembersModel(store.spaces, scope, parts, onLeft = ::left)
+
+    val rules: SpaceRules? = if (parts.rules) SpaceRules(store.spaces, catalogOf, scope) else null
 
     val own: SpaceOwnSettings? = ownSettings?.invoke(scope)
 
@@ -85,13 +92,15 @@ class SpacesViewModel(
     fun open(spaceId: String) {
         mutableState.update { SpacesState(open = spaceId) }
         members.open(spaceId)
+        rules?.open(spaceId)
         own?.open(spaceId, owned = store.state.value.list.spaces.firstOrNull { it.spaceId == spaceId }?.canRename == true)
     }
 
     fun back(): Boolean {
         val open = state.value.open ?: return false
-        if (own?.back() == true) return true
+        if (own?.back() == true || rules?.back() == true) return true
         own?.close()
+        rules?.close()
         mutableState.update { SpacesState() }
         // One deleted elsewhere has no page to leave.
         return store.state.value.list.spaces.any { it.spaceId == open }
@@ -104,6 +113,14 @@ class SpacesViewModel(
     fun made(spaceId: String) {
         open(spaceId)
         onShow(spaceId)
+    }
+
+    private fun left(spaceId: String, next: String) {
+        own?.close()
+        rules?.close()
+        mutableState.update { SpacesState() }
+        onRemoved(spaceId, next)
+        load()
     }
 
     fun delete(spaceId: String) {
@@ -142,6 +159,11 @@ class SpacesArea(private val viewModel: SpacesViewModel, private val account: Ac
             if (open != null) {
                 add(SettingsAreaPage(open.spaceId, open.title) { SpacePage(viewModel, open) })
                 val own = viewModel.own
+                viewModel.rules?.let { rules ->
+                    val rulesState by rules.state.collectAsStateWithLifecycle()
+                    val policy = rulesState.policy
+                    if (rulesState.toolsOpen && policy != null) add(SettingsAreaPage("space-tools", stringResource(Res.string.rules_limit_tools)) { SpaceToolsPage(rules, rulesState, policy) })
+                }
                 if (own != null && account != null) addAll(ownSettingPages(own, account))
             }
         }
@@ -155,6 +177,7 @@ class SpacesArea(private val viewModel: SpacesViewModel, private val account: Ac
         val state by viewModel.state.collectAsStateWithLifecycle()
         val chats by viewModel.store.state.collectAsStateWithLifecycle()
         val space = chats.list.spaces.firstOrNull { it.spaceId == state.open }
+        if (space != null) SpaceMembersQuestions(viewModel.members, space.title)
         when (state.asking) {
             null -> Unit
             SpaceQuestion.NEW -> NewSpaceQuestion(viewModel.store, viewModel.shown(), onDone = viewModel::answered, onMade = viewModel::made)
@@ -202,6 +225,10 @@ private fun SpacePage(viewModel: SpacesViewModel, space: ChatSpace) {
         )
     }
     SpaceMembersSection(viewModel.members)
+    viewModel.rules?.let { rules ->
+        val members by viewModel.members.state.collectAsStateWithLifecycle()
+        SpaceRulesSection(rules, members.people?.members?.size ?: 0)
+    }
     viewModel.own?.let { SpaceOwnSection(it) }
     if (space.canDelete) SettingsSection(null) {
         row(delete, icon = Nadi2Icons.Trash2, titleColor = destructive, iconTint = destructive, onClick = { viewModel.ask(SpaceQuestion.DELETE) })

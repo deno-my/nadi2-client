@@ -9,19 +9,19 @@ class SettingsPageWidthTest {
     fun theLimitsAre480To990() {
         assertEquals(990.dp, SettingsPageWidth.Max)
         assertEquals(480.dp, SettingsPageWidth.Min)
-        assertEquals(128.dp, SettingsPageWidth.StartWide)
+        assertEquals(32.dp, SettingsPageWidth.Edge)
     }
 
     @Test
-    fun aWidePaneShowsTheFullPage128FromTheDivider() {
-        // A maximized window: the page stays 990, left-aligned, and the spare room is on the right.
-        assertEquals(SettingsPageLayout(128.dp, 990.dp), SettingsPageWidth.layout(1600.dp))
-        assertEquals(SettingsPageLayout(128.dp, 990.dp), SettingsPageWidth.layout(1150.dp))
+    fun aWidePaneShowsTheFullPageInItsMiddle() {
+        // A maximized window: the page stays 990, with half of the spare room on each side.
+        assertEquals(SettingsPageLayout(305.dp, 990.dp), SettingsPageWidth.layout(1600.dp))
+        assertEquals(SettingsPageLayout(65.dp, 990.dp), SettingsPageWidth.layout(1120.dp))
     }
 
     @Test
-    fun narrowingShrinksTheStartSpaceFirst() {
-        assertEquals(SettingsPageLayout(68.dp, 990.dp), SettingsPageWidth.layout(1090.dp))
+    fun narrowingShrinksTheSpaceOnBothSidesFirst() {
+        assertEquals(SettingsPageLayout(50.dp, 990.dp), SettingsPageWidth.layout(1090.dp))
         assertEquals(SettingsPageLayout(32.dp, 990.dp), SettingsPageWidth.layout(1054.dp))
     }
 

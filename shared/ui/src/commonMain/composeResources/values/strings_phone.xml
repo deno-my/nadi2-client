@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings -->
+    <string name="phone_live_title">Live Activities</string>
+    <string name="phone_live_show">Show bot activity</string>
+    <string name="phone_live_detail">Shows your bots at work on the Lock Screen and in the Dynamic Island.</string>
+
+    <!-- A bot asks for the phone's Calendar or Reminders -->
+    <string name="phone_read_events">Read calendar events?</string>
+    <string name="phone_add_event">Add calendar event?</string>
+    <string name="phone_read_reminders">Read reminders?</string>
+    <string name="phone_add_reminder">Add reminder?</string>
+    <string name="phone_complete_reminder">Complete reminder?</string>
+    <string name="phone_allow">Allow</string>
+    <string name="phone_add">Add</string>
+    <string name="phone_complete">Complete</string>
+    <string name="phone_all_day">All day</string>
+    <string name="phone_from_to">%1$s to %2$s</string>
+    <plurals name="phone_every_days">
+        <item quantity="one">Repeats every day</item>
+        <item quantity="other">Repeats every %1$d days</item>
+    </plurals>
+    <plurals name="phone_every_weeks">
+        <item quantity="one">Repeats every week</item>
+        <item quantity="other">Repeats every %1$d weeks</item>
+    </plurals>
+    <string name="phone_times">%1$d times</string>
+</resources>

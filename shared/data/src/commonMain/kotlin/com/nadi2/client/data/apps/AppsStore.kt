@@ -133,6 +133,9 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
     private val mutableState = MutableStateFlow(AppsState())
     val state: StateFlow<AppsState> = mutableState.asStateFlow()
 
+    /** Where a sign-in started here comes back. */
+    val client: SignInClient get() = mode?.client ?: SignInClient.MOBILE
+
     private val readLock = Mutex()
     private var etag: String? = null
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -187,7 +190,6 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
         botOnly: Boolean = false,
         address: String? = null,
     ): ConnectOutcome {
-        val client = mode?.client ?: SignInClient.MOBILE
         if (app.connect == ConnectKind.MICROSOFT) return connectMicrosoft(app)
         val start = when (val result = api.connect(app.id, client, key?.trim(), label?.trim()?.takeIf { it.isNotEmpty() }, newAccount, botId, botOnly && botId != null, address?.trim())) {
             is Nadi2Result.Success -> result.value
@@ -210,7 +212,7 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
 
     /** Saves the client [account]'s service asks for, then signs in. */
     suspend fun saveClient(account: AppAccount, clientId: String, secret: String?): ConnectOutcome =
-        when (val result = api.saveClient(account.id, clientId.trim(), secret?.trim()?.takeIf { it.isNotEmpty() }, mode?.client ?: SignInClient.MOBILE)) {
+        when (val result = api.saveClient(account.id, clientId.trim(), secret?.trim()?.takeIf { it.isNotEmpty() }, client)) {
             is Nadi2Result.Success -> finish(account.appId, result.value)
             is Nadi2Result.Failure -> refused(result.error, account.appId, account.id)
         }
@@ -220,7 +222,7 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
      * signed in again. On the computer the server finishes it in the browser.
      */
     private suspend fun connectMicrosoft(app: CatalogApp): ConnectOutcome {
-        val start = when (val result = api.connectMicrosoft(app, mode?.client ?: SignInClient.MOBILE)) {
+        val start = when (val result = api.connectMicrosoft(app, client)) {
             is Nadi2Result.Success -> result.value
             is Nadi2Result.Failure -> return refused(result.error)
         }
@@ -233,7 +235,7 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
             val app = state.value.app(account.appId) ?: return ConnectOutcome.Failed(AppMessages.APP_NOT_LISTED)
             return connectMicrosoft(app)
         }
-        val start = when (val result = api.signInAgain(account.id, mode?.client ?: SignInClient.MOBILE)) {
+        val start = when (val result = api.signInAgain(account.id, client)) {
             is Nadi2Result.Success -> result.value
             is Nadi2Result.Failure -> return refused(result.error, account.appId, account.id)
         }
@@ -242,7 +244,7 @@ class AppsStore(val api: AppsApi, private val mode: AppSignInMode?) {
 
     /** Signs in to the server a card in [botId]'s chat asks about. */
     suspend fun signInToServer(botId: String, serverId: String, threadId: String?, messageId: String): ConnectOutcome =
-        when (val result = api.signInToServer(botId, serverId, mode?.client ?: SignInClient.MOBILE, threadId, messageId)) {
+        when (val result = api.signInToServer(botId, serverId, client, threadId, messageId)) {
             is Nadi2Result.Success -> finish(null, result.value)
             is Nadi2Result.Failure -> refused(result.error)
         }

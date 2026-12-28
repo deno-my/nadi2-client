@@ -25,7 +25,7 @@ final class NotificationService: UNNotificationServiceExtension {
         }
         let picture = sender["avatar"] as? String ?? ""
         let image = picture.count <= Self.maxPictureCharacters
-            ? Data(base64Encoded: picture).flatMap { $0.isEmpty ? nil : INImage(imageData: $0) }
+            ? Data(base64Encoded: picture).flatMap { $0.isEmpty ? nil : INImage(imageData: SenderPicture.fitted($0)) }
             : nil
         let person = INPerson(
             personHandle: INPersonHandle(value: botId, type: .unknown),

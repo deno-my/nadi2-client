@@ -5,6 +5,17 @@ import kotlin.test.assertEquals
 
 class MarkdownBlocksTest {
     @Test
+    fun aReferenceKeepsItsWordsAndEmptyBracketsStay() {
+        val lines = "[1]: https://example.com\n\n"
+        fun shown(text: String) = parseMarkdown(lines + text).single()
+        assertEquals(MdBlock.Paragraph("[a \\] b](https://example.com)"), shown("[a \\] b][1]"))
+        assertEquals(MdBlock.Paragraph("[1](https://example.com), ![1](https://example.com), [] and [x](y)"), shown("[1], ![1], [] and [x](y)"))
+        assertEquals(MdBlock.Paragraph("\\[1] [a [1](https://example.com)"), shown("\\[1] [a [1]"))
+        assertEquals(MdBlock.Rule, shown("- - -  -"))
+        assertEquals(MdBlock.Rule, shown("  ***  "))
+    }
+
+    @Test
     fun splitsParagraphsListsCodeAndHeadings() {
         val blocks = parseMarkdown(
             """
@@ -40,6 +51,23 @@ class MarkdownBlocksTest {
             ),
             blocks,
         )
+    }
+
+    @Test
+    fun listsInsideListsKeepTheirLevelsAndNumbers() {
+        assertEquals(
+            listOf(MdBlock.Nested(listOf(MdItem("Pack", 0, 3), MdItem("socks", 1), MdItem("shoes", 1), MdItem("Go", 0, 4)))),
+            parseMarkdown("3. Pack\n   - socks\n   - shoes\n4. Go"),
+        )
+        assertEquals(listOf(MdBlock.Numbered(listOf("Five", "Six"), start = 5)), parseMarkdown("5. Five\n6. Six"))
+        // A year at the start of a line is not a list.
+        assertEquals(listOf(MdBlock.Paragraph("It opened in\n2026. We went.")), parseMarkdown("It opened in\n2026. We went."))
+    }
+
+    @Test
+    fun aHeadingCanBeUnderlinedAndALinkCanNameItsAddressLater() {
+        assertEquals(listOf(MdBlock.Heading(1, "Plan"), MdBlock.Paragraph("Text")), parseMarkdown("Plan\n===\nText"))
+        assertEquals(listOf(MdBlock.Paragraph("See [the site](https://example.com).")), parseMarkdown("See [the site][1].\n\n[1]: https://example.com"))
     }
 
     @Test

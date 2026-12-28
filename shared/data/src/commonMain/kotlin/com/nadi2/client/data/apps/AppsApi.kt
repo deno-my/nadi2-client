@@ -248,6 +248,8 @@ private data class Ok(val ok: Boolean = true)
 class AppsApi(private val transport: AppApiTransport) {
     val servers = CustomServers(transport)
     val skills = SkillsApi(transport)
+    val more = MoreAppsApi(transport)
+    val channels = ChatChannelsApi(transport)
 
     /** The catalog in the person's language; [Tagged.NotModified] while [etag] still matches. */
     suspend fun catalog(etag: String?): Nadi2Result<Tagged<AppCatalog>> =

@@ -65,6 +65,18 @@ object Nadi2Icons {
         )
     }
 
+    val AudioLines: ImageVector by lazy {
+        lucide(
+            "AudioLines",
+            "M2 10v3",
+            "M6 6v11",
+            "M10 3v18",
+            "M14 8v7",
+            "M18 5v13",
+            "M22 10v3",
+        )
+    }
+
     val Bell: ImageVector by lazy {
         lucide(
             "Bell",
@@ -614,6 +626,15 @@ object Nadi2Icons {
         )
     }
 
+    val Import: ImageVector by lazy {
+        lucide(
+            "Import",
+            "M12 3v12",
+            "m8 11 4 4 4-4",
+            "M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4",
+        )
+    }
+
     val Inbox: ImageVector by lazy {
         lucide(
             "Inbox",
@@ -850,6 +871,13 @@ object Nadi2Icons {
         )
     }
 
+    val MousePointer: ImageVector by lazy {
+        lucide(
+            "MousePointer",
+            "M4.037 4.688a0.495 0.495 0 0 1 0.651 -0.651l16 6.5a0.5 0.5 0 0 1 -0.063 0.947l-6.124 1.58a2 2 0 0 0 -1.438 1.435l-1.579 6.126a0.5 0.5 0 0 1 -0.947 0.063Z",
+        )
+    }
+
     val Pause: ImageVector by lazy {
         lucide(
             "Pause",
@@ -940,6 +968,16 @@ object Nadi2Icons {
             "RotateCcw",
             "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8",
             "M3 3v5h5",
+        )
+    }
+
+    val ScrollText: ImageVector by lazy {
+        lucide(
+            "ScrollText",
+            "M15 12h-5",
+            "M15 8h-5",
+            "M19 17V5a2 2 0 0 0-2-2H4",
+            "M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3",
         )
     }
 
@@ -1243,9 +1281,178 @@ object Nadi2Icons {
             "M8 11h6",
         )
     }
+
+    val PenLine: ImageVector by lazy {
+        lucide(
+            "PenLine",
+            "M13 21h8",
+            "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
+        )
+    }
+
+    val PinOff: ImageVector by lazy {
+        lucide(
+            "PinOff",
+            "M12 17v5",
+            "M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89",
+            "m2 2 20 20",
+            "M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11",
+        )
+    }
+
+    val Cloud: ImageVector by lazy {
+        lucide("Cloud", "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z")
+    }
+
+    val CloudDownload: ImageVector by lazy {
+        lucide(
+            "CloudDownload",
+            "M12 13v8l-4-4",
+            "m12 21 4-4",
+            "M4.393 15.269A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.436 8.284",
+        )
+    }
+
+    val HardDrive: ImageVector by lazy {
+        lucide(
+            "HardDrive",
+            "M10 16h.01",
+            "M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
+            "M21.946 12.013H2.054",
+            "M6 16h.01",
+        )
+    }
+
+    val SquareKanban: ImageVector by lazy {
+        lucide(
+            "SquareKanban",
+            "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z",
+            "M8 7v7",
+            "M12 7v4",
+            "M16 7v9",
+        )
+    }
+
+    val Kanban: ImageVector by lazy {
+        lucide(
+            "Kanban",
+            "M5 3v14",
+            "M12 3v8",
+            "M19 3v18",
+        )
+    }
+
+    val Table: ImageVector by lazy {
+        lucide(
+            "Table",
+            "M3 9h18",
+            "M9 3v18",
+            "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z",
+        )
+    }
+
+    val Phone: ImageVector by lazy {
+        lucide(
+            "Phone",
+            "M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384",
+        )
+    }
+
+    val ListChecks: ImageVector by lazy {
+        lucide(
+            "ListChecks",
+            "M13 5h8",
+            "M13 12h8",
+            "M13 19h8",
+            "m3 17 2 2 4-4",
+            "m3 7 2 2 4-4",
+        )
+    }
+
+    val Receipt: ImageVector by lazy {
+        lucide(
+            "Receipt",
+            "M12 17V7",
+            "M16 8h-6a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H8",
+            "M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z",
+        )
+    }
+
+    val Grip: ImageVector by lazy {
+        lucide(
+            "Grip",
+            "M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+            "M8 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+            "M8 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+            "M14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+            "M14 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+            "M14 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+        )
+    }
+
+    val TypeLetters: ImageVector by lazy {
+        lucide(
+            "Type",
+            "M12 4v16",
+            "M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2",
+            "M9 20h6",
+        )
+    }
+
+    val CircleDot: ImageVector by lazy {
+        lucide(
+            "CircleDot",
+            "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+            "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
+        )
+    }
+
+    val Megaphone: ImageVector by lazy {
+        lucide(
+            "Megaphone",
+            "M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z",
+            "M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14",
+            "M8 6v8",
+        )
+    }
+
+    val Truck: ImageVector by lazy {
+        lucide(
+            "Truck",
+            "M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2",
+            "M15 18H9",
+            "M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14",
+            "M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+            "M5 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+        )
+    }
+
+    val ToggleRight: ImageVector by lazy {
+        lucide(
+            "ToggleRight",
+            "M12 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+            "M9 5h6a7 7 0 0 1 7 7v0a7 7 0 0 1 -7 7h-6a7 7 0 0 1 -7 -7v0a7 7 0 0 1 7 -7Z",
+        )
+    }
+
+    val Laptop: ImageVector by lazy {
+        lucide(
+            "Laptop",
+            "M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z",
+            "M20.054 15.987H3.946",
+        )
+    }
+
+    val Star: ImageVector by lazy { lucide("Star", STAR) }
+
+    /** The inside of [Star] without its outline, to lay under it in another colour. */
+    val StarFill: ImageVector by lazy { lucide("StarFill", STAR, filled = true) }
 }
 
-private fun lucide(name: String, vararg paths: String): ImageVector {
+private const val STAR =
+    "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"
+
+private fun lucide(name: String, vararg paths: String, filled: Boolean = false): ImageVector {
     val builder = ImageVector.Builder(
         name = name,
         defaultWidth = 24.dp,
@@ -1256,7 +1463,8 @@ private fun lucide(name: String, vararg paths: String): ImageVector {
     for (d in paths) {
         builder.addPath(
             pathData = addPathNodes(d),
-            stroke = SolidColor(Color.Black),
+            fill = if (filled) SolidColor(Color.Black) else null,
+            stroke = if (filled) null else SolidColor(Color.Black),
             strokeLineWidth = ICON_STROKE,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round,

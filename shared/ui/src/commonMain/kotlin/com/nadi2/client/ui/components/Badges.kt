@@ -13,6 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupPositionProvider
+import com.nadi2.client.ui.pages.CoversNativeViews
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 
@@ -58,13 +60,19 @@ fun CountBadge(count: Int, modifier: Modifier = Modifier, more: Boolean = false)
 
 private const val MAX_SHOWN = 99
 
+/** A sentence in a [HoverLabel] goes on to the next line here. */
+private val LongLabelWidth = 420.dp
+
 /** The side of a control its [HoverLabel] shows at. */
 enum class HoverLabelPlace { BELOW, END }
 
-/** Names a control when the pointer rests on it, as macOS does. With no [text] it is only the control. */
+/**
+ * Names a control when the pointer rests on it, as macOS does. With no [text] it is only the control.
+ * [long] is for whole sentences: wider, and in sight over a live page or screen too.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HoverLabel(text: String?, place: HoverLabelPlace, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun HoverLabel(text: String?, place: HoverLabelPlace, modifier: Modifier = Modifier, long: Boolean = false, content: @Composable () -> Unit) {
     if (text == null) {
         Box(modifier) { content() }
         return
@@ -75,7 +83,10 @@ fun HoverLabel(text: String?, place: HoverLabelPlace, modifier: Modifier = Modif
     // The box outside is what the caller places; a tooltip's own box takes its modifier further in.
     Box(modifier) { TooltipBox(
         positionProvider = position,
-        tooltip = { PlainTooltip(containerColor = colors.foreground, contentColor = colors.background) { Text(text, style = Nadi2Theme.type.caption) } },
+        tooltip = {
+            if (long) CoversNativeViews()
+            PlainTooltip(maxWidth = if (long) LongLabelWidth else TooltipDefaults.plainTooltipMaxWidth, containerColor = colors.foreground, contentColor = colors.background) { Text(text, style = Nadi2Theme.type.caption) }
+        },
         state = rememberTooltipState(),
         content = content,
     ) }

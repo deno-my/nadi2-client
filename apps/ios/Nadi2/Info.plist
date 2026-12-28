@@ -39,9 +39,25 @@
 	<!-- Asked the first time someone takes a photo with the camera, for a chat or for a bot. The photo library and Files need no permission. -->
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo to send in a chat or to use for a bot.</string>
-	<!-- Asked the first time someone dictates a message. -->
+	<!-- Asked the first time someone dictates a message or records a meeting. -->
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Hear what you say when you dictate a message.</string>
+	<string>Hear what you say when you dictate a message or record a meeting.</string>
+	<!-- Asked the first time someone records a message with Siri, a shortcut or the Action button. The words are recognized on the phone when it can. -->
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Turn what you say to Siri or the Action button into a message for your bot.</string>
+	<!-- Asked the first time someone agrees to what a bot asks of the phone's Calendar or Reminders. -->
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Read and add events when a bot asks for it and you agree.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Read, add and complete reminders when a bot asks for it and you agree.</string>
+	<!-- The live card of the bots at work, and those of a message or a meeting being recorded. -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<!-- Keeps a meeting or a message recording, and then on its way, while the phone is locked or another app is in front. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<!-- Asked the first time someone saves a picture from a chat. Only adding is asked for, never reading the library. -->
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Save pictures from your chats to Photos.</string>
@@ -51,6 +67,9 @@
 	<!-- Turns passkeys on in the app. Goes with the associated domain in Nadi2.entitlements. -->
 	<key>NadiPasskeyDomain</key>
 	<string>nadi.bot</string>
+	<!-- The App Group in Nadi2.entitlements, for AppGroup.swift. -->
+	<key>NadiAppGroup</key>
+	<string>$(NADI_APP_GROUP)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<!-- Lets a development build reach a Nadi2 server on this Mac over http (127.0.0.1, localhost). -->

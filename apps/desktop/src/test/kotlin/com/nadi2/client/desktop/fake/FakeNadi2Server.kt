@@ -20,6 +20,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,6 +29,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -78,6 +81,24 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     @Volatile
     var thread: String? = null
 
+    /** The routines, each with its bot. */
+    @Volatile
+    var routines: List<Pair<String, String>> = OWN_MODEL_ROUTINES
+
+    /** What two bots said to each other in place of the demo's own, as `GET /thread/messages` JSON. */
+    @Volatile
+    var peerHistory: String? = null
+
+    /** Reading it is refused, or takes a minute. */
+    @Volatile
+    var peerHistoryFails = false
+    @Volatile
+    var peerHistorySlow = false
+
+    /** [thread] also takes the place of the demo's own chats. */
+    @Volatile
+    var oneThread = false
+
     /** What a chat says was read before it was opened; null for nothing unread. */
     @Volatile
     var unreadAfterSeq: Int? = null
@@ -87,6 +108,13 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     var sideChats: String = "[]"
     @Volatile
     var sideThread: String = """{"threadId":"side-1","cursor":0,"olderCursor":null,"messages":[]}"""
+    val chatFiles = FakeChatFiles()
+    val computers = FakeComputers()
+    val organization = FakeOrganization()
+    val pages = FakePages()
+
+    @Volatile
+    var boards = FakeBoards()
     val threadsServed = AtomicInteger()
     val spacesServed = AtomicInteger()
     val live = AtomicInteger()
@@ -94,7 +122,14 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     val botsServed = AtomicInteger()
 
     fun reset() {
+        chatFiles.reset()
+        computers.reset()
+        FakeTables.listed = false
+        organization.reset()
+        pages.reset()
         thread = null
+        routines = OWN_MODEL_ROUTINES
+        peerHistory = null
         unreadAfterSeq = null
         sideChats = "[]"
         today = false
@@ -159,6 +194,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     val vault = FakeVault()
     val apps = FakeApps()
     val voice = FakeVoice()
+    val phone = FakePhone()
     private var managing = FakeSpaces(this)
     /** The groups deleted with a bot, by name. */
     private val removedGroups = ConcurrentHashMap.newKeySet<String>()
@@ -175,6 +211,31 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
 
     private val streams = ConcurrentHashMap<String, ByteChannel>()
     private val seq = AtomicLong(100)
+
+    /** What was said in each chat since the start, so that it is still there when the chat is opened again. */
+    private val written = ConcurrentHashMap<String, List<JsonObject>>()
+
+    /** False while the server finds no quoted passage in its message, and so leaves each out. */
+    @Volatile
+    var findsQuotes = true
+
+    /** Whether an open chat hears from the server now and then, without which the app takes it for gone. */
+    @Volatile
+    var heartbeats = false
+
+    /** One event is written at a time. */
+    private val writing = Mutex()
+
+    /** True while uploads do not end. */
+    @Volatile
+    var holdsUploads = false
+
+    /** [thread], as `GET /thread` answers it, with what was [written] in the chat [key] after it. */
+    private fun withWritten(key: String?, thread: String): String {
+        val added = key?.let { written[it] } ?: return thread
+        val answer = Json.parseToJsonElement(thread).jsonObject
+        return JsonObject(answer + ("messages" to JsonArray((answer["messages"] as? JsonArray).orEmpty() + added))).toString()
+    }
     private val replies = ConcurrentHashMap<String, Job>()
     private val replyScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -191,8 +252,14 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         }.toString(),
     )
 
+    /** Has the bot of the open chat ask [what] of the phone, as [FakePhone.ask] names it. */
+    suspend fun askPhone(what: String) {
+        phone.ask(what)
+        tell("""{"type":"nativeCalendar"}""")
+    }
+
     /** Tells the lists to load again, as the real server does when a chat is read. */
-    private suspend fun rosterChanged() = tell("""{"type":"roster"}""")
+    suspend fun rosterChanged() = tell("""{"type":"roster"}""")
 
     private suspend fun tell(news: String) {
         for (channel in listening) runCatching {
@@ -211,6 +278,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
             }
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             val query = request.url.parameters
+            organization.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             account.answer(
                 request.method.value, request.url.encodedPath,
                 bodyText(request).takeIf { it.startsWith("{") }?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap()),
@@ -225,13 +293,55 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
             apps.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { (status, answer) ->
                 return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
             }
+            computers.refusal(request.url.encodedPath)?.let { (status, answer) -> return@addHandler respond(answer, HttpStatusCode.fromValue(status), json) }
+            boards.answer(request.url.encodedPath.removePrefix("/api/app/"), { query[it] }, request.method.value == "POST", bodyText(request))?.let { (status, answer) ->
+                return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
+            }
+            computers.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST", bodyText(request))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
+            FakeTables.file(request.url.encodedPath.removePrefix("/api/app/files/"))?.let { return@addHandler respond(it.bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, it.mimeType)) }
+            if (request.url.encodedPath == "/api/app/artifacts") FakeTables.page()?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
+            chatFiles.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
+            if (Showcase.pageMode == null) {
+                val path = request.url.encodedPath.removePrefix("/api/app/")
+                if (path.startsWith("pages/") && path.endsWith("/source/events")) return@addHandler respond(io.ktor.utils.io.ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                pages.answer(path, request.method.value == "POST", bodyText(request))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
+            }
+            chatFiles.picture(request.url.encodedPath.removePrefix("/api/app/files/"))?.let { return@addHandler respond(it, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png")) }
+            phone.answer(request.url.encodedPath.removePrefix("/api/app"), bodyText(request))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             voice.answer(request.url.encodedPath.removePrefix("/api/app/"))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
+            val space = request.headers["x-nadi2-space-id"]
+            val fileId = request.url.encodedPath.removePrefix("/api/app/files/")
+            if (showcase && (request.url.encodedPath == "/api/app/artifacts" || FakeArtifacts.isOne(fileId))) {
+                if (!FakeArtifacts.has(space, spaces)) return@addHandler respond("""{"code":"UNAUTHORIZED","status":401,"message":"Sign in first."}""", HttpStatusCode.Unauthorized, json)
+                if (request.url.encodedPath == "/api/app/artifacts") return@addHandler respond(FakeArtifacts.page(space, query["botId"]), HttpStatusCode.OK, json)
+                val (bytes, type) = FakeArtifacts.file(fileId, space) ?: return@addHandler respond("""{"code":"NOT_FOUND","status":404,"message":"Not found"}""", HttpStatusCode.NotFound, json)
+                return@addHandler respond(bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, type))
+            }
             when (request.url.encodedPath) {
-                "/api/app/thread" -> if (query["sideThreadId"] != null) respond(sideThread, HttpStatusCode.OK, json) else if (query["botId"].let { it != null && it in clearedChats }) respond(threadJson(query["botId"], null, fresh = true), HttpStatusCode.OK, json) else if (showcase && query["botId"] in Showcase.threads) respond(Showcase.thread(query["botId"]!!), HttpStatusCode.OK, json) else respond(thread.also { threadsServed.incrementAndGet() } ?: threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }), HttpStatusCode.OK, json)
-                "/api/app/thread/messages" -> respond("""{"threadId":"t","olderCursor":null,"messages":[]}""", HttpStatusCode.OK, json)
+                "/api/app/thread" -> respond(
+                    withWritten(
+                        chatKey(query["botId"], query["groupId"]).takeIf { query["sideThreadId"] == null },
+                        if (query["sideThreadId"] != null) sideThread
+                        else if (query["botId"].let { it != null && it in clearedChats }) threadJson(query["botId"], null, fresh = true)
+                        else if (showcase && !oneThread && query["botId"] in Showcase.threads) Showcase.thread(query["botId"]!!)
+                        else thread.also { threadsServed.incrementAndGet() } ?: threadJson(query["botId"], query["groupId"], fresh = query["botId"].let { it != null && bots.containsKey(it) && it !in seededBotIds }),
+                    ),
+                    HttpStatusCode.OK, json,
+                )
+                "/api/app/thread/messages" -> {
+                    val body = if (showcase && !oneThread && query["includePeerRuns"] == "true") Showcase.history(query["botId"], query["before"]?.toIntOrNull()) else """{"threadId":"t","olderCursor":null,"messages":[]}"""
+                    if (peerHistorySlow) delay(1.minutes)
+                    respond(peerHistory ?: body, if (peerHistoryFails) HttpStatusCode.InternalServerError else HttpStatusCode.OK, json)
+                }
                 "/api/app/thread/events" -> {
                     val channel = ByteChannel()
                     streams[chatKey(query["botId"], query["groupId"])] = channel
+                    if (heartbeats) replyScope.launch {
+                        while (!channel.isClosedForWrite) {
+                            delay(20.seconds)
+                            writing.withLock { if (!channel.isClosedForWrite) runCatching { channel.writeStringUtf8(HEARTBEAT_EVENT); channel.flush() } }
+                        }
+                    }
                     respond(channel, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
                 }
                 "/api/app/thread/send" -> {
@@ -240,8 +350,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     val groupId = body["groupId"]?.jsonPrimitive?.contentOrNull
                     val text = body["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     val runId = "run-${seq.incrementAndGet()}"
-                    replies[chatKey(botId, groupId)] = replyScope.launch { streamReply(chatKey(botId, groupId), botId ?: FakeBots.TRAVEL, runId, text, body) }
-                    respond("""{"taskId":"task-$runId","runId":"$runId","seq":${seq.get()}}""", HttpStatusCode.OK, json)
+                    val said = seq.incrementAndGet()
+                    replies[chatKey(botId, groupId)] = replyScope.launch { streamReply(chatKey(botId, groupId), botId ?: FakeBots.TRAVEL, runId, text, body, said) }
+                    respond("""{"taskId":"task-$runId","runId":"$runId","seq":$said}""", HttpStatusCode.OK, json)
                 }
                 "/api/app/thread/stop" -> {
                     val body = Json.parseToJsonElement(bodyText(request)).jsonObject
@@ -263,7 +374,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 "/api/app/bots/archived" -> respond(bots.values.filter { chats[it.id]?.archived == true }.joinToString(",", "[", "]") { it.json() }, HttpStatusCode.OK, json)
                 "/api/app/openapi.json" -> respond(openApi(if (today) listOf("/bots/{botId}/remove" to "post") else ServerRoute.entries.map { it.path to it.method.lowercase() }), HttpStatusCode.OK, json)
                 "/api/app/thread/clear" -> {
-                    Json.parseToJsonElement(bodyText(request)).jsonObject["botId"]?.jsonPrimitive?.contentOrNull?.let { clearedChats += it }
+                    Json.parseToJsonElement(bodyText(request)).jsonObject["botId"]?.jsonPrimitive?.contentOrNull?.let {
+                        clearedChats += it
+                        written.remove(chatKey(it, null))
+                    }
                     respond("""{"ok":true}""", HttpStatusCode.OK, json)
                 }
                 "/api/app/thread/export" -> respond("""{"fileName":"chat.md","markdown":"# Chat"}""", HttpStatusCode.OK, json)
@@ -289,7 +403,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
                 } else {
                     spacesServed.incrementAndGet()
-                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList(), spaces, sections, removedGroups).let { if (account.unifiedInbox) inOrganizations(it) else if (account.twoOrganizations) ofOrganization(it, second = request.headers["x-nadi2-space-id"].orEmpty() !in listOf("", "personal")) else it }, HttpStatusCode.OK, json)
+                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList(), spaces, sections, removedGroups).let(chatFiles::spaces).let(organization::spaces).let { if (account.unifiedInbox) inOrganizations(it) else if (account.twoOrganizations) ofOrganization(it, second = request.headers["x-nadi2-space-id"].orEmpty() !in listOf("", "personal")) else it }.let(phone::dressed), HttpStatusCode.OK, json)
                 }
                 "/api/app/models" -> respond(MODELS_JSON, HttpStatusCode.OK, json)
                 "/api/app/models/credentials" -> respond(CREDENTIALS_JSON, HttpStatusCode.OK, json)
@@ -312,7 +426,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     val here = if (request.headers["x-nadi2-space-id"] == "work") WORK_BOTS else bots.values
                     respond(here.joinToString(",", "[", "]") { it.json() }, HttpStatusCode.OK, json)
                 }
-                "/api/app/routines" -> respond(OWN_MODEL_ROUTINES.filter { it.first in request.url.parameters["botIds"].orEmpty().split(',') }.joinToString(",", "[", "]") { (bot, routine) -> """{"botId":"$bot","routines":[$routine]}""" }, HttpStatusCode.OK, json)
+                "/api/app/routines" -> respond(routines.filter { it.first in request.url.parameters["botIds"].orEmpty().split(',') }.joinToString(",", "[", "]") { (bot, routine) -> """{"botId":"$bot","routines":[$routine]}""" }, HttpStatusCode.OK, json)
                 "/api/app/notifications/push" -> {
                     if (showcase) println("Demo server: push registered ${(request.body as? io.ktor.http.content.TextContent)?.text}")
                     respond("""{"ok":true}""", HttpStatusCode.OK, json)
@@ -342,7 +456,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                         headersOf(HttpHeaders.ContentType, "text/event-stream"),
                     )
                 }
-                "/api/app/files" -> respond("""{"id":"file-${seq.incrementAndGet()}","name":"file","mimeType":"application/pdf","size":1}""", HttpStatusCode.OK, json)
+                "/api/app/files" -> if (holdsUploads) kotlinx.coroutines.awaitCancellation() else respond("""{"id":"file-${seq.incrementAndGet()}","name":"file","mimeType":"application/pdf","size":1}""", HttpStatusCode.OK, json)
                 "/api/app/files/${Showcase.videoId}" -> respond(Showcase.video(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "video/mp4"))
                 else -> if (showcase && request.url.encodedPath.startsWith("/api/app/files/")) {
                     val chosen = Showcase.file(request.url.encodedPath.substringAfterLast('/'))
@@ -360,7 +474,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     if (request.url.encodedPath.endsWith("/remove")) sections.remove(id) else sections[id] = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("name").jsonPrimitive.content
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
                 } else if (request.method.value == "GET" && request.url.encodedPath.endsWith("/routines")) {
-                    respond(OWN_MODEL_ROUTINES.filter { "/${it.first}/" in request.url.encodedPath }.joinToString(",", "[", "]") { it.second }, HttpStatusCode.OK, json)
+                    respond(routines.filter { "/${it.first}/" in request.url.encodedPath }.joinToString(",", "[", "]") { it.second }, HttpStatusCode.OK, json)
                 } else if (request.url.encodedPath.startsWith("/api/app/space")) {
                     managing.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST", bodyText(request))
                         ?.let { respond(it, HttpStatusCode.OK, json) } ?: respond("", HttpStatusCode.NotFound)
@@ -414,11 +528,6 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     if (request.url.encodedPath.endsWith("/computer/preview")) return@addHandler respond("""{"image":"${fakeScreen()}"}""", HttpStatusCode.OK, json)
                     val bot = bots[id] ?: return@addHandler respond("""{"code":"BOT_NOT_FOUND","status":404,"message":"No such bot"}""", HttpStatusCode.NotFound, json)
                     if (action == "email") {
-                        if (request.method.value == "POST") {
-                            val address = Json.parseToJsonElement(bodyText(request)).jsonObject.getValue("name").jsonPrimitive.content + "@example.test"
-                            bots[id] = bot.copy(email = address)
-                            return@addHandler respond("""{"address":"$address"}""", HttpStatusCode.OK, json)
-                        }
                         return@addHandler respond("""{"domain":"example.test","address":${bot.email?.let { "\"$it\"" }}}""", HttpStatusCode.OK, json)
                     }
                     if (action == "memory-budget") return@addHandler respond(FakeMemory.BUDGET, HttpStatusCode.OK, json)
@@ -473,39 +582,78 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     private fun bodyText(request: io.ktor.client.request.HttpRequestData): String =
         (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString() ?: "{}"
 
+    /** How long each thing a bot does before it writes its canned reply takes, in milliseconds. */
+    @Volatile
+    var workPace = 700L
+
+    /** A bot writes the start of its reply after its first tool, then uses the others before the rest. */
+    @Volatile
+    var writesBetween = false
+
+    /** Has [botId] answer [text] in its open chat, as if it was sent from another device, or as the [routine] of that name. */
+    fun ask(text: String, botId: String, routine: String? = null) {
+        val key = chatKey(botId, null)
+        replies[key] = replyScope.launch { streamReply(key, botId, "run-${seq.incrementAndGet()}", text, JsonObject(emptyMap()), seq.incrementAndGet(), routine) }
+    }
+
     /** The user's message, then the canned reply a few words at a time, as a model streams it. */
-    private suspend fun streamReply(key: String, botId: String, runId: String, text: String, sent: JsonObject) {
-        suspend fun emit(type: String, payload: String) {
-            val channel = streams[key] ?: return
-            val n = seq.incrementAndGet()
+    private suspend fun streamReply(key: String, botId: String, runId: String, text: String, sent: JsonObject, said: Long, routine: String? = null) {
+        suspend fun emit(type: String, payload: String, n: Long = seq.incrementAndGet()) {
+            if (type == "thread.message.created") {
+                val said = Json.parseToJsonElement(payload).jsonObject
+                val by = if (said["role"]?.jsonPrimitive?.content == "bot") """"botId":"$botId",""" else ""
+                val head = Json.parseToJsonElement("""{"id":${said["messageId"]},"threadId":"t",$by"seq":$n,"createdAt":"${Clock.System.now()}"}""").jsonObject
+                written.merge(key, listOf(JsonObject(said + head))) { before, new -> before + new }
+            }
             val event = """{"id":"e$n","spaceId":"personal","threadId":"t","botId":"$botId","seq":$n,"type":"$type","runId":"$runId",""" +
                 """"createdAt":"${Clock.System.now()}","payload":$payload}"""
+            val channel = streams[key] ?: return
             if (channel.isClosedForWrite) return
-            channel.writeStringUtf8("event: message\ndata: $event\n\n")
-            channel.flush()
+            writing.withLock {
+                channel.writeStringUtf8("event: message\ndata: $event\n\n")
+                channel.flush()
+            }
         }
-        val quote = sent["replyToMessageId"]?.let { """"replyToMessageId":$it,"replyQuote":${sent["replyQuote"] ?: "\"\""},""" }.orEmpty()
+        val passages = (sent["replyQuotes"] as? JsonArray).orEmpty().map { it.jsonObject }
+        // As the real server keeps them: a passage's words under another name, or without them what is answered.
+        val quotes = if (!findsQuotes) emptyList() else passages.map { JsonObject(it - "text" + ("quote" to it.getValue("text"))) }
+        val answered = passages.firstOrNull()?.get("messageId") ?: sent["replyToMessageId"]
+        val quote = answered?.let {
+            """"replyToMessageId":$it,"replyQuote":${quotes.firstOrNull()?.get("quote") ?: sent["replyQuote"] ?: "\"\""},"replyQuotes":${JsonArray(quotes)},""" +
+                """"replyPreview":{"role":"bot","text":"The message this answers"},"""
+        }.orEmpty()
+        // What was said about a passage that is left out is still said.
+        val words = (if (findsQuotes) emptyList() else passages.mapNotNull { it["comment"]?.jsonPrimitive?.contentOrNull }).plus(text).filter { it.isNotEmpty() }.joinToString("\n\n")
         val blocks = (sent["artifactIds"] as? JsonArray).orEmpty().map { """{"kind":"file","artifactId":$it,"name":"Deadlines.pdf","mimeType":"application/pdf","size":240009}""" } +
-            """{"kind":"text","text":${JsonPrimitive(text)}}"""
+            """{"kind":"text","text":${JsonPrimitive(words)}}"""
         var finished = false
         try {
-            emit("thread.message.created", """{"seq":${seq.get() + 1},"role":"user","messageId":"m-$runId-u",$quote"blocks":[${blocks.joinToString(",")}]}""")
-            emit("run.started", "{}")
-            emit("thread.progress", """{"text":"Thinking","activity":true}""")
-            delay(1_200)
-            for ((tool, outcome) in listOf("web_search" to "succeeded", "web_fetch" to "succeeded", "web_fetch" to "error")) {
+            emit("thread.message.created", """{"seq":$said,"role":"user","messageId":"m-$runId-u",$quote"blocks":[${blocks.joinToString(",")}]}""", said)
+            emit("run.started", if (routine == null) """{"trigger":"user"}""" else """{"trigger":"routine","routineId":"routine-1","routineName":${JsonPrimitive(routine)}}""")
+            delay(workPace)
+            // Each tool, with the bot's words for the call. Between two calls it has none, and the app names the step itself.
+            suspend fun work(tools: List<Triple<String, String, String>>) = tools.forEach { (tool, words, outcome) ->
                 val call = "x-${seq.get()}"
                 emit("agent.tool.called", """{"name":"$tool","executionId":"$call"}""")
-                emit("thread.progress", """{"text":"Looking up places in George Town","activity":true}""")
-                delay(900)
+                emit("thread.progress", """{"text":${JsonPrimitive(words)},"activity":true}""")
+                delay(workPace)
                 emit("agent.tool.completed", """{"name":"$tool","executionId":"$call","durationMs":900,"outcome":"$outcome"}""")
-                delay(250)
+                emit("thread.progress", """{"text":"","activity":true}""")
+                delay(workPace)
             }
-            for (piece in CANNED_REPLY.split(Regex("(?<= )"))) {
+            suspend fun write(reply: String) = reply.split(Regex("(?<= )")).forEach { piece ->
                 emit("thread.progress", """{"delta":${JsonPrimitive(piece)},"streaming":true}""")
                 delay(90)
             }
-            emit("thread.message.created", """{"role":"bot","messageId":"m-$runId-b","blocks":[$CANNED_STEPS,{"kind":"text","text":${JsonPrimitive(CANNED_REPLY)}}]}""")
+            val start = if (writesBetween) CANNED_START else ""
+            if (writesBetween) {
+                work(CANNED_WORK.take(1))
+                write(start)
+                delay(workPace)
+            }
+            work(CANNED_WORK.drop(if (writesBetween) 1 else 0))
+            write(CANNED_REPLY)
+            emit("thread.message.created", """{"role":"bot","messageId":"m-$runId-b","blocks":[$CANNED_STEPS,{"kind":"text","text":${JsonPrimitive(start + CANNED_REPLY)}}]}""")
             emit("run.completed", "{}")
             finished = true
         } finally {
@@ -519,11 +667,17 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         private fun routineOf(bot: String, id: String, name: String, provider: String, model: String) = bot to
             """{"id":"$id","botId":"$bot","name":"$name","prompt":"Do it.","crons":["0 7 * * *"],"timezone":"UTC","active":true,"notify":true,"webhookEnabled":false,"githubEnabled":false,"nextRunAt":null,"createdAt":"2026-12-01T00:00:00.000Z","modelProvider":"$provider","modelId":"$model"}"""
 
+        /** A routine an email starts, of a bot without an address. */
+        val EMAIL_ROUTINE = FakeBots.TRAVEL to
+            """{"id":"mail-1","botId":"${FakeBots.TRAVEL}","name":"Booking emails","prompt":"Add the booking to the trip plan.","crons":[],"timezone":"UTC","active":true,"notify":true,"webhookEnabled":false,"githubEnabled":false,"emailSenders":"owner","nextRunAt":null,"createdAt":"2026-12-01T00:00:00.000Z"}"""
+
         /** Routines with a model of their own, by their bot. */
         private val OWN_MODEL_ROUTINES = listOf(
             routineOf(FakeBots.WRITER, "own-1", "Morning briefing", "anthropic", "claude-haiku-5-5"),
             routineOf("work-bot-0", "own-2", "Chase late payments", "anthropic", "claude-opus-5-5"),
         )
+
+        private const val HEARTBEAT_EVENT = "data: {\"id\":\"heartbeat\",\"spaceId\":\"personal\",\"threadId\":\"t\",\"botId\":\"\",\"seq\":0,\"type\":\"heartbeat\",\"createdAt\":\"\",\"payload\":{}}\n\n"
 
         private const val SKILLS = """[{"id":"s1","name":"weekly-report","description":"Writes the Friday summary from this week's chats"},""" +
             """{"id":"s2","name":"trip-planner","description":"Plans a trip day by day, with times, prices and a map"},""" +
@@ -533,8 +687,15 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         private const val APP_ACCOUNTS = """{"accounts":[{"id":"a1","appId":"notion","name":"Notion","allBots":true,"kind":"sign_in"},""" +
             """{"id":"a2","appId":"linear","name":"Linear","allBots":true,"kind":"sign_in","status":"needs_sign_in"},""" +
             """{"id":"a3","appId":"outlook","name":"Outlook","allBots":true,"kind":"microsoft"}]}"""
+        /** The tools of the canned reply, with the bot's words for each and how it ended. */
+        private val CANNED_WORK = listOf(
+            Triple("web_search", "Searching the web: a day in George Town", "succeeded"),
+            Triple("web_fetch", "Reading: A first visit to George Town, its street food, its clan houses and the best time to go up Penang Hill", "succeeded"),
+            Triple("web_fetch", "Reading: Ferry times", "error"),
+        )
         private const val CANNED_STEPS = """{"kind":"steps","durationMs":9000,"steps":[{"label":"Web search","count":1,"outcomes":{"succeeded":1}},""" +
             """{"label":"Web fetch","count":2,"outcomes":{"succeeded":1,"failed":1}}]}"""
+        private const val CANNED_START = "George Town is easy to see on foot, so one day is enough. I will check the opening hours and the ferry next.\n\n"
         private val CANNED_REPLY = """Here is a relaxed day in **George Town**:
 
 1. **08:30** breakfast at a kopitiam on Lebuh Chulia
@@ -578,8 +739,12 @@ private val MODELS_JSON = run {
     fun model(provider: String, id: String, label: String, name: String, credit: Boolean) =
         """{"provider":"$provider","id":"$id","label":"$label","thinkingLevels":["off","low","medium","high"],""" +
             if (credit) """"billing":"Uses Nadi Bot credits","managed":true,"providerName":"Nadi Bot Credit","ownKeyProviderName":"$name"}""" else """"billing":"Uses your key","providerName":"$name"}"""
-    val credit = listOf("claude-sonnet-5-5" to "Claude Sonnet 5.5", "claude-opus-5-5" to "Claude Opus 5.5", "claude-haiku-5-5" to "Claude Haiku 5.5", "gemini-3-pro" to "Gemini 3 Pro", "gpt-5-2" to "GPT-5.2")
-        .map { (id, label) -> model("anthropic", id, label, "Anthropic", credit = true) }
+    val credit = listOf("claude-sonnet-5-5" to "Claude Sonnet 5.5", "claude-opus-5-5" to "Claude Opus 5.5", "claude-haiku-5-5" to "Claude Haiku 5.5")
+        .map { (id, label) -> model("anthropic", id, label, "Anthropic", credit = true) } +
+        listOf(
+            "google/gemini-3-pro" to "Google: Gemini 3 Pro", "openai/gpt-5.2" to "OpenAI: GPT-5.2", "deepseek/deepseek-v4.1-flash" to "DeepSeek: DeepSeek V4.1 Flash",
+            "moonshotai/kimi-k3" to "MoonshotAI: Kimi K3", "x-ai/grok-5-fast" to "xAI: Grok 5 Fast", "z-ai/glm-5.3" to "Z.ai: GLM 5.3",
+        ).map { (id, label) -> model("openrouter", id, label, "OpenRouter", credit = true) }
     val openRouter = listOf("anthropic/claude-sonnet-5.5" to "Anthropic: Claude Sonnet 5.5", "anthropic/claude-opus-5.5" to "Anthropic: Claude Opus 5.5", "qwen/qwen-max" to "Qwen: Qwen Max", "x-ai/grok-5" to "xAI: Grok 5")
         .map { (id, label) -> model("openrouter", id, label, "OpenRouter", credit = false) }
     val others = listOf(model("deepseek", "deepseek-v4", "DeepSeek V4", "DeepSeek", credit = false), model("openai", "gpt-6", "GPT-6", "OpenAI", credit = false), model("mistral", "mistral-large", "Mistral Large", "Mistral", credit = false))
@@ -675,9 +840,15 @@ data class FakeSpace(val id: String, val name: String, val unread: Int = 0) {
     }
 }
 
+/** What the server's description says of a route: only that it is there, or also the field the app looks for. */
+private fun described(path: String, method: String): String {
+    val field = ServerRoute.entries.firstOrNull { it.path == path && it.method.lowercase() == method }?.field ?: return "{}"
+    return """{"requestBody":{"content":{"application/json":{"schema":{"properties":{"$field":{}}}}}}}"""
+}
+
 private fun openApi(routes: List<Pair<String, String>>) =
     routes.groupBy({ it.first }, { it.second }).entries.joinToString(",", """{"openapi":"3.1.0","paths":{""", "}}") { (path, methods) ->
-        "\"$path\":{${methods.joinToString(",") { "\"$it\":{}" }}}"
+        "\"$path\":{${methods.joinToString(",") { "\"$it\":${described(path, it)}" }}}"
     }
 
 /** The made-up bots: ids and colours, shared with the harness's specimen screens. */
@@ -743,7 +914,7 @@ private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, cha
     fun name(id: String, fallback: String) = byId[id]?.name ?: fallback
     fun color(id: String, fallback: String) = byId[id]?.color ?: fallback
     val made = profiles.filter { it.createdAt != null }.map {
-        bot(it.id, "personal", it.name, it.color, "", now - it.createdAt!!)
+        bot(it.id, "personal", it.name, it.color, it.preview, now - it.createdAt!!)
     }
     val personalBots = listOf(
         bot(FakeBots.NADI, "personal", name(FakeBots.NADI, "Nadi"), color(FakeBots.NADI, nadi), "I saved your weekly plan as a page.", 12.minutes),

@@ -162,7 +162,7 @@ class TranscriptTest {
     }
 
     @Test
-    fun foldsChartAndProductOnlyPeerRepliesUnderTheirReceivedMarkerAndExpandsThem() {
+    fun foldsChartAndProductOnlyPeerRepliesUnderTheirReceivedMarker() {
         for (block in listOf("""{"kind":"chart","name":"Results","spec":{},"data":[]}""", """{"kind":"products","items":[{"title":"Kettle","images":["https://images.example.test/photo.png"]}]}""")) {
             val chartReply = message("chart_reply", "run-peer", "[$block]")
             val activity = message("activity", "run-peer", """[{"kind":"steps","steps":[{"label":"Work","count":1}]}]""")
@@ -170,8 +170,6 @@ class TranscriptTest {
             assertEquals(listOf(received), transcript.messages)
             assertEquals(listOf(chartReply), transcript.folded["received"])
             assertEquals("received", transcript.markerOf["chart_reply"])
-            assertEquals(listOf(received), expandPeerReplies(transcript, emptySet()))
-            assertEquals(listOf(received, chartReply), expandPeerReplies(transcript, setOf("received")))
         }
     }
 
@@ -193,13 +191,12 @@ class TranscriptTest {
     }
 
     @Test
-    fun hidesChartOnlyBackgroundRepliesEvenWhenTheirPeerReceiptIsExpanded() {
+    fun hidesChartOnlyBackgroundRepliesWithTheirPeerReceipt() {
         val chartReply = message("chart_reply", "run-peer", """[{"kind":"chart","name":"Results","spec":{},"data":[]}]""")
         val transcript = foldPeerReplies(listOf(received, chartReply), receipts.copy(backgroundRunIds = setOf("run-peer")))
         assertEquals(emptyList(), transcript.messages)
         assertTrue(transcript.folded.isEmpty())
         assertTrue(transcript.markerOf.isEmpty())
-        assertEquals(emptyList(), expandPeerReplies(transcript, setOf("received")))
     }
 
     @Test
@@ -211,13 +208,6 @@ class TranscriptTest {
         val transcript = foldPeerReplies(messages, receipts)
         assertEquals(listOf("user", "sent", "received", "answer", "ask", "choice"), transcript.messages.ids())
         assertEquals(listOf("reply"), transcript.folded["received"]?.ids())
-    }
-
-    @Test
-    fun drawsExpandedFoldsRightAfterTheirMarker() {
-        val transcript = foldPeerReplies(peerExchange, receipts)
-        assertEquals(listOf("user", "sent", "received", "answer"), expandPeerReplies(transcript, emptySet()).ids())
-        assertEquals(listOf("user", "sent", "received", "reply", "answer"), expandPeerReplies(transcript, setOf("received")).ids())
     }
 
     @Test
@@ -235,11 +225,9 @@ class TranscriptTest {
         val transcript = foldPeerReplies(peerExchange + listOf(reaction, textReply), receipts)
         assertEquals(listOf("user", "sent", "received", "answer", "quote"), transcript.messages.ids())
         assertEquals("received", transcript.markerOf["reaction"])
-        val collapsed = projectMessageReactions(expandPeerReplies(transcript, emptySet()))
-        assertFalse("reaction" in collapsed.visibleMessages.ids())
-        val expanded = projectMessageReactions(expandPeerReplies(transcript, setOf("received")))
-        assertEquals(listOf("user", "sent", "received", "reply", "answer", "quote"), expanded.visibleMessages.ids())
-        assertEquals(listOf(ReactionCount("👍", 1)), expanded.reactions["reply"])
+        val view = projectMessageReactions(transcript.messages)
+        assertEquals(listOf("user", "sent", "received", "answer", "quote"), view.visibleMessages.ids())
+        assertTrue(view.reactions.isEmpty())
     }
 
     // A person's message in another bot's run.
@@ -260,7 +248,7 @@ class TranscriptTest {
     fun aReactionToAPeerRunsInlineAskIsCountedOnTheAsk() {
         val transcript = foldPeerReplies(listOf(received, peerAsk, human("thumbs", "👍", "ask")), receipts)
         assertEquals(listOf("received", "ask", "thumbs"), transcript.messages.ids())
-        val view = projectMessageReactions(expandPeerReplies(transcript, emptySet()))
+        val view = projectMessageReactions(transcript.messages)
         assertEquals(listOf("received", "ask"), view.visibleMessages.ids())
         assertEquals(listOf(ReactionCount("👍", 1)), view.reactions["ask"])
     }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -63,7 +64,12 @@ import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.SearchField
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.pages.ArtifactsTabs
 import com.nadi2.client.ui.pages.CoversNativeViews
+import com.nadi2.client.ui.pages.SharedPagePane
+import com.nadi2.client.ui.pages.SharedPagesList
+import com.nadi2.client.ui.pages.SharedPagesModel
+import com.nadi2.client.ui.pages.sharedPages
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.artifact_copy
 import com.nadi2.client.ui.resources.artifact_delete
@@ -80,10 +86,14 @@ import com.nadi2.client.ui.resources.artifacts_load_failed
 import com.nadi2.client.ui.resources.artifacts_search
 import com.nadi2.client.ui.resources.artifacts_show_cards
 import com.nadi2.client.ui.resources.artifacts_show_list
+import com.nadi2.client.ui.resources.files_select
+import com.nadi2.client.ui.resources.files_select_cancel
+import com.nadi2.client.ui.resources.files_selected
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import org.jetbrains.compose.resources.stringResource
 
@@ -96,7 +106,16 @@ private val ListWidth = 320.dp
  * The first file opens as the page does.
  */
 @Composable
-fun ArtifactsPage(viewModel: ArtifactsViewModel, bots: ArtifactBots, onOpenBot: (String) -> Unit, modifier: Modifier = Modifier) {
+fun ArtifactsPage(
+    viewModel: ArtifactsViewModel,
+    bots: ArtifactBots,
+    onOpenBot: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    /** The server deletes several files at once. */
+    canDeleteMany: Boolean = false,
+) {
+    val shared = sharedPages()
+    if (shared?.chosen == true) return SharedArtifactsPage(shared, modifier)
     ReadsOnOpen(viewModel)
     val colors = Nadi2Theme.colors
     val state by viewModel.state.collectAsState()
@@ -105,9 +124,15 @@ fun ArtifactsPage(viewModel: ArtifactsViewModel, bots: ArtifactBots, onOpenBot: 
     var cards by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     val search = rememberSearchSync(viewModel)
-    // The first file shown opens, and again when a filter or Delete takes the open one away.
-    LaunchedEffect(state.shown, openId) {
-        if (state.shown.none { it.id == openId }) viewModel.open(state.shown.firstOrNull()?.id)
+    val picking = remember(viewModel) { FilePicking() }
+    val picks = picking.takeIf { it.on }
+    // The first file shown opens, and again when a filter or Delete takes the open one away. This is
+    // read from the view model itself: a new one (the Space became known) is drawn for a moment with
+    // the list of the one before, and the same list coming again would not open anything.
+    LaunchedEffect(viewModel) {
+        combine(viewModel.state, viewModel.open) { files, id -> files.shown to id }.collect { (shown, id) ->
+            if (shown.none { it.id == id }) viewModel.open(shown.firstOrNull()?.id)
+        }
     }
     val open = state.loaded.firstOrNull { it.id == openId }
     val nothingYet = state.ready && state.loaded.isEmpty() && !state.filters.any && state.error == null
@@ -118,13 +143,23 @@ fun ArtifactsPage(viewModel: ArtifactsViewModel, bots: ArtifactBots, onOpenBot: 
     Row(modifier.fillMaxSize()) {
         if (listShown || open == null) {
             Column(Modifier.width(ListWidth).fillMaxHeight()) {
-                Text(
-                    stringResource(Res.string.rail_artifacts),
-                    Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = PanelTitleTop, bottom = Nadi2Spacing.md).semantics { heading() },
-                    color = colors.foreground,
-                    style = Nadi2Theme.type.title,
-                    maxLines = 1,
-                )
+                Row(Modifier.fillMaxWidth().padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.md, top = PanelTitleTop, bottom = Nadi2Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (picks == null) stringResource(Res.string.rail_artifacts) else stringResource(Res.string.files_selected, picks.among(state.shown).size),
+                        Modifier.weight(1f).semantics { heading() },
+                        color = colors.foreground,
+                        style = Nadi2Theme.type.title,
+                        maxLines = 1,
+                    )
+                    // As high as the title, so that nothing moves as it comes.
+                    if (canDeleteMany && (picks != null || state.shown.any { it.canRemove })) Box(Modifier.height(24.dp).wrapContentHeight(unbounded = true)) {
+                        Nadi2Button(
+                            stringResource(if (picks == null) Res.string.files_select else Res.string.files_select_cancel), { if (picks == null) picking.start() else picking.end() },
+                            variant = ButtonVariant.GHOST, size = ButtonSize.SMALL,
+                        )
+                    }
+                }
+                if (shared != null) ArtifactsTabs(shared, Modifier.padding(horizontal = Nadi2Spacing.md).padding(bottom = 10.dp))
                 if (!nothingYet) {
                     SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.md), placeholder = stringResource(Res.string.artifacts_search), onClear = { search.clearText() })
                     Row(Modifier.fillMaxWidth().padding(start = Nadi2Spacing.md, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -136,11 +171,12 @@ fun ArtifactsPage(viewModel: ArtifactsViewModel, bots: ArtifactBots, onOpenBot: 
                             tint = colors.mutedForeground, iconSize = 15.dp, square = true,
                         )
                     }
+                    if (picks != null) FilePickBar(viewModel, picks, state.shown)
                     when {
                         state.error != null -> RetryLine(stringResource(Res.string.artifacts_load_failed), viewModel::refresh)
                         !state.ready -> Spinner()
-                        cards -> CardGrid(viewModel, state.shown, bots, openId)
-                        else -> RowList(viewModel, state.shown, bots, openId)
+                        cards -> CardGrid(viewModel, state.shown, bots, openId, picks)
+                        else -> RowList(viewModel, state.shown, bots, openId, picks)
                     }
                 }
             }
@@ -160,6 +196,24 @@ fun ArtifactsPage(viewModel: ArtifactsViewModel, bots: ArtifactBots, onOpenBot: 
     }
 }
 
+/** The pages others shared with the person, in the same places. */
+@Composable
+private fun SharedArtifactsPage(shared: SharedPagesModel, modifier: Modifier) {
+    val colors = Nadi2Theme.colors
+    Row(modifier.fillMaxSize()) {
+        Column(Modifier.width(ListWidth).fillMaxHeight()) {
+            Text(
+                stringResource(Res.string.rail_artifacts), Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.md, top = PanelTitleTop, bottom = Nadi2Spacing.md).semantics { heading() },
+                color = colors.foreground, style = Nadi2Theme.type.title, maxLines = 1,
+            )
+            ArtifactsTabs(shared, Modifier.padding(horizontal = Nadi2Spacing.md).padding(bottom = 10.dp))
+            SharedPagesList(shared)
+        }
+        Box(Modifier.width(Nadi2Layout.hairline).fillMaxHeight().background(colors.paneDivider))
+        SharedPagePane(shared, Modifier.weight(1f).fillMaxHeight())
+    }
+}
+
 /** The search field's words, which narrow the list as they are typed. */
 @Composable
 internal fun rememberSearchSync(viewModel: ArtifactsViewModel): TextFieldState {
@@ -175,19 +229,19 @@ internal fun rememberSearchSync(viewModel: ArtifactsViewModel): TextFieldState {
 }
 
 @Composable
-private fun RowList(viewModel: ArtifactsViewModel, files: List<Artifact>, bots: ArtifactBots, openId: String?) {
+private fun RowList(viewModel: ArtifactsViewModel, files: List<Artifact>, bots: ArtifactBots, openId: String?, picking: FilePicking?) {
     val list = rememberLazyListState()
     val atEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == list.layoutInfo.totalItemsCount - 1 } }
     LoadsMoreAtEnd(atEnd, viewModel.state.collectAsState().value, viewModel)
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         items(files, key = { it.id }) { file ->
-            ArtifactRow(file, bots[file.botId], selected = file.id == openId, onClick = { viewModel.open(file.id) })
+            ArtifactRow(file, bots[file.botId], selected = file.id == openId, onClick = { picking?.toggle(file.id) ?: viewModel.open(file.id) }, picked = picking?.let { file.id in it.picked.orEmpty() })
         }
     }
 }
 
 @Composable
-private fun CardGrid(viewModel: ArtifactsViewModel, files: List<Artifact>, bots: ArtifactBots, openId: String?) {
+private fun CardGrid(viewModel: ArtifactsViewModel, files: List<Artifact>, bots: ArtifactBots, openId: String?, picking: FilePicking?) {
     val grid = rememberLazyGridState()
     val atEnd by remember { derivedStateOf { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index == grid.layoutInfo.totalItemsCount - 1 } }
     LoadsMoreAtEnd(atEnd, viewModel.state.collectAsState().value, viewModel)
@@ -198,7 +252,7 @@ private fun CardGrid(viewModel: ArtifactsViewModel, files: List<Artifact>, bots:
         verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
     ) {
         items(files, key = { it.id }) { file ->
-            ArtifactCard(file, bots[file.botId], selected = file.id == openId, onClick = { viewModel.open(file.id) })
+            ArtifactCard(file, bots[file.botId], selected = file.id == openId, onClick = { picking?.toggle(file.id) ?: viewModel.open(file.id) }, picked = picking?.let { file.id in it.picked.orEmpty() })
         }
     }
 }

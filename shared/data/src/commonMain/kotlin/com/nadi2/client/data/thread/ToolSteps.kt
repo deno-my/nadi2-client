@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
+import kotlin.time.Instant
 
 /**
  * A tool the bot used, [count] times in a row, and how those calls stand. A call in none of the
@@ -87,8 +88,7 @@ data class LiveCalls(
 
     /** With a call of [toolName] (its raw name). One that goes on after waiting for an answer is announced again with the same [id]. */
     internal fun called(toolName: String, id: String?): LiveCalls {
-        // A question to the person shows as its own card.
-        if (toolName.isBlank() || toolName == ASK_USER) return this
+        if (!isStep(toolName)) return this
         if (id != null && calls.any { it.id == id }) return this
         return copy(calls = calls + LiveCall(stepLabel(toolName), id, failed = id?.let { results[it] }))
     }
@@ -115,6 +115,9 @@ data class LiveCalls(
 
 private const val ASK_USER = "ask_user"
 
+/** Whether a call of [toolName] is a step. A question to the person shows as its own card. */
+internal fun isStep(toolName: String): Boolean = toolName.isNotBlank() && toolName != ASK_USER
+
 /** `web_search` as "Web search": the label the server gives the step in the saved reply. */
 private fun stepLabel(toolName: String): String =
     toolName.replace('_', ' ').trim().lowercase().replaceFirstChar { it.uppercase() }.ifEmpty { toolName }
@@ -123,11 +126,16 @@ private fun stepLabel(toolName: String): String =
  * A reply being written, as `GET /thread` holds it: a stand-in message that is gone once the
  * reply is saved. The chat shows it as the run's [LiveRun], never as a message.
  */
-internal class LiveRow(blocks: List<JsonElement>) {
+internal class LiveRow(blocks: List<JsonElement>, /** The newest event it was told of. */ val seq: Long) {
     /** The name of each tool call so far, as its step shows it. */
     val calls: List<String>
     val text: String
     val activity: String?
+    val wait: ModelWait?
+
+    /** As in [LiveRun]: how much of [text] came before the last tool, and whether one waits for the sentence to end. */
+    val textAtStep: Int
+    val stepWaits: Boolean
 
     init {
         val objects = blocks.mapNotNull { it as? JsonObject }
@@ -135,11 +143,16 @@ internal class LiveRow(blocks: List<JsonElement>) {
         val progress = objects.filter { it.text("kind") == "progress" }
         // Tools called in the middle of a sentence wait here until it ends.
         val waiting = progress.flatMap { (it["pendingToolNames"] as? JsonArray).orEmpty() }.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-        calls = saved.flatMap { step -> List(step.count) { step.label } } + waiting.filter { it.isNotBlank() && it != ASK_USER }.map(::stepLabel)
+        calls = saved.flatMap { step -> List(step.count) { step.label } } + waiting.filter(::isStep).map(::stepLabel)
         val (doing, writing) = objects.filter { it.text("kind") == "text" || it.text("kind") == "progress" }
             .partition { (it["activity"] as? JsonPrimitive)?.contentOrNull == "true" }
         text = writing.joinToString("") { it.text("text").orEmpty() }
+        // The text it is at is the newest block, or the one under what it says it is doing.
+        val newest = objects.lastOrNull { it !in doing }?.takeIf { it.text("kind") == "progress" }
+        textAtStep = text.length - newest?.text("text").orEmpty().length
+        stepWaits = (newest?.get("pendingToolNames") as? JsonArray).orEmpty().isNotEmpty()
         activity = doing.lastOrNull()?.text("text")?.takeIf { it.isNotBlank() }
+        wait = doing.lastOrNull()?.takeIf { activity != null }?.let(::modelWait)
     }
 
     companion object {
@@ -148,6 +161,19 @@ internal class LiveRow(blocks: List<JsonElement>) {
         fun isLive(messageId: String): Boolean = messageId.startsWith(PREFIX)
 
         fun idOf(runId: String): String = PREFIX + runId
+    }
+}
+
+/** The last time a server can name, in milliseconds, as in the web app. */
+private const val LAST_MOMENT = 8_640_000_000_000_000
+
+/** Why a model request waits, as [told] of in a `thread.progress` payload or a live row's block; null for any other activity. */
+internal fun modelWait(told: JsonObject): ModelWait? {
+    val until = (told["quotaRetryAt"] as? JsonPrimitive)?.longOrNull?.takeIf { it in 1..LAST_MOMENT }
+    return when {
+        until != null -> ModelWait.Quota(Instant.fromEpochMilliseconds(until))
+        told.text("modelRetry") == "true" -> ModelWait.Retry
+        else -> null
     }
 }
 

@@ -2,16 +2,10 @@
 <!-- The bot profile's settings: its email address, switches, tools, knowledge and instruction history. Malay is in values-ms. -->
 <resources>
     <string name="bot_email">Email address</string>
-    <string name="bot_email_claim">Claim</string>
     <string name="bot_email_copy">Copy %1$s</string>
-    <string name="bot_email_unverified">Verify your email to claim an address.</string>
-    <string name="bot_email_length">Use 2 to 64 characters</string>
-    <string name="bot_email_taken">That address isn't available</string>
-    <string name="bot_email_characters">Use letters, numbers, dots, dashes or underscores</string>
     <string name="bot_switch_check_ins">Daily check-ins on unfinished work</string>
     <string name="bot_switch_short_texts">Reply in short texts</string>
     <string name="bot_switch_read_aloud">Read replies aloud</string>
-    <string name="bot_switch_own_computer">Own computer</string>
     <string name="bot_switch_team_computer">Uses the Space's shared Team Computer.</string>
     <string name="bot_switch_other_bots">Manage other bots</string>
     <string name="bot_switch_cross_space">Allow cross-space bot communication</string>

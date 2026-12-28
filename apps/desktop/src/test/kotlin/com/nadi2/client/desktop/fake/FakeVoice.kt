@@ -16,9 +16,14 @@ class FakeVoice {
     @Volatile
     var asks = false
 
+    /** Whether a recording can be transcribed now. */
+    @Volatile
+    var transcribes = true
+
     fun reset() {
         provider = "openai"
         asks = false
+        transcribes = true
     }
 
     /** The answer below `/api/app`, or null for a path that is not about these. */
@@ -39,7 +44,7 @@ class FakeVoice {
             one("google", "Google Gemini", ""","modelConnections":[{"id":"c1","label":"Google AI Studio"}]"""),
             one("xai", "xAI", ""","takesVoiceId":true,"voiceLookup":true,"voiceId":"${if (provider == "xai") "sage" else ""}""""),
         )
-        return """{"included":true,"transcribe":true,"provider":${provider?.let { "\"$it\"" }},"voiceId":"coral","providers":[${all.joinToString(",")}]}"""
+        return """{"included":true,"transcribe":$transcribes,"provider":${provider?.let { "\"$it\"" }},"voiceId":"coral","providers":[${all.joinToString(",")}]}"""
     }
 
     private fun sharing(allowed: Boolean) = """{"scope":"s","version":"v1","privacyUrl":"https://nadi.example/privacy","recipients":[

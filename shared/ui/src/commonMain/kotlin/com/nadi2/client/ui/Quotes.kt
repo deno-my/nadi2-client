@@ -39,7 +39,12 @@ import com.nadi2.client.data.thread.ReplyQuote
 import com.nadi2.client.data.thread.copyText
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.components.quotable
+import com.nadi2.client.ui.components.rememberQuotable
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.quotes.TextPlace
+import com.nadi2.client.ui.quotes.passagesOf
+import com.nadi2.client.ui.quotes.placed
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_remove_quote
 import com.nadi2.client.ui.resources.quote_chip
@@ -56,9 +61,20 @@ internal const val QUOTE_TAG = "quote"
 private val LINK = Regex("""\[([^\]]+)]\([^)]*\)""")
 private val MARKS = Regex("""\*\*|__|[*`]""")
 
-/** Quotes [selected], or the message itself when nothing in it is selected. Null when it says nothing. */
-internal fun ChatMessage.quote(selected: String?): ReplyQuote? {
-    if (!selected.isNullOrBlank()) return ReplyQuote(id, selected.trim())
+/**
+ * What quoting the [selected] texts of the message answers: a passage of each of its parts they are
+ * from, or the message itself when none of them can be quoted.
+ */
+internal fun ChatMessage.quotes(selected: List<AnnotatedString>): List<ReplyQuote> {
+    val passages = passagesOf(selected) { part ->
+        // Your own message is quoted as it is written.
+        if (role == MessageRole.USER) emptyList() else (parts.getOrNull(part) as? MessagePart.Text)?.let { markdownServerTexts(it.text) }.orEmpty()
+    }
+    return passages.map { ReplyQuote(id, it) }.ifEmpty { listOfNotNull(quote()) }
+}
+
+/** Answers the message itself. Null when it says nothing. */
+internal fun ChatMessage.quote(): ReplyQuote? {
     val said = parts.copyText().ifBlank { quotes.firstOrNull()?.let { it.comment ?: it.text }.orEmpty() }
         .ifBlank { parts.firstNotNullOfOrNull { it as? MessagePart.Helper }?.name.orEmpty() }
     val line = said.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: return null
@@ -86,7 +102,7 @@ internal fun ComposerQuote(text: String, onRemove: () -> Unit) {
 internal fun QuotedPassages(quotes: List<QuotedPassage>, ink: Color, onShowInChat: ((messageId: String) -> Unit)?) {
     val type = Nadi2Theme.type
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        for (quote in quotes) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for ((index, quote) in quotes.withIndex()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             var open by remember(quote) { mutableStateOf(false) }
             val state = stringResource(if (open) Res.string.quote_open else Res.string.quote_closed)
             val said = stringResource(Res.string.quote_chip, quote.text)
@@ -101,7 +117,7 @@ internal fun QuotedPassages(quotes: List<QuotedPassage>, ink: Color, onShowInCha
                     Nadi2Icon(Nadi2Icons.Quote, 13.dp, ink.copy(alpha = 0.85f), Modifier.padding(top = 3.dp))
                     Text(
                         if (open) quote.text else quote.text.replace(SPACES, " "), Modifier.weight(1f, fill = false).testTag(QUOTE_TAG),
-                        color = ink.copy(alpha = 0.9f), style = type.secondary, maxLines = if (open) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
+                        color = ink, style = type.secondary, maxLines = if (open) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
                     )
                     Nadi2Icon(if (open) Nadi2Icons.ChevronUp else Nadi2Icons.ChevronDown, 13.dp, ink.copy(alpha = 0.85f), Modifier.padding(top = 3.dp))
                 }
@@ -109,7 +125,11 @@ internal fun QuotedPassages(quotes: List<QuotedPassage>, ink: Color, onShowInCha
                     Nadi2IconButton(Nadi2Icons.CornerUpLeft, stringResource(Res.string.quote_show_in_chat), { onShowInChat(quote.messageId) }, tint = ink, iconSize = 14.dp, size = 22.dp)
                 }
             }
-            quote.comment?.let { Text(AnnotatedString(it).findMarked(0), color = ink, style = type.body) }
+            quote.comment?.let {
+                val comment = AnnotatedString(it).placed(TextPlace(0, index)).findMarked(0)
+                val spot = rememberQuotable(comment)
+                Text(comment, Modifier.quotable(spot), color = ink, style = type.body, onTextLayout = { spot?.layout = it })
+            }
         }
     }
 }

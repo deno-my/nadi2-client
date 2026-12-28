@@ -1,5 +1,6 @@
 package com.nadi2.client.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
@@ -48,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -80,9 +82,18 @@ import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.meetings.AllMeetings
+import com.nadi2.client.ui.meetings.LocalMeetings
+import com.nadi2.client.ui.meetings.MeetingInSettings
+import com.nadi2.client.ui.meetings.MeetingSettings
+import com.nadi2.client.ui.offline.OfflineSettings
+import com.nadi2.client.ui.phone.LiveCardSettings
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.home_search
+import com.nadi2.client.ui.resources.meeting_settings
+import com.nadi2.client.ui.resources.meeting_sign_out
+import com.nadi2.client.ui.resources.meeting_sign_out_live
 import com.nadi2.client.ui.resources.settings_appearance
 import com.nadi2.client.ui.resources.settings_chat
 import com.nadi2.client.ui.resources.settings_chat_enter
@@ -105,6 +116,7 @@ import com.nadi2.client.ui.resources.settings_open_links_detail
 import com.nadi2.client.ui.resources.settings_preferences
 import com.nadi2.client.ui.resources.settings_saved_account
 import com.nadi2.client.ui.resources.settings_sections
+import com.nadi2.client.ui.resources.settings_short_replies
 import com.nadi2.client.ui.resources.settings_sign_out
 import com.nadi2.client.ui.resources.settings_sign_out_confirm_computer
 import com.nadi2.client.ui.resources.settings_sign_out_confirm_device
@@ -153,6 +165,11 @@ class SettingsModels(
     val ownModels: OwnModelsViewModel? = null,
     /** On a phone, the organizations to choose from are on its first page. */
     val organizations: Organizations? = null,
+    /** Opens App Connect from a phone's Settings. */
+    val onAppConnect: () -> Unit = {},
+    val onBoards: () -> Unit = {},
+    /** Where a phone's first page is scrolled to, for as long as Settings is open or a page it led to is. */
+    val homeScroll: ScrollState? = null,
     /** A phone's Artifacts page, in the sheet. */
     val artifacts: (@Composable () -> Unit)? = null,
 )
@@ -181,11 +198,11 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, onClose: () -> Unit
                 billing.load()
             }
             SettingsPage.BILLING -> billing.open()
-            SettingsPage.USAGE, SettingsPage.ARTIFACTS, SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.SPACES, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.ACTIVITY_LOG, SettingsPage.UPDATES -> Unit
             SettingsPage.GENERAL, SettingsPage.ACCOUNT -> {
                 viewModel.readAccount()
                 models.account.load()
             }
+            else -> Unit
         }
     }
     val area = models.areas[shown]
@@ -212,6 +229,7 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, onClose: () -> Unit
             onChatChange = viewModel::setChat,
             onSoundsChange = viewModel::setSounds,
             onOpenLinksChange = viewModel::setOpenLinks,
+            onShortRepliesChange = viewModel::setShortReplies,
             onDensityChange = viewModel::setDensity,
             onUnifiedInboxChange = viewModel::setUnifiedInbox,
             onCustomStyle = viewModel::makeCustomStyle,
@@ -233,12 +251,15 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, onClose: () -> Unit
 /** "Sign out?", asked from Settings. */
 @Composable
 fun SignOutQuestion(viewModel: SettingsViewModel, state: SettingsUiState) {
+    val meetings = LocalMeetings.current?.meetings
     if (state.confirmingSignOut) {
         ConfirmDialog(
             title = stringResource(Res.string.settings_sign_out_confirm_title),
-            message = stringResource(
-                if (Nadi2Theme.isDesktop) Res.string.settings_sign_out_confirm_computer else Res.string.settings_sign_out_confirm_device,
-            ),
+            message = listOfNotNull(
+                stringResource(Res.string.meeting_sign_out_live).takeIf { meetings?.recording == true },
+                stringResource(if (Nadi2Theme.isDesktop) Res.string.settings_sign_out_confirm_computer else Res.string.settings_sign_out_confirm_device),
+                stringResource(Res.string.meeting_sign_out).takeIf { meetings?.recording == true || meetings?.saved?.value?.isNotEmpty() == true },
+            ).joinToString(" "),
             confirmLabel = stringResource(Res.string.settings_sign_out),
             destructive = true,
             onConfirm = viewModel::confirmSignOut,
@@ -265,6 +286,7 @@ fun SettingsContent(
     onChatChange: (ChatChoices) -> Unit = {},
     onSoundsChange: (Boolean) -> Unit = {},
     onOpenLinksChange: (Boolean) -> Unit = {},
+    onShortRepliesChange: (Boolean) -> Unit = {},
     onDensityChange: (ListDensity) -> Unit = {},
     onUnifiedInboxChange: (Boolean) -> Unit = {},
     onCustomStyle: () -> Unit = {},
@@ -275,13 +297,17 @@ fun SettingsContent(
     val accountState by account.state.collectAsStateWithLifecycle()
     val sharingTitle = stringResource(Res.string.sharing_title)
     val sharing = account.sharing?.takeIf { accountState.step == AccountStep.Sharing }?.let { SettingsPages(sharingTitle, AccountStep.Sharing, { account.close() }) { AiSharingPage(it) } }
+    val meetings = LocalMeetings.current
     when (val shown = state.shownPage) {
-        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> if (sharing != null) ownPages(sharing) else DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange, onSoundsChange, onOpenLinksChange, onDensityChange, onUnifiedInboxChange, onCustomStyle) }
+        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> if (sharing != null) ownPages(sharing) else if (meetings?.listInSettings == true) ownPages(
+            SettingsPages(stringResource(Res.string.meeting_settings), meetings.meetingInSettings ?: meetings, { meetings.backInSettings() }) { if (meetings.meetingInSettings != null) MeetingInSettings(meetings) else AllMeetings(meetings) },
+        ) else DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange, onSoundsChange, onOpenLinksChange, onShortRepliesChange, onDensityChange, onUnifiedInboxChange, onCustomStyle) }
         SettingsPage.MODELS -> ownPages(models)
         SettingsPage.BILLING -> ownPages(billing)
-        SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.SPACES, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.ACTIVITY_LOG, SettingsPage.UPDATES -> area?.let { ownPages(it) }
         // A place of its own here, outside Settings.
         SettingsPage.USAGE, SettingsPage.ARTIFACTS -> Unit
+        // One of [ServedSettingsPages].
+        else -> area?.let { ownPages(it) }
     }
 }
 
@@ -314,17 +340,14 @@ const val SettingsPageContentTag = "settings.page.content"
 
 /**
  * How wide a computer's Settings page is, inside the right pane of the Settings split panel.
- * The page is left-aligned: when the pane is wide it starts [StartWide] from the divider and is
- * [Max] wide, the rest of the pane staying empty on the right. As the window narrows the start
- * space shrinks first, down to [Edge], then the page itself, down to [Min]; a pane narrower than
- * that scrolls sideways.
+ * The page is centred in its pane, with the same space before and after it. When the pane is wide
+ * the page is [Max] wide. As the window narrows the space shrinks first, down to [Edge] on each
+ * side, then the page itself, down to [Min], and then the space again, down to nothing; a pane
+ * narrower than [Min] scrolls sideways.
  */
 object SettingsPageWidth {
     val Max: Dp = 990.dp
     val Min: Dp = 480.dp
-
-    /** The space before the page when the pane has room for it. */
-    val StartWide: Dp = 128.dp
 
     /** The smallest space kept before and after the page while it can still shrink. */
     val Edge: Dp = 32.dp
@@ -332,8 +355,7 @@ object SettingsPageWidth {
     /** Where the page starts and how wide it is, in a right pane [paneWidth] wide. */
     fun layout(paneWidth: Dp): SettingsPageLayout {
         val content = (paneWidth - Edge * 2).coerceIn(Min, Max)
-        val spare = paneWidth - content
-        val start = if (spare >= Edge * 2) minOf(StartWide, spare - Edge) else (spare / 2).coerceAtLeast(0.dp)
+        val start = ((paneWidth - content) / 2).coerceAtLeast(0.dp)
         return SettingsPageLayout(start, content)
     }
 }
@@ -353,12 +375,12 @@ fun SettingsSectionsSidebar(
     onSelect: (SettingsPage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    SectionsSidebar(stringResource(Res.string.settings_title), stringResource(Res.string.settings_sections), pages.map { it to stringResource(it.title) }, selected, onSelect, modifier)
+    SectionsSidebar(stringResource(Res.string.settings_title), stringResource(Res.string.settings_sections), pages.map { it to stringResource(it.title) }, selected, onSelect, modifier, icon = { it.icon })
 }
 
-/** A second sidebar with the [pages] of one place under its large [title]. */
+/** A second sidebar with the [pages] of one place under its large [title], each with its [icon] when the place has them. */
 @Composable
-internal fun <T : Enum<T>> SectionsSidebar(title: String, label: String, pages: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+internal fun <T : Enum<T>> SectionsSidebar(title: String, label: String, pages: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, icon: ((T) -> ImageVector)? = null) {
     val colors = Nadi2Theme.colors
     Column(modifier.fillMaxHeight()) {
         Text(
@@ -373,17 +395,18 @@ internal fun <T : Enum<T>> SectionsSidebar(title: String, label: String, pages: 
             contentPadding = PaddingValues(horizontal = Nadi2Spacing.sm, vertical = Nadi2Spacing.xs),
             verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xxs),
         ) {
-            items(pages, key = { it.first.name }) { (page, name) -> SectionsSidebarRow(name, page == selected) { onSelect(page) } }
+            items(pages, key = { it.first.name }) { (page, name) -> SectionsSidebarRow(name, icon?.invoke(page), page == selected) { onSelect(page) } }
         }
     }
 }
 
 @Composable
-private fun SectionsSidebarRow(title: String, selected: Boolean, onClick: () -> Unit) {
+private fun SectionsSidebarRow(title: String, icon: ImageVector?, selected: Boolean, onClick: () -> Unit) {
     val colors = Nadi2Theme.colors
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    Box(
+    val ink = if (selected) colors.foreground else colors.mutedForeground
+    Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(Nadi2Radius.row))
@@ -391,10 +414,13 @@ private fun SectionsSidebarRow(title: String, selected: Boolean, onClick: () -> 
             .hoverable(interaction)
             .selectable(selected, interaction, indication = null, role = Role.Tab, onClick = onClick)
             .heightIn(min = Nadi2Layout.controlHeight)
-            .padding(horizontal = Nadi2Spacing.md),
-        contentAlignment = Alignment.CenterStart,
+            // An icon starts right under the panel's title.
+            .padding(start = if (icon != null) Nadi2Spacing.sm else Nadi2Spacing.md, end = Nadi2Spacing.md),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, color = if (selected) colors.foreground else colors.mutedForeground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (icon != null) Nadi2Icon(icon, 16.dp, ink)
+        Text(title, color = ink, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -422,6 +448,7 @@ private fun GeneralSettings(
     onChatChange: (ChatChoices) -> Unit,
     onSoundsChange: (Boolean) -> Unit,
     onOpenLinksChange: (Boolean) -> Unit,
+    onShortRepliesChange: (Boolean) -> Unit,
     onDensityChange: (ListDensity) -> Unit,
     onUnifiedInboxChange: (Boolean) -> Unit,
     onCustomStyle: () -> Unit,
@@ -452,8 +479,11 @@ private fun GeneralSettings(
         if (state.styleFailed) ErrorLine(stringResource(Res.string.settings_style_failed), Modifier.padding(top = Nadi2Spacing.sm))
     }
     InboxSettings(state, onUnifiedInboxChange)
-    ChatSwitches(state.chat, state.chatFailed || state.linksFailed, onChatChange, state.account.chat?.openLinks, onOpenLinksChange)
+    ChatSwitches(state, onChatChange, onOpenLinksChange, onShortRepliesChange)
+    OfflineSettings()
+    MeetingSettings()
     NotificationSettings(state, onSoundsChange)
+    LiveCardSettings()
     SecuritySection(account, accountState)
     account.access?.let { AccessSections(it) { account.data?.let { data -> ApiKeysSection(data) } } }
     DeleteSection(account, accountState)
@@ -515,13 +545,19 @@ internal fun PhoneGeneral(state: SettingsUiState, viewModel: SettingsViewModel) 
         SettingsSection(null) { row(haptics, trailing = SettingsTrailing.Switch(state.haptics, viewModel::setHaptics)) }
     }
     InboxSettings(state, viewModel::setUnifiedInbox)
-    ChatSwitches(state.chat, state.chatFailed || state.linksFailed, viewModel::setChat, state.account.chat?.openLinks, viewModel::setOpenLinks)
+    ChatSwitches(state, viewModel::setChat, viewModel::setOpenLinks, viewModel::setShortReplies)
+    OfflineSettings()
+    MeetingSettings()
     NotificationSettings(state, viewModel::setSounds)
+    LiveCardSettings()
 }
 
 /** The switches for how chats look and behave. */
 @Composable
-private fun ChatSwitches(chat: ChatChoices, failed: Boolean, onChange: (ChatChoices) -> Unit, openLinks: Boolean?, onOpenLinks: (Boolean) -> Unit) {
+private fun ChatSwitches(state: SettingsUiState, onChange: (ChatChoices) -> Unit, onOpenLinks: (Boolean) -> Unit, onShortReplies: (Boolean) -> Unit) {
+    val chat = state.chat
+    val openLinks = state.account.chat?.openLinks
+    val shortReplies = state.account.chat?.shortReplies
     val desktop = Nadi2Theme.isDesktop
     val enter = stringResource(Res.string.settings_chat_enter)
     val picker = stringResource(Res.string.settings_chat_model_picker)
@@ -530,6 +566,7 @@ private fun ChatSwitches(chat: ChatChoices, failed: Boolean, onChange: (ChatChoi
     val images = stringResource(Res.string.settings_chat_web_images)
     val links = stringResource(Res.string.settings_open_links)
     val linksDetail = stringResource(Res.string.settings_open_links_detail)
+    val short = stringResource(Res.string.settings_short_replies)
     Column {
         SettingsSection(stringResource(Res.string.settings_chat)) {
             row(enter, trailing = SettingsTrailing.Switch(chat.enterSends ?: desktop) { onChange(chat.copy(enterSends = it)) })
@@ -538,8 +575,9 @@ private fun ChatSwitches(chat: ChatChoices, failed: Boolean, onChange: (ChatChoi
             row(tools, trailing = SettingsTrailing.Switch(chat.toolActivity) { onChange(chat.copy(toolActivity = it)) })
             row(images, trailing = SettingsTrailing.Switch(chat.webImages) { onChange(chat.copy(webImages = it)) })
             if (openLinks != null) row(links, subtitle = linksDetail, trailing = SettingsTrailing.Switch(openLinks, onOpenLinks))
+            if (shortReplies != null) row(short, trailing = SettingsTrailing.Switch(shortReplies, onShortReplies))
         }
-        if (failed) SwitchFailed()
+        if (state.chatFailed || state.linksFailed) SwitchFailed()
     }
 }
 

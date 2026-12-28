@@ -140,4 +140,39 @@ class AiConsentTest {
         assertNull(uses("/thread/read"))
         assertNull(uses("/voice/prepare"))
     }
+
+    @Test
+    fun aPageAsksBeforeItsWordsReachABot() = runTest {
+        consent.shown(true)
+        for ((path, need) in listOf(
+            "/pages/p1/ask" to """{"uses":["model","memory"]}""",
+            "/pages/p1/routine-action/run" to """{"uses":["model","memory"],"routineId":"rt"}""",
+            "/page-reviews/p1/comments/c1/ask-revision" to """{"uses":["model"]}""",
+        )) {
+            sent.clear()
+            val sending = async { transport().post(path, "routineId" to "rt") }
+            runCurrent()
+            assertEquals(listOf("/ai-consent $need"), sent)
+            answer(false)
+            assertIs<Nadi2Result.Failure>(sending.await())
+            assertEquals(1, sent.size, "not sent without a yes")
+        }
+    }
+
+    @Test
+    fun aQuestionOnAPageIsNotStreamedWithoutAYes() = runTest {
+        consent.shown(true)
+        val asking = async { com.nadi2.client.data.pages.PagesApi(transport()).ask("p1", "How far?", "n") }
+        runCurrent()
+        answer(false)
+        assertNull(asking.await())
+        assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun whatOnlyThePersonSeesOfAPageAsksNothing() = runTest {
+        consent.shown(true)
+        for (path in listOf("/pages/p1/routine-action", "/pages/p1/source", "/pages/p1/visibility", "/page-reviews/p1/comments", "/page-reviews/p1/state")) assertIs<Nadi2Result.Success<*>>(transport().post(path))
+        assertTrue(sent.none { it.startsWith("/ai-consent") })
+    }
 }

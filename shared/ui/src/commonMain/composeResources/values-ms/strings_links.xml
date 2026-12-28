@@ -5,4 +5,5 @@
     <string name="link_always">Sentiasa buka %1$s</string>
     <string name="settings_open_links">Buka pautan tanpa bertanya</string>
     <string name="settings_open_links_detail">Pautan daripada bot boleh membawa ke tempat lain daripada yang ditunjukkan.</string>
+    <string name="settings_short_replies">Balasan pendek dalam chat baharu</string>
 </resources>

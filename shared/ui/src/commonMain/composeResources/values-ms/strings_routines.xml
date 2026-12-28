@@ -71,7 +71,7 @@
     <string name="routine_trigger_git_add">Peristiwa Git</string>
     <string name="routine_trigger_creator_only">Hanya pencipta bot boleh menambah ini.</string>
     <string name="routine_trigger_watch_note">Pemantauan perubahan disediakan dengan meminta %1$s dalam chat.</string>
-    <string name="routine_email_none">Bot ini belum ada alamat e-mel. Berikan satu dalam aplikasi web.</string>
+    <string name="routine_email_none">Bot ini belum ada alamat e-mel. Minta bot sediakan satu dalam chat.</string>
     <string name="routine_email_who">Siapa boleh memulakannya</string>
     <string name="routine_email_only_me">Saya sahaja</string>
     <string name="routine_email_domain">Sesiapa di @%1$s</string>

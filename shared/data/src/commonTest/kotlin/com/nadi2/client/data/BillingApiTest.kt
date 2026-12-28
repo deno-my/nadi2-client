@@ -14,6 +14,7 @@ import com.nadi2.client.data.billing.UsageModel
 import com.nadi2.client.data.billing.UsageRange
 import com.nadi2.client.data.onboarding.AllowanceUsage
 import com.nadi2.client.data.onboarding.Allowances
+import com.nadi2.client.data.onboarding.DatedCredit
 import com.nadi2.client.data.onboarding.PlanInterval
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -60,7 +61,7 @@ class BillingApiTest {
             "allowances":{"voice":null,"computer":{"leftUsd":1.1,"limitUsd":2},"endsAt":"2027-01-16T00:00:00.000Z","oneTime":true},
             "computerPricing":{"serverNow":"2026-12-23T00:00:00.000Z","promoEndsAt":null,"promoActive":$promo,"lastPromoDay":null,"sizes":{"s":{"listMicros":200000,"effectiveMicros":100000}}}}"""
         val plan = api(plan(promo = true)).resume().getOrNull()!!
-        assertEquals(5.0, plan.monthlyCredit?.totalUsd)
+        assertEquals(DatedCredit(3.4, Instant.parse("2027-01-16T00:00:00Z")), plan.monthlyCredit)
         assertEquals(Allowances(null, AllowanceUsage(1.1, 2.0), Instant.parse("2027-01-16T00:00:00Z"), oneTime = true), plan.allowances)
         assertEquals(0.1, plan.computerPricing?.smallestHourUsd)
         assertEquals(0.2, api(plan(promo = false)).resume().getOrNull()!!.computerPricing?.smallestHourUsd)

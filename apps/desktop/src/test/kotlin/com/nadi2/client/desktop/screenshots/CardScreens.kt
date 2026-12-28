@@ -38,6 +38,42 @@ private const val ANSWERED = """"status":"answered","answer":"""""
 
 internal fun said(text: String) = """{"kind":"text","text":${JsonPrimitive(text)}}"""
 
+/** A message that names another bot, and one that names two. */
+internal val TAGGED_BOT = CardScreen(
+    FakeBots.TRAVEL, "Plan a day in Penang, and use what @Researcher found about the ferries.",
+    listOf(said("The day starts at the jetty at eight. Lunch is in George Town, and the last ferry back is at nine.")),
+    status = null,
+    after = """"blocks":[${said("Good. @Writer and @Travel planner, make it an invitation for the family")}]""",
+)
+
+/** A long question with an option that wraps, then a permission with a command, both waiting. */
+internal val LONG_QUESTION = CardScreen(
+    FakeBots.TRAVEL, "Sort out the Penang weekend for the team.",
+    listOf(
+        said("Two things need you before I go on."),
+        """{"kind":"ask","text":"Book the Penang weekend for all 7 of us, in one go?","detail":${JsonPrimitive(
+            "The hotel holds the rooms until six this evening. Booking now pays the deposit only, and it can be cancelled free of charge until Thursday.\n\nWhat is in it:\n- Seven rooms for two nights, breakfast included\n- The ferry on Saturday morning, and the late one back on Sunday\n- A table by the jetty on Saturday evening, for seven at eight",
+        )},"actions":[""" +
+            """{"id":"a","label":"Book all of it now, and send everyone the plan with the times and the address (recommended)"},{"id":"b","label":"Book the rooms only"},{"id":"c","label":"Wait until everyone has answered"},{"id":"d","label":"Not now"}]}""",
+        """{"kind":"ask","text":"Run on your computer?","detailFormat":"code","detail":${JsonPrimitive("python3 plan.py --people 7 --nights 2 --out ~/Documents/penang-weekend.html")},"approvalEffectId":"e",$ACTIONS}""",
+    ),
+)
+
+/** What takes the most room in a chat: long messages, tools, a table, pictures, a chart, products, a page and a file. */
+internal val RICH_CHAT = CardScreen(
+    FakeBots.TRAVEL, "Compare the three hotels for the Penang weekend, for seven people and two nights, with breakfast, and tell me which one is the easiest to reach from the ferry when we come in late on Saturday evening.",
+    listOf(
+        """{"kind":"steps","durationMs":12040,"steps":[{"label":"Web search","count":1,"outcomes":{"succeeded":1}},{"label":"Web fetch","count":2,"outcomes":{"succeeded":2}},{"label":"Save page","count":1,"outcomes":{"succeeded":1}}]},""" +
+            said("All three have room for seven. The first is the easiest: it is a short walk from the jetty, the desk is open all night, and breakfast starts early enough for the first ferry back on Monday if you decide to stay longer."),
+        said("| Hotel | Price a night | Walk from the ferry | Breakfast | Rooms free | Desk open | Cancel free until |\n|---|---|---|---|---|---|---|\n| Areca Hotel | RM 320 | 6 minutes | Included | 9 | All night | Thursday |\n| Seven Terraces | RM 540 | 14 minutes | Included | 7 | Until 23:00 | Wednesday |\n| Straits House | RM 280 | 21 minutes | RM 25 each | 12 | Until 22:00 | Friday |"),
+        """{"kind":"image","artifactId":"art_1","name":"Esplanade.jpg","mimeType":"image/jpeg"},{"kind":"image","artifactId":"art_2","name":"Batu Ferringhi.jpg","mimeType":"image/jpeg"}""",
+        """{"kind":"chart","name":"Price a night in RM","spec":{"marks":[{"type":"barY","options":{"x":"hotel","y":"price"}}]},"data":[{"hotel":"Areca","price":320},{"hotel":"Terraces","price":540},{"hotel":"Straits","price":280}]}""",
+        """{"kind":"products","items":[{"title":"Areca Hotel","price":"RM 320"},{"title":"Seven Terraces","price":"RM 540"},{"title":"Straits House","price":"RM 280"},{"title":"Jetty Rooms","price":"RM 190"},{"title":"Garden Stay","price":"RM 210"}]}""",
+        """{"kind":"page","pageId":"page-penang","version":1,"title":"Penang weekend"},{"kind":"file","artifactId":"art_1","name":"hotel-notes.md","mimeType":"text/markdown","size":4096}""",
+        """{"kind":"ask","text":"Which hotel should I book?","detail":"2 nights from Saturday, for seven.","actions":[{"id":"a","label":"Areca Hotel, RM 320 a night"},{"id":"b","label":"Seven Terraces, RM 540 a night"}]}""",
+    ),
+)
+
 /** How a new account's first bot opens its chat. */
 internal val FIRST_QUESTION = CardScreen(
     FakeBots.NADI, null,
@@ -101,6 +137,55 @@ internal val WORK_CARDS = mapOf(
     ),
     "card-computer" to CardScreen(FakeBots.TRAVEL, "Move our booking to Sunday.", listOf("""$COMPUTER"Needs you"}"""), status = "waiting_takeover"),
     "card-computer-done" to CardScreen(FakeBots.TRAVEL, "Move our booking to Sunday.", listOf("""$COMPUTER"Done"}""", """$COMPUTER"Skipped"}""", said("The booking is now for Sunday.")), status = null),
+)
+
+private const val ASK = """{"kind":"ask","approvalEffectId":"e",$ACTIONS,"text":"""
+
+/** What a permission says beyond its question, and the small cards around a chat's messages. */
+internal val DETAIL_CARDS = linkedMapOf(
+    "card-command" to CardScreen(
+        FakeBots.NADI, "Clean up the old exports.",
+        listOf("""$ASK"Run on your computer?","detailFormat":"code","detail":"find ~/exports -mtime +30 -delete && ls ~/exports","commandPurpose":"Deletes exports older than 30 days, then lists what is left.","rulesCannotApprove":true,"uncovered":["find","ls"]}"""),
+    ),
+    "card-purchase" to CardScreen(
+        FakeBots.TRAVEL, "Buy the ferry tickets.",
+        listOf(
+            """$ASK"Allow this purchase on ferry.example?","anySite":true,"receipt":{"button":"Pay now","amount":"RM 98.00","amountSource":"button","total":"RM 105.00",""" +
+                """"items":[{"name":"Ferry, Saturday 9:00, 7 seats","amount":"RM 49.00"},{"name":"Ferry, Sunday 18:30, 7 seats","amount":"RM 49.00"}],"more":{"count":2,"atLeast":true}},""" +
+                """"outsideContent":{"reason":"The price was read on a page the bot opened."}}""",
+        ),
+    ),
+    "card-quote" to CardScreen(
+        FakeBots.NADI, "Make a short video of the jetties.",
+        listOf(
+            """$ASK"Allow Video Lab to make a video?","receipt":{"amountSource":"quote","quotedBy":"Video Lab","credits":1200,"items":[""" +
+                """{"name":"model","key":"model","amount":"Fast","cheapest":true},{"name":"length","key":"length","amount":"8 s"},{"name":"resolution","key":"resolution","amount":"1080p"}]}}""",
+        ),
+    ),
+    "card-routine-approval" to CardScreen(
+        FakeBots.NADI, null,
+        listOf("""$ASK"Allow Gmail send email?","detail":"To: team@example.com","unapprovedRoutine":{"approval":"outside","routines":[{"id":"r1","name":"Monday sales"}]}}"""),
+    ),
+    "card-instructions" to CardScreen(
+        FakeBots.NADI, "Always answer in short sentences.",
+        listOf(
+            """$ASK"Update instructions?","detailMarkdown":true,"detail":"Answer in short sentences. Give the result first, then the steps.",""" +
+                """"instructionUpdate":{"botId":"${FakeBots.NADI}","before":"Be helpful.","after":"Answer in short sentences. Give the result first, then the steps.","reason":"You asked for it"}}""",
+        ),
+    ),
+    "card-small" to CardScreen(
+        FakeBots.NADI, "Set yourself up.",
+        listOf(
+            """{"kind":"ask","text":"Instructions updated","instructionUpdate":{"botId":"${FakeBots.NADI}","before":"a","after":"b","reason":"","undoVersionId":"v1"}}""",
+            """{"kind":"routine_event","change":"created","name":"New orders","webhook":true,"needsApproval":true}""",
+            """{"kind":"channel_message","provider":"telegram","fromLabel":"Mei","text":"Is the plan ready?"}""",
+            """{"kind":"import_setup","items":[{"kind":"model","title":"DeepSeek V4","provider":"deepseek","providerName":"DeepSeek"},""" +
+                """{"kind":"mcp","serverId":"s1","name":"Trip docs","needs":[{"kind":"credentials","names":["Authorization"]}]},""" +
+                """{"kind":"routine","routineId":"r1","name":"Monday sales"},{"kind":"skill","name":"pdf","needs":[{"kind":"requires","names":["qpdf"]}]}]}""",
+        ),
+        status = null,
+        after = """"blocks":[{"kind":"point_source","app":"Safari","label":"Button","text":"Book now","pageTitle":"Areca Hotel"},{"kind":"text","text":"What does this one do?"}]""",
+    ),
 )
 
 /** A helper at work beside its bot's chat. */

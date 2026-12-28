@@ -8,12 +8,14 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.pages.PageCitation
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ComposerFiles
 import com.nadi2.client.data.thread.FileUploader
 import com.nadi2.client.data.thread.MentionApp
 import com.nadi2.client.data.thread.ReplyQuote
 import com.nadi2.client.data.thread.Skill
+import com.nadi2.client.data.thread.ThreadStores
 import com.nadi2.client.ui.quotes.CiteDraft
 import kotlinx.coroutines.CoroutineScope
 
@@ -28,11 +30,17 @@ class ChatDraft(val files: ComposerFiles? = null) {
     /** The whole message the next one answers. */
     var quote: ReplyQuote? by mutableStateOf(null)
 
+    /** What the message says of the page open beside the chat. */
+    val pages = mutableStateListOf<PageCitation>()
+
     /** The skills picked with `/`, sent before the text. */
     val skills = mutableStateListOf<Skill>()
 
     /** The apps picked with `@`; one whose name is deleted from the text is left out when it is sent. */
     val apps = mutableStateListOf<MentionApp>()
+
+    /** The bots picked with `@`, each with the place of its name in [text]. */
+    internal val bots = BotTags(text)
 
     /** The long text pasted last, until the text changes again. */
     internal var largePaste: LargePaste? by mutableStateOf(null)
@@ -42,6 +50,8 @@ class ChatDraft(val files: ComposerFiles? = null) {
         text.clearText()
         skills.clear()
         apps.clear()
+        bots.clear()
+        pages.clear()
         quote = null
         largePaste = null
     }
@@ -55,6 +65,9 @@ class ChatDraft(val files: ComposerFiles? = null) {
 class ChatDrafts(private val scope: CoroutineScope, private val uploader: (ChatRow) -> FileUploader) {
     private val drafts = HashMap<ChatKey, ChatDraft>()
     private val sides = HashMap<String, ChatDraft>()
+
+    /** The open chats, and those left with a message not sent yet. */
+    val stores = ThreadStores(scope)
 
     /** The server's limits for attached files. */
     var limits: AttachmentLimits = AttachmentLimits()

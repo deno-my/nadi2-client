@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -150,6 +151,8 @@ fun FormButton(
     tintMark: Boolean = true,
     /** A few quiet words at the end, such as "Last used". */
     note: String? = null,
+    /** What a screen reader says while it is [busy]. */
+    busyLabel: String? = null,
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
@@ -170,7 +173,8 @@ fun FormButton(
             .clip(shape)
             .background(if (primary) (if (active) colors.primaryHover else colors.primary) else if (active) colors.accent else colors.dialog)
             .then(if (primary) Modifier else Modifier.hairline(colors.input, shape))
-            .clickable(interaction, indication = null, enabled = enabled && !busy, role = Role.Button, onClick = onClick),
+            .clickable(interaction, indication = null, enabled = enabled && !busy, role = Role.Button, onClick = onClick)
+            .then(if (busy && busyLabel != null) Modifier.semantics { stateDescription = busyLabel; liveRegion = LiveRegionMode.Polite } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(if (desktop) 9.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {

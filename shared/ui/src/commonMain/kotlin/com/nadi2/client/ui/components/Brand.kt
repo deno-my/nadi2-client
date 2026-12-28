@@ -17,7 +17,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.PathNode
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.vector.toPath
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -53,23 +55,27 @@ private fun DrawScope.drawMark(side: Float, ring: Boolean) {
         translate(-10f, -10f) {
             drawPath(BrandPaths.tile, Nadi2Brand.tile)
             clipPath(BrandPaths.tile) {
-                drawPath(BrandPaths.loops, Color.White, style = Stroke(12f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(BrandPaths.loops, Color.White, style = Stroke(BrandLine.WEIGHT, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 drawPath(BrandPaths.tail, Color.White)
-                drawPath(BrandPaths.tail, Color.White, style = Stroke(0.8f, join = StrokeJoin.Round))
+                drawPath(BrandPaths.tail, Color.White, style = Stroke(BrandLine.TAIL_EDGE, join = StrokeJoin.Round))
             }
             if (ring) drawPath(BrandPaths.tile, Nadi2Brand.accent, style = Stroke(2.5f))
         }
     }
 }
 
-/** Taken from the brand's SVG files, in their units. */
-private object BrandPaths {
-    private fun path(d: String) = PathParser().parsePathString(d).toPath()
+/**
+ * The mark's line, the two loops and the pulse tail, from the brand's SVG files and in their units.
+ * It is data and not a drawn path, so it can be read before Compose has started. The loops are a line
+ * [WEIGHT] thick with round ends; the tail is a filled shape with an edge of [TAIL_EDGE].
+ */
+object BrandLine {
+    const val WEIGHT: Float = 12f
+    const val TAIL_EDGE: Float = 0.8f
 
-    val tile = Path().apply { addRoundRect(RoundRect(Rect(10f, 10f, 190f, 190f), CornerRadius(50f))) }
-    val loops = path("M26 130 L40 130 C58 130 80 114 80 92 C80 63 52 63 52 92 C52 114 74 130 88 130 L96 130 C114 130 136 114 136 92 C136 63 108 63 108 92 C108 114 130 130 " +
+    val loops: List<PathNode> = nodes("M26 130 L40 130 C58 130 80 114 80 92 C80 63 52 63 52 92 C52 114 74 130 88 130 L96 130 C114 130 136 114 136 92 C136 63 108 63 108 92 C108 114 130 130 " +
             "144 130")
-    val tail = path(
+    val tail: List<PathNode> = nodes(
         "M144.3 136.0 L145.0 135.9 L145.9 135.7 L146.7 135.4 L147.6 135.1 L148.3 134.7 L148.9 134.2 L149.5 133.7 L150.0 133.2 L150.5 132.7 L150.9 132.2 L151.3 " +
             "131.7 L151.7 131.2 L152.0 130.7 L152.3 130.2 L152.6 129.7 L152.8 129.2 L153.1 128.6 L153.3 128.1 L153.5 127.6 L153.7 127.1 L153.9 126.6 L154.1 126.0 " +
             "L154.3 125.5 L154.5 125.0 L154.7 124.4 L154.9 123.9 L155.0 123.4 L155.2 122.9 L155.4 122.3 L155.5 121.8 L155.7 121.3 L155.9 120.8 L156.0 120.3 L156.2 " +
@@ -103,6 +109,17 @@ private object BrandPaths {
             "L143.4 123.8 L143.2 124.1 L143.0 124.3 L142.9 124.5 L142.7 124.6 L142.6 124.7 L142.5 124.8 L142.4 124.8 L142.4 124.8 L142.4 124.8 L142.4 124.7 L142.6 " +
             "124.6 L142.7 124.4 L143.0 124.3 L143.3 124.2 L143.6 124.1 L143.7 124.0Z",
     )
+
+    private fun nodes(d: String) = PathParser().parsePathString(d).toNodes()
+}
+
+/** Taken from the brand's SVG files, in their units. */
+private object BrandPaths {
+    private fun path(d: String) = PathParser().parsePathString(d).toPath()
+
+    val tile = Path().apply { addRoundRect(RoundRect(Rect(10f, 10f, 190f, 190f), CornerRadius(50f))) }
+    val loops = BrandLine.loops.toPath()
+    val tail = BrandLine.tail.toPath()
     val name = path(
         "M72.3 0.0H53.1L22.0 -54.0H21.6Q21.8 -50.6 21.95 -47.2Q22.1 -43.8 22.25 -40.4Q22.4 -37.0 22.5 -33.6V0.0H9.0V-71.4H28.1L59.1 -17.9H59.4Q59.3 -21.2 59.2 " +
             "-24.5Q59.1 -27.8 58.95 -31.05Q58.8 -34.3 58.7 -37.6V-71.4H72.3Z M113 -55.6Q123.3 -55.6 128.7 -50.75Q134.1 -45.9 134.1 -36.4V0.0H123.6L120.7 " +

@@ -8,6 +8,8 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
+import com.nadi2.client.data.thread.BotTag
+import com.nadi2.client.ui.quotes.codeSpanAt
 
 private val SCHEMES = listOf("https://", "http://")
 private const val ENDS_ADDRESS = "<>\"`|"
@@ -42,12 +44,21 @@ internal fun webAddressEnd(text: String, start: Int): Int? {
 /** How a link looks in a message, in [color]. */
 internal fun linkStyles(color: Color): TextLinkStyles = TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline))
 
-/** [text] as it was written, with its web addresses as links in [color]. */
-internal fun withWebAddresses(text: String, color: Color): AnnotatedString = buildAnnotatedString {
+/** [text] as it was written, with its web addresses as links in [color] and the bots its [tags] name. */
+internal fun withWebAddresses(text: String, color: Color, tags: List<BotTag> = emptyList()): AnnotatedString = buildAnnotatedString {
     var i = 0
     while (i < text.length) {
         val end = if (text[i] == 'h' || text[i] == 'H') webAddressEnd(text, i) else null
-        if (end == null) append(text[i++])
+        val tag = if (text[i] == '@') tags.indexOfFirst { it.start == i } else -1
+        val code = if (tags.isEmpty()) null else codeSpanAt(text, i)
+        if (tag >= 0) {
+            appendNamedBot(tag, text.substring(i, tags[tag].end))
+            i = tags[tag].end
+        } else if (code != null) {
+            // A name in code is only text, but an address in it is still a link.
+            append(withWebAddresses(text.substring(i, code.end), color))
+            i = code.end
+        } else if (end == null) append(text[i++])
         else {
             val address = text.substring(i, end)
             withLink(LinkAnnotation.Url(address, linkStyles(color))) { append(address) }

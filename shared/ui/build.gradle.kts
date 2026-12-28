@@ -71,4 +71,10 @@ tasks.named<Test>("jvmTest") {
             exclude("**/build/**")
         },
     ).withPropertyName("brandSources").withPathSensitivity(PathSensitivity.RELATIVE)
+    // The tests keep chat files apart from the person's own app, and from an earlier run: the same ids come back in every one.
+    // Relative to the tests' working folder, this module's, so the task's inputs are the same in every checkout.
+    val files = "build/tmp/jvmTest-files"
+    systemProperty("nadi2.cacheDir", files)
+    val folder = workingDir.resolve(files)
+    doFirst { folder.deleteRecursively() }
 }

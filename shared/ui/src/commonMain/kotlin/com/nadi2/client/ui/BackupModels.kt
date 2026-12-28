@@ -39,6 +39,7 @@ import com.nadi2.client.data.bots.BotModels
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.bots.defaultThinking
+import com.nadi2.client.data.bots.nameOf
 import com.nadi2.client.data.bots.thinkingOptions
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
@@ -116,12 +117,12 @@ internal fun ModelSettingRow(catalog: ModelCatalog, main: BotModel?, known: Bool
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(stringResource(Res.string.bot_model), color = colors.foreground, style = Nadi2Theme.type.body)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val account = if (main == null) catalog.default?.accountId else catalog.accountIdOf(main)
-                if (known && account != null) AccountMark(account, catalog.accounts.firstOrNull { it.id == account }?.name ?: account, 14.dp)
+                val model = if (main == null) catalog.defaultChoice else catalog.choiceOf(main.provider, main.modelId)
+                if (known && model != null) ModelLogo(model, 14.dp)
                 Text(
                     when {
                         !known -> ""
-                        main == null -> (catalog.default?.name ?: catalog.defaultModel)?.let { stringResource(Res.string.bot_model_default_named, it) } ?: stringResource(Res.string.bot_model_default)
+                        main == null -> catalog.defaultName?.let { stringResource(Res.string.bot_model_default_named, it) } ?: stringResource(Res.string.bot_model_default)
                         else -> stringResource(Res.string.bot_model_in_account, catalog.accountNameOf(main), catalog.nameOf(main))
                     },
                     color = colors.mutedForeground,
@@ -135,9 +136,7 @@ internal fun ModelSettingRow(catalog: ModelCatalog, main: BotModel?, known: Bool
     }
 }
 
-internal fun ModelCatalog.nameOf(model: BotModel): String = find(model.provider, model.modelId)?.name ?: model.modelId
-
-private fun ModelCatalog.accountIdOf(model: BotModel): String = find(model.provider, model.modelId)?.accountId ?: model.provider
+internal fun ModelCatalog.nameOf(model: BotModel): String = nameOf(model.provider, model.modelId)
 
 private fun ModelCatalog.accountNameOf(model: BotModel): String =
     accountOf(model.provider, model.modelId)?.name ?: ModelChoice(model.provider, model.modelId, model.modelId, recommended = false).providerName
@@ -248,7 +247,7 @@ private fun BackupRow(index: Int, model: BotModel, catalog: ModelCatalog, last: 
         horizontalArrangement = Arrangement.spacedBy(if (desktop) 9.dp else 10.dp),
     ) {
         Text("${index + 1}", Modifier.width(10.dp), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
-        AccountMark(catalog.accountIdOf(model), catalog.accountNameOf(model), if (desktop) 18.dp else 22.dp)
+        ModelLogo(catalog.choiceOf(model.provider, model.modelId), if (desktop) 18.dp else 22.dp)
         Column(Modifier.weight(1f)) {
             Text(name, color = colors.foreground, style = (if (desktop) sized(13, 18) else sized(16, 21)).copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (level != null) {

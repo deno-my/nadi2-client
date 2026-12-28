@@ -65,8 +65,32 @@ interface SpacesApi {
     /** Ends every link nobody has used yet. */
     suspend fun cancelInvites(spaceId: String): Nadi2Result<Unit>
 
+    /** Takes someone out of the space. Their bots, chats and routines in it stay. */
+    suspend fun removeMember(spaceId: String, userId: String): Nadi2Result<Unit>
+
+    /** Leaves a space of someone else's, and answers the space to open next. */
+    suspend fun leave(spaceId: String): Nadi2Result<String>
+
+    /** Whether everyone who joins the organization joins this space too. [name] is what the person was asked about. */
+    suspend fun setEnrollment(spaceId: String, name: String, on: Boolean): Nadi2Result<Unit>
+
+    /** The rules every bot in the space follows. */
+    suspend fun policy(spaceId: String): Nadi2Result<SpacePolicy>
+
+    /** Saves all of the rules, as [policy] has them. */
+    suspend fun savePolicy(spaceId: String, policy: SpacePolicy): Nadi2Result<SpacePolicy>
+
+    /** The size the space's computers start at. */
+    suspend fun computerSize(spaceId: String): Nadi2Result<SpaceComputerSize>
+
+    /** Null follows the account again. */
+    suspend fun setComputerSize(spaceId: String, size: String?): Nadi2Result<Unit>
+
     companion object {
         const val OWN_VAULT = "credentials"
+        const val OWN_MODELS = "models"
+        const val OWN_APPROVALS = "confirmations"
+        const val OWN_VOICE = "voice"
     }
 }
 
@@ -112,6 +136,33 @@ class AppApiSpaces(private val transportIn: (spaceId: String?) -> AppApiTranspor
         post(spaceId, "/invites", buildJsonObject { if (email != null) put("email", email.trim()) }, SpaceInvite.serializer())
 
     override suspend fun cancelInvites(spaceId: String) = post(spaceId, "/invites/cancel", JsonObject(emptyMap()))
+
+    override suspend fun removeMember(spaceId: String, userId: String) = post(spaceId, "/members/${userId.encodeURLPathPart()}/remove", JsonObject(emptyMap()))
+
+    override suspend fun leave(spaceId: String) = post(spaceId, "/leave", JsonObject(emptyMap()), Removed.serializer()).map { it.activeSpaceId }
+
+    override suspend fun setEnrollment(spaceId: String, name: String, on: Boolean) = post(
+        spaceId, "/enrollment",
+        buildJsonObject {
+            put("spaceName", name)
+            put("enabled", on)
+        },
+    )
+
+    override suspend fun policy(spaceId: String) = transportIn(spaceId).get("/space-policy", emptyList(), SpacePolicy.serializer())
+
+    override suspend fun savePolicy(spaceId: String, policy: SpacePolicy) =
+        transportIn(spaceId).send("POST", "/space-policy", emptyList(), policy.toSave(), JsonObject.serializer(), SpacePolicy.serializer())
+
+    override suspend fun computerSize(spaceId: String) = transportIn(spaceId).get("/computer-size", listOf("scope" to "space"), SpaceComputerSize.serializer())
+
+    override suspend fun setComputerSize(spaceId: String, size: String?): Nadi2Result<Unit> {
+        val body = buildJsonObject {
+            put("scope", "space")
+            put("size", size)
+        }
+        return transportIn(spaceId).send("POST", "/computer-size", emptyList(), body, JsonObject.serializer(), JsonElement.serializer()).map { }
+    }
 
     private suspend fun post(spaceId: String, path: String, body: JsonObject): Nadi2Result<Unit> = post(spaceId, path, body, JsonElement.serializer()).map { }
 

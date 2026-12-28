@@ -55,6 +55,23 @@ The Compose desktop plugin has no separate debug bundle id, so `apps/desktop/bui
 
 - The paid plans on iPhone are the App Store subscriptions `com.nadi2.app.sub.monthly` and `com.nadi2.app.sub.yearly`. The app shows the price the store gives.
 
+### The programs in Contents/Helpers
+
+The Mac app holds a second program, `Contents/Helpers/nadi2-computer-helper`, built from `shared/computer/helper`. So every `createDistributable` and `package*` on a Mac needs [Rust](https://rustup.rs) 1.95 or later, for the kind of Mac the JDK is for.
+
+Two more are built from `shared/computer/mac` and need Swift, from Xcode or its Command Line Tools: `nadi2-mac-apps` reaches the Mac's own apps for bots, and `nadi2-speech` its speech recognition for dictation.
+
+The packager signs only the Java runtime and the app. The build then signs each program with the same certificate and the hardened runtime, and signs the app again, as its signature covers them. The computer helper gets no entitlements; the other two get those in `apps/desktop/helpers`. macOS asks in the app's name, so the app has the same ones in `entitlements.plist`, and the reasons it shows are `macReasons` in `apps/desktop/build.gradle.kts`, in English and Malay. The English ones are also in each program's `Info.plist`: change both. A build without a certificate does the same with a signature that names nobody. Before a release is notarized, check that all name the same team:
+
+```sh
+codesign --verify --strict --deep "Nadi Bot.app"
+for program in nadi2-computer-helper nadi2-mac-apps nadi2-speech; do
+  codesign -dvv "Nadi Bot.app/Contents/Helpers/$program" 2>&1 | grep -E "Authority|Team|flags"
+done
+```
+
+macOS gives Screen Recording and Accessibility to the app, by its signature. An app signed by another team, or not at all, asks for them again. The licences of the helper's crates are in `Contents/Resources/computer-helper-notices.txt`, written by the build.
+
 ### Mac updates
 
 There are two release lines, each with a feed of its own: Stable is the Mac app before this one, and Beta is this app. This app reads only a Beta feed. It refuses the Stable addresses, a feed that names another line, and an app without `NadiReleaseLine` = `beta` in its Info.plist, as both apps have the same bundle ID.
@@ -82,6 +99,22 @@ shasum -a 512 Nadi-Bot-2.0.1-arm64.zip && stat -f %z Nadi-Bot-2.0.1-arm64.zip
 ```
 
 Upload the zip first and `beta-mac.json` last. The version has to match `CFBundleShortVersionString`, and only plain versions such as 2.0.1 are offered. The app installs an update only when macOS confirms the running app's own designated requirement for it, so it has to be signed by the same team. `arch` is `arm64` or `x64`.
+
+### iPhone extensions
+
+The iPhone app has three extensions, each with an App ID and a provisioning profile of its own:
+
+| Target | App ID | For |
+| --- | --- | --- |
+| `Nadi2Notifications` | `com.nadi2.app.notifications` | A bot's picture on a notification |
+| `Nadi2Widgets` | `com.nadi2.app.widgets` | Widgets and Live Activities |
+| `Nadi2Share` | `com.nadi2.app.expo-sharing-extension` | Sharing to a chat from another app |
+
+The app, `Nadi2Widgets` and `Nadi2Share` share the App Group `group.com.nadi2.app`, so their App IDs need the App Groups capability with that group. These are the identifiers of the app before this one, so an update takes the place of the old extensions. A Debug build uses `com.nadi2.app.dev` in all of them, also in the group.
+
+The names inside them are kept too, so a widget someone placed and the server's pushes still find what they name: the widget kind `HomeBots` with its intent `HomeBotsIntent`, and the Live Activity types `WorkActivityAttributes` and `VoiceMessageAttributes`. The server pushes to the topic `<bundle ID>.push-type.liveactivity`, and changes to `WorkActivityAttributes` need a change on the server.
+
+The app keeps the `audio` background mode for a message spoken to Siri: iOS would otherwise stop the recording, and the sending after it, while another app is in front.
 
 ### Notifications
 

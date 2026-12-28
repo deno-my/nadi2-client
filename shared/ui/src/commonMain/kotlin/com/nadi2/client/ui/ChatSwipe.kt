@@ -45,15 +45,16 @@ import kotlinx.coroutines.launch
 /*
  * The two sideways swipes of a phone's chat. To the right, one message follows the finger and a
  * reply arrow shows beside it; let go past the threshold, it is quoted. To the left, all messages
- * move together and show their times. The web app has the first, with the same distances.
+ * move together and show their times. The web app has the first, with the same distances, and a
+ * Mac has it for two fingers on the trackpad, see [TrackpadSwipe].
  */
 
 /** How far a finger goes before letting go replies. Near the right edge it takes less. */
-private val REPLY_DISTANCE = 56.dp
+internal val REPLY_DISTANCE = 56.dp
 private val REPLY_DISTANCE_MIN = 24.dp
 
 /** How far the message can be pulled, slower and slower past the threshold. */
-private val REPLY_MAX = 84.dp
+internal val REPLY_MAX = 84.dp
 
 /** The left edge belongs to going back, see [PhonePages]. */
 private val EDGE = 32.dp
@@ -222,10 +223,10 @@ internal val LocalRowSwipe = compositionLocalOf<RowSwipe?> { null }
 
 /** A message that moves with [swipe], with its [time] coming in from the right. */
 @Composable
-internal fun SwipedRow(swipe: ChatSwipe?, key: String, time: () -> String?, content: @Composable () -> Unit) {
+internal fun SwipedRow(swipe: ChatSwipe?, key: String, time: () -> String?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     if (swipe == null) return content()
     val row = remember(swipe, key) { RowSwipe(swipe, key) }
-    Box(Modifier.fillMaxWidth()) {
+    Box(modifier.fillMaxWidth()) {
         Box(Modifier.graphicsLayer { translationX = row.shift }) {
             CompositionLocalProvider(LocalRowSwipe provides row, content = content)
         }

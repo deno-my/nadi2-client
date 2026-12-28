@@ -102,6 +102,8 @@ class MenuItem(
     /** Deletes something for good: in red. */
     val destructive: Boolean = false,
     val children: List<MenuItem> = emptyList(),
+    /** Said under the [children], such as what they cost. */
+    val note: String? = null,
     val onClick: () -> Unit = {},
 )
 
@@ -120,6 +122,8 @@ class MenuRequest(
     val openAt: MenuItem? = null,
     /** Names what the menu is open for, so it can be marked meanwhile. */
     val key: Any? = null,
+    /** On a computer, room for longer choices. */
+    val roomy: Boolean = false,
 )
 
 /** Holds the menu that is open, if any. [MenuLayer] draws it. */
@@ -143,6 +147,9 @@ internal const val MENU_LAYER_TAG = "menu-layer"
 internal const val SUBMENU_TAG = "submenu"
 
 private val MENU_WIDTH = 188.dp
+
+/** The width of a [MenuRequest.roomy] menu and its submenu. */
+private val ROOMY_WIDTH = 232.dp
 private val SUBMENU_WIDTH = 178.dp
 private val TOUCH_MENU_WIDTH = 262.dp
 
@@ -314,7 +321,7 @@ private fun PointerMenu(request: MenuRequest, origin: Offset, keys: MenuKeys, cl
     val submenuTop = keys.opened?.let { submenuTops[it] } ?: 0f
     Layout(
         content = {
-            Column(Modifier.width(MENU_WIDTH).testTag(MENU_TAG).keepsMenuOpen().menuSurface()) {
+            Column(Modifier.width(if (request.roomy) ROOMY_WIDTH else MENU_WIDTH).testTag(MENU_TAG).keepsMenuOpen().menuSurface()) {
                 request.items.forEachIndexed { i, item ->
                     if (item.startsGroup) MenuLine()
                     MenuChoice(
@@ -332,7 +339,7 @@ private fun PointerMenu(request: MenuRequest, origin: Offset, keys: MenuKeys, cl
                 }
             }
             if (opened != null) {
-                Column(Modifier.width(SUBMENU_WIDTH).testTag(SUBMENU_TAG).keepsMenuOpen().menuSurface().verticalScroll(rememberScrollState())) {
+                Column(Modifier.width(if (request.roomy) ROOMY_WIDTH else SUBMENU_WIDTH).testTag(SUBMENU_TAG).keepsMenuOpen().menuSurface().verticalScroll(rememberScrollState())) {
                     opened.children.forEachIndexed { i, item ->
                         if (item.startsGroup) MenuLine()
                         MenuChoice(
@@ -343,6 +350,7 @@ private fun PointerMenu(request: MenuRequest, origin: Offset, keys: MenuKeys, cl
                             item.onClick()
                         }
                     }
+                    opened.note?.let { MenuNote(it) }
                 }
             }
         },
@@ -366,6 +374,14 @@ private fun PointerMenu(request: MenuRequest, origin: Offset, keys: MenuKeys, cl
             }
         }
     }
+}
+
+/** Words under a menu's choices. */
+@Composable
+private fun MenuNote(text: String) {
+    val desktop = Nadi2Theme.isDesktop
+    if (desktop) MenuLine() else HorizontalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.border)
+    Text(text, Modifier.padding(horizontal = if (desktop) 6.dp else 16.dp, vertical = if (desktop) 4.dp else 10.dp), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption)
 }
 
 @Composable
@@ -410,6 +426,7 @@ private fun TouchMenu(request: MenuRequest, origin: Offset, close: () -> Unit) {
                         }
                     }
                 }
+                open?.note?.let { MenuNote(it) }
             }
         },
     ) { measurables, constraints ->

@@ -25,7 +25,8 @@ class FakeAccount(
     var firstBotFails: Boolean = false,
     /** Its plan as `GET /billing/plan` answers it, which also gives it credit and a history of it; null for one without any. */
     var planWithCredit: String? = null,
-    private val balance: Double = 18.4,
+    /** What is left of all its credit, when that is not what the plan's sources add up to. */
+    private val balance: Double? = null,
     /** The person's picture, as a `data:` address. */
     var image: String? = null,
     /** It is in two organizations, whose chats it reads together. */
@@ -57,7 +58,7 @@ class FakeAccount(
         "/api/app/auth/code" -> ok("""{"ok":true}""")
         "/api/app/auth/sign-in/code" -> if (body.text("code") == "000000") Answer(400, """{"code":"INVALID_OTP","status":400,"message":"Invalid OTP"}""") else signedIn()
         "/api/app/auth/sign-in/apple", "/api/app/auth/sign-in/google" -> signedIn()
-        "/api/auth/request-password-reset", "/api/auth/send-verification-email" -> ok("""{"status":true}""")
+        "/api/auth/request-password-reset", "/api/auth/send-verification-email", "/api/auth/verify-email" -> ok("""{"status":true}""")
         "/api/app/onboarding/survey" -> {
             needsSurvey = false
             ok("""{"ok":true}""")
@@ -86,7 +87,7 @@ class FakeAccount(
         "/api/app/trusted-sites" -> ok("""["docs.example.com","maps.example.com"]""")
         "/api/app/mcp-clients" -> ok("""[{"id":"m1","label":"Claude Code"}]""")
         "/api/app/bots/avatar-designer" -> ok("""{"available":true,"canCreateDesigner":true}""")
-        "/api/app/billing/status" -> planWithCredit?.let { ok(FakeCredit.balance(balance)) }
+        "/api/app/billing/status" -> planWithCredit?.let { ok(FakeCredit.balance(balance ?: FakeCredit.leftOf(it))) }
         "/api/app/usage/credit" -> planWithCredit?.let { ok(FakeCredit.PAGE) }
         "/api/app/usage/credit/calls" -> ok(FakeCredit.CALLS)
         "/api/app/usage" -> planWithCredit?.let { ok(FakeCredit.USAGE) }
@@ -124,7 +125,7 @@ class FakeAccount(
     private fun planJson() = planWithCredit ?:
         """{"access":${plan != "none"},"state":"$plan","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":$needsModel,"storePurchasesEnabled":true}"""
 
-    private fun meJson() = """{"userId":"u1","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","image":${image?.let { "\"$it\"" }},"spaceId":"personal","chatPreferences":{"notificationSounds":true,"unifiedInbox":$unifiedInbox,"openLinksWithoutPrompt":false},
+    private fun meJson() = """{"userId":"u1","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","image":${image?.let { "\"$it\"" }},"spaceId":"personal","chatPreferences":{"notificationSounds":true,"unifiedInbox":$unifiedInbox,"openLinksWithoutPrompt":false,"shortReplies":true},
         "needsModel":$needsModel,"needsSignupSurvey":$needsSurvey,"modelCreditsEnabled":$credits,"timezone":${timeZone?.let { "\"$it\"" }},
         "ticketBoardEnabled":false,"canChooseHostComputer":false,"sandboxProvider":"none",
         "avatarStyle":"organic","billingEnabled":$billing,"defaultProvider":"anthropic","defaultModel":"claude-sonnet-5-5"}"""

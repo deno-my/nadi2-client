@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_select">Pilih</string>
+    <string name="files_select_cancel">Batal</string>
+    <string name="files_selected">%1$d dipilih</string>
+    <string name="files_select_all">Pilih semua yang ditunjukkan</string>
+    <string name="files_select_none">Nyahpilih semua</string>
+    <string name="files_select_delete">Padam</string>
+    <string name="files_select_read_only">%1$s, baca sahaja</string>
+    <string name="files_select_too_many">Anda boleh memadam sehingga %1$d fail setiap kali.</string>
+    <string name="files_select_kept">Fail baca sahaja disimpan.</string>
+    <plurals name="files_delete_title">
+        <item quantity="one">Padam %1$d fail?</item>
+        <item quantity="other">Padam %1$d fail?</item>
+    </plurals>
+    <plurals name="files_delete_text">
+        <item quantity="one">Semua versinya dipadam. Anda tidak boleh membuat asal.</item>
+        <item quantity="other">Semua versinya dipadam. Anda tidak boleh membuat asal.</item>
+    </plurals>
+</resources>

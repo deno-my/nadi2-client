@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A Space's rules, its people and the settings of its own. Malay is in values-ms. -->
+<resources>
+    <string name="space_member_remove">Remove from Space</string>
+    <string name="space_member_remove_title">Remove %1$s?</string>
+    <string name="space_member_remove_text">They lose access to this Space. Their bots, chats and routines in it stay.</string>
+    <string name="space_member_remove_confirm">Remove</string>
+    <string name="space_leave">Leave Space</string>
+    <string name="space_leave_title">Leave %1$s?</string>
+    <string name="space_leave_text">You lose access to its bots and chats. To come back you need a new invitation.</string>
+    <string name="space_leave_confirm">Leave</string>
+    <string name="space_everyone">Add everyone in the organization</string>
+    <string name="space_everyone_on_title">Share %1$s with %2$s?</string>
+    <string name="space_everyone_on_text">Active organization members and future joiners, except guests, will get access to all shared content in this Space, including existing chats and the Team Computer. Use a dedicated Space. Private chats stay private.</string>
+    <string name="space_everyone_on_confirm">Share Space</string>
+    <string name="space_everyone_off_title">Stop adding new members to %1$s?</string>
+    <string name="space_everyone_off_text">Everyone already in this Space keeps access. Remove people individually to revoke access.</string>
+    <string name="space_everyone_off_confirm">Stop adding</string>
+    <string name="rules_title">Rules for this Space</string>
+    <string name="rules_same_model">Same model for every bot</string>
+    <string name="rules_choose_model">Model for every bot</string>
+    <string name="rules_create_bots">Members can create bots</string>
+    <string name="rules_limit_tools">Limit tools</string>
+    <string name="rules_all_tools">Every tool is allowed</string>
+    <plurals name="rules_tools_off">
+        <item quantity="one">%1$d tool is off for every bot here</item>
+        <item quantity="other">%1$d tools are off for every bot here</item>
+    </plurals>
+    <string name="rules_tools_new_off">Only the tools of today are allowed</string>
+    <string name="rules_limit_footer">While this is on, bots here can use only the tools that are on below. An app you connect yourself is turned on too.</string>
+    <string name="rules_apps">Apps</string>
+    <string name="rules_servers">MCP servers</string>
+    <string name="rules_abilities">Plugins</string>
+    <string name="rules_search">Search tools</string>
+    <string name="rules_no_match">No tool matches</string>
+    <string name="own_settings_footer">A Space uses your account's settings until you customize one.</string>
+    <string name="own_settings_own">Own settings</string>
+    <string name="own_models">Models</string>
+    <string name="own_approvals">Approvals</string>
+    <string name="own_voice">Voice</string>
+    <string name="own_computer_size">Computer size</string>
+    <string name="own_size_standard">Standard</string>
+    <string name="own_size_large">Large</string>
+    <string name="own_size_xlarge">Extra large</string>
+    <string name="own_size_as_yours">Same as yours</string>
+    <string name="own_size_next">Applies on next start.</string>
+</resources>

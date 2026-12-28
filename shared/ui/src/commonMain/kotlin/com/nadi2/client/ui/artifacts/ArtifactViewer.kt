@@ -64,12 +64,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.artifacts.TableText
 import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactVersion
 import com.nadi2.client.data.artifacts.ArtifactsState
 import com.nadi2.client.data.artifacts.ArtifactsStore
 import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.data.thread.SpaceFiles
 import com.nadi2.client.ui.MarkdownContent
 import com.nadi2.client.ui.RetryLine
 import com.nadi2.client.ui.Spinner
@@ -81,13 +84,18 @@ import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.files.FileActions
+import com.nadi2.client.ui.files.FileTableWithNote
 import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.LocalImageViewerHost
 import com.nadi2.client.ui.files.ViewerImage
 import com.nadi2.client.ui.files.ViewerRequest
 import com.nadi2.client.ui.files.rememberFileActions
+import com.nadi2.client.ui.files.rememberTableWidths
+import com.nadi2.client.ui.files.rowsText
 import com.nadi2.client.ui.files.safeFileName
 import com.nadi2.client.ui.files.saveNotice
+import com.nadi2.client.ui.files.tableTabs
+import com.nadi2.client.ui.files.width
 import com.nadi2.client.ui.formatSize
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.pages.pageWebAvailable
@@ -108,6 +116,8 @@ import com.nadi2.client.ui.resources.artifact_versions
 import com.nadi2.client.ui.resources.artifact_versions_text
 import com.nadi2.client.ui.resources.common_close
 import com.nadi2.client.ui.resources.files_open_failed
+import com.nadi2.client.ui.resources.files_select_kept
+import com.nadi2.client.ui.resources.table_unreadable
 import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -126,8 +136,8 @@ sealed interface FileLoad {
 
     data object Failed : FileLoad
 
-    /** Read to [path]; [name] is what to open, save or share it under. */
-    class Ready(val path: String, val name: String, val text: String?) : FileLoad
+    /** Read to [path]; [name] is what to open, save or share it under. [table] is a CSV or TSV that can be shown as one. */
+    class Ready(val path: String, val name: String, val text: String?, val table: TableText? = null) : FileLoad
 }
 
 /** The newest version of a file, as its list row describes it. */
@@ -135,7 +145,7 @@ fun Artifact.newest(): ArtifactVersion = ArtifactVersion(openId, botId, groupId,
 
 /** One open file: its versions, newest first, the one picked, and that one read to this device. */
 @Stable
-class ArtifactView(val artifact: Artifact) {
+class ArtifactView(val artifact: Artifact, internal val source: SpaceFiles) {
     var versions: List<ArtifactVersion> by mutableStateOf(listOf(artifact.newest()))
     var picked: ArtifactVersion by mutableStateOf(artifact.newest())
     var file: FileLoad by mutableStateOf(FileLoad.Loading)
@@ -163,10 +173,10 @@ class ArtifactView(val artifact: Artifact) {
 /** Files larger than this are not shown as words; they open in another app. */
 private const val TEXT_MAX_BYTES = 2L * 1024 * 1024
 
-/** The file [artifact], read without a chat: its newest version first ([Artifact.openId]), its versions when there are more. */
+/** The file [artifact], read as [store] lists it: its newest version first ([Artifact.openId]), its versions when there are more. */
 @Composable
 fun rememberArtifactView(artifact: Artifact, store: ArtifactsStore): ArtifactView {
-    val view = remember(artifact.id, artifact.openId) { ArtifactView(artifact) }
+    val view = remember(artifact.id, artifact.openId) { ArtifactView(artifact, SpaceFiles(store.api)) }
     val files = LocalChatFiles.current
     LaunchedEffect(view) {
         if (artifact.versionCount <= 1) return@LaunchedEffect
@@ -183,16 +193,28 @@ fun rememberArtifactView(artifact: Artifact, store: ArtifactsStore): ArtifactVie
             view.file = FileLoad.Failed
             return@LaunchedEffect
         }
-        view.file = when (val result = files.path(version.id, null)) {
-            is Nadi2Result.Failure -> FileLoad.Failed
+        view.file = when (val result = files.path(version.id, view.source)) {
+            is Nadi2Result.Failure -> {
+                println("Nadi Bot: a file could not be loaded: ${loadFailure(result.error)}")
+                FileLoad.Failed
+            }
             is Nadi2Result.Success -> {
                 val words = artifactKind(version.mimeType, version.name).let { it == ArtifactKind.MARKDOWN || it == ArtifactKind.TEXT || it == ArtifactKind.HTML }
                 val text = if (words && version.size <= TEXT_MAX_BYTES) withContext(Dispatchers.Default) { files.cache.read(result.value)?.decodeToString() } else null
-                FileLoad.Ready(result.value, files.openName(result.value, version.name, version.mimeType), text)
+                val table = if (artifactKind(version.mimeType, version.name) == ArtifactKind.TABLE) files.table(result.value, tableTabs(version.name, version.mimeType) == true) else null
+                FileLoad.Ready(result.value, files.openName(result.value, version.name, version.mimeType), text, table)
             }
         }
     }
     return view
+}
+
+/** Why a file did not load, for the log: the kind of error with the server's status and code, never its words, which may name the file. */
+internal fun loadFailure(error: Nadi2Error): String = when (error) {
+    is Nadi2Error.Http -> listOfNotNull("HTTP ${error.status}", error.code?.filter { it.isLetterOrDigit() || it == '_' }?.take(40)).joinToString(" ")
+    is Nadi2Error.Unauthorized -> "HTTP 401"
+    is Nadi2Error.Network -> "no answer from the server"
+    is Nadi2Error.Unexpected -> "not read or not stored"
 }
 
 /** What can be done with the open version: share, save, open in another app and copy its words. */
@@ -205,7 +227,7 @@ class ArtifactCommands internal constructor(
 ) {
     val ready: Boolean get() = view.file is FileLoad.Ready
     val canShare: Boolean get() = actions.canShare
-    val canCopy: Boolean get() = view.kind.copies && (view.file as? FileLoad.Ready)?.text != null
+    val canCopy: Boolean get() = view.kind.copies && words() != null
 
     fun share(anchor: Rect?) {
         val path = view.path ?: return
@@ -225,10 +247,12 @@ class ArtifactCommands internal constructor(
     }
 
     fun copy() {
-        val text = (view.file as? FileLoad.Ready)?.text ?: return
-        copyText(text)
+        copyText(words() ?: return)
         notice { getString(Res.string.artifact_copied) }
     }
+
+    /** The words of the file, or the rows of a table as a spreadsheet takes them. */
+    private fun words(): String? = (view.file as? FileLoad.Ready)?.let { it.table?.rowsText() ?: it.text }
 }
 
 @Suppress("DEPRECATION") // LocalClipboardManager needs no platform ClipEntry; the text clipboard works on every target.
@@ -243,7 +267,7 @@ fun rememberArtifactCommands(view: ArtifactView, onNotice: (String) -> Unit): Ar
 }
 
 /**
- * The open version as the app shows it: markdown and text with the chat's renderer, HTML in the
+ * The open version as the app shows it: markdown and text with the chat's renderer, a CSV or TSV as a table, HTML in the
  * locked web view, pictures and videos with the chat's viewers. A PDF opens in QuickLook on a
  * phone (once, as the viewer opens) and in the system's app on a computer; any other file says
  * there is no preview, with Open in… and Save.
@@ -257,12 +281,13 @@ fun ArtifactBody(view: ArtifactView, commands: ArtifactCommands, modifier: Modif
             FileLoad.Failed -> RetryLine(stringResource(Res.string.artifact_load_failed), view::retry)
             is FileLoad.Ready -> when (view.kind) {
                 ArtifactKind.MARKDOWN, ArtifactKind.TEXT -> if (file.text == null) NoPreview(view, commands) else WordsBody(file.text, view.kind == ArtifactKind.MARKDOWN)
+                ArtifactKind.TABLE -> if (file.table == null) NoPreview(view, commands, stringResource(Res.string.table_unreadable)) else TableBody(file.table)
                 ArtifactKind.HTML -> if (file.text != null && pageWebAvailable) HtmlPreview(file.text) else NoPreview(view, commands)
                 ArtifactKind.IMAGE -> PictureBody(view)
                 ArtifactKind.VIDEO -> VideoBody(view)
                 ArtifactKind.PDF -> {
                     if (!desktop) LaunchedEffect(file.path) { commands.openElsewhere() }
-                    NoPreview(view, commands, explain = false)
+                    NoPreview(view, commands, why = null)
                 }
                 ArtifactKind.OTHER -> NoPreview(view, commands)
             }
@@ -288,11 +313,20 @@ private fun WordsBody(text: String, markdown: Boolean) {
 }
 
 @Composable
+private fun TableBody(table: TableText) {
+    val desktop = Nadi2Theme.isDesktop
+    val widths = rememberTableWidths(table)
+    Column(Modifier.widthIn(max = maxOf(widths.width(), 480.dp) + (if (desktop) 64.dp else 32.dp)).fillMaxSize().padding(horizontal = if (desktop) 32.dp else 16.dp, vertical = if (desktop) 24.dp else 16.dp).navigationBarsPadding()) {
+        FileTableWithNote(table, widths)
+    }
+}
+
+@Composable
 private fun PictureBody(view: ArtifactView) {
     val files = LocalChatFiles.current
     val viewer = LocalImageViewerHost.current
     val id = view.picked.id
-    val picture by produceState<ImageBitmap?>(files?.cachedImage(id), id) { if (value == null) value = files?.image(id, null) }
+    val picture by produceState<ImageBitmap?>(files?.cachedImage(id), id) { if (value == null) value = files?.image(id, view.source) }
     val image = picture
     Box(Modifier.fillMaxSize().padding(Nadi2Spacing.xl), contentAlignment = Alignment.Center) {
         if (image == null) {
@@ -300,7 +334,7 @@ private fun PictureBody(view: ArtifactView) {
         } else {
             Image(
                 image, view.picked.name,
-                Modifier.fillMaxSize().clickable(role = Role.Image) { viewer?.open(ViewerRequest(listOf(ViewerImage(id, view.picked.name)), 0, null)) },
+                Modifier.fillMaxSize().clickable(role = Role.Image) { viewer?.open(ViewerRequest(listOf(ViewerImage(id, view.picked.name)), 0, view.source)) },
                 contentScale = ContentScale.Fit,
             )
         }
@@ -312,8 +346,8 @@ private fun VideoBody(view: ArtifactView) {
     val files = LocalChatFiles.current
     val videos = LocalVideoHost.current
     val version = view.picked
-    val poster by produceState(files?.cachedPoster(version.id), version.id) { if (value == null) value = files?.poster(version.id, version.name, version.mimeType, null) }
-    val play = { videos?.open(MessagePart.File(version.id, version.name, version.mimeType, version.size), null) }
+    val poster by produceState(files?.cachedPoster(version.id), version.id) { if (value == null) value = files?.poster(version.id, version.name, version.mimeType, view.source) }
+    val play = { videos?.open(MessagePart.File(version.id, version.name, version.mimeType, version.size), view.source) }
     Box(Modifier.fillMaxSize().padding(Nadi2Spacing.xl), contentAlignment = Alignment.Center) {
         Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black).clickable(role = Role.Button) { play() }, contentAlignment = Alignment.Center) {
             poster?.let { Image(it.image, null, Modifier.widthIn(max = 720.dp), contentScale = ContentScale.Fit) } ?: Spacer(Modifier.size(320.dp, 180.dp))
@@ -324,29 +358,32 @@ private fun VideoBody(view: ArtifactView) {
     }
 }
 
-/** A file the app does not show: its icon, name and size, and Open in… with Save beside it. */
+/** A file the app does not show: its icon, name and size, [why] there is nothing to see, and Open in… with Save beside it. */
 @Composable
-internal fun NoPreview(view: ArtifactView, commands: ArtifactCommands, explain: Boolean = true) {
+internal fun NoPreview(view: ArtifactView, commands: ArtifactCommands, why: String? = stringResource(Res.string.artifact_no_preview)) {
+    val desktop = Nadi2Theme.isDesktop
+    NoPreview(
+        view.kind.icon(), view.picked.name, view.picked.size, why, commands::openElsewhere, commands::save, commands.ready,
+        Modifier.padding(horizontal = if (desktop) 40.dp else 30.dp).padding(top = if (desktop) 160.dp else 150.dp),
+    )
+}
+
+/** The same for any file. */
+@Composable
+internal fun NoPreview(icon: ImageVector, name: String, size: Long, why: String?, onOpen: () -> Unit, onSave: () -> Unit, ready: Boolean, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
-    val version = view.picked
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = if (desktop) 40.dp else 30.dp).padding(top = if (desktop) 160.dp else 150.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        KindTile(view.kind.icon(), if (desktop) 56.dp else 64.dp)
-        Text(version.name, color = colors.foreground, style = (if (desktop) Nadi2Theme.type.cardTitle else Nadi2Theme.type.headline).copy(fontWeight = FontWeight.SemiBold), textAlign = TextAlign.Center)
-        if (version.size > 0) Text(formatSize(version.size), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
-        if (explain) {
-            Text(stringResource(Res.string.artifact_no_preview), Modifier.widthIn(max = 300.dp), color = colors.mutedForeground, style = Nadi2Theme.type.secondary, textAlign = TextAlign.Center)
-        }
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        KindTile(icon, if (desktop) 56.dp else 64.dp)
+        Text(name, color = colors.foreground, style = (if (desktop) Nadi2Theme.type.cardTitle else Nadi2Theme.type.headline).copy(fontWeight = FontWeight.SemiBold), textAlign = TextAlign.Center)
+        if (size > 0) Text(formatSize(size), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+        if (why != null) Text(why, Modifier.widthIn(max = 300.dp), color = colors.mutedForeground, style = Nadi2Theme.type.secondary, textAlign = TextAlign.Center)
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-            val size = if (desktop) ButtonSize.SMALL else ButtonSize.DEFAULT
-            Nadi2Button(stringResource(Res.string.artifact_open_in), commands::openElsewhere, size = size, icon = Nadi2Icons.ArrowUpRight, enabled = commands.ready)
+            val buttons = if (desktop) ButtonSize.SMALL else ButtonSize.DEFAULT
+            Nadi2Button(stringResource(Res.string.artifact_open_in), onOpen, size = buttons, icon = Nadi2Icons.ArrowUpRight, enabled = ready)
             Nadi2Button(
-                stringResource(if (desktop) Res.string.artifact_download else Res.string.artifact_save_to_files), commands::save,
-                variant = ButtonVariant.SECONDARY, size = size, icon = Nadi2Icons.Download, enabled = commands.ready,
+                stringResource(if (desktop) Res.string.artifact_download else Res.string.artifact_save_to_files), onSave,
+                variant = ButtonVariant.SECONDARY, size = buttons, icon = Nadi2Icons.Download, enabled = ready,
             )
         }
     }
@@ -363,7 +400,11 @@ internal fun KindTile(icon: ImageVector, size: Dp) {
 /** What the last change that did not work says: the server's words, or why a delete was refused. */
 @Composable
 internal fun ArtifactsState.noticeText(): String? =
-    notice ?: if (removeRefused) stringResource(Res.string.artifact_delete_refused) else null
+    notice ?: when {
+        removeRefused -> stringResource(Res.string.artifact_delete_refused)
+        someKept -> stringResource(Res.string.files_select_kept)
+        else -> null
+    }
 
 /** `Delete "Penang day plan"?`: every version goes, for good. */
 @Composable

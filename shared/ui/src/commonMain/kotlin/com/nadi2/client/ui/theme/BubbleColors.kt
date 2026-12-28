@@ -12,15 +12,26 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** A bubble's fill and the colour of the text on it. */
-data class BubbleColors(val background: Color, val foreground: Color)
+data class BubbleColors(
+    val background: Color,
+    val foreground: Color,
+    /** Behind selected words and the words Find found. It moves [background] away from [foreground], so they stay readable; null keeps the theme's. */
+    val highlight: Color? = null,
+)
 
-/** How much contrast white text needs on a bot-coloured bubble: enough, while staying close to the avatar. */
-const val BUBBLE_TEXT_CONTRAST: Double = 3.0
+/** The contrast of white text on a bot-coloured bubble. */
+const val BUBBLE_TEXT_CONTRAST: Double = 4.5
+
+/** A bot colour on which white has less contrast than this keeps its shade and takes [DarkInk]; deepening it for white would leave the avatar's colour. */
+private const val WHITE_TEXT_FROM = 3.5
+
+/** Near-black words on a bright fill, the same in both themes. */
+val DarkInk: Color = Nadi2Brand.nameInk
 
 /**
- * Your own bubble. In a bot's chat it wears that bot's colour under white text, deepened (in
- * OKLCH, so it keeps its hue) only as far as 3:1 contrast, the same rule the other Nadi2 apps
- * follow. In a group chat, or for a bot with no usable colour, it is the neutral [Nadi2Colors.chatUser].
+ * Your own bubble. In a bot's chat it wears that bot's colour, as its avatar does. A bright colour
+ * stays as it is under near-black text. Any other has white text, and is deepened (in OKLCH, so it
+ * keeps its hue) only as far as 4.5:1 contrast. In a group chat, or for a bot with no usable colour, it is the neutral [Nadi2Colors.chatUser].
  */
 fun userBubbleColors(colors: Nadi2Colors, botColor: String?, group: Boolean): BubbleColors {
     val neutral = BubbleColors(colors.chatUser, colors.chatUserForeground)
@@ -28,7 +39,14 @@ fun userBubbleColors(colors: Nadi2Colors, botColor: String?, group: Boolean): Bu
     if (isBotPhoto(botColor)) return neutral
     val body = botLook(botColor, id = "").color
     if (contrastRatio(body, Color.White) < 1.2) return neutral // A white bot keeps the neutral bubble.
-    return BubbleColors(deepenForWhiteText(body), Color.White)
+    if (contrastRatio(body, Color.White) < WHITE_TEXT_FROM) return BubbleColors(body, DarkInk, Color.White.copy(alpha = 0.4f))
+    return BubbleColors(deepenForWhiteText(body), Color.White, Color.Black.copy(alpha = 0.3f))
+}
+
+/** Words on [fill], a colour that is the same in both themes: white where it reads (4.5:1), or else whichever of white and [DarkInk] reads better. */
+fun inkOn(fill: Color): Color {
+    val white = contrastRatio(fill, Color.White)
+    return if (white >= SMALL_TEXT_CONTRAST || white >= contrastRatio(fill, DarkInk)) Color.White else DarkInk
 }
 
 /**
@@ -47,7 +65,7 @@ fun softBotColor(color: Color): Color {
 private const val SOFT_DARKER = 0.0725
 private const val SOFT_STRENGTH = 0.83
 
-/** Darkens [color] in OKLCH, a step of 0.01 lightness at a time, until white text reaches 3:1. */
+/** Darkens [color] in OKLCH, a step of 0.01 lightness at a time, until white text reaches [BUBBLE_TEXT_CONTRAST]. */
 fun deepenForWhiteText(color: Color): Color {
     var current = color.opaqueRgb()
     val (lightness, chroma, hue) = toOklch(current)
@@ -58,6 +76,26 @@ fun deepenForWhiteText(color: Color): Color {
     }
     return current
 }
+
+/**
+ * [color] as small text on [surface]: itself where it stands out enough (4.5:1), or a step of 0.01 in
+ * OKLCH lightness at a time darker, or lighter on a dark surface, until it does. [fallback] is the
+ * surface's own text colour, for one that never does.
+ */
+fun readableOn(color: Color, surface: Color, fallback: Color): Color {
+    var current = color.opaqueRgb()
+    val (lightness, chroma, hue) = toOklch(current)
+    val step = if (relativeLuminance(surface) > relativeLuminance(fallback)) -0.01 else 0.01
+    var l = lightness
+    while (contrastRatio(current, surface) < SMALL_TEXT_CONTRAST) {
+        l += step
+        if (l <= 0 || l >= 1) return fallback
+        current = fromOklch(l, chroma, hue)
+    }
+    return current
+}
+
+private const val SMALL_TEXT_CONTRAST = 4.5
 
 /** WCAG contrast ratio between two opaque colours. */
 fun contrastRatio(a: Color, b: Color): Double {

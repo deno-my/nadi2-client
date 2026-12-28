@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mac_apps_allow_detail">Meliputi terminal, fail, skrin dan aplikasi Mac ini sekali gus.</string>
+    <string name="mac_apps_warning">Bot boleh menggunakan Kalendar, Peringatan, Nota, Kenalan, Mail dan lokasi anda. Anda akan ditanya setiap kali.</string>
+    <string name="mac_apps_messages">Benarkan bot menggunakan Mesej</string>
+    <string name="mac_apps_messages_detail">Bot boleh membaca mesej anda dan menghantar mesej baharu. Anda akan ditanya setiap kali.</string>
+    <string name="mac_apps_full_disk">Akses Cakera Penuh</string>
+    <string name="mac_apps_full_disk_detail">Membolehkan bot membaca Mesej. Anda mungkin perlu membuka semula Nadi Bot selepas membenarkannya.</string>
+    <string name="mac_apps_share_calendars">Kongsi nama kalendar?</string>
+    <string name="mac_apps_read_events">Baca acara kalendar?</string>
+    <string name="mac_apps_add_event">Tambah acara kalendar?</string>
+    <string name="mac_apps_share_lists">Kongsi nama senarai peringatan?</string>
+    <string name="mac_apps_read_reminders">Baca peringatan?</string>
+    <string name="mac_apps_add_reminder">Tambah peringatan?</string>
+    <string name="mac_apps_complete_reminder">Selesaikan peringatan?</string>
+    <string name="mac_apps_search_notes">Cari nota?</string>
+    <string name="mac_apps_read_note">Baca nota?</string>
+    <string name="mac_apps_add_note">Tambah nota?</string>
+    <string name="mac_apps_search_contacts">Cari kenalan?</string>
+    <string name="mac_apps_search_mail">Cari dalam Mail?</string>
+    <string name="mac_apps_read_mail">Baca e-mel?</string>
+    <string name="mac_apps_draft_mail">Cipta draf e-mel?</string>
+    <string name="mac_apps_share_location">Kongsi lokasi anda?</string>
+    <string name="mac_apps_read_messages">Baca mesej anda?</string>
+    <string name="mac_apps_send_message">Hantar mesej ini?</string>
+    <string name="mac_apps_allow">Benarkan</string>
+    <string name="mac_apps_add">Tambah</string>
+    <string name="mac_apps_complete">Selesaikan</string>
+    <string name="mac_apps_create">Cipta</string>
+    <string name="mac_apps_share">Kongsi</string>
+    <string name="mac_apps_send">Hantar</string>
+    <string name="mac_apps_continue">Teruskan</string>
+    <string name="mac_apps_asks">Diminta oleh %1$s</string>
+    <string name="mac_apps_search_for">“%1$s”</string>
+    <string name="mac_apps_from_to">%1$s hingga %2$s</string>
+    <string name="mac_apps_all_day">Sepanjang hari</string>
+    <string name="mac_apps_times">%1$d kali</string>
+    <plurals name="mac_apps_every_days">
+        <item quantity="one">Berulang setiap hari</item>
+        <item quantity="other">Berulang setiap %1$d hari</item>
+    </plurals>
+    <plurals name="mac_apps_every_weeks">
+        <item quantity="one">Berulang setiap minggu</item>
+        <item quantity="other">Berulang setiap %1$d minggu</item>
+    </plurals>
+    <string name="mac_apps_inbox">Peti Masuk</string>
+    <string name="mac_apps_sent">Dihantar</string>
+    <string name="mac_apps_from">Daripada: %1$s</string>
+    <string name="mac_apps_to">Kepada: %1$s</string>
+    <string name="mac_apps_cc">Sk: %1$s</string>
+    <string name="mac_apps_draft_opens">Draf dibuka dalam Mail. Tiada apa-apa dihantar sehingga anda menghantarnya di situ.</string>
+    <string name="mac_apps_all_chats">Semua perbualan</string>
+    <plurals name="mac_apps_newest">
+        <item quantity="one">Mesej terbaharu sahaja</item>
+        <item quantity="other">Sehingga %1$d mesej terbaharu</item>
+    </plurals>
+    <string name="dictate_speech_refused">Benarkan Pengecaman Pertuturan untuk taip dengan suara.</string>
+</resources>

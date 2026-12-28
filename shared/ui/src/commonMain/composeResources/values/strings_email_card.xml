@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The card that asks before an email goes to new addresses. Malay is in values-ms. -->
+<resources>
+    <string name="email_card_title">Send email?</string>
+    <string name="email_card_to">To</string>
+    <string name="email_card_cc">Cc</string>
+    <string name="email_card_new">New</string>
+    <string name="email_card_allow">Allow recipients for this bot</string>
+    <string name="email_card_more">Show more</string>
+    <string name="email_card_less">Show less</string>
+</resources>

@@ -31,6 +31,7 @@ import java.awt.Dimension
 import java.awt.Frame
 import java.awt.GraphicsEnvironment
 import java.awt.Rectangle
+import java.awt.Taskbar
 import java.awt.Toolkit
 import java.awt.desktop.AppReopenedListener
 import java.awt.event.AWTEventListener
@@ -55,6 +56,9 @@ class MainWindow(private val preferences: LocalPreferences, private val commands
 
     /** Ends the app; set once there is one. */
     var onQuit: () -> Unit = {}
+
+    /** Whether quitting has to wait for the person, who is asked in the window; what it is given then quits. */
+    var asksBeforeQuit: (quit: () -> Unit) -> Boolean = { false }
 
     private val zoom = WindowZoom(preferences)
     private var scale by mutableStateOf(zoom.scale)
@@ -125,8 +129,13 @@ class MainWindow(private val preferences: LocalPreferences, private val commands
             commands.send(AppCommand.Settings)
         }
         if (desktop.isSupported(Desktop.Action.APP_QUIT_HANDLER)) desktop.setQuitHandler { _, response ->
-            save()
-            response.performQuit()
+            if (asksBeforeQuit(::end)) {
+                show()
+                response.cancelQuit()
+            } else {
+                save()
+                response.performQuit()
+            }
         }
     }
 
@@ -150,6 +159,29 @@ class MainWindow(private val preferences: LocalPreferences, private val commands
                 it.toFront()
             }
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.APP_REQUEST_FOREGROUND)) Desktop.getDesktop().requestForeground(true)
+        }
+    }
+
+    /**
+     * Has the person see a question that came by itself: a hidden or minimised window is shown, one behind other
+     * apps bounces the Dock icon once. The keyboard stays with the app the person types in.
+     */
+    fun attend() = SwingUtilities.invokeLater {
+        when (attentionFor(shown, state.isMinimized, active.value)) {
+            Attention.SHOW -> {
+                frame?.isAutoRequestFocus = false
+                shown = true
+                state.isMinimized = false
+                // Once the window is there again, as it takes the keyboard only when asked to.
+                SwingUtilities.invokeLater {
+                    frame?.let { if (it.extendedState and Frame.ICONIFIED != 0) it.extendedState = it.extendedState and Frame.ICONIFIED.inv() }
+                    SwingUtilities.invokeLater { frame?.isAutoRequestFocus = true }
+                }
+            }
+            Attention.BOUNCE -> runCatching {
+                Taskbar.getTaskbar().takeIf { it.isSupported(Taskbar.Feature.USER_ATTENTION) }?.requestUserAttention(true, false)
+            }
+            Attention.NONE -> Unit
         }
     }
 
@@ -184,6 +216,10 @@ class MainWindow(private val preferences: LocalPreferences, private val commands
     }
 
     override fun quit() {
+        if (asksBeforeQuit(::end)) show() else end()
+    }
+
+    private fun end() {
         save()
         onQuit()
     }
@@ -194,4 +230,14 @@ class MainWindow(private val preferences: LocalPreferences, private val commands
         const val SIDE_BACK = 4
         const val SIDE_FORWARD = 5
     }
+}
+
+/** What a question that came by itself asks of the window. */
+internal enum class Attention { SHOW, BOUNCE, NONE }
+
+/** Nothing while the window is in front, so that nothing moves under the person's hands. */
+internal fun attentionFor(shown: Boolean, minimized: Boolean, inFront: Boolean): Attention = when {
+    !shown || minimized -> Attention.SHOW
+    !inFront -> Attention.BOUNCE
+    else -> Attention.NONE
 }

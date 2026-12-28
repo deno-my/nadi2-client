@@ -220,4 +220,29 @@
     <string name="bot_apps_none">Belum ada apl yang disambungkan. Sambungkan satu dan %1$s boleh menggunakannya.</string>
 
     <string name="card_use_in_bot">Guna dalam %1$s</string>
+    <string name="apps_more_tab">Apl lain</string>
+    <string name="apps_intro_short">Sambungkan apl yang digunakan oleh bot anda. Anda log masuk di halaman apl itu sendiri.</string>
+    <string name="tag_app">Apl</string>
+    <string name="tag_channel">Saluran</string>
+    <string name="more_available_to">Tersedia kepada</string>
+    <string name="more_just_me">Saya sahaja</string>
+    <string name="more_pending">Sambungan ke %1$s masih belum selesai. Anda boleh tutup ini dan semak lagi nanti.</string>
+    <string name="more_chat_from">Chat daripada %1$s</string>
+    <string name="more_tools">Alat</string>
+    <string name="channel_line">Hantar mesej kepada bot anda daripada %1$s</string>
+    <string name="channel_bot">Bot</string>
+    <string name="channel_open">Buka %1$s</string>
+    <string name="channel_qr">Kod QR untuk membuka %1$s</string>
+    <string name="channel_code_start">Ketik Start dalam masa 10 minit, atau hantar %1$s kepada %2$s.</string>
+    <string name="channel_code_scan">Imbas atau buka %1$s untuk menghantar %2$s kepada %3$s dalam masa 10 minit.</string>
+    <string name="channel_code_address">Hantar %1$s kepada %2$s daripada %3$s dalam masa 10 minit.</string>
+    <string name="channel_code_send">Hantar %1$s daripada %2$s dalam masa 10 minit.</string>
+    <string name="channel_shared">Semua orang dalam Space bot ini boleh membaca chat yang diterimanya daripada %1$s.</string>
+    <string name="channel_unlink">Nyahpaut</string>
+    <string name="channel_link_dms">Pautkan DM</string>
+    <string name="channel_add_workspace">Tambah workspace</string>
+    <string name="channel_no_bots">Setiap bot anda sudah mempunyai apl chat. Nyahpaut satu dahulu.</string>
+    <string name="channel_install_elsewhere">Untuk menambah workspace %1$s, buka App Connect di Mac atau di web.</string>
+    <string name="channel_install_browser">Selesaikan penambahan workspace %1$s di sana. Halaman ini dikemas kini apabila anda selesai.</string>
+    <string name="channel_disconnect_text">Bot anda berhenti menjawab dalam workspace ini. Perbualan yang dibawanya kekal dalam Nadi Bot.</string>
 </resources>

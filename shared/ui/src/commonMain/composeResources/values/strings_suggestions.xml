@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="suggestions_title">Suggestions</string>
+    <string name="suggestions_review">What this bot would like to remember for everyone in the Space.</string>
+    <string name="suggestions_waiting">Waiting for a person who may approve them.</string>
+    <string name="suggestions_mine">From your chat</string>
+    <string name="suggestions_approve">Approve</string>
+    <string name="suggestions_edit">Edit</string>
+    <string name="suggestions_decline">Decline</string>
+    <string name="suggestions_cancel">Cancel</string>
+    <string name="suggestions_text">Suggested memory</string>
+    <string name="suggestions_failed">Could not save</string>
+</resources>

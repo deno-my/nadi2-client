@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="suggestions_title">Cadangan</string>
+    <string name="suggestions_review">Perkara yang bot ini mahu ingat untuk semua orang dalam Ruang.</string>
+    <string name="suggestions_waiting">Menunggu orang yang boleh meluluskannya.</string>
+    <string name="suggestions_mine">Daripada chat anda</string>
+    <string name="suggestions_approve">Luluskan</string>
+    <string name="suggestions_edit">Edit</string>
+    <string name="suggestions_decline">Tolak</string>
+    <string name="suggestions_cancel">Batal</string>
+    <string name="suggestions_text">Cadangan memori</string>
+    <string name="suggestions_failed">Tidak dapat disimpan</string>
+</resources>

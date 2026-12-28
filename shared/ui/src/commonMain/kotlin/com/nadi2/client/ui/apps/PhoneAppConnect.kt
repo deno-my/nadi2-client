@@ -45,7 +45,9 @@ import com.nadi2.client.data.apps.AccountStatus
 import com.nadi2.client.data.apps.AppAccount
 import com.nadi2.client.data.apps.AppMark
 import com.nadi2.client.data.apps.AppsState
-import com.nadi2.client.data.apps.CatalogApp
+import com.nadi2.client.data.apps.ChatChannelsState
+import com.nadi2.client.data.apps.MoreAppList
+import com.nadi2.client.data.apps.MoreAppsState
 import com.nadi2.client.data.apps.mark
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.ui.Spinner
@@ -54,8 +56,6 @@ import com.nadi2.client.ui.components.EmptyState
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.SearchField
-import com.nadi2.client.ui.components.Segment
-import com.nadi2.client.ui.components.SegmentedControl
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
@@ -64,6 +64,7 @@ import com.nadi2.client.ui.resources.account_status_not_working
 import com.nadi2.client.ui.resources.apps_count
 import com.nadi2.client.ui.resources.apps_load_failed
 import com.nadi2.client.ui.resources.apps_load_failed_text
+import com.nadi2.client.ui.resources.apps_more_tab
 import com.nadi2.client.ui.resources.apps_search
 import com.nadi2.client.ui.resources.apps_search_in
 import com.nadi2.client.ui.resources.apps_see_all
@@ -100,6 +101,9 @@ fun PhoneAppConnectPage(model: AppsViewModel, bots: List<ChatRow>, onBack: () ->
     val search = remember { TextFieldState() }
     var query by remember { mutableStateOf("") }
     LaunchedEffect(search) { snapshotFlow { search.text.toString() }.drop(1).collect { query = it } }
+    SearchesMoreApps(model, query)
+    val more by model.more.state.collectAsState()
+    val channels by model.channels.state.collectAsState()
     Box(Modifier.fillMaxSize().background(colors.background)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(
@@ -121,21 +125,24 @@ fun PhoneAppConnectPage(model: AppsViewModel, bots: List<ChatRow>, onBack: () ->
                     !state.ready -> Spinner()
                     tab == AppsTab.SKILLS -> PhoneSkills(model, query)
                     query.isNotBlank() -> {
-                        val apps = state.catalog!!.apps.matching(query)
-                        if (apps.isEmpty()) {
+                        val rows = catalogCards(model, state, channels, null, query)
+                        val found = more.found
+                        if (rows.isEmpty() && found?.empty != false) {
                             NoMatch(query, Modifier.align(Alignment.TopCenter).padding(top = 60.dp, start = 24.dp, end = 24.dp))
                         } else {
+                            val title = stringResource(Res.string.apps_more_tab)
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp)) {
-                                appRows("search", null, null, apps, state, model)
+                                entryRows("search", null, null, rows)
+                                if (found != null && !found.empty) moreRows(model, more, found, title)
                             }
                         }
                     }
                     tab == AppsTab.CONNECTED -> PhoneConnected(model, state, bots, onBrowse = { model.showTab(AppsTab.ALL) })
-                    else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)) {
-                        val catalog = state.catalog!!
-                        catalog.categories.forEach { category ->
-                            val apps = catalog.apps.filter { it.category == category.id }
-                            if (apps.isNotEmpty()) appRows(category.id, category.name, apps.size, apps.take(4), state, model) { model.showCategory(category.id) }
+                    tab == AppsTab.MORE && more.offered -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp)) { moreRows(model, more, more.all, null) }
+                    else -> {
+                        val sections = state.catalog!!.categories.map { it to catalogCards(model, state, channels, it.id) }.filter { (_, rows) -> rows.isNotEmpty() }
+                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)) {
+                            sections.forEach { (category, rows) -> entryRows(category.id, category.name, rows.size, rows.take(4)) { model.showCategory(category.id) } }
                         }
                     }
                 }
@@ -156,8 +163,9 @@ fun PhoneAppCategoryPage(model: AppsViewModel, categoryId: String, onBack: () ->
     val search = remember { TextFieldState() }
     var query by remember { mutableStateOf("") }
     LaunchedEffect(search) { snapshotFlow { search.text.toString() }.drop(1).collect { query = it } }
-    val all = state.catalog?.apps.orEmpty().filter { it.category == categoryId }
-    val apps = all.matching(query)
+    val channels by model.channels.state.collectAsState()
+    val all = catalogCards(model, state, channels, categoryId)
+    val apps = if (query.isBlank()) all else catalogCards(model, state, channels, categoryId, query)
     Column(Modifier.fillMaxSize().background(colors.background)) {
         TopBar(leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp) })
         Row(Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
@@ -171,7 +179,7 @@ fun PhoneAppCategoryPage(model: AppsViewModel, categoryId: String, onBack: () ->
                 NoMatch(query, Modifier.align(Alignment.TopCenter).padding(top = 60.dp, start = 24.dp, end = 24.dp))
             } else {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp)) {
-                    appRows(categoryId, null, null, apps, state, model)
+                    entryRows(categoryId, null, null, apps)
                 }
             }
         }
@@ -181,6 +189,11 @@ fun PhoneAppCategoryPage(model: AppsViewModel, categoryId: String, onBack: () ->
 /** One app on a phone: back to App Connect, then [AppPageBody] with its key form in a sheet. */
 @Composable
 fun PhoneAppPage(model: AppsViewModel, key: String, bots: List<ChatRow>, onBack: () -> Unit) {
+    val more by model.more.state.collectAsState()
+    val channels by model.channels.state.collectAsState()
+    val moreApp = more.subject(key)
+    val channel = channels.subject(key)
+    val beyond = key.startsWith(AppsViewModel.MORE_PREFIX) || key.startsWith(AppsViewModel.CHANNEL_PREFIX)
     val colors = Nadi2Theme.colors
     val uri = LocalUriHandler.current
     val state by model.state.collectAsState()
@@ -189,7 +202,7 @@ fun PhoneAppPage(model: AppsViewModel, key: String, bots: List<ChatRow>, onBack:
     val skills by model.skills.state.collectAsState()
     val skill = skills.library?.subject(key)
     // A custom server's page closes once it is disconnected.
-    LaunchedEffect(subject == null, state.ready) { if (subject == null && state.ready && !key.isSkillKey) onBack() }
+    LaunchedEffect(subject == null, state.ready) { if (subject == null && state.ready && !beyond && !key.isSkillKey) onBack() }
     Box(Modifier.fillMaxSize().background(colors.background)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(
@@ -201,7 +214,12 @@ fun PhoneAppPage(model: AppsViewModel, key: String, bots: List<ChatRow>, onBack:
                     }
                 },
             )
-            if (skill != null) {
+            if (moreApp != null || channel != null) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Nadi2Spacing.lg).padding(top = 12.dp, bottom = 40.dp)) {
+                    if (moreApp != null) MoreAppBody(model, moreApp, header = true)
+                    if (channel != null) ChannelBody(model, channel, onOpenUrl = { runCatching { uri.openUri(it) } }, header = true)
+                }
+            } else if (skill != null) {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Nadi2Spacing.lg).padding(top = 12.dp, bottom = 40.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -244,13 +262,11 @@ private fun PhoneLoadFailed(model: AppsViewModel, modifier: Modifier) {
 }
 
 /** A group of app rows under a small label with its count and See all. */
-private fun LazyListScope.appRows(
+private fun LazyListScope.entryRows(
     id: String,
     label: String?,
     count: Int?,
-    apps: List<CatalogApp>,
-    state: AppsState,
-    model: AppsViewModel,
+    rows: List<ConnectEntry>,
     onSeeAll: (() -> Unit)? = null,
 ) {
     if (label != null) {
@@ -270,12 +286,17 @@ private fun LazyListScope.appRows(
             }
         }
     }
-    val last = apps.lastIndex
-    itemsIndexed(apps, key = { _, app -> "$id ${app.id}" }) { index, app ->
-        GroupedRow(index, last) {
-            AppRow(app.name, app.line, app.logo, app.id, state.mark(app.id)) { model.open(app.id) }
+    itemsIndexed(rows, key = { _, row -> "$id ${row.key}" }) { index, row ->
+        GroupedRow(index, rows.lastIndex) {
+            AppRow(row.name, row.line, row.logo, row.appId, row.mark, tag = row.tag, onClick = row.open)
         }
     }
+}
+
+/** The apps beyond the catalog read so far, under [title] and their number, and the next ones near the end. */
+private fun LazyListScope.moreRows(model: AppsViewModel, more: MoreAppsState, list: MoreAppList, title: String?) {
+    entryRows("more", title, list.total, list.apps.map { moreEntry(model, more, it) })
+    item(key = "next") { NextApps(model, list) }
 }
 
 @Composable
@@ -293,11 +314,11 @@ private fun GroupedRow(index: Int, last: Int, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun AppRow(name: String, line: String, logo: String?, appId: String?, mark: AppMark, custom: Boolean = false, lineColor: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) =
-    ConnectRow(name, line, mark, lineColor, onClick) { AppLogo(name, logo, 40.dp, appId = appId, custom = custom) }
+private fun AppRow(name: String, line: String?, logo: String?, appId: String?, mark: AppMark, custom: Boolean = false, lineColor: androidx.compose.ui.graphics.Color? = null, tag: ConnectTag? = null, onClick: () -> Unit) =
+    ConnectRow(name, line, mark, lineColor, onClick, tag) { AppLogo(name, logo, 40.dp, appId = appId, custom = custom) }
 
 @Composable
-private fun ConnectRow(name: String, line: String, mark: AppMark, lineColor: androidx.compose.ui.graphics.Color? = null, onClick: (() -> Unit)?, tile: @Composable () -> Unit) {
+private fun ConnectRow(name: String, line: String?, mark: AppMark, lineColor: androidx.compose.ui.graphics.Color? = null, onClick: (() -> Unit)?, tag: ConnectTag? = null, tile: @Composable () -> Unit) {
     val colors = Nadi2Theme.colors
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).markWords(mark).heightIn(min = 64.dp).padding(horizontal = Nadi2Spacing.lg, vertical = 10.dp),
@@ -306,18 +327,24 @@ private fun ConnectRow(name: String, line: String, mark: AppMark, lineColor: and
     ) {
         tile()
         Column(Modifier.weight(1f)) {
-            Text(name, color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(line, color = lineColor ?: colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TaggedName(name, tag, medium = false)
+            if (line != null) Text(line, color = lineColor ?: colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         MarkIcon(mark, size = 17.dp)
         if (onClick != null) Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
     }
 }
 
-/** The phone's Connected tab: each connected app with its accounts and bots, then the custom servers. */
+/** One app in the phone's Connected tab, its line in the warning colour when it [needs] the person. */
+private class PhoneConnectedApp(val entry: ConnectEntry, val needs: Boolean = false)
+
+/** The phone's Connected tab: each connected app and chat app with its accounts and bots, then the custom servers. */
 @Composable
 private fun PhoneConnected(model: AppsViewModel, state: AppsState, bots: List<ChatRow>, onBrowse: () -> Unit) {
-    if (state.accounts.isEmpty()) {
+    val more by model.more.state.collectAsState()
+    val channels by model.channels.state.collectAsState()
+    val apps = connectedApps(model, state, more, channels, bots)
+    if (state.accounts.isEmpty() && apps.isEmpty()) {
         Box(Modifier.fillMaxSize()) {
             EmptyState(
                 stringResource(Res.string.connected_empty), stringResource(Res.string.connected_empty_text), Modifier.align(Alignment.TopCenter).padding(top = 80.dp),
@@ -328,25 +355,13 @@ private fun PhoneConnected(model: AppsViewModel, state: AppsState, bots: List<Ch
     }
     val colors = Nadi2Theme.colors
     val custom = state.custom
-    val byApp = state.accounts.filter { it !in custom }.groupBy { it.appId!! }
-    val notWorking = stringResource(Res.string.account_status_not_working)
-    val needsSignIn = stringResource(Res.string.account_status_needs_sign_in)
-    val oneAll = stringResource(Res.string.connected_one_all)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)) {
-        if (byApp.isNotEmpty()) {
+        if (apps.isNotEmpty()) {
             item { SmallLabel(stringResource(Res.string.connected_apps)) }
-            val entries = byApp.entries.sortedBy { state.app(it.key)?.name?.lowercase() }
-            itemsIndexed(entries, key = { _, e -> "c ${e.key}" }) { index, (appId, accounts) ->
-                val app = state.app(appId)!!
-                val needs = accounts.any { it.needsYou }
-                val line = when {
-                    needs -> if (accounts.any { it.status == AccountStatus.NEEDS_SIGN_IN || it.status == AccountStatus.PENDING || it.status == AccountStatus.NEEDS_CLIENT }) needsSignIn else notWorking
-                    accounts.size == 1 && accounts.single().allBots -> oneAll
-                    accounts.size == 1 -> "${accounts.single().name}, ${botsWords(accounts.single(), bots)}"
-                    else -> pluralStringResource(Res.plurals.connected_accounts, accounts.size, accounts.size)
-                }
-                GroupedRow(index, entries.lastIndex) {
-                    AppRow(app.name, line, app.logo, app.id, state.mark(app.id), lineColor = if (needs) colors.warning else null) { model.open(app.id) }
+            itemsIndexed(apps, key = { _, app -> "c ${app.entry.key}" }) { index, app ->
+                val entry = app.entry
+                GroupedRow(index, apps.lastIndex) {
+                    AppRow(entry.name, entry.line, entry.logo, entry.appId, entry.mark, lineColor = if (app.needs) colors.warning else null, tag = entry.tag, onClick = entry.open)
                 }
             }
         }
@@ -359,6 +374,36 @@ private fun PhoneConnected(model: AppsViewModel, state: AppsState, bots: List<Ch
             }
         }
     }
+}
+
+@Composable
+private fun connectedApps(model: AppsViewModel, state: AppsState, more: MoreAppsState, channels: ChatChannelsState, bots: List<ChatRow>): List<PhoneConnectedApp> {
+    val notWorking = stringResource(Res.string.account_status_not_working)
+    val needsSignIn = stringResource(Res.string.account_status_needs_sign_in)
+    val oneAll = stringResource(Res.string.connected_one_all)
+    val own = state.accounts.groupBy { state.app(it.appId) }.mapNotNull { (app, accounts) ->
+        if (app == null) return@mapNotNull null
+        val needs = accounts.any { it.needsYou }
+        val line = when {
+            needs -> if (accounts.any { it.status == AccountStatus.NEEDS_SIGN_IN || it.status == AccountStatus.PENDING || it.status == AccountStatus.NEEDS_CLIENT }) needsSignIn else notWorking
+            accounts.size == 1 && accounts.single().allBots -> oneAll
+            accounts.size == 1 -> "${accounts.single().name}, ${botsWords(accounts.single(), bots)}"
+            else -> pluralStringResource(Res.plurals.connected_accounts, accounts.size, accounts.size)
+        }
+        PhoneConnectedApp(ConnectEntry(app.id, app.name, line, app.logo, app.id, null, state.mark(app.id)) { model.open(app.id) }, needs)
+    }
+    val beyond = more.accounts.groupBy { it.appId }.mapNotNull { (appId, accounts) ->
+        val app = more.app(appId) ?: return@mapNotNull null
+        val needs = accounts.any { !it.connected }
+        val line = if (needs) needsSignIn else if (accounts.size == 1) oneAll else pluralStringResource(Res.plurals.connected_accounts, accounts.size, accounts.size)
+        PhoneConnectedApp(ConnectEntry("more:$appId", app.name, line, app.logo, null, ConnectTag.APP, more.mark(appId)) { model.openMore(app) }, needs)
+    }
+    val chats = channels.channels.channels.mapNotNull { channel ->
+        val lines = channels.channels.workspacesOf(channel.provider).map { "${it.name}, ${it.botName}" } + channels.channels.linksOf(channel.provider).map { "${it.name}, ${it.botName}" }
+        val line = lines.singleOrNull() ?: if (lines.isEmpty()) return@mapNotNull null else pluralStringResource(Res.plurals.connected_accounts, lines.size, lines.size)
+        PhoneConnectedApp(ConnectEntry("channel:${channel.provider}", channel.name, line, channel.logo, null, ConnectTag.CHANNEL, channels.mark(channel.provider)) { model.openChannel(channel.provider) })
+    }
+    return (own + beyond + chats).sortedBy { it.entry.name.lowercase() }
 }
 
 @Composable

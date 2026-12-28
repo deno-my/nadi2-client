@@ -6,6 +6,7 @@ import com.nadi2.client.data.notify.NewsInFront
 import com.nadi2.client.data.notify.PushDevice
 import com.nadi2.client.data.notify.PushNews
 import com.nadi2.client.data.notify.SystemNotifier
+import com.nadi2.client.ui.phone.IosPhone
 import kotlinx.coroutines.flow.MutableStateFlow
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
@@ -75,7 +76,11 @@ internal object IosNotifier : SystemNotifier {
 
     override fun badge(unread: Int) = center.setBadgeCount(unread.toLong(), null)
 
-    override fun clear() = center.removeAllDeliveredNotifications()
+    /** Called as nobody is signed in any more, so the widgets and live cards go with the notifications. */
+    override fun clear() {
+        center.removeAllDeliveredNotifications()
+        IosPhone.clear()
+    }
 
     /** Takes the taps, and asks [shows] about news that arrives while the person is in the app. iOS keeps the delegate weakly, so this object holds it. */
     fun answer(commands: AppCommands) {

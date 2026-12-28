@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -75,24 +77,32 @@ class SettingsSectionScope internal constructor() {
         leading: (@Composable () -> Unit)? = null,
         /** Cuts a subtitle that is a taste of something longer. */
         subtitleLines: Int = Int.MAX_VALUE,
+        modifier: Modifier = Modifier,
         /** A [Nadi2Dropdown] that hangs from the row. */
         menu: (@Composable () -> Unit)? = null,
     ) {
         entries += Entry(icon != null) {
             Box {
-                SettingsRow(title, icon, subtitle, titleColor, iconTint, trailing, onClick, leading, subtitleLines = subtitleLines)
+                SettingsRow(title, icon, subtitle, titleColor, iconTint, trailing, onClick, leading, modifier, subtitleLines)
                 menu?.invoke()
             }
         }
     }
 
-    /** One choice of a list where exactly one is chosen, such as the app's language: a check marks it. A dot says that another is [unread]. */
-    fun choice(title: String, selected: Boolean, unread: Boolean = false, onSelect: () -> Unit) {
+    /**
+     * One choice of a list where exactly one is chosen, such as the app's language: a check marks it. A dot says that another is [unread].
+     * A [value], such as a price, stands before the check, in the same place on every row.
+     */
+    fun choice(title: String, selected: Boolean, unread: Boolean = false, value: (@Composable () -> Unit)? = null, onSelect: () -> Unit) {
         entries += Entry(false) {
             SettingsRow(
                 title, icon = null, subtitle = null, titleColor = null, iconTint = null,
                 // The row itself says it is selected; a described check would replace the row's name.
                 trailing = when {
+                    value != null -> SettingsTrailing.Custom {
+                        value()
+                        if (selected) Nadi2Icon(Nadi2Icons.Check, 20.dp, Nadi2Theme.colors.foreground) else Spacer(Modifier.width(20.dp))
+                    }
                     selected -> SettingsTrailing.Custom { Nadi2Icon(Nadi2Icons.Check, 20.dp, Nadi2Theme.colors.foreground) }
                     unread -> SettingsTrailing.Custom { NamedUnreadDot() }
                     else -> null

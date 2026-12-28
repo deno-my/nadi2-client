@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -55,6 +57,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -64,6 +67,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -92,7 +96,10 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Result
-import com.nadi2.client.data.thread.ChatTarget
+import com.nadi2.client.data.thread.FileSource
+import com.nadi2.client.ui.PlaceAction
+import com.nadi2.client.ui.SystemBack
+import com.nadi2.client.ui.chat.markUnsent
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
@@ -110,6 +117,7 @@ import com.nadi2.client.ui.resources.viewer_show_picture
 import com.nadi2.client.ui.resources.viewer_zoom_in
 import com.nadi2.client.ui.resources.viewer_zoom_level
 import com.nadi2.client.ui.resources.viewer_zoom_out
+import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.delay
@@ -120,13 +128,17 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
 
-/** A picture the viewer can show: its file, its name, and who sent it when ("You, today 09:30"). */
+/** A picture the viewer can show: its file (by its id in the composer when it is not sent yet), its name, and who sent it when ("You, today 09:30"). */
 @Immutable
-data class ViewerImage(val artifactId: String, val name: String, val caption: String? = null)
+data class ViewerImage(val artifactId: String, val name: String, val caption: String? = null, val messageId: String? = null)
 
-/** The pictures of one chat, opened at [start]; a null [target] for a file of the Space's Artifacts. */
+/**
+ * The pictures of one chat, opened at [start]; a null [target] for a file of the Space's Artifacts.
+ * With [unsent] they are the ones waiting in a composer, and the viewer follows what is there.
+ * [more] is what else can be done with the one that shows.
+ */
 @Immutable
-data class ViewerRequest(val images: List<ViewerImage>, val start: Int, val target: ChatTarget?)
+data class ViewerRequest(val images: List<ViewerImage>, val start: Int, val source: FileSource?, val unsent: UnsentPictures? = null, val more: (@Composable (ViewerImage) -> List<PlaceAction>)? = null)
 
 /** Where a chat asks for the viewer: it is drawn over the whole window, above the panes. */
 @Stable
@@ -158,9 +170,12 @@ fun ImageViewerLayer(host: ImageViewerHost) {
  * sender and time, and a strip of the chat's pictures. On a computer: a dark layer over the window
  * with the name, the count, zoom buttons, Save, Share (or Open), close, side arrows and the strip.
  * Pinch, double tap, the mouse wheel or a trackpad scroll (around the pointer), the buttons and the +
- * and - keys zoom; zoomed in, the
- * picture fills the whole window and moves with a drag; swipes, the arrows and the arrow keys go
- * between pictures; Escape closes.
+ * and - keys zoom; zoomed in, the picture fills the whole window and moves with a drag; sideways
+ * swipes, the arrows and the arrow keys go between pictures. Escape, the close button and the
+ * system's back close, and so does, while the picture is not zoomed, on a computer one click on the
+ * empty space around it ([clicksClosed]) and on a phone a swipe up or down, which the picture
+ * follows while the black and the controls fade ([swipesClosed]). Pictures not sent yet have no
+ * Save, Share or Open.
  */
 @Composable
 fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
@@ -168,20 +183,33 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
     val files = LocalChatFiles.current
     val actions = rememberFileActions()
     val scope = rememberCoroutineScope()
-    val images = request.images
+    val unsent = request.unsent
+    val images = if (unsent == null) request.images else unsent.files.state.collectAsState().value.viewerImages()
+    if (images.isEmpty()) {
+        // The last one was taken out of the composer, or sent.
+        LaunchedEffect(Unit) { onClose() }
+        return
+    }
+    val pictures = remember(request, files) { unsent ?: files?.let { SentPictures(it, request.source) } }
+    // A chat can have the same file twice; the composer has each once, and its place changes.
+    val keyOf = { page: Int -> images[page].artifactId + if (unsent == null) "#$page" else "" }
     val pager = rememberPagerState(initialPage = request.start) { images.size }
-    val transforms = remember(request) { mutableStateMapOf<Int, ViewerTransform>() }
-    val frames = remember(request) { mutableStateMapOf<Int, ViewerFrame>() }
+    val transforms = remember(request) { mutableStateMapOf<String, ViewerTransform>() }
+    val frames = remember(request) { mutableStateMapOf<String, ViewerFrame>() }
     val current = pager.currentPage.coerceIn(0, images.lastIndex)
-    val transform = transforms[current] ?: ViewerTransform()
+    val shown = keyOf(current)
+    val transform = transforms[shown] ?: ViewerTransform()
     val zoomed = transform.zoomed
     var notice by remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
+    val swipe = remember(request) { ViewerSwipe(scope) }
+    swipe.still = LocalReduceMotion.current
 
     DarkSystemBars()
+    SystemBack(enabled = true, onClose)
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     // Leaving a picture puts it back to fit.
-    LaunchedEffect(current) { transforms.keys.filter { it != current }.forEach { transforms.remove(it) } }
+    LaunchedEffect(shown) { transforms.keys.filter { it != shown }.forEach { transforms.remove(it) } }
     LaunchedEffect(notice) {
         if (notice != null) {
             delay(3_500)
@@ -194,8 +222,8 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
     }
 
     fun zoomTo(zoom: Float) {
-        val frame = frames[current] ?: return
-        transforms[current] = frame.zoomAt(transform, zoom, frame.area.center)
+        val frame = frames[shown] ?: return
+        transforms[shown] = frame.zoomAt(transform, zoom, frame.area.center)
     }
 
     /** Reads the current picture's file to this device, then runs [then] with its path. */
@@ -203,7 +231,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
         val image = images[current]
         val chatFiles = files ?: return
         scope.launch {
-            when (val result = chatFiles.path(image.artifactId, request.target)) {
+            when (val result = chatFiles.path(image.artifactId, request.source)) {
                 is Nadi2Result.Success -> then(result.value, image)
                 is Nadi2Result.Failure -> notice = getString(Res.string.files_open_failed, image.name)
             }
@@ -236,7 +264,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(if (touch || zoomed) Color.Black else Color(0xE6141414))
+            .drawBehind { drawRect(if (touch || zoomed) Color.Black else Color(0xE6141414), alpha = swipe.black(size.height)) }
             // Pointer events stop here, so nothing under the viewer reacts; no click semantics, so
             // a screen reader still reads each button on its own.
             // A press anywhere also takes keyboard focus back, for example after Preview had the window.
@@ -258,7 +286,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
                     Key.DirectionRight -> go(current + 1)
                     Key.Equals, Key.Plus, Key.NumPadAdd, Key.NumPadEquals -> zoomTo(ViewerFrame.stepIn(transform.zoom))
                     Key.Minus, Key.NumPadSubtract -> zoomTo(ViewerFrame.stepOut(transform.zoom))
-                    Key.Zero, Key.NumPad0 -> transforms[current] = ViewerTransform()
+                    Key.Zero, Key.NumPad0 -> transforms[shown] = ViewerTransform()
                     else -> return@onKeyEvent false
                 }
                 true
@@ -268,26 +296,33 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
             state = pager,
             modifier = Modifier.fillMaxSize(),
             userScrollEnabled = !zoomed,
-            key = { images[it].artifactId + "#" + it },
+            key = keyOf,
             beyondViewportPageCount = 1,
         ) { page ->
+            val key = keyOf(page)
             ViewerPage(
                 image = images[page],
-                target = request.target,
-                transform = { transforms[page] ?: ViewerTransform() },
-                onTransform = { transforms[page] = it },
-                onFrame = { frames[page] = it },
+                pictures = pictures,
+                transform = { transforms[key] ?: ViewerTransform() },
+                onTransform = { transforms[key] = it },
+                onFrame = { frames[key] = it },
                 current = page == current,
+                swipe = swipe,
+                // A page still on its way to its place is the pager's.
+                settled = { !pager.isScrollInProgress },
+                onClose = onClose,
                 insets = PaddingValues(start = sides, end = sides, top = topBar, bottom = bottomBar),
             )
         }
 
         val shade = zoomed
+        val more = if (unsent != null) listOfNotNull(markUnsent(unsent, images[current].artifactId, onKept = onClose)) else request.more?.invoke(images[current]).orEmpty()
         val count = stringResource(Res.string.viewer_count, current + 1, images.size)
         // The top bar.
         Box(
             Modifier
                 .fillMaxWidth()
+                .graphicsLayer { alpha = swipe.controls(this) }
                 .then(if (shade) Modifier.background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))) else Modifier)
                 .padding(top = if (touch) insets.calculateTopPadding() else 0.dp)
                 .height(if (touch) 56.dp else 68.dp),
@@ -296,16 +331,17 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
                 ViewerIconButton(Nadi2Icons.X, stringResource(Res.string.viewer_close), onClose, Modifier.align(Alignment.CenterStart).padding(start = 8.dp), plain = true)
                 Text(count, Modifier.align(Alignment.Center), color = Color.White, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.SemiBold))
                 Row(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ViewerIconButton(Nadi2Icons.Download, stringResource(Res.string.viewer_save), save, plain = true)
-                    if (actions.canShare) ViewerIconButton(Nadi2Icons.Share, stringResource(Res.string.viewer_share), share, plain = true)
+                    for (action in more) ViewerIconButton(action.icon, action.label, action.onClick, plain = true)
+                    if (unsent == null) ViewerIconButton(Nadi2Icons.Download, stringResource(Res.string.viewer_save), save, plain = true)
+                    if (unsent == null && actions.canShare) ViewerIconButton(Nadi2Icons.Share, stringResource(Res.string.viewer_share), share, plain = true)
                 }
             } else {
-                Row(Modifier.align(Alignment.CenterStart).padding(start = 84.dp, end = 520.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.align(Alignment.CenterStart).padding(start = 84.dp, end = 520.dp).keepsPresses(), verticalAlignment = Alignment.CenterVertically) {
                     Text(images[current].name, color = Color.White, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Spacer(Modifier.width(12.dp))
                     Text(count, color = Color.White.copy(alpha = 0.6f), style = Nadi2Theme.type.body, maxLines = 1)
                 }
-                Row(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight().keepsPresses().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     ViewerIconButton(Nadi2Icons.ZoomOut, stringResource(Res.string.viewer_zoom_out), { zoomTo(ViewerFrame.stepOut(transform.zoom)) }, enabled = zoomed)
                     val percent = (transform.zoom * 100).roundToInt()
                     val zoomLabel = stringResource(Res.string.viewer_zoom_level, percent)
@@ -317,24 +353,31 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
                         textAlign = TextAlign.Center,
                     )
                     ViewerIconButton(Nadi2Icons.ZoomIn, stringResource(Res.string.viewer_zoom_in), { zoomTo(ViewerFrame.stepIn(transform.zoom)) }, enabled = transform.zoom < ViewerFrame.MAX_ZOOM)
-                    Spacer(Modifier.width(24.dp))
-                    ViewerPillButton(Nadi2Icons.Download, stringResource(Res.string.viewer_save), save)
-                    Spacer(Modifier.width(8.dp))
-                    // Save and Share, as in the mockup. Where the computer has no share menu (Windows,
-                    // Linux), Open takes Share's place.
-                    if (actions.canShare) {
-                        val density = LocalDensity.current.density
-                        ViewerPillButton(
-                            Nadi2Icons.Share,
-                            stringResource(Res.string.viewer_share),
-                            share,
-                            Modifier.onGloballyPositioned { coordinates ->
-                                val px = coordinates.boundsInWindow()
-                                shareAnchor = Rect(px.left / density, px.top / density, px.right / density, px.bottom / density)
-                            },
-                        )
-                    } else {
-                        ViewerPillButton(Nadi2Icons.ExternalLink, stringResource(Res.string.viewer_open), open)
+                    if (more.isNotEmpty()) Spacer(Modifier.width(24.dp))
+                    more.forEachIndexed { i, action ->
+                        if (i > 0) Spacer(Modifier.width(8.dp))
+                        ViewerPillButton(action.icon, action.label, action.onClick)
+                    }
+                    if (unsent == null) {
+                        Spacer(Modifier.width(if (more.isEmpty()) 24.dp else 8.dp))
+                        ViewerPillButton(Nadi2Icons.Download, stringResource(Res.string.viewer_save), save)
+                        Spacer(Modifier.width(8.dp))
+                        // Save and Share, as in the mockup. Where the computer has no share menu (Windows,
+                        // Linux), Open takes Share's place.
+                        if (actions.canShare) {
+                            val density = LocalDensity.current.density
+                            ViewerPillButton(
+                                Nadi2Icons.Share,
+                                stringResource(Res.string.viewer_share),
+                                share,
+                                Modifier.onGloballyPositioned { coordinates ->
+                                    val px = coordinates.boundsInWindow()
+                                    shareAnchor = Rect(px.left / density, px.top / density, px.right / density, px.bottom / density)
+                                },
+                            )
+                        } else {
+                            ViewerPillButton(Nadi2Icons.ExternalLink, stringResource(Res.string.viewer_open), open)
+                        }
                     }
                     Spacer(Modifier.width(20.dp))
                     ViewerIconButton(Nadi2Icons.X, stringResource(Res.string.viewer_close), onClose)
@@ -357,6 +400,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .graphicsLayer { alpha = swipe.controls(this) }
                 .then(if (shade) Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))) else Modifier)
                 .padding(bottom = if (touch) insets.calculateBottomPadding() + 12.dp else 14.dp, top = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -366,6 +410,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
                     it,
                     Modifier
                         .padding(bottom = 12.dp)
+                        .keepsPresses()
                         .clip(RoundedCornerShape(14.dp))
                         .background(Color(0xE6202124))
                         .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -379,7 +424,7 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
                 val caption = if (zoomed) stringResource(Res.string.viewer_double_tap_fit) else images[current].caption
                 Text(caption.orEmpty(), Modifier.padding(bottom = 14.dp).heightIn(min = 20.dp), color = Color.White.copy(alpha = 0.72f), style = Nadi2Theme.type.secondary)
             }
-            if (images.size > 1) ThumbnailStrip(images, request.target, current, onPick = ::go, tile = if (touch) 36.dp else 38.dp)
+            if (images.size > 1) ThumbnailStrip(images, pictures, keyOf, current, onPick = ::go, tile = if (touch) 36.dp else 38.dp)
         }
     }
 }
@@ -387,37 +432,46 @@ fun ImageViewer(request: ViewerRequest, onClose: () -> Unit) {
 /** How much one step of a mouse wheel zooms: the picture grows by this power of e. */
 private const val SCROLL_ZOOM = 0.12f
 
-/** One picture of the viewer, fitted to [insets] and zoomed by [transform]. */
+/** One picture of the viewer, fitted to [insets], zoomed by [transform] and moved by [swipe]. [settled] is false while the pages move. */
 @Composable
 private fun ViewerPage(
     image: ViewerImage,
-    target: ChatTarget?,
+    pictures: ViewerPictures?,
     transform: () -> ViewerTransform,
     onTransform: (ViewerTransform) -> Unit,
     onFrame: (ViewerFrame) -> Unit,
     current: Boolean,
+    swipe: ViewerSwipe,
+    settled: () -> Boolean,
+    onClose: () -> Unit,
     insets: PaddingValues,
 ) {
-    val files = LocalChatFiles.current
+    val touch = Nadi2Theme.formFactor == Nadi2FormFactor.TOUCH
+    val zoomed by rememberUpdatedState { transform().zoomed }
+    val close by rememberUpdatedState(onClose)
+    val moved = if (current) Modifier.graphicsLayer { translationY = swipe.offset } else Modifier
     var attempt by remember(image.artifactId) { mutableIntStateOf(0) }
     // A picture that does not load shows a retry in its place.
     var failed by remember(image.artifactId) { mutableStateOf(false) }
-    val bitmap by produceState(files?.cachedImage(image.artifactId), image.artifactId, attempt) {
-        if (value != null || files == null) return@produceState
+    val bitmap by produceState(pictures?.cachedImage(image.artifactId), image.artifactId, attempt) {
+        if (value != null || pictures == null) return@produceState
         failed = false
-        value = files.image(image.artifactId, target)
+        value = pictures.image(image.artifactId)
         failed = value == null
     }
     val density = LocalDensity.current
     // Read here, not inside BoxWithConstraints, so the page redraws when the picture arrives.
     val picture = bitmap
     val failedNow = failed
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val closing = if (touch) Modifier.swipesClosed(swipe, ready = { settled() && !zoomed() }, onClose = { close() }) else Modifier
+    BoxWithConstraints(Modifier.fillMaxSize().then(closing), contentAlignment = Alignment.Center) {
         if (picture == null) {
-            if (failedNow) {
-                ViewerIconButton(Nadi2Icons.RefreshCw, stringResource(Res.string.files_picture_failed), { attempt++ })
-            } else {
-                CircularProgressIndicator(Modifier.size(28.dp), color = Color.White.copy(alpha = 0.7f), strokeWidth = 2.5.dp)
+            Box(Modifier.fillMaxSize().then(if (touch) moved else Modifier.clicksClosed({ true }) { close() }), contentAlignment = Alignment.Center) {
+                if (failedNow) {
+                    ViewerIconButton(Nadi2Icons.RefreshCw, stringResource(Res.string.files_picture_failed), { attempt++ })
+                } else {
+                    CircularProgressIndicator(Modifier.size(28.dp), color = Color.White.copy(alpha = 0.7f), strokeWidth = 2.5.dp)
+                }
             }
             return@BoxWithConstraints
         }
@@ -501,7 +555,10 @@ private fun ViewerPage(
                             change.consume()
                         }
                     }
-                },
+                }
+                // Innermost, so it sees a press before the tap detector, which waits for a second one.
+                .then(if (touch) Modifier else Modifier.clicksClosed({ at -> latest().let { !it.zoomed && at !in latestFrame.bounds(it) } }) { close() })
+                .then(moved),
         ) {
             val bounds = frame.bounds(transform())
             drawImage(
@@ -518,8 +575,7 @@ private fun ViewerPage(
 
 /** The chat's pictures in a row; the one showing has a white ring. */
 @Composable
-private fun ThumbnailStrip(images: List<ViewerImage>, target: ChatTarget?, current: Int, onPick: (Int) -> Unit, tile: Dp) {
-    val files = LocalChatFiles.current
+private fun ThumbnailStrip(images: List<ViewerImage>, pictures: ViewerPictures?, keyOf: (Int) -> String, current: Int, onPick: (Int) -> Unit, tile: Dp) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (current - 3).coerceAtLeast(0))
     LaunchedEffect(current) {
         val visible = list.layoutInfo.visibleItemsInfo.map { it.index }
@@ -527,13 +583,14 @@ private fun ThumbnailStrip(images: List<ViewerImage>, target: ChatTarget?, curre
     }
     LazyRow(
         state = list,
-        modifier = Modifier.fillMaxWidth(),
+        // Only as wide as its pictures, so the space beside them is empty.
+        modifier = Modifier.keepsPresses(),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         contentPadding = PaddingValues(horizontal = 16.dp),
     ) {
-        itemsIndexed(images, key = { i, it -> it.artifactId + "#" + i }) { i, image ->
-            val thumb by produceState(files?.cachedThumbnail(image.artifactId), image.artifactId) {
-                if (value == null && files != null) value = files.thumbnail(image.artifactId, target)
+        itemsIndexed(images, key = { i, _ -> keyOf(i) }) { i, image ->
+            val thumb by produceState(pictures?.cachedThumbnail(image.artifactId), image.artifactId) {
+                if (value == null && pictures != null) value = pictures.thumbnail(image.artifactId)
             }
             val selected = i == current
             val label = stringResource(Res.string.viewer_show_picture, i + 1)

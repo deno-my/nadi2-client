@@ -27,7 +27,10 @@ data class Skill(val id: String, val name: String, val description: String = "")
 data class MentionApp(val id: String, val name: String, val connected: Boolean, val appId: String? = null, val logo: String? = null, val connectionId: String? = null)
 
 /** What `/` does besides skills. */
-enum class SlashAction { CHAT_SETTINGS, GENERAL, USAGE, SIDE_CHAT }
+enum class SlashAction { CHAT_SETTINGS, GENERAL, USAGE, SIDE_CHAT, COMPACT }
+
+/** The message that has a bot sum up the chat so far. The server takes it only as a message of its own. */
+const val COMPACT_COMMAND = "/compact"
 
 /** The `/` or `@` being typed: the range a pick replaces, and the words after the sign. */
 data class MenuQuery(val start: Int, val end: Int, val query: String)
@@ -92,25 +95,26 @@ fun slashActions(query: MenuQuery, offered: List<SlashAction>, labels: (SlashAct
     return offered.filter { needle.isEmpty() || labels(it).any { label -> label.contains(needle, ignoreCase = true) } }
 }
 
-/** The [apps] for a typed name: every word must be in the name, and one that starts a word of it comes first. */
-fun mentionOptions(apps: List<MentionApp>, query: String): List<MentionApp> {
+/** The [targets] for a typed name, each called by its [name]: every word must be in the name, and one that starts a word of it comes first. */
+fun <T> mentionOptions(targets: List<T>, query: String, name: (T) -> String): List<T> {
     val words = query.lowercase().split(' ').filter { it.isNotBlank() }
-    if (words.isEmpty()) return apps
-    return apps.mapNotNull { app ->
-        val name = app.name.lowercase()
-        val parts = name.split(' ')
+    if (words.isEmpty()) return targets
+    return targets.mapNotNull { target ->
+        val whole = name(target).lowercase()
+        val parts = whole.split(' ')
         var score = 0
-        for (word in words) score += if (parts.any { it.startsWith(word) }) 2 else if (word in name) 1 else return@mapNotNull null
-        app to score
+        for (word in words) score += if (parts.any { it.startsWith(word) }) 2 else if (word in whole) 1 else return@mapNotNull null
+        target to score
     }.sortedByDescending { it.second }.map { it.first }
 }
 
-/** A message as it goes to the server: its text, and the connections it names. */
-data class OutgoingText(val text: String, val connectionIds: List<String> = emptyList())
+/** A message as it goes to the server: its text, and the connections and bots it names. */
+data class OutgoingText(val text: String, val connectionIds: List<String> = emptyList(), val botIds: List<String> = emptyList())
 
 /**
  * [draft] with its picked [skills] as leading `/name` lines and its [apps] taken out of the text:
- * the server names a connection to the bot, and the message itself names any other app.
+ * the server names a connection to the bot, and the message itself names any other app. The names
+ * of the picked [bots] stay in the text.
  */
 fun outgoingText(
     draft: String,
@@ -118,14 +122,17 @@ fun outgoingText(
     apps: List<MentionApp> = emptyList(),
     /** What it says about the passages it quotes, which may name apps too and stays as written. */
     comments: List<String> = emptyList(),
+    bots: List<ChatMember> = emptyList(),
 ): OutgoingText {
     val prefix = skills.joinToString("\n") { "/${it.name}" }
     var text = draft.trimStart()
-    val named = apps.distinctBy { it.id }.filter { app -> text.mentionAt(app.name) >= 0 || comments.any { it.mentionAt(app.name) >= 0 } }
+    val kept = bots.map { it.mentionName }
+    fun String.names(app: MentionApp) = mentionAt(app.name, kept.filter { it.length > app.name.length }) >= 0
+    val named = apps.distinctBy { it.id }.filter { app -> text.names(app) || comments.any { it.names(app) } }
     // The longest name first, so "Google Drive" is not taken for "Google".
     for (app in named.sortedByDescending { it.name.length }) {
         while (true) {
-            val at = text.mentionAt(app.name)
+            val at = text.mentionAt(app.name, kept)
             if (at < 0) break
             text = text.withoutToken(at, at + app.name.length + 1)
         }
@@ -137,15 +144,17 @@ fun outgoingText(
         text = if (text.isEmpty()) line else "$text\n\n$line"
     }
     if (text.isEmpty() && known.isNotEmpty() && comments.isEmpty()) text = known.joinToString(" ") { "@${it.name}" }
-    return OutgoingText(listOf(prefix, text).filter { it.isNotEmpty() }.joinToString("\n"), known.mapNotNull { it.connectionId })
+    return OutgoingText(listOf(prefix, text).filter { it.isNotEmpty() }.joinToString("\n"), known.mapNotNull { it.connectionId }, bots.map { it.botId }.distinct())
 }
 
-private fun String.mentionAt(name: String): Int {
+/** Where the text names an app called [name], outside the names of the picked [bots]. */
+private fun String.mentionAt(name: String, bots: List<String>): Int {
+    val taken = mentionSpans(this, bots).mapTo(HashSet()) { it.start }
     var at = indexOf("@$name", ignoreCase = true)
     while (at >= 0) {
         val end = at + name.length + 1
         val starts = at == 0 || !this[at - 1].isLetterOrDigit()
-        if (starts && (end == length || !(this[end].isLetterOrDigit() || this[end] == '_'))) return at
+        if (at !in taken && starts && (end == length || !(this[end].isLetterOrDigit() || this[end] == '_'))) return at
         at = indexOf("@$name", at + 1, ignoreCase = true)
     }
     return -1
@@ -217,6 +226,18 @@ class ChatApi(private val transport: AppApiTransport) {
         withTimeoutOrNull(SPEAK_TIMEOUT) { transport.sendForBytes("/voice/speak", Speak(text, botId), Speak.serializer(), MAX_CLIP_BYTES) }
             ?.map { (bytes, type) -> AudioClip(bytes, type) }
             ?: Nadi2Result.Failure(Nadi2Error.Network("The voice took too long."))
+
+    /** Undoes a change to [botId] made from the chat. The server refuses it when the bot was changed since. */
+    suspend fun undoBotChange(botId: String, undo: BotUndo): Nadi2Result<Unit> {
+        val bot = "/bots/${botId.encodeURLPathPart()}"
+        return when (undo) {
+            is BotUndo.Instructions -> send("$bot/instructions/restore", JsonObject(mapOf("versionId" to JsonPrimitive(undo.versionId), "expectedInstructions" to JsonPrimitive(undo.expected), "undo" to JsonPrimitive(true))))
+            is BotUndo.Settings -> send(bot, JsonObject(undo.before + ("expectedSettings" to undo.expected)))
+        }
+    }
+
+    private suspend fun send(path: String, body: JsonObject): Nadi2Result<Unit> =
+        transport.send("POST", path, emptyList(), body, JsonObject.serializer(), JsonElement.serializer()).map { }
 
     private suspend fun post(path: String, vararg fields: Pair<String, String?>): Nadi2Result<Unit> = transport.send(
         "POST", path, emptyList(), JsonObject(fields.mapNotNull { (k, v) -> v?.let { k to JsonPrimitive(it) } }.toMap()), JsonObject.serializer(), JsonElement.serializer(),

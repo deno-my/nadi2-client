@@ -47,6 +47,9 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.artifact_copy_text
 import com.nadi2.client.ui.resources.artifact_delete
+import com.nadi2.client.ui.pages.ArtifactsTabs
+import com.nadi2.client.ui.pages.SharedPagesList
+import com.nadi2.client.ui.pages.sharedPages
 import com.nadi2.client.ui.resources.artifact_more
 import com.nadi2.client.ui.resources.artifact_open_bot
 import com.nadi2.client.ui.resources.artifact_save_to_files
@@ -70,6 +73,11 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Composable
 fun PhoneArtifactsContent(viewModel: ArtifactsViewModel, bots: ArtifactBots, fixedBot: Boolean, onOpen: (Artifact) -> Unit, modifier: Modifier = Modifier) {
+    val shared = if (fixedBot) null else sharedPages()
+    if (shared?.chosen == true) return Column(modifier.fillMaxSize()) {
+        ArtifactsTabs(shared, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 2.dp, bottom = 10.dp))
+        SharedPagesList(shared)
+    }
     ReadsOnOpen(viewModel)
     val colors = Nadi2Theme.colors
     val state by viewModel.state.collectAsState()
@@ -80,6 +88,7 @@ fun PhoneArtifactsContent(viewModel: ArtifactsViewModel, bots: ArtifactBots, fix
     val atEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == list.layoutInfo.totalItemsCount - 1 } }
     LoadsMoreAtEnd(atEnd, state, viewModel)
     Column(modifier.fillMaxSize()) {
+        if (shared != null) ArtifactsTabs(shared, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 2.dp, bottom = 10.dp))
         if (!nothingYet) {
             SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 2.dp), placeholder = stringResource(Res.string.artifacts_search), onClear = { search.clearText() })
             ArtifactFiltersRow(state.filters, bots, fixedBot, viewModel::filter, Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp).padding(horizontal = Nadi2Spacing.lg))

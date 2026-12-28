@@ -1,7 +1,6 @@
 package com.nadi2.client.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -35,6 +34,7 @@ import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SessionTokenStore
 import com.nadi2.client.data.auth.SocialSignIn
+import com.nadi2.client.data.computer.BotComputer
 import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
@@ -44,8 +44,13 @@ import com.nadi2.client.ui.components.BrandMark
 import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.LocalServerHost
 import com.nadi2.client.ui.components.Nadi2Dialog
+import com.nadi2.client.ui.computers.LocalBotComputer
+import com.nadi2.client.ui.files.isDeviceInDarkTheme
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.haptics.rememberHaptics
+import com.nadi2.client.ui.meetings.LocalMeetings
+import com.nadi2.client.ui.meetings.MeetingHost
+import com.nadi2.client.ui.meetings.MeetingQuestions
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.app_loading
 import com.nadi2.client.ui.resources.billing_two_plans_body
@@ -87,8 +92,16 @@ class Nadi2Environment(
     val shell: AppShell = AppShell(),
     /** The app's own updater, with the menu's way to ask it; null where a store updates the app. */
     val updates: UpdateMenuCheck? = null,
+    /** This computer for the bots of who is signed in; null where the app cannot offer one. */
+    computer: (SessionManager) -> BotComputer? = { null },
+    meetings: (SessionManager) -> MeetingHost? = { null },
 ) {
     val session: SessionManager = SessionManager(SessionTokenStore(secureStore), browser, defaultConfig)
+
+    val computer: BotComputer? = computer(session)
+
+    /** Records in-person meetings for as long as the app runs, whatever is open; null where they are not recorded. */
+    val meetings: MeetingHost? = meetings(session)
 
     /** The theme and language chosen in Settings, kept in [preferences]. */
     val settings: AppSettingsStore = AppSettingsStore(preferences, systemLanguageTag())
@@ -122,6 +135,8 @@ fun Nadi2App(
         environment.sale,
         environment.shell,
         environment.updates,
+        environment.computer,
+        environment.meetings,
         menu,
     )
 }
@@ -140,6 +155,8 @@ fun Nadi2App(
     sale: PlanSale = PlanSale.None,
     shell: AppShell = remember { AppShell() },
     updates: UpdateMenuCheck? = null,
+    computer: BotComputer? = null,
+    meetings: MeetingHost? = null,
     menu: @Composable () -> Unit = {},
 ) {
     LaunchedEffect(session) { session.restore() }
@@ -156,7 +173,7 @@ fun Nadi2App(
     val chosen by settings.settings.collectAsStateWithLifecycle()
     ProvideAppLanguage(chosen.language.tag) {
         menu()
-        Nadi2Theme(darkTheme = chosen.appearance.isDark(isSystemInDarkTheme())) {
+        Nadi2Theme(darkTheme = chosen.appearance.isDark(isDeviceInDarkTheme())) {
             CompositionLocalProvider(LocalHaptics provides rememberHaptics(chosen.haptics)) {
                 val state by session.state.collectAsStateWithLifecycle()
                 Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
@@ -169,6 +186,8 @@ fun Nadi2App(
                                 CompositionLocalProvider(
                                     LocalAppShell provides shell,
                                     LocalAppUpdates provides updates?.updates,
+                                    LocalBotComputer provides computer,
+                                    LocalMeetings provides meetings,
                                     LocalServerHost provides s.config.host.takeIf { s.config.baseUrl.trimEnd('/') != Nadi2Config.DEFAULT_BASE_URL },
                                 ) {
                                     HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, sale = sale, purchases = purchases, social = social)
@@ -176,6 +195,8 @@ fun Nadi2App(
                             }
                         }
                     }
+                    WebLinks(session, commands)
+                    meetings?.let { MeetingQuestions(it) }
                     if (updates != null) {
                         // Under the window's strip, where it covers neither the message box nor what was written last.
                         UpdateNote(updates.updates, Modifier.align(Alignment.TopEnd).padding(top = Nadi2Layout.windowStripHeight + Nadi2Spacing.md, end = Nadi2Spacing.lg))

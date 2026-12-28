@@ -4,13 +4,13 @@
     <string name="chat_bot_profile">Bot profile</string>
     <string name="chat_open_bot_profile">Open bot profile</string>
     <string name="chat_offline_empty">%1$s. This chat will load when you are connected again.</string>
+    <string name="chat_older_offline">You’re offline. Older messages will load when you’re back.</string>
     <string name="chat_say_hello">Say hello to %1$s.</string>
     <string name="chat_composer_placeholder">Message %1$s</string>
     <!-- The line where the unread messages start; the longer words are for screen readers. -->
     <string name="chat_new">New</string>
     <string name="chat_new_messages">New messages</string>
     <string name="chat_sending">Sending</string>
-    <string name="chat_queued">Queued</string>
     <string name="chat_not_sent">Not sent. Tap to retry</string>
     <string name="chat_delete">Delete</string>
     <string name="chat_bot_fallback_name">Bot</string>
@@ -22,7 +22,8 @@
     <string name="chat_copied">Copied</string>
     <string name="chat_quote">Quote</string>
     <string name="chat_select_text">Select text</string>
-    <string name="chat_done">Done</string>
+    <!-- For screen readers. -->
+    <string name="chat_select_stop">Stop selecting text</string>
     <string name="chat_remove_quote">Remove quote</string>
     <string name="chat_message_options">Message options</string>
     <string name="chat_copy_code">Copy code</string>
@@ -34,6 +35,19 @@
     <string name="chat_table_close">Close table</string>
     <string name="chat_diagram">Diagram</string>
     <string name="chat_diagram_copy">Copy diagram source</string>
+    <!-- The row under an open chat while a bot works: what it is doing. One line, with no dots at the end. The bot's own words come first; these stand in for them. -->
+    <string name="chat_working_thinking">Thinking</string>
+    <string name="chat_working_web_search">Searching the web</string>
+    <string name="chat_working_web_page">Reading a page</string>
+    <string name="chat_working_browser">Browsing</string>
+    <string name="chat_working_files">Working with files</string>
+    <string name="chat_working_command">Running a command</string>
+    <string name="chat_working_other">Putting it together</string>
+    <!-- A routine's name. -->
+    <string name="chat_working_routine">Running %1$s</string>
+    <string name="chat_working_retry">Retrying the model request</string>
+    <!-- A time, such as 4:05 PM, with the date before it when that is not today. -->
+    <string name="chat_working_quota">Usage limit reached, next try %1$s</string>
     <string name="chat_tool_done">Done</string>
     <string name="chat_tool_failed">Failed</string>
     <!-- The tools a reply used: "5 steps, 1 failed, 12s" over the reply, then one row for each tool. -->
@@ -53,6 +67,10 @@
         <item quantity="one">%1$d message with %2$s</item>
         <item quantity="other">%1$d messages with %2$s</item>
     </plurals>
+    <!-- What the two bots said, which such a line opens. The first is for screen readers: the names and an arrow show. -->
+    <string name="chat_peer_between">Messages between %1$s and %2$s</string>
+    <string name="chat_peer_empty">No messages with %1$s yet.</string>
+    <string name="chat_peer_failed">Could not load this chat.</string>
     <string name="chat_steps_seconds">%1$ds</string>
     <string name="chat_steps_minutes">%1$dm %2$ds</string>
     <string name="chat_steps_show">Show steps</string>
@@ -135,6 +153,8 @@
     <string name="composer_settings_general">Settings: General</string>
     <string name="composer_settings_usage">Settings: Usage</string>
     <string name="composer_side_chat">Side chat</string>
+    <string name="composer_compact">Compact</string>
+    <string name="composer_compact_detail">Sums up the chat so far</string>
     <string name="composer_remove_skill">Remove skill %1$s</string>
     <string name="side_chat_close">Close side chat</string>
     <string name="side_chat_needs_message">Send a message before starting a side chat.</string>

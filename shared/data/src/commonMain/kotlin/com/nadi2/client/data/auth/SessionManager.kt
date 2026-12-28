@@ -10,6 +10,7 @@ import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import com.nadi2.client.core.Pkce
 import io.ktor.client.engine.HttpClientEngine
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +54,12 @@ class SessionManager(
     private val mutableState = MutableStateFlow<SessionState>(SessionState.Loading)
 
     val state: StateFlow<SessionState> = mutableState.asStateFlow()
+
+    /** Runs first of all when the person signs out, before the server is asked, for what must not go on meanwhile. */
+    var onSigningOut: () -> Unit = {}
+
+    /** Deletes what the device keeps of the account that is signed out, however that came about, before its token goes. */
+    var onForgetting: suspend () -> Unit = {}
 
     /** Asks before what the person writes or says goes to an outside service. */
     val consent: AiConsent = AiConsent()
@@ -165,6 +172,9 @@ class SessionManager(
 
     suspend fun resendVerification(email: String): Nadi2Result<Unit> = withAccounts { it.resendVerification(email) }
 
+    /** Opens the link emailed to verify an address. Changes nothing of who is signed in. */
+    suspend fun openEmailLink(token: String): Nadi2Result<EmailLinkAnswer> = withAccounts { it.openEmailLink(token) }
+
     private suspend fun enter(ask: suspend (AccountApi) -> Nadi2Result<SignInAnswer>): Nadi2Result<SignInStep> {
         val config = config
         return when (val answer = withAccounts(ask)) {
@@ -191,6 +201,7 @@ class SessionManager(
      */
     suspend fun signOut() {
         val signedIn = state.value as? SessionState.SignedIn ?: return
+        onSigningOut()
         withTimeoutOrNull(SIGN_OUT_TIMEOUT_MILLIS) { withAuth(signedIn.config) { it.signOut(signedIn.token) } }
         forget(signedIn.config)
     }
@@ -259,6 +270,14 @@ class SessionManager(
     fun appApi(sideThreadId: String? = null, spaceId: () -> String? = { null }): Nadi2AppApi = Nadi2AppApi(appTransport(sideThreadId, spaceId))
 
     /**
+     * Goes with every message, so that a bot can ask this device for its calendar or, on a Mac, for one of
+     * its apps; null where the device or the server has none (see
+     * [com.nadi2.client.data.phone.DeviceCalendar] and [com.nadi2.client.data.computer.ComputerApps]).
+     */
+    @Volatile
+    var deviceKey: String? = null
+
+    /**
      * The transport under [appApi], for the few calls the generated client does not have yet
      * (see [com.nadi2.client.data.bots.AppApiBotRepository]).
      *
@@ -273,6 +292,7 @@ class SessionManager(
             spaceId = actingIn,
             engine = engine,
             always = listOfNotNull(sideThreadId?.let { "sideThreadId" to it }),
+            alsoTo = { path -> listOfNotNull(deviceKey?.takeIf { path.startsWith("/thread/send") }?.let { "nativeCalendarDeviceKey" to it }) },
             before = { method, path, body -> consent.check(this, actingIn(), method, path, body) },
         )
     }
@@ -297,6 +317,7 @@ class SessionManager(
     }
 
     private suspend fun forget(config: Nadi2Config) {
+        guard { onForgetting() }
         guard { tokens.clearToken(config) }
         mutableState.value = signedOut(config)
     }

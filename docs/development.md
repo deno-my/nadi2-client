@@ -11,6 +11,7 @@ All commands run from the repository root unless a step says otherwise. Use the 
 | JDK | 21 (Temurin recommended) | Everything |
 | Xcode | 27 or newer, with the iOS simulator runtime | iOS (macOS only) |
 | Android SDK | Platform 37.2 and build tools 36 or newer | Android, and any full `./gradlew build` |
+| [Rust](https://rustup.rs) | 1.95 or newer, with `rustfmt` and `clippy` | Packaging the Mac app, which holds the program in `shared/computer/helper`. The two in `shared/computer/mac` need Swift, which comes with Xcode |
 | Android Studio or IntelliJ IDEA | Current stable | Optional, for editing Kotlin |
 
 Gradle, Kotlin, the Kotlin/Native toolchain and Node.js for the web build are downloaded automatically on first use. The first build takes several minutes.
@@ -77,6 +78,8 @@ Only Apple silicon simulators are supported. The Intel simulator target is not b
 
 The Xcode project is a small hand-written `project.pbxproj`. If you change settings in Xcode, check the diff before committing and leave out personal settings such as your team ID. Files under `xcuserdata/` are ignored.
 
+Besides the app it has three extensions: `Nadi2Notifications`, `Nadi2Widgets` (widgets and Live Activities) and `Nadi2Share` (the share sheet). `Shared/AppGroup.swift` is compiled into the app and the last two: the folder they share, and the types of the Live Activities. The extensions have no strings or pictures of their own; they use the app's, in the language chosen in the app. `NADI_APP_GROUP` in the build settings names its App Group, one for Debug and one for Release. The identifiers are in [releasing.md](releasing.md).
+
 ## macOS desktop (primary)
 
 The desktop app in `apps/desktop` is a Compose Desktop app on the JVM. The same code runs on macOS, Windows and Linux.
@@ -93,7 +96,7 @@ To look at the app without a server or an account, run the demo. It opens the re
 ./gradlew :apps:desktop:runDemo
 ```
 
-The demo can start in other places: `NADI2_DEMO_START=new` is signed out, and whoever signs in has a new account with its first steps; `signin` is signed out of the usual account. `NADI2_DEMO_UNVERIFIED=true` shows the email banner, `NADI2_DEMO_ZONE=America/New_York` the time zone question, `NADI2_DEMO_THEME=light` or `dark` sets the theme and `NADI2_DEMO_LANGUAGE=en` or `ms` the language. Any email works, and any password but `wrong`.
+The demo can start in other places: `NADI2_DEMO_START=new` is signed out, and whoever signs in has a new account with its first steps; `signin` is signed out of the usual account. `NADI2_DEMO_UNVERIFIED=true` shows the email banner, `NADI2_DEMO_ZONE=America/New_York` the time zone question, `NADI2_DEMO_PLAN=paid` (or another `plan` of the demo server, below) gives it credit and a plan, `NADI2_DEMO_SPACE=<id>` has that space as the one shown last (any made-up id is one the person has left), `NADI2_DEMO_THEME=light` or `dark` sets the theme and `NADI2_DEMO_LANGUAGE=en` or `ms` the language. Any email works, and any password but `wrong`.
 
 For the iPhone app, serve the same made-up data on this computer and start the simulator's app against it:
 
@@ -102,7 +105,7 @@ For the iPhone app, serve the same made-up data on this computer and start the s
 SIMCTL_CHILD_NADI2_SERVER=http://127.0.0.1:3199 xcrun simctl launch booted com.nadi2.app.dev
 ```
 
-`curl -X POST '127.0.0.1:3199/demo?account=new'` changes what it serves: `account=new` or `usual`, and `verified`, `paid`, `verifyFirst`, `firstBotFails` (`true` or `false`) and `zone`. `alert=help&bot=<id>&space=<id>&title=Writer&body=Hi` sends the open apps a bot's news. `NADI2_DEMO_PORT` changes the port.
+`curl -X POST '127.0.0.1:3199/demo?account=new'` changes what it serves: `account=new` or `usual`, and `verified`, `paid`, `verifyFirst`, `firstBotFails` (`true` or `false`) and `zone`. `plan=paid`, `sources` (an allowance and credit of every kind), `trial`, `free`, `ended` or `member` gives it credit and a plan in that state, `thread=long` fills every chat past the screen and `thread=cards` ends it with a long question and a permission (`NADI2_DEMO_THREAD=cards` on a computer; `rich` in either has a table, pictures, a chart and other wide things). `peers=none` leaves what two bots said to each other empty, `peers=fail` refuses it, `peers=slow` takes a minute and `peers=usual` brings it back. `ask=Hello&bot=<id>` has a bot answer in its open chat, `routine=<name>` with it makes that a routine's run, and `pace=2500` has each thing the bot does first take that many milliseconds (`NADI2_DEMO_PACE` in the demo on a computer). `writes=between` has it write the start of its reply between two tools, until `writes=last` (`NADI2_DEMO_WRITES=between` on a computer). `alert=help&bot=<id>&space=<id>&title=Writer&body=Hi` sends the open apps a bot's news. `NADI2_DEMO_PORT` changes the port.
 
 The simulator has no push of its own from a server, but takes one from a file, as the server would send it:
 
@@ -113,11 +116,13 @@ xcrun simctl push booted com.nadi2.app.dev news.apns
 
 It does not run the notification extension, so the bot's picture shows only on a device.
 
+Widgets, the share sheet and the live card of the bots at work need the App Group, so they work only in a build with its entitlements. `curl -X POST '127.0.0.1:3199/demo?phone=pictures'` serves one bot in each state, `phone=busy` puts another one to work and `phone=usual` brings the demo's own bots back. `device=calendars` and then `device=event`, `events` (a month), `day` (one day of events), `reminder` or `reminders` has the bot of the open chat ask that of the simulator's Calendar and Reminders. Only a device can show a Live Activity pushed by a server, or record a message for Siri while it is locked.
+
 `NADI2_DEMO_UPDATES=<address>` lets a packaged copy of the demo update itself from a feed on this computer (see [releasing.md](releasing.md#mac-updates) for its form).
 
 To try a link, use a test build's scheme: `xcrun simctl openurl booted 'nadi2dev://thread?botId=<bot>&spaceId=<space>'` in the simulator, or `open 'nadi2dev://app/<bot>'` for a packaged Mac app. `AppLink` lists the places a link can name.
 
-`NADI2_DEMO_STEPS=<file>` makes the demo follow the lines added to that file, such as `click 200 500`, `type aina@example.com` or `key 27`, to take screenshots of the real window without touching the mouse (`DemoSteps.kt`). In a packaged copy, `menus`, `choose File > New…` and `press k 40 meta` read and work the native menus and press keys as macOS does. `NADI2_DEMO_PAGE=slow`, `missing` or `framed` changes how the demo's saved page is served (`Showcase.kt`). `NADI2_DEMO_VIDEO=<file>` puts that video in the demo's chat in place of its own, to try it in the player. The demo's Ops chat holds the transcript cases the current Nadi Bot app handles: a routine's hidden prompt, reactions, answered permissions of each kind and one still waiting; `renderScreenshots` draws it as the `parity-*` shots.
+`NADI2_DEMO_STEPS=<file>` makes the demo follow the lines added to that file, such as `click 200 500`, `swipe 600 300 80` (two fingers on a trackpad), `type aina@example.com`, `key 27` or `shot <file>`, to take screenshots of the real window without touching the mouse (`DemoSteps.kt`). In a packaged copy, `menus`, `choose File > New…` and `press k 40 meta` read and work the native menus and press keys as macOS does. `NADI2_DEMO_LINK=nadi2://page?pageId=page-penang` opens that page at start, and the demo prints what a page has the app ask for. `NADI2_DEMO_PAGE=slow`, `missing` or `framed` changes how the demo's saved page is served (`Showcase.kt`). `NADI2_DEMO_VIDEO=<file>` puts that video in the demo's chat in place of its own, to try it in the player. The demo's Ops chat holds the transcript cases the current Nadi Bot app handles: a routine's hidden prompt, reactions, answered permissions of each kind and one still waiting; `renderScreenshots` draws it as the `parity-*` shots.
 
 Render the screens and the design-system components offscreen to `apps/desktop/build/screenshots/` with the same data (no window needed). Each shot is drawn at the design mockups' sizes, an iPhone (390 by 844 points) and a Mac window (1280 by 800), in light and dark, at 2x:
 
@@ -229,6 +234,25 @@ Shared code is tested in `commonTest`. The quickest check runs those tests on th
 ./gradlew :shared:core:jvmTest :shared:api:jvmTest :shared:data:jvmTest :shared:ui:jvmTest :apps:cli:test
 ```
 
+What bots can do on a Mac is tested on one, with real commands in a temporary folder and the helper's made-up desktop. No screen, mouse or keyboard is touched. The Mac's own apps are made up too: `buildMacAppsDemo` builds a program that knows only the tests' Messages and sends nothing, and the scripts for Notes and Mail run on apps made of JavaScript. Never try the real program on your own data in a test. Without `NADI2_HELPER_DEMO` and `NADI2_MAC_APPS_DEMO` the tests that need them are skipped:
+
+```sh
+(cd shared/computer/helper && cargo test --features demo)
+./gradlew :shared:computer:buildMacAppsDemo
+NADI2_HELPER_DEMO=$PWD/shared/computer/helper/target/debug/nadi2-computer-helper \
+  NADI2_MAC_APPS_DEMO=$PWD/shared/computer/build/mac-demo/nadi2-mac-apps ./gradlew :shared:computer:test
+```
+
+`RealServerTest` runs the same code against a real server on this computer: pairing, bots' commands and files, a restart, removal and signing out. It is skipped unless both of these are set, takes only addresses at `127.0.0.1`, and makes its own test accounts, so give it a scratch database:
+
+```sh
+NADI2_TEST_SERVER=http://127.0.0.1:3390 NADI2_TEST_SERVER_CONTROL=http://127.0.0.1:3391 ./gradlew :shared:computer:test --tests '*RealServerTest'
+```
+
+The control address is a small program of your own beside the server. It takes `POST` with JSON: `/start`, `/stop` and `/crash` (which answer once that is done), `/verify {email}` (answers the account's `id`), `/list {userId}` and `/rows {userId}` (its computers as the server lists them, and all it ever had with `revokedBy`), `/run {userId, request}` (sends a request to the computer as a bot's work is sent, and answers `values` and `error`), and `/runOwn`, the same with only the server's own time limit, which also answers `millis`. The server needs `NADI2_APP_API_ENABLED=true`. `howLongTheServerWaits` measures that limit for a request that waits for the person; it takes over ten minutes and runs only with `NADI2_TEST_SERVER_WAIT` set.
+
+Settings has the Computers page only in a packaged app (`createDistributable`), and only with a server that has `POST /devices/pair`.
+
 Run the shared tests on the iOS simulator (macOS only):
 
 ```sh
@@ -249,7 +273,7 @@ Run every test on every target available on your machine:
 
 | Job | Runner | What it checks |
 | --- | --- | --- |
-| `apple` | macOS | iOS simulator framework link, the Xcode shell built for the simulator without signing, and the macOS desktop app (compile and `createDistributable`) |
+| `apple` | macOS | iOS simulator framework link, the Xcode shell built for the simulator without signing, the computer helper (format, Clippy, tests), the programs for the Mac's own apps and speech, `:shared:computer:test`, and the macOS desktop app (compile and `createDistributable`) |
 | `jvm-android-web` | Ubuntu | Shared and CLI tests, Android debug build, desktop compile, Wasm compile |
 
 `.github/workflows/dco.yml` runs the `dco` job, which checks that every commit in a pull request is signed off.

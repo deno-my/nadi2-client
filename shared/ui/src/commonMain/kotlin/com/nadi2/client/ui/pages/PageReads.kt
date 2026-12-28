@@ -36,6 +36,11 @@ class PageReads(
         }
     }
 
+    /** Has the page read again the next time it is wanted. */
+    fun forget(request: PageRequest) {
+        kept.remove(request.spaceId to request.pageId)
+    }
+
     private companion object {
         val KEPT_FOR = 5.minutes
         const val KEPT_PAGES = 12

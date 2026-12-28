@@ -57,6 +57,8 @@ import com.nadi2.client.ui.components.SettingsSectionScope
 import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.meetings.LocalMeetings
+import com.nadi2.client.ui.resources.meeting_delete_account
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.account_again_note
 import com.nadi2.client.ui.resources.account_apple
@@ -300,6 +302,7 @@ private fun DeleteDialogs(viewModel: AccountViewModel, state: AccountUiState, se
             delete, dismiss, destructive = true, confirmEnabled = ready, busy = state.busy, error = issue,
         ) {
             state.store?.let { Text(it.note(), Modifier.padding(top = Nadi2Spacing.md), color = Nadi2Theme.colors.warning, style = Nadi2Theme.type.secondary) }
+            if (keepsMeetings()) Text(stringResource(Res.string.meeting_delete_account), Modifier.padding(top = Nadi2Spacing.md), color = Nadi2Theme.colors.warning, style = Nadi2Theme.type.secondary)
             Spacer(Modifier.height(Nadi2Spacing.lg))
             DeletionProofFields(viewModel, state, security, proof, delete)
         }
@@ -309,6 +312,13 @@ private fun DeleteDialogs(viewModel: AccountViewModel, state: AccountUiState, se
 /** Said inside the question to delete an account whose store subscription goes on billing, in the web's words. */
 @Composable
 private fun SubscriptionStore.note() = stringResource(if (this == SubscriptionStore.APP_STORE) Res.string.account_store_apple else Res.string.account_store_google)
+
+/** Whether deleting the account also deletes recordings of meetings from this device. */
+@Composable
+private fun keepsMeetings(): Boolean {
+    val meetings = LocalMeetings.current?.meetings ?: return false
+    return meetings.saved.collectAsStateWithLifecycle().value?.isNotEmpty() == true || meetings.recording
+}
 
 /** Suggests a passkey at the end of the chat list, once, to a new account. */
 @Composable
@@ -456,6 +466,7 @@ private fun DeleteForm(viewModel: AccountViewModel, state: AccountUiState, secur
             Text(stringResource(Res.string.account_delete_body), color = colors.foreground, style = Nadi2Theme.type.control)
         }
         state.store?.let { Text(it.note(), color = colors.warning, style = Nadi2Theme.type.control) }
+        if (keepsMeetings()) Text(stringResource(Res.string.meeting_delete_account), color = colors.warning, style = Nadi2Theme.type.control)
         Column { DeletionProofFields(viewModel, state, security, proof, delete) }
         state.issue?.let { IssueLine(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {

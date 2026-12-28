@@ -57,21 +57,30 @@ class TrustedLinks(private val transport: AppApiTransport, private val routes: S
     }
 }
 
-/** The account's "Open links without asking", newer than the app's description of `/me`. */
-class LinkPreference(private val transport: AppApiTransport) {
-    /** Null when the server does not keep it, or could not be read. */
-    suspend fun openAll(): Boolean? {
-        val me = transport.get("/me", emptyList(), JsonObject.serializer()).getOrNull() ?: return null
-        return ((me["chatPreferences"] as? JsonObject)?.get(KEY) as? JsonPrimitive)?.booleanOrNull
+/** The chat switches of the account that are newer than the app's description of `/me`. */
+class NewerChatSwitches(private val transport: AppApiTransport) {
+    /** Null is what the server does not keep, or could not be read. */
+    data class Read(val openLinks: Boolean? = null, val shortReplies: Boolean? = null)
+
+    suspend fun read(): Read {
+        val chat = transport.get("/me", emptyList(), JsonObject.serializer()).getOrNull()?.get("chatPreferences") as? JsonObject ?: return Read()
+        fun switch(key: String) = (chat[key] as? JsonPrimitive)?.booleanOrNull
+        return Read(switch(OPEN_LINKS), switch(SHORT_REPLIES))
     }
 
-    /** Saves it, and answers whether the account took it. */
-    suspend fun save(on: Boolean): Boolean {
-        val body = JsonObject(mapOf("chatPreferences" to JsonObject(mapOf(KEY to JsonPrimitive(on)))))
+    /** Whether links in chats open without a question. Answers whether the account took it. */
+    suspend fun saveOpenLinks(on: Boolean): Boolean = save(OPEN_LINKS, on)
+
+    /** Whether bots made from now on answer in short messages. */
+    suspend fun saveShortReplies(on: Boolean): Boolean = save(SHORT_REPLIES, on)
+
+    private suspend fun save(key: String, on: Boolean): Boolean {
+        val body = JsonObject(mapOf("chatPreferences" to JsonObject(mapOf(key to JsonPrimitive(on)))))
         return transport.send("POST", "/me/preferences", emptyList(), body, JsonObject.serializer(), JsonObject.serializer()) is Nadi2Result.Success
     }
 
     private companion object {
-        const val KEY = "openLinksWithoutPrompt"
+        const val OPEN_LINKS = "openLinksWithoutPrompt"
+        const val SHORT_REPLIES = "shortReplies"
     }
 }

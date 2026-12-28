@@ -22,7 +22,10 @@ internal fun withSystemDates(localeTag: String, hour24: Boolean? = null, test: (
     }
 }
 
-/** Content in a window without focus: the app reads the system's date settings again only in a focused one. */
+/**
+ * Content in a window without focus: the app reads the system's date settings again only in a focused one.
+ * A dialog has a window of its own, so dates written inside one are still the computer's.
+ */
 @Composable
 internal fun FixedDates(content: @Composable () -> Unit) {
     val window = LocalWindowInfo.current

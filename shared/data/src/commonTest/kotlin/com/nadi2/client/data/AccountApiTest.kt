@@ -4,6 +4,7 @@ import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
+import com.nadi2.client.data.auth.EmailLinkAnswer
 import com.nadi2.client.data.auth.HttpAccountApi
 import com.nadi2.client.data.auth.InMemorySecureStore
 import com.nadi2.client.data.auth.SessionManager
@@ -130,6 +131,20 @@ class AccountApiTest {
         assertEquals(SignInProblem.NOT_ALLOWED, signInProblem(Nadi2Error.Http(403, "x", "EMAIL_NOT_ALLOWED")))
         assertEquals(SignInProblem.NOT_READY, signInProblem(Nadi2Error.Http(404, "Not Found")))
         assertNull(signInProblem(Nadi2Error.Network("x")))
+    }
+
+    @Test
+    fun anEmailedLinkIsAnsweredAndSignsNobodyIn() = runTest {
+        val good = manager("/api/auth/verify-email" to (200 to """{"status":true,"user":null}"""))
+        assertEquals(Nadi2Result.Success(EmailLinkAnswer.VERIFIED), good.openEmailLink("a.b c"))
+        assertIs<SessionState.SignedOut>(good.state.value)
+        for (code in listOf("TOKEN_EXPIRED", "INVALID_TOKEN", "USER_NOT_FOUND")) {
+            assertEquals(Nadi2Result.Success(EmailLinkAnswer.REFUSED), manager("/api/auth/verify-email" to (401 to """{"code":"$code","message":"no"}""")).openEmailLink("t"), code)
+        }
+        val confirm = manager("/api/auth/verify-email" to (403 to """{"code":"VERIFICATION_CONFIRMATION_REQUIRED","message":"Open this link in a browser"}"""))
+        assertEquals(Nadi2Result.Success(EmailLinkAnswer.BROWSER), confirm.openEmailLink("t"))
+        assertEquals(Nadi2Result.Success(EmailLinkAnswer.REFUSED), manager("/api/auth/verify-email" to (400 to """{"code":"INVALID_TOKEN","message":"no"}""")).openEmailLink("t"))
+        assertIs<Nadi2Result.Failure>(manager("/api/auth/verify-email" to (500 to "")).openEmailLink("t"), "a fault of the server says nothing about the link")
     }
 }
 

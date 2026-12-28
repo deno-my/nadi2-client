@@ -27,9 +27,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,20 +57,22 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.nadi2.client.data.apps.AppAccount
 import com.nadi2.client.data.apps.AppMark
 import com.nadi2.client.data.apps.AppsNotice
 import com.nadi2.client.data.apps.AppsState
-import com.nadi2.client.data.apps.CatalogApp
+import com.nadi2.client.data.apps.ChatChannel
+import com.nadi2.client.data.apps.ChatChannelsState
+import com.nadi2.client.data.apps.MoreApp
+import com.nadi2.client.data.apps.MoreAppList
+import com.nadi2.client.data.apps.MoreAppsState
 import com.nadi2.client.data.apps.mark
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.ui.PanelTitleTop
 import com.nadi2.client.ui.Spinner
 import com.nadi2.client.ui.artifacts.ArtifactNotice
-import com.nadi2.client.ui.components.BotAvatar
+import com.nadi2.client.ui.components.BusyIcon
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.Chip
 import com.nadi2.client.ui.components.CloseButton
@@ -89,7 +91,6 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.pages.CoversNativeViews
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.account_checked
-import com.nadi2.client.ui.resources.account_tools
 import com.nadi2.client.ui.resources.app_connected_for_bot
 import com.nadi2.client.ui.resources.app_connected_toast
 import com.nadi2.client.ui.resources.app_sign_in_cancelled
@@ -97,10 +98,12 @@ import com.nadi2.client.ui.resources.apps_all
 import com.nadi2.client.ui.resources.apps_connected_tab
 import com.nadi2.client.ui.resources.apps_count
 import com.nadi2.client.ui.resources.apps_intro
+import com.nadi2.client.ui.resources.apps_intro_short
 import com.nadi2.client.ui.resources.apps_load_failed
 import com.nadi2.client.ui.resources.apps_load_failed_text
 import com.nadi2.client.ui.resources.apps_mark_connected
 import com.nadi2.client.ui.resources.apps_mark_needs_you
+import com.nadi2.client.ui.resources.apps_more_tab
 import com.nadi2.client.ui.resources.apps_no_match
 import com.nadi2.client.ui.resources.apps_no_match_text
 import com.nadi2.client.ui.resources.apps_search
@@ -108,20 +111,7 @@ import com.nadi2.client.ui.resources.apps_search_in
 import com.nadi2.client.ui.resources.apps_see_all
 import com.nadi2.client.ui.resources.apps_skills_tab
 import com.nadi2.client.ui.resources.apps_try_again
-import com.nadi2.client.ui.resources.connected_accounts
-import com.nadi2.client.ui.resources.connected_apps
-import com.nadi2.client.ui.resources.connected_browse
-import com.nadi2.client.ui.resources.connected_col_account
-import com.nadi2.client.ui.resources.connected_col_app
-import com.nadi2.client.ui.resources.connected_col_bots
-import com.nadi2.client.ui.resources.connected_col_status
-import com.nadi2.client.ui.resources.connected_col_tools
-import com.nadi2.client.ui.resources.connected_custom
-import com.nadi2.client.ui.resources.connected_custom_note
 import com.nadi2.client.ui.resources.connected_custom_server
-import com.nadi2.client.ui.resources.connected_empty
-import com.nadi2.client.ui.resources.connected_empty_text
-import com.nadi2.client.ui.resources.connected_summary
 import com.nadi2.client.ui.resources.custom_add
 import com.nadi2.client.ui.resources.custom_add_from_github
 import com.nadi2.client.ui.resources.custom_add_server
@@ -156,6 +146,9 @@ fun AppConnectPage(model: AppsViewModel, bots: List<ChatRow>, modifier: Modifier
     val search = remember { TextFieldState() }
     var query by remember { mutableStateOf("") }
     LaunchedEffect(search) { snapshotFlow { search.text.toString() }.drop(1).collect { query = it } }
+    SearchesMoreApps(model, query)
+    val more by model.more.state.collectAsState()
+    val channels by model.channels.state.collectAsState()
     val shownCategory = state.catalog?.categories?.firstOrNull { it.id == category }
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -177,12 +170,17 @@ fun AppConnectPage(model: AppsViewModel, bots: List<ChatRow>, modifier: Modifier
                     !state.ready -> Spinner()
                     tab == AppsTab.SKILLS && shownCategory == null -> SkillCards(model, query)
                     tab == AppsTab.CONNECTED && shownCategory == null -> ConnectedTable(model, state, bots, query, onBrowse = { model.showTab(AppsTab.ALL) })
-                    query.isNotBlank() -> {
-                        val apps = state.catalog!!.apps.filter { shownCategory == null || it.category == shownCategory.id }.matching(query)
-                        if (apps.isEmpty()) NoMatch(query, Modifier.align(Alignment.Center)) else CardGrid(model, state, apps)
+                    tab == AppsTab.MORE && more.offered && shownCategory == null -> {
+                        val list = if (query.isBlank()) more.all else more.found
+                        if (list?.empty == true) NoMatch(query, Modifier.align(Alignment.Center)) else CardGrid(model, emptyList(), list, header = false)
                     }
-                    shownCategory != null -> CardGrid(model, state, state.catalog!!.apps.filter { it.category == shownCategory.id })
-                    else -> Sections(model, state)
+                    query.isNotBlank() -> {
+                        val cards = catalogCards(model, state, channels, shownCategory?.id, query)
+                        val found = more.found.takeIf { shownCategory == null }
+                        if (cards.isEmpty() && found?.empty != false) NoMatch(query, Modifier.align(Alignment.Center)) else CardGrid(model, cards, found, header = true)
+                    }
+                    shownCategory != null -> CardGrid(model, catalogCards(model, state, channels, shownCategory.id), null, header = false)
+                    else -> Sections(model, state, channels)
                 }
             }
         }
@@ -192,10 +190,47 @@ fun AppConnectPage(model: AppsViewModel, bots: List<ChatRow>, modifier: Modifier
         open?.let { key -> state.subject(key) }?.let { subject ->
             AppSheet(model, subject, bots, onClose = { model.open(null) })
         }
+        open?.let { key -> more.subject(key) }?.let { app -> MoreAppSheet(model, app, onClose = { model.open(null) }) }
+        open?.let { key -> channels.subject(key) }?.let { channel -> ChannelSheet(model, channel, onClose = { model.open(null) }) }
         val skills by model.skills.state.collectAsState()
         open?.let { key -> skills.library?.subject(key) }?.let { skill -> SkillSheet(model, skill, bots, onClose = { model.open(null) }) }
     }
 }
+
+/** Has the server search the apps beyond the catalog for what is typed. */
+@Composable
+internal fun SearchesMoreApps(model: AppsViewModel, query: String) {
+    LaunchedEffect(query) { model.search(query) }
+    DisposableEffect(model) { onDispose { model.search("") } }
+}
+
+/** The app beyond the catalog, or the chat app, that [AppsViewModel.open] names. */
+internal fun MoreAppsState.subject(key: String): MoreApp? = if (key.startsWith(AppsViewModel.MORE_PREFIX)) app(key.removePrefix(AppsViewModel.MORE_PREFIX)) else null
+
+internal fun ChatChannelsState.subject(key: String): ChatChannel? =
+    if (key.startsWith(AppsViewModel.CHANNEL_PREFIX)) channels.channel(key.removePrefix(AppsViewModel.CHANNEL_PREFIX)) else null
+
+/** The catalog category the chat apps show in, as on the web. */
+private const val CHANNELS_CATEGORY = "productivity"
+
+/** Something App Connect lists: an app, one beyond the catalog, or a chat app. */
+internal class ConnectEntry(val key: String, val name: String, val line: String?, val logo: String?, val appId: String?, val tag: ConnectTag?, val mark: AppMark, val open: () -> Unit)
+
+/** The catalog's apps, then the chat apps, in [category] or in all, that match [query]. */
+@Composable
+internal fun catalogCards(model: AppsViewModel, state: AppsState, channels: ChatChannelsState, category: String?, query: String = ""): List<ConnectEntry> {
+    val apps = state.catalog?.apps.orEmpty().filter { category == null || it.category == category }.matching(query)
+        .map { app -> ConnectEntry(app.id, app.name, app.line, app.logo, app.id, null, state.mark(app.id)) { model.open(app.id) } }
+    if (category != null && category != CHANNELS_CATEGORY) return apps
+    val chats = channels.channels.channels.map { channel ->
+        ConnectEntry("channel:${channel.provider}", channel.name, channelLine(channel), channel.logo, null, ConnectTag.CHANNEL, channels.mark(channel.provider)) { model.openChannel(channel.provider) }
+    }
+    val words = query.trim().lowercase().split(Regex("\\s+"))
+    return apps + chats.filter { chat -> words.all { it in "${chat.name} ${chat.line}".lowercase() } }
+}
+
+internal fun moreEntry(model: AppsViewModel, more: MoreAppsState, app: MoreApp) =
+    ConnectEntry("more:${app.id}", app.name, null, app.logo, null, ConnectTag.APP, more.mark(app.id)) { model.openMore(app) }
 
 /** Reads the catalog and the accounts each time the page shows, and the account again when the window comes back to the front. */
 @Composable
@@ -218,7 +253,9 @@ internal fun toastText(model: AppsViewModel): Pair<String?, () -> Unit> {
         null -> null
     }
     if (mine != null) return mine to model::dismissToast
-    val notice = when (val n = state.notice) {
+    val more by model.more.state.collectAsState()
+    val channels by model.channels.state.collectAsState()
+    val notice = when (val n = state.notice ?: more.notice ?: channels.notice) {
         AppsNotice.SignInCancelled -> stringResource(Res.string.app_sign_in_cancelled)
         is AppsNotice.Refused -> said(n.message)
         null -> null
@@ -235,10 +272,10 @@ private fun Header(model: AppsViewModel, state: AppsState, tab: AppsTab, search:
             Spacer(Modifier.width(Nadi2Spacing.lg))
             if (category != null) {
                 if (categoryCount != null) Text(pluralStringResource(Res.plurals.apps_count, categoryCount, categoryCount), color = colors.mutedForeground, style = Nadi2Theme.type.body)
-            } else {
-                AppsTabs(model, state, Modifier.width(if (state.takesServers) 330.dp else 236.dp))
             }
-            Spacer(Modifier.weight(1f))
+            Box(Modifier.weight(1f).padding(end = Nadi2Spacing.lg)) {
+                if (category == null) AppsTabs(model, state, Modifier.widthIn(min = if (state.takesServers) 330.dp else 236.dp))
+            }
             SearchField(
                 search, Modifier.widthIn(max = 330.dp),
                 placeholder = if (category != null) stringResource(Res.string.apps_search_in, category) else stringResource(if (tab == AppsTab.SKILLS) Res.string.skills_search else Res.string.apps_search),
@@ -251,23 +288,30 @@ private fun Header(model: AppsViewModel, state: AppsState, tab: AppsTab, search:
         }
         if (tab == AppsTab.ALL && category == null) {
             Spacer(Modifier.height(10.dp))
-            Text(stringResource(Res.string.apps_intro), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+            // An app beyond the catalog is for every bot, and a chat app for one.
+            val chooses = !model.more.state.collectAsState().value.offered && model.channels.state.collectAsState().value.channels.channels.isEmpty()
+            Text(stringResource(if (chooses) Res.string.apps_intro else Res.string.apps_intro_short), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
         }
     }
 }
 
-/** All apps, Connected with their number, and Skills where the server has them. */
+/** All apps, Connected with their number, and Skills and More apps where the server has them. Long words make the row scroll. */
 @Composable
 internal fun AppsTabs(model: AppsViewModel, state: AppsState, modifier: Modifier) {
     val tab by model.tab.collectAsState()
-    val connected = state.accounts.mapNotNull { it.appId }.distinct().size + state.custom.size
+    val more by model.more.state.collectAsState()
+    val channels by model.channels.state.collectAsState()
+    val connected = state.accounts.mapNotNull { it.appId }.distinct().size + state.custom.size +
+        more.accounts.distinctBy { it.appId }.size + channels.channels.channels.count { it.linked }
     SegmentedControl(
         listOfNotNull(
             Segment(AppsTab.ALL, stringResource(Res.string.apps_all)),
             Segment(AppsTab.CONNECTED, "${stringResource(Res.string.apps_connected_tab)}  $connected"),
             Segment(AppsTab.SKILLS, stringResource(Res.string.apps_skills_tab)).takeIf { state.takesServers },
+            Segment(AppsTab.MORE, stringResource(Res.string.apps_more_tab)).takeIf { more.offered },
         ),
-        tab, model::showTab, modifier,
+        // A server that stops offering more apps shows the catalog.
+        if (tab == AppsTab.MORE && !more.offered) AppsTab.ALL else tab, model::showTab, modifier, scrolls = true,
     )
 }
 
@@ -314,17 +358,16 @@ internal fun NoMatch(query: String, modifier: Modifier) {
 
 /** Each category: its name and count, See all, and one row of cards. */
 @Composable
-private fun Sections(model: AppsViewModel, state: AppsState) {
+private fun Sections(model: AppsViewModel, state: AppsState, channels: ChatChannelsState) {
     val catalog = state.catalog ?: return
     val list = rememberLazyListState()
+    val sections = catalog.categories.map { it to catalogCards(model, state, channels, it.id) }.filter { (_, cards) -> cards.isNotEmpty() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = columnsFor(maxWidth - 56.dp)
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 28.dp, end = 28.dp, bottom = 28.dp)) {
-            catalog.categories.forEach { category ->
-                val apps = catalog.apps.filter { it.category == category.id }
-                if (apps.isEmpty()) return@forEach
-                item(key = "head ${category.id}") { SectionHead(category.name, apps.size) { model.showCategory(category.id) } }
-                item(key = "row ${category.id}") { CardRow(model, state, apps.take(columns), columns) }
+            sections.forEach { (category, cards) ->
+                item(key = "head ${category.id}") { SectionHead(category.name, cards.size) { model.showCategory(category.id) } }
+                item(key = "row ${category.id}") { CardRow(cards.take(columns), columns) }
             }
         }
     }
@@ -348,8 +391,10 @@ private fun SectionHead(name: String, count: Int, onSeeAll: (() -> Unit)?) {
     }
 }
 
+/** [cards], then the apps beyond the catalog in [more], under their name and number with [header]. The next ones are read near the end. */
 @Composable
-private fun CardGrid(model: AppsViewModel, state: AppsState, apps: List<CatalogApp>) {
+private fun CardGrid(model: AppsViewModel, cards: List<ConnectEntry>, more: MoreAppList?, header: Boolean) {
+    val state by model.more.state.collectAsState()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = columnsFor(maxWidth - 56.dp)
         LazyColumn(
@@ -357,36 +402,49 @@ private fun CardGrid(model: AppsViewModel, state: AppsState, apps: List<CatalogA
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 28.dp, end = 28.dp, top = 4.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
-            items(apps.chunked(columns), key = { row -> row.first().id }) { row -> CardRow(model, state, row, columns) }
+            items(cards.chunked(columns), key = { row -> row.first().key }) { row -> CardRow(row, columns) }
+            if (more != null && !more.empty) {
+                if (header) item(key = "more") { SectionHead(stringResource(Res.string.apps_more_tab), more.total, onSeeAll = null) }
+                items(more.apps.chunked(columns), key = { row -> "more ${row.first().id}" }) { row -> CardRow(row.map { moreEntry(model, state, it) }, columns) }
+                item(key = "next") { NextApps(model, more) }
+            }
         }
     }
 }
 
+/** At the end of the apps read so far: reads the next ones as it comes into view, or says why there are none. */
 @Composable
-private fun CardRow(model: AppsViewModel, state: AppsState, apps: List<CatalogApp>, columns: Int) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CardGap)) {
-        apps.forEach { app -> AppCard(app, state.mark(app.id), { model.open(app.id) }, Modifier.weight(1f)) }
-        repeat(columns - apps.size) { Spacer(Modifier.weight(1f)) }
+internal fun NextApps(model: AppsViewModel, more: MoreAppList) {
+    if (more.nextCursor != null) LaunchedEffect(more.query, more.apps.size) { model.readMore() }
+    val error = more.error
+    when {
+        more.reading || more.nextCursor != null -> Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { BusyIcon(18.dp, Nadi2Theme.colors.mutedForeground) }
+        error != null -> Text(said(error), Modifier.padding(horizontal = if (Nadi2Theme.isDesktop) 0.dp else 20.dp, vertical = 8.dp), color = Nadi2Theme.colors.destructive, style = Nadi2Theme.type.secondary)
     }
 }
 
 @Composable
-private fun AppCard(app: CatalogApp, mark: AppMark, onClick: () -> Unit, modifier: Modifier) =
-    Card(app.name, app.line, mark, onClick, modifier) { AppLogo(app.name, app.logo, 44.dp, appId = app.id) }
+private fun CardRow(cards: List<ConnectEntry>, columns: Int) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CardGap)) {
+        cards.forEach { Card(it.name, it.line, it.mark, it.open, Modifier.weight(1f), it.tag) { AppLogo(it.name, it.logo, 44.dp, appId = it.appId) } }
+        repeat(columns - cards.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
 
 @Composable
-private fun Card(name: String, line: String, mark: AppMark, onClick: (() -> Unit)?, modifier: Modifier, tile: @Composable () -> Unit) {
+private fun Card(name: String, line: String?, mark: AppMark, onClick: (() -> Unit)?, modifier: Modifier, tag: ConnectTag? = null, tile: @Composable () -> Unit) {
     val colors = Nadi2Theme.colors
     val shape = RoundedCornerShape(Nadi2Radius.card)
     Box(
         modifier.clip(shape).background(colors.dialog).hairline(colors.cardOutline, shape)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).markWords(mark).heightIn(min = 76.dp),
+        contentAlignment = Alignment.CenterStart,
     ) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             tile()
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(name, color = colors.foreground, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(line, color = colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TaggedName(name, tag, medium = true)
+                if (line != null) Text(line, color = colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         MarkIcon(mark, Modifier.align(Alignment.TopEnd).padding(10.dp))
@@ -437,109 +495,6 @@ internal fun Modifier.markWords(mark: AppMark): Modifier {
 }
 
 /**
- * The computer's Connected tab: a table with one row per account (App, Account, Status, Bots,
- * Tools), then the custom servers made on the web. A row opens the app's sheet.
- */
-@Composable
-private fun ConnectedTable(model: AppsViewModel, state: AppsState, bots: List<ChatRow>, query: String, onBrowse: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    val words = query.trim()
-    // Each app's accounts together, by the app's name and then the account's.
-    val shown = state.accounts
-        .filter { words.isEmpty() || it.name.contains(words, ignoreCase = true) || state.app(it.appId)?.name?.contains(words, ignoreCase = true) == true }
-        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, { a: AppAccount -> state.app(a.appId)?.name ?: a.name }).thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-    val custom = state.custom.let { all -> shown.filter { it in all } }
-    val accounts = shown.filter { it !in custom }
-    if (state.accounts.isNotEmpty() && shown.isEmpty()) {
-        Box(Modifier.fillMaxSize()) { NoMatch(words, Modifier.align(Alignment.Center)) }
-        return
-    }
-    if (state.accounts.isEmpty()) {
-        Box(Modifier.fillMaxSize()) {
-            EmptyState(
-                stringResource(Res.string.connected_empty), stringResource(Res.string.connected_empty_text), Modifier.align(Alignment.Center),
-                icon = Nadi2Icons.Plug, actionLabel = stringResource(Res.string.connected_browse), actionIcon = null, onAction = onBrowse,
-            )
-        }
-        return
-    }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, bottom = 28.dp)) {
-        if (accounts.isNotEmpty()) {
-            val apps = accounts.mapNotNull { it.appId }.distinct().size
-            TableHead(
-                stringResource(Res.string.connected_apps),
-                stringResource(
-                    Res.string.connected_summary,
-                    pluralStringResource(Res.plurals.apps_count, apps, apps),
-                    pluralStringResource(Res.plurals.connected_accounts, accounts.size, accounts.size),
-                ),
-            )
-            Table(model, state, accounts, bots, header = true)
-        }
-        if (custom.isNotEmpty()) {
-            Spacer(Modifier.height(Nadi2Spacing.xl))
-            TableHead(stringResource(Res.string.connected_custom), "${custom.size}")
-            Table(model, state, custom, bots, header = false)
-            if (!state.takesServers) Text(stringResource(Res.string.connected_custom_note), Modifier.padding(top = 10.dp), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
-        }
-    }
-}
-
-@Composable
-private fun TableHead(title: String, detail: String) {
-    val colors = Nadi2Theme.colors
-    Row(Modifier.padding(top = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.headline)
-        Spacer(Modifier.width(Nadi2Spacing.sm))
-        Text(detail, color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
-    }
-}
-
-private val ColumnWeights = listOf(0.26f, 0.17f, 0.2f, 0.21f, 0.16f)
-
-@Composable
-private fun Table(model: AppsViewModel, state: AppsState, accounts: List<AppAccount>, bots: List<ChatRow>, header: Boolean) {
-    val colors = Nadi2Theme.colors
-    val shape = RoundedCornerShape(Nadi2Radius.card)
-    Column(Modifier.fillMaxWidth().clip(shape).background(colors.dialog).hairline(colors.cardOutline, shape)) {
-        if (header) {
-            Row(Modifier.fillMaxWidth().background(colors.muted.copy(alpha = 0.5f)).padding(horizontal = 18.dp, vertical = 10.dp)) {
-                listOf(Res.string.connected_col_app, Res.string.connected_col_account, Res.string.connected_col_status, Res.string.connected_col_bots, Res.string.connected_col_tools)
-                    .forEachIndexed { i, res -> Text(stringResource(res), Modifier.weight(ColumnWeights[i]), color = colors.mutedForeground, style = Nadi2Theme.type.secondary) }
-                Spacer(Modifier.width(24.dp))
-            }
-        }
-        accounts.forEachIndexed { index, account ->
-            if (index > 0 || header) HorizontalDivider(thickness = 0.5.dp, color = colors.cardOutline)
-            val app = state.app(account.appId)
-            Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button) { model.openAccount(account) }.heightIn(min = 56.dp).padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(Modifier.weight(ColumnWeights[0]), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
-                    AppLogo(app?.name ?: account.name, app?.logo, 30.dp, appId = app?.id, custom = app == null)
-                    Text(app?.name ?: account.name, color = colors.foreground, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Text(if (app == null) stringResource(Res.string.connected_custom_server) else account.name, Modifier.weight(ColumnWeights[1]), color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                AccountStatusLine(account, Modifier.weight(ColumnWeights[2]), tools = false)
-                Row(Modifier.weight(ColumnWeights[3]), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val mine = bots.filter { it.id in account.botIds }
-                    if (account.allBots || mine.isEmpty()) {
-                        Nadi2Icon(Nadi2Icons.Users, 15.dp, colors.mutedForeground)
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { mine.take(3).forEach { BotAvatar(it.color, it.id, 18.dp, logo = it.logoAvatar) } }
-                    }
-                    Text(botsWords(account, bots), color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                val tools = account.toolCount?.let { pluralStringResource(Res.plurals.account_tools, it, it) }
-                if (tools != null) Text(tools, Modifier.weight(ColumnWeights[4]), color = colors.foreground, style = Nadi2Theme.type.body) else Spacer(Modifier.weight(ColumnWeights[4]))
-                Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground, Modifier.width(24.dp))
-            }
-        }
-    }
-}
-
-/**
  * One app over the computer's page, about 640 points wide: the logo, name and line, the main
  * button and a close button; under them [AppPageBody]. Esc or the close button goes back.
  */
@@ -567,6 +522,28 @@ private fun AppSheet(model: AppsViewModel, subject: AppPageSubject, bots: List<C
     }) {
         AppPageBody(model, subject, bots, onOpenUrl = { runCatching { uri.openUri(it) } }, header = false, keyForm = keyForm, onKeyForm = { keyForm = it })
     }
+}
+
+/** An app beyond the catalog over the computer's page. */
+@Composable
+private fun MoreAppSheet(model: AppsViewModel, app: MoreApp, onClose: () -> Unit) = ConnectSheet(onClose, {
+    AppLogo(app.name, app.logo, 56.dp)
+    Text(app.name, Modifier.weight(1f).semantics { heading() }, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    MoreAppButton(model, app)
+}) { MoreAppBody(model, app, header = false) }
+
+/** A chat app over the computer's page. */
+@Composable
+private fun ChannelSheet(model: AppsViewModel, channel: ChatChannel, onClose: () -> Unit) {
+    val colors = Nadi2Theme.colors
+    val uri = LocalUriHandler.current
+    ConnectSheet(onClose, {
+        AppLogo(channel.name, channel.logo, 56.dp)
+        Column(Modifier.weight(1f)) {
+            Text(channel.name, Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(channelLine(channel), color = colors.mutedForeground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }) { ChannelBody(model, channel, onOpenUrl = { runCatching { uri.openUri(it) } }, header = false) }
 }
 
 /** One skill over the computer's page, as an app is. */

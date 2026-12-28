@@ -7,19 +7,28 @@ import com.nadi2.client.data.apps.AppAccount
 import com.nadi2.client.data.apps.AppsStore
 import com.nadi2.client.data.apps.BotAccess
 import com.nadi2.client.data.apps.CatalogApp
+import com.nadi2.client.data.apps.ChannelLink
+import com.nadi2.client.data.apps.ChannelWorkspace
+import com.nadi2.client.data.apps.ChatChannel
+import com.nadi2.client.data.apps.ChatChannelsStore
 import com.nadi2.client.data.apps.ConnectOutcome
+import com.nadi2.client.data.apps.LoopbackReturn
+import com.nadi2.client.data.apps.MoreApp
+import com.nadi2.client.data.apps.MoreAppAccount
+import com.nadi2.client.data.apps.MoreAppsStore
 import com.nadi2.client.data.apps.ServerAccess
 import com.nadi2.client.data.apps.ServerClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The views of App Connect; [SKILLS] only on a server that takes them from an app. */
-enum class AppsTab { ALL, CONNECTED, SKILLS }
+/** The views of App Connect; [SKILLS] only on a server that takes them from an app, and [MORE] on one that offers more apps. */
+enum class AppsTab { ALL, CONNECTED, SKILLS, MORE }
 
 /** What "Add custom" adds. */
 enum class AddCustom { SERVER, SKILL_FROM_GITHUB, SKILL }
@@ -32,6 +41,14 @@ sealed interface AppsToast {
     data class Working(val accountName: String) : AppsToast
 }
 
+/** What this device does with pages outside the app. */
+class ConnectPages(
+    /** Opens a page in the system browser, and answers whether it could. */
+    val open: (url: String) -> Boolean = { false },
+    /** How a page that adds a chat workspace comes back; null where one cannot be added. */
+    val loopback: LoopbackReturn? = null,
+)
+
 /**
  * App Connect for the signed-in person: the catalog and their accounts ([store]), and what the
  * page shows: the tab, a category's See all, the open app, and the bot it was opened for. Work
@@ -41,9 +58,16 @@ class AppsViewModel(
     val store: AppsStore,
     /** Where the work runs; the view model's own scope unless a test gives one. */
     scope: CoroutineScope? = null,
+    pages: ConnectPages = ConnectPages(),
 ) : ViewModel() {
     private val work: CoroutineScope = scope ?: viewModelScope
     val state = store.state
+
+    /** The apps beyond the catalog. */
+    val more = MoreAppsStore(store.api.more, store.client, pages.open)
+
+    /** The chat apps the bots can be messaged from. */
+    val channels = ChatChannelsStore(store.api.channels, pages.loopback)
     val skills = SkillsModel(store.api.skills, work)
 
     private val mutableTab = MutableStateFlow(AppsTab.ALL)
@@ -56,8 +80,23 @@ class AppsViewModel(
 
     private val mutableOpen = MutableStateFlow<String?>(null)
 
-    /** The app shown: by catalog id, or `account:<id>` for a custom server. */
+    /**
+     * The app shown: by catalog id, `account:<id>` for a custom server, `more:<id>` for an app
+     * beyond the catalog, or `channel:<provider>` for a chat app.
+     */
     val open: StateFlow<String?> = mutableOpen.asStateFlow()
+
+    /** The app [open] was opened from, to go back to. */
+    private var openedFrom: String? = null
+
+    private val mutableForOrganization = MutableStateFlow(false)
+
+    /** The next account of an app beyond the catalog is for the whole organization. */
+    val forOrganization: StateFlow<Boolean> = mutableForOrganization.asStateFlow()
+
+    fun forOrganization(on: Boolean) {
+        mutableForOrganization.value = on
+    }
 
     private val mutableForBot = MutableStateFlow<Pair<String, String>?>(null)
 
@@ -104,6 +143,23 @@ class AppsViewModel(
             store.refresh()
             if (state.value.takesServers) skills.load()
         }
+        work.launch { more.refresh() }
+        work.launch { channels.refresh() }
+    }
+
+    private var searching: Job? = null
+
+    /** Searches the apps beyond the catalog, which the server does, once the person stops typing. */
+    fun search(query: String) {
+        searching?.cancel()
+        searching = work.launch {
+            if (query.isNotBlank()) delay(SEARCH_AFTER_MS)
+            more.search(query)
+        }
+    }
+
+    fun readMore() {
+        work.launch { more.readMore() }
     }
 
     private var read = false
@@ -123,8 +179,39 @@ class AppsViewModel(
     }
 
     fun open(appId: String?) {
-        mutableOpen.value = appId
-        if (appId == null) mutablePicker.value = null
+        openedFrom = null
+        show(appId)
+    }
+
+    private fun show(key: String?) {
+        if (key != mutableOpen.value) {
+            mutableForOrganization.value = false
+            channels.stopLinking()
+        }
+        mutableOpen.value = key
+        if (key == null) mutablePicker.value = null
+    }
+
+    fun openMore(app: MoreApp) {
+        more.keep(app)
+        open("$MORE_PREFIX${app.id}")
+        if (more.state.value.accountsOf(app.id).isNotEmpty()) readTools(app.id)
+    }
+
+    /** Opens a chat app's page over the app shown, which going back shows again. */
+    fun openChannelFromApp(provider: String) {
+        val from = mutableOpen.value
+        show("$CHANNEL_PREFIX$provider")
+        openedFrom = from
+    }
+
+    fun openChannel(provider: String) = open("$CHANNEL_PREFIX$provider")
+
+    /** Closes the app shown, or goes back to the one it was opened from. */
+    fun back() = open(openedFrom)
+
+    fun readTools(appId: String) {
+        work.launch { more.readTools(appId) }
     }
 
     fun openAccount(account: AppAccount) = open(account.appId?.takeIf { state.value.app(it) != null } ?: "$ACCOUNT_PREFIX${account.id}")
@@ -142,10 +229,82 @@ class AppsViewModel(
         mutableToast.value = null
     }
 
-    fun dismissNotice() = store.dismissNotice()
+    fun dismissNotice() {
+        store.dismissNotice()
+        more.dismissNotice()
+        channels.dismissNotice()
+    }
 
     /** The window is in front again: a sign-in in the browser may be done. */
-    fun recheck() = store.recheck()
+    fun recheck() {
+        store.recheck()
+        more.recheck()
+        channels.recheck()
+    }
+
+    private var connectingMore: Job? = null
+
+    /** Connects one more account of [app], for the person or, when they chose so, their organization. */
+    fun connectMore(app: MoreApp) = signInMore(app.name) { more.connect(app, organization = forOrganization.value && more.state.value.organization != null) }
+
+    fun signInAgain(account: MoreAppAccount, appName: String) = signInMore(appName) { more.signInAgain(account) }
+
+    private fun signInMore(appName: String, block: suspend () -> ConnectOutcome) {
+        if (connectingMore?.isActive == true) return
+        connectingMore = work.launch {
+            if (block() is ConnectOutcome.Connected) mutableToast.value = AppsToast.Connected(appName)
+        }
+    }
+
+    /** Stops waiting for a sign-in to an app beyond the catalog. */
+    fun cancelMore() {
+        connectingMore?.cancel()
+    }
+
+    fun rename(account: MoreAppAccount, name: String) {
+        work.launch { more.rename(account.id, name) }
+    }
+
+    fun remove(account: MoreAppAccount) {
+        work.launch { more.remove(account.id) }
+    }
+
+    private var linking: Job? = null
+
+    /** Shows a code that links the person's account on [channel] to [botId], and waits until it was sent. */
+    fun link(channel: ChatChannel, botId: String) {
+        linking?.cancel()
+        linking = work.launch { if (channels.link(channel.provider, botId)) mutableToast.value = AppsToast.Connected(channel.name) }
+    }
+
+    fun setBot(link: ChannelLink, botId: String) {
+        work.launch { channels.setLinkBot(link, botId) }
+    }
+
+    fun unlink(link: ChannelLink) {
+        work.launch { channels.unlink(link) }
+    }
+
+    fun setBot(workspace: ChannelWorkspace, botId: String) {
+        work.launch { channels.setWorkspaceBot(workspace, botId) }
+    }
+
+    fun remove(workspace: ChannelWorkspace) {
+        work.launch { channels.removeWorkspace(workspace) }
+    }
+
+    private var installing: Job? = null
+
+    /** Adds [botId] to a workspace of [channel], on its page in the computer's browser. */
+    fun addWorkspace(channel: ChatChannel, botId: String) {
+        if (installing?.isActive == true) return
+        installing = work.launch { if (channels.installSlack(botId) is ConnectOutcome.Connected) mutableToast.value = AppsToast.Connected(channel.name) }
+    }
+
+    /** Stops waiting for the workspace's page. */
+    fun cancelInstall() {
+        installing?.cancel()
+    }
 
     /**
      * Connects [app], by its sign-in or with [key]. From a bot's apps page the new account is that
@@ -276,6 +435,12 @@ class AppsViewModel(
 
         /** Start [open] for a skill of the person's, by its id, and for a ready-made one, by its name. */
         const val SKILL_PREFIX = "skill:"
+
+        /** Start [open] for an app beyond the catalog, by its id, and for a chat app, by its provider. */
+        const val MORE_PREFIX = "more:"
+        const val CHANNEL_PREFIX = "channel:"
+
+        private const val SEARCH_AFTER_MS = 250L
         const val READY_PREFIX = "ready:"
     }
 }

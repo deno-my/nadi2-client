@@ -59,6 +59,7 @@ import com.nadi2.client.ui.components.CloseButton
 import com.nadi2.client.ui.components.DialogSurface
 import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.components.SearchField
+import com.nadi2.client.ui.components.searchFillInDialog
 import com.nadi2.client.ui.components.dialogTitleStyle
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -204,6 +205,7 @@ internal fun CommandMenu(state: CommandMenuState, bots: List<ChatRow>, actions: 
                     }
                     true
                 },
+                fill = searchFillInDialog,
             )
             if (count == 0) {
                 Text(stringResource(Res.string.command_none), Modifier.align(Alignment.CenterHorizontally).padding(vertical = Nadi2Spacing.xl), color = colors.mutedForeground, style = Nadi2Theme.type.control)

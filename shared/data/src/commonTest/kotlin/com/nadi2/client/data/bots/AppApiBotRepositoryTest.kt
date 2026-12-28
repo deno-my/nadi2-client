@@ -12,6 +12,7 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -34,12 +35,16 @@ class AppApiBotRepositoryTest {
         AppApiTransport(
             Nadi2Config("https://example.test"),
             { "t" },
-            engine = MockEngine { request ->
-                requests += request
-                (request.body as? OutgoingContent.ByteArrayContent)?.let { bodies += Json.parseToJsonElement(it.bytes().decodeToString()).jsonObject }
-                val (status, body) = routes["${request.method.value} ${request.url.encodedPath}"]
-                    ?: (HttpStatusCode.NotFound to """{"defined":false,"code":"NOT_FOUND","status":404,"message":"Not found"}""")
-                respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+            engine = MockEngine.create {
+                // One request at a time: some are made side by side, and the lists here take one writer.
+                dispatcher = Dispatchers.Default.limitedParallelism(1)
+                addHandler { request ->
+                    requests += request
+                    (request.body as? OutgoingContent.ByteArrayContent)?.let { bodies += Json.parseToJsonElement(it.bytes().decodeToString()).jsonObject }
+                    val (status, body) = routes["${request.method.value} ${request.url.encodedPath}"]
+                        ?: (HttpStatusCode.NotFound to """{"defined":false,"code":"NOT_FOUND","status":404,"message":"Not found"}""")
+                    respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+                }
             },
         ),
     )
@@ -358,18 +363,17 @@ class AppApiBotRepositoryTest {
     }
 
     @Test
-    fun aBotsAddressIsReadAndClaimed() = runTest {
-        routes["GET /api/app/bots/b1/email"] = HttpStatusCode.OK to """{"domain":"example.test","address":null}"""
-        routes["POST /api/app/bots/b1/email"] = HttpStatusCode.OK to """{"address":"writer@example.test"}"""
-        assertEquals(BotEmail("example.test", null), assertIs<Nadi2Result.Success<BotEmail?>>(repository.email("b1")).value)
-        assertEquals("writer@example.test", assertIs<Nadi2Result.Success<String>>(repository.claimEmail("b1", " Writer ")).value)
-        assertEquals("writer", bodies.single()["name"]?.jsonPrimitive?.content)
-    }
-
-    @Test
-    fun aBotThatCanHaveNoAddressSaysSo() = runTest {
-        routes["GET /api/app/bots/b1/email"] = HttpStatusCode.OK to "null"
-        assertNull(assertIs<Nadi2Result.Success<BotEmail?>>(repository.email("b1")).value)
+    fun aBotsAddressIsReadAndNullWhenItHasNone() = runTest {
+        for ((answer, address) in listOf(
+            """{"domain":"example.test","address":"writer@example.test"}""" to "writer@example.test",
+            """{"domain":"example.test","address":null}""" to null,
+            // A bot that can have none.
+            "null" to null,
+        )) {
+            routes["GET /api/app/bots/b1/email"] = HttpStatusCode.OK to answer
+            assertEquals(address, assertIs<Nadi2Result.Success<String?>>(repository.email("b1")).value, answer)
+        }
+        assertEquals(emptyList(), bodies)
     }
 
     @Test

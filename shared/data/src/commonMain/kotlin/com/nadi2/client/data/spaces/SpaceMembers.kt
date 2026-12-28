@@ -32,6 +32,10 @@ data class SpaceMembers(
     val organizationName: String? = null,
     /** False where the organization keeps its spaces to its own people. */
     val takesSpaceInvites: Boolean = true,
+    /** The space's name, as the question about everyone joining says it. */
+    val spaceName: String = "",
+    /** Whether everyone who joins the organization joins the space. Null when the person cannot change it. */
+    val enrollOrganizationMembers: Boolean? = null,
 ) {
     /**
      * Whose [address] was typed into an invitation. Null until it reads as an address. The rule is

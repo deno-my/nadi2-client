@@ -39,8 +39,10 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.bots.BotAccessApi
 import com.nadi2.client.data.bots.BotProfile
 import com.nadi2.client.data.bots.BotRepository
+import com.nadi2.client.data.bots.BotSwitch
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.memory.MemoryDocument
 import com.nadi2.client.data.voice.VoiceOption
@@ -63,6 +65,7 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.memory.BotMemorySection
 import com.nadi2.client.ui.memory.MemoryEditor
 import com.nadi2.client.ui.memory.MemoryViewModel
+import com.nadi2.client.ui.memory.SuggestedMemoriesSection
 import com.nadi2.client.ui.memory.memoryTitle
 import com.nadi2.client.ui.openwork.OpenWorkPages
 import com.nadi2.client.ui.openwork.OpenWorkSection
@@ -147,12 +150,18 @@ fun BotProfilePane(
     readVoices: (suspend () -> List<VoiceOption>)? = null,
     /** Others are in the bot's space, or that is not known. */
     sharedSpace: Boolean = true,
+    /** Who can use the bots of the bot's space; null on a server that does not say. */
+    access: BotAccessApi? = null,
+    /** What that space is called. */
+    spaceName: String = "",
+    /** The bot's computer, on a phone; null where it is not shown here. */
+    computer: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val viewModel = viewModel(key = "bot-profile-$botId") { BotProfileViewModel(repository, botId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val models = viewModel(key = "bot-models-$botId") { BotModelsViewModel(repository, botId) }
-    val email = state.profile?.let { bot -> viewModel(key = "bot-email-$botId") { BotEmailViewModel(repository, botId, bot.name) } }
+    val email = viewModel(key = "bot-email-$botId") { BotEmailViewModel(repository, botId) }
     val modelsState by models.state.collectAsStateWithLifecycle()
     var voices by remember(botId) { mutableStateOf(emptyList<VoiceOption>()) }
     LaunchedEffect(botId, readVoices != null) { voices = readVoices?.invoke().orEmpty() }
@@ -231,6 +240,7 @@ fun BotProfilePane(
         onClose = onClose,
         onEdit = viewModel::startEdit,
         models = { BotModelSection(models, modelsState, botName, onOpenBackups = { open(ProfileStep.Backups) }) },
+        computer = computer,
         routines = routines?.let { vm ->
             {
                 RoutinesSection(
@@ -249,7 +259,13 @@ fun BotProfilePane(
         apps = apps?.let { model ->
             { BotAppsSection(model, botId, botName, label = { ProfileSectionLabel(it) }) { open(ProfileStep.Apps) } }
         },
-        email = email?.let { { BotEmailSection(it) } },
+        access = state.profile?.takeIf { access != null && it.settings.canManageAccess }?.let { bot ->
+            {
+                val people = viewModel(key = "bot-access-$botId") { BotAccessViewModel(access!!, botId, onSaved = viewModel::load) }
+                BotAccessSection(people, bot, spaceName, onOwnComputer = { viewModel.setSwitch(BotSwitch.OWN_COMPUTER, true, onSaved = people::load) }.takeIf { ServerRoute.BOT_SWITCHES in routes })
+            }
+        },
+        email = { BotEmailSection(email) },
         memory = if (ServerRoute.MEMORY !in routes) null else ({
             val private = state.profile?.settings?.privateChats == true
             val openNote = { from: MemoryViewModel, own: Boolean ->
@@ -260,9 +276,10 @@ fun BotProfilePane(
             }
             if (private) viewModel.ownMemory?.let { BotMemorySection(it, stringResource(Res.string.memory_private), openNote(it, true)) }
             viewModel.memory?.let { BotMemorySection(it, stringResource(if (private) Res.string.memory_bot else Res.string.memory_title), openNote(it, false)) }
+            if (ServerRoute.MEMORY_SUGGESTIONS in routes && sharedSpace && Nadi2Theme.isDesktop) viewModel.suggestions?.let { SuggestedMemoriesSection(it) }
         }),
         onTools = if (ServerRoute.BOT_SWITCHES in routes) ({ open(ProfileStep.Tools) }) else null,
-        switches = BotSwitchActions(ServerRoute.BOT_SWITCHES in routes, sharedSpace, viewModel::setSwitch, viewModel::setPrivateChats, voices, viewModel::setVoice),
+        switches = BotSwitchActions(ServerRoute.BOT_SWITCHES in routes, sharedSpace, viewModel::setSwitch, viewModel::setPrivateChats, voices, viewModel::setVoice, viewModel::setOwnersComputer),
         onNotifications = viewModel::setNotifications,
         onRetry = viewModel::load,
     )
@@ -327,6 +344,8 @@ fun BotProfileContent(
     onEdit: () -> Unit,
     /** The Model section's cards, which save on their own. */
     models: @Composable () -> Unit,
+    /** The Computer section, which puts its own label; null where it is not shown here. */
+    computer: (@Composable () -> Unit)? = null,
     /** The Routines section, which puts its own label; null where the server has no routines for the app. */
     routines: (@Composable () -> Unit)? = null,
     /** The Open work section, which puts its own label; null where the server has no open work for the app. */
@@ -335,7 +354,9 @@ fun BotProfileContent(
     artifacts: (@Composable () -> Unit)? = null,
     /** The Apps section, which puts its own label. */
     apps: (@Composable () -> Unit)? = null,
-    /** The Email address section, which puts its own label and hides where the bot can have none. */
+    /** Who can use the bot; null for someone who may not choose that. */
+    access: (@Composable () -> Unit)? = null,
+    /** The Email address section, which puts its own label and hides while the bot has none. */
     email: (@Composable () -> Unit)? = null,
     /** What the bot remembers, which puts its own labels and hides while there is nothing. */
     memory: (@Composable () -> Unit)? = null,
@@ -378,6 +399,8 @@ fun BotProfileContent(
                     openWork?.invoke()
                     artifacts?.invoke()
                     apps?.invoke()
+                    access?.invoke()
+                    computer?.invoke()
                     email?.invoke()
                     memory?.invoke()
                     if (onTools != null && profile.settings.disabledBuiltinTools != null) BotToolsRow(profile.settings, onTools)

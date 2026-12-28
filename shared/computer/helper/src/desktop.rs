@@ -1,0 +1,160 @@
+//! What the helper needs of a desktop. One implementation for each system, and a made-up one for tests.
+
+use axp_cu::{A11ySnapshot, ClickButton, RawFrame};
+
+use crate::belonging::{OwnWindows, Related};
+use crate::protocol::{Code, Refusal};
+
+pub type Answer<T> = Result<T, Refusal>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bounds {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+impl Bounds {
+    pub fn contains(&self, x: i32, y: i32) -> bool {
+        x >= self.x && y >= self.y && x - self.x < self.width && y - self.y < self.height
+    }
+
+    pub fn as_array(&self) -> [i32; 4] {
+        [self.x, self.y, self.width, self.height]
+    }
+}
+
+/// A window that is on the screen now.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Window {
+    pub id: u32,
+    pub pid: i32,
+    pub app: String,
+    pub title: String,
+    /// As the window server has it: everything it may cover. An alert has a clear margin inside it, and
+    /// `Desktop::frame` says where the window is without that.
+    pub bounds: Bounds,
+    /// Nothing of it can be seen.
+    pub invisible: bool,
+    /// The system's own layer over the whole screen that lets clicks through, such as the Dock's.
+    pub system_overlay: bool,
+}
+
+/// Where typed keys go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Focus {
+    pub pid: i32,
+    /// None when it cannot be told apart from another window of the same app.
+    pub window: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Permissions {
+    pub screen_recording: bool,
+    pub accessibility: bool,
+}
+
+pub trait Desktop: Send {
+    fn platform(&self) -> &'static str;
+
+    /// Asks for nothing and captures nothing.
+    fn permissions(&self) -> Permissions;
+
+    /// Every window on the screen at one moment, front to back. Never from a cache.
+    fn windows(&self) -> Answer<Vec<Window>>;
+
+    /// When a process started, in milliseconds since 1970. With the pid it names one process for good.
+    fn process_start(&self, pid: i32) -> Option<u64>;
+
+    /// What is known of the windows of the target's own process. Unless `all`, those that cannot belong to
+    /// it, because they are not in front of it, may be left out.
+    fn own_windows(&self, target: &Window, all: bool) -> Answer<OwnWindows>;
+
+    /// The windows that belong to the target: its open menus, sheets, popovers and dialogs. Another
+    /// ordinary window of the same app does not. See `Own::judge`.
+    fn belonging(&self, target: &Window) -> Answer<Vec<Related>> {
+        Ok(self.own_windows(target, false)?.belonging())
+    }
+
+    /// Where a listed window is without a clear margin around it, or a refusal when that is not certain.
+    /// See `belonging::fit`.
+    fn frame(&self, window: &Window) -> Answer<Bounds>;
+
+    /// Never from a cache.
+    fn focus(&self, windows: &[Window]) -> Answer<Focus>;
+
+    /// The process that would get a click at a place, or None when the system does not say.
+    fn owner_at(&self, x: i32, y: i32) -> Option<i32>;
+
+    fn cursor(&self) -> Option<(i32, i32)>;
+
+    /// The controls of exactly this window. Remembers them for `press` and `set_text`.
+    fn read(&mut self, window: &Window) -> Answer<A11ySnapshot>;
+
+    /// Presses a control of the last `read` of this window, or fails. Never looks for it elsewhere.
+    fn press(&mut self, window: u32, node: &str) -> Answer<()>;
+
+    /// Like `press`.
+    fn set_text(&mut self, window: u32, node: &str, text: &str) -> Answer<()>;
+
+    /// Only this window, whatever is in front of it, with all of its `bounds`.
+    fn capture(&mut self, window: u32) -> Answer<RawFrame>;
+
+    fn click(&mut self, x: i32, y: i32, button: ClickButton, double: bool) -> Answer<()>;
+
+    fn scroll(&mut self, x: i32, y: i32, clicks: i32) -> Answer<()>;
+
+    fn type_text(&mut self, text: &str) -> Answer<()>;
+
+    fn hotkey(&mut self, keys: &[String]) -> Answer<()>;
+
+    /// Lets go of every key and button this program holds.
+    fn release(&mut self);
+}
+
+/// An error of the library, without the texts it quotes: they can be titles and names on the screen.
+pub fn failed(what: &str, error: &dyn std::fmt::Display) -> Refusal {
+    let error = error.to_string();
+    let mut plain = String::new();
+    let mut quoted = false;
+    let mut escaped = false;
+    for c in error.chars() {
+        if c == '"' && !escaped {
+            quoted = !quoted;
+            if quoted {
+                plain.push('…');
+            }
+        } else if !quoted {
+            plain.push(c);
+        }
+        escaped = c == '\\' && !escaped;
+    }
+    Refusal::new(Code::Failed, format!("{what} failed: {plain}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_error_loses_the_texts_it_quotes() {
+        let error = r#"no window for pid 7 title "My \"secret\" plan" here"#;
+        assert_eq!(
+            failed("Reading", &error).message,
+            "Reading failed: no window for pid 7 title … here"
+        );
+    }
+
+    #[test]
+    fn a_point_on_the_far_edge_is_outside() {
+        let bounds = Bounds {
+            x: -10,
+            y: 5,
+            width: 10,
+            height: 10,
+        };
+        assert!(bounds.contains(-10, 5) && bounds.contains(-1, 14));
+        assert!(!bounds.contains(0, 5) && !bounds.contains(-1, 15) && !bounds.contains(-11, 5));
+    }
+}

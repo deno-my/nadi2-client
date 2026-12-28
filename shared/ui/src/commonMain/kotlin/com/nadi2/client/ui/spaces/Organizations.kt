@@ -134,7 +134,9 @@ class Organizations(private val session: SessionManager, private val preferences
             val now = state.value
             now.active?.let(::leave)
             preferences.setString(SPACE_KEY, spaceId)
-            now.choices.firstOrNull { spaceId in it.spaceIds }?.let(::use)
+            // One that was in use may be gone, and a single one left is then the one to use.
+            val open = if (now.home == null) now.choices else now.list.organizations
+            open.firstOrNull { spaceId in it.spaceIds }?.let(::use)
             mutableState.update { it.copy(turn = it.turn + 1, target = target) }
         }
     }

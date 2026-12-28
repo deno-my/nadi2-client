@@ -1,0 +1,306 @@
+package com.nadi2.client.computer.host
+
+import com.nadi2.client.computer.ClickTarget
+import com.nadi2.client.computer.ComputerUseBackend
+import com.nadi2.client.computer.ComputerUseException
+import com.nadi2.client.computer.ComputerUseLimits
+import com.nadi2.client.computer.ComputerUsePermissions
+import com.nadi2.client.computer.ControlBounds
+import com.nadi2.client.computer.DesktopWindow
+import com.nadi2.client.computer.MouseButton
+import com.nadi2.client.computer.RefusalReason
+import com.nadi2.client.computer.ScreenPoint
+import com.nadi2.client.computer.Screenshot
+import com.nadi2.client.computer.UiControl
+import com.nadi2.client.computer.UiTree
+import com.nadi2.client.computer.helper.HelperBackend
+import java.nio.file.Path
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assume.assumeTrue
+
+class HelperScreenTest {
+    private val scope = CoroutineScope(Dispatchers.Default)
+    private val driver = FakeDriver()
+    private val apps = FakeApps(driver)
+    private val allowed = FakePermissions()
+    private var starts = 0
+    private val screen = HelperScreen(scope, apps, allowed, { starts++; driver.also { it.closed = false } }, ownProcess = 1, launchMillis = 500)
+
+    @AfterTest
+    fun tearDown() = scope.cancel()
+
+    private fun JsonElement.at(vararg names: String): String? = names.fold(this as JsonElement?) { at, name -> at?.jsonObject?.get(name) }?.jsonPrimitive?.content
+
+    private suspend fun act(vararg actions: ScreenAction, app: String = "Notes") = screen.act(app, actions.toList())
+
+    @Test
+    fun aBotSeesTheElementsAndThePictureOfOneWindow() = runBlocking<Unit> {
+        val seen = screen.observe("notes", null)
+        assertEquals("Notes", seen.at("app"))
+        assertEquals("com.apple.Notes", seen.at("bundleId"))
+        assertEquals("My note", seen.at("title"))
+        assertEquals("[0] Button \"Save\"\n[1] TextField \"Title\" (editable)\n[2] PopUpButton \"Colour\"", seen.at("tree"))
+        assertEquals("image/jpeg", seen.at("image", "mimeType"))
+        assertEquals("[1] TextField \"Title\" (editable)", screen.observe("com.apple.notes", "title").at("tree"))
+        assertEquals(listOf("open 10", "read", "picture 10 of 1254", "read", "picture 10 of 1254"), driver.done)
+    }
+
+    @Test
+    fun elementsAreUsedByNumberAndPlacesByPicture() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        driver.done.clear()
+        val result = act(
+            ScreenAction.Click(element = 0),
+            ScreenAction.SetValue(1, "Hello"),
+            ScreenAction.Type("Hi", element = 1),
+            ScreenAction.Menu(listOf("Colour", "Red")),
+            ScreenAction.Click(x = 5.0, y = 6.0, double = true),
+            ScreenAction.Type("text"),
+            ScreenAction.Key("Delete", listOf("cmd")),
+            ScreenAction.Scroll("down", x = 50.0, y = 40.0),
+        )
+        assertEquals("8", result.at("completed"))
+        assertNull(result.at("error"))
+        assertEquals(
+            listOf("press Save", "set Title Hello", "set Title Hi", "pick Colour Red", "click 5.0,6.0 of 1 double", "type text", "keys cmd backspace", "scroll 300.0,260.0 -3"),
+            driver.done.take(8),
+        )
+        assertEquals("Notes", result.at("observation", "app"))
+    }
+
+    @Test
+    fun aWindowThatIsNotInFrontIsNeverBroughtThere() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        driver.refuse = ComputerUseException.Refused("The window is not in front", RefusalReason.NotInFront)
+        val result = act(ScreenAction.Click(element = 0), ScreenAction.Type("secret"), ScreenAction.Click(element = 0))
+        assertEquals("1", result.at("completed"))
+        assertContains(result.at("error").orEmpty(), "Ask the user to bring it to the front")
+        assertFalse(driver.done.any { it.startsWith("type") })
+        assertEquals(1, driver.done.count { it.startsWith("press") })
+        assertEquals(emptyList(), apps.opened)
+    }
+
+    @Test
+    fun numbersNeedALookAtThatWindowFirst() = runBlocking<Unit> {
+        assertEquals("Observe Notes before using element numbers.", act(ScreenAction.Click(element = 0)).at("error"))
+        screen.observe("Mail", null)
+        // The helper forgot the first window's picture.
+        assertEquals("Observe Notes before using a place in its picture.", act(ScreenAction.Click(x = 1.0, y = 1.0)).at("error").also { screen.observe("Mail", null) })
+        assertEquals("There is no element 9. Observe Mail again.", act(ScreenAction.Click(element = 9), app = "Mail").at("error"))
+    }
+
+    @Test
+    fun onlyTheExactNameIsTaken() = runBlocking<Unit> {
+        val near = assertFailsWith<HostRefusal> { screen.observe("Note", null) }
+        assertEquals("No app is named exactly \"Note\". Installed apps with similar names: Notes.", near.message)
+        val none = assertFailsWith<HostRefusal> { screen.observe("../Evil", null) }
+        assertEquals("No app named \"../Evil\" is installed. Ask the user for the app's exact name.", none.message)
+        assertEquals(emptyList(), apps.opened)
+    }
+
+    @Test
+    fun ourOwnWindowIsNeverUsed() = runBlocking<Unit> {
+        for (window in listOf(window(30, 1, "Something"), window(31, 7, "Nadi Bot"))) {
+            driver.windows = listOf(window)
+            assertEquals("Nadi Bot can't use its own window.", assertFailsWith<HostRefusal> { screen.observe(window.app, null) }.message)
+        }
+        assertEquals(emptyList(), driver.done)
+    }
+
+    @Test
+    fun anAppThatIsNotRunningIsStarted() = runBlocking<Unit> {
+        apps.shows["Maps"] = window(40, 40, "Maps")
+        assertEquals("Maps", screen.observe("Maps", null).at("app"))
+        assertEquals(listOf("Maps"), apps.opened)
+        assertEquals("Chess is open but shows no window. Ask the user to open one, then try again.", assertFailsWith<HostRefusal> { screen.observe("Chess", null) }.message)
+    }
+
+    @Test
+    fun aDialogInFrontIsWhatThePictureShows() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        driver.windows = listOf(window(11, 5, "Notes").copy(belongsToTarget = true, dialog = true)) + driver.windows
+        driver.done.clear()
+        screen.observe("Notes", null)
+        assertEquals("picture 11 of 1254", driver.done.last())
+        assertFalse(driver.done.any { it.startsWith("open") })
+    }
+
+    @Test
+    fun withoutPermissionNothingIsSeen() = runBlocking<Unit> {
+        allowed.accessibility = false
+        driver.allowed = ComputerUsePermissions(screenRecording = true, accessibility = false)
+        assertContains(assertFailsWith<HostRefusal> { screen.observe("Notes", null) }.message.orEmpty(), "Settings > Computers")
+        assertEquals(1, allowed.asked)
+        assertEquals(emptyList(), driver.done)
+        // Allowed since, which only a helper that started after it knows.
+        driver.allowed = ComputerUsePermissions(screenRecording = true, accessibility = true)
+        assertEquals("Notes", screen.observe("Notes", null).at("app"))
+        assertEquals(2, starts)
+    }
+
+    @Test
+    fun aLockedScreenIsLeftAlone() = runBlocking<Unit> {
+        allowed.locked = true
+        assertContains(assertFailsWith<HostRefusal> { screen.observe("Notes", null) }.message.orEmpty(), "screen is locked")
+        assertEquals(0, starts)
+    }
+
+    @Test
+    fun aHelperThatCrashedIsStartedAgainForTheNextCall() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        driver.refuse = ComputerUseException.NotRunning("The driver stopped by itself (code 1).")
+        val result = act(ScreenAction.Type("text"))
+        assertEquals("0", result.at("completed"))
+        assertEquals("Screen control stopped responding. Try again.", result.at("error"))
+        assertTrue(driver.closed)
+        driver.refuse = null
+        assertEquals("Notes", screen.observe("Notes", null).at("app"))
+        assertTrue(starts >= 2)
+    }
+
+    @Test
+    fun turningItOffEndsTheHelper() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        screen.close()
+        assertTrue(driver.closed)
+        assertEquals(STOPPED, assertFailsWith<HostRefusal> { screen.observe("Notes", null) }.message)
+        assertEquals(1, starts)
+    }
+
+    @Test
+    fun anUnusedHelperIsEnded() = runBlocking<Unit> {
+        val short = HelperScreen(scope, apps, allowed, { starts++; driver.also { it.closed = false } }, ownProcess = 1, idleMillis = 50)
+        short.observe("Notes", null)
+        eventually("the helper is ended") { driver.closed }
+        short.observe("Notes", null)
+        assertEquals(2, starts)
+    }
+
+    @Test
+    fun aLongListOfElementsIsCut() {
+        val control = UiControl("1", "AXButton", "A", "", ControlBounds(0, 0, 1, 1), editable = false, focused = false)
+        val text = ScreenText.of(UiTree.Full(1, List(401) { control }, truncated = false), null)
+        assertEquals(402 - 1, text.lines().size)
+        assertTrue(text.endsWith("Observe again with a query to find the rest."))
+        assertEquals("[7] Button \"A B\"", ScreenText.of(UiTree.Full(1, List(7) { control } + control.copy(name = "A\nB"), truncated = false), "a b"))
+    }
+
+    /** The real helper on its made-up desktop. Skipped unless NADI2_HELPER_DEMO names one built with `--features demo`. */
+    @Test
+    fun theHelperItselfDoesWhatABotAsks() = runBlocking<Unit> {
+        val binary = System.getenv("NADI2_HELPER_DEMO")
+        assumeTrue("NADI2_HELPER_DEMO is not set", binary != null)
+        val real = HelperScreen(scope, FakeApps(driver), allowed, { HelperBackend.start(listOf(binary, "--demo")) })
+        try {
+            assertContains(real.observe("App 100", null).at("tree").orEmpty(), "[0] Button \"Press me\"")
+            val result = real.act(
+                "App 100",
+                listOf(ScreenAction.Click(element = 0), ScreenAction.SetValue(1, "Aminah"), ScreenAction.Click(x = 100.0, y = 50.0), ScreenAction.Type("hello"), ScreenAction.Key("k", listOf("cmd")), ScreenAction.Scroll("down")),
+            )
+            assertNull(result.at("error"))
+            assertEquals("6", result.at("completed"))
+            assertContains(result.at("observation", "tree").orEmpty(), "= \"Aminah\"")
+            // The other app is behind, so its button can be pressed and nothing can be typed into it.
+            real.observe("App 200", null)
+            val behind = real.act("App 200", listOf(ScreenAction.Click(element = 0), ScreenAction.Type("secret")))
+            assertEquals("1", behind.at("completed"))
+            assertContains(behind.at("error").orEmpty(), "not in front")
+        } finally {
+            real.close()
+        }
+    }
+}
+
+private fun window(id: Long, process: Long, app: String, title: String = app) =
+    DesktopWindow(id, process, 1_000, app, title, ControlBounds(100, 100, 400, 500), belongsToTarget = false)
+
+private class FakePermissions(var screen: Boolean = true, var accessibility: Boolean = true, var locked: Boolean = false) : MacPermissions {
+    var asked = 0
+    override fun screenRecording() = screen
+    override fun accessibility() = accessibility
+    override fun askScreenRecording() = Unit
+    override fun askAccessibility() {
+        asked++
+    }
+    override fun screenLocked() = locked
+}
+
+private class FakeApps(private val driver: FakeDriver) : Apps {
+    val opened = mutableListOf<String>()
+    val shows = mutableMapOf<String, DesktopWindow>()
+    private fun app(name: String) = MacApp(Path.of("/Applications/$name.app"))
+
+    override suspend fun installed() = listOf("Notes", "Mail", "Maps", "Chess").map(::app)
+    override fun running(processId: Long) = driver.windows.firstOrNull { it.processId == processId }?.let { app(it.app) }
+    override suspend fun bundleId(app: MacApp) = "com.apple.${app.name}"
+    override suspend fun open(app: MacApp) {
+        opened += app.name
+        shows[app.name]?.let { driver.windows += it }
+    }
+    override fun isRunning(app: MacApp) = true
+}
+
+private class FakeDriver : ComputerUseBackend {
+    val done = mutableListOf<String>()
+    var windows = listOf(window(10, 5, "Notes", "My note"), window(20, 6, "Mail"))
+    var refuse: ComputerUseException? = null
+    var allowed = ComputerUsePermissions(screenRecording = true, accessibility = true)
+    var closed = false
+
+    override val limits = ComputerUseLimits(canLimitToOneApp = true)
+    override suspend fun permissions() = allowed
+    override suspend fun windows() = windows
+    override suspend fun open(window: DesktopWindow) = did("open ${window.id}")
+    override suspend fun readControls(since: Long?): UiTree {
+        did("read")
+        val place = ControlBounds(120, 120, 80, 30)
+        return UiTree.Full(
+            1,
+            listOf(
+                UiControl("10/1", "AXButton", "Save", "", place, editable = false, focused = false),
+                UiControl("10/2", "AXTextField", "Title", "", place, editable = true, focused = false),
+                UiControl("10/3", "AXPopUpButton", "Colour", "", place, editable = false, focused = false),
+            ),
+            truncated = false,
+        )
+    }
+    override suspend fun screenshot(maxWidth: Int, quality: Int, since: Long?, window: DesktopWindow?): Screenshot {
+        did("picture ${window?.id ?: 10} of $maxWidth")
+        return Screenshot.Image(1, 100, 125, byteArrayOf(1))
+    }
+    override suspend fun press(control: UiControl) = did("press ${control.name}")
+    override suspend fun setText(control: UiControl, text: String) = did("set ${control.name} $text")
+    override suspend fun pick(menu: UiControl, item: String) = did("pick ${menu.name} $item")
+    override suspend fun click(target: ClickTarget, button: MouseButton, double: Boolean) {
+        keyboardOrMouse()
+        val place = target as ClickTarget.InImage
+        did("click ${place.x},${place.y} of ${place.frame}${if (double) " double" else ""}")
+    }
+    override suspend fun type(text: String) = keyboardOrMouse().also { did("type $text") }
+    override suspend fun hotkey(keys: List<String>) = keyboardOrMouse().also { did("keys ${keys.joinToString(" ")}") }
+    override suspend fun scroll(at: ScreenPoint, clicks: Int) = keyboardOrMouse().also { did("scroll ${at.x},${at.y} $clicks") }
+    override suspend fun releaseAll() = Unit
+    override suspend fun close() {
+        closed = true
+    }
+
+    private fun keyboardOrMouse() = refuse?.let { throw it } ?: Unit
+
+    private fun did(what: String) {
+        done += what
+    }
+}

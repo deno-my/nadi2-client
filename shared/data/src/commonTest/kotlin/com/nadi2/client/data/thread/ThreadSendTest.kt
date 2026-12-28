@@ -51,6 +51,24 @@ class ThreadSendTest {
         assertEquals(Delivery.SENT, message.delivery)
     }
 
+    @Test
+    fun aMessageKeepsTheBotsItNamesWhenItIsSentAgain() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread/send", """{"defined":false,"code":"BAD_REQUEST","status":400,"message":"Not now."}""", HttpStatusCode.BadRequest)
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.send("Ask @Writer", connectionIds = listOf("c1"), botIds = listOf("w2"))
+        runCurrent()
+        server.json("/api/app/thread/send", """{"taskId":"k1","runId":"r1","seq":4}""")
+        store.resend(store.state.value.messages.single { it.delivery == Delivery.FAILED }.id)
+        runCurrent()
+        val sent = server.bodies.filter { "Ask @Writer" in it }.map { body(it)["mentions"].toString() }
+        assertEquals(List(2) { """[{"kind":"connector","id":"c1"},{"kind":"bot","id":"w2"}]""" }, sent)
+        // The next message names nobody.
+        store.send("Thanks")
+        runCurrent()
+        assertNull(body(server.bodies.last { "Thanks" in it })["mentions"])
+    }
+
     private fun helper(status: String) =
         """{"id":"h1","threadId":"t1","seq":3,"role":"bot","botId":"b1","blocks":[{"kind":"subagent","agentId":"a","name":"Hotel prices","task":"Compare","status":"$status"}],"createdAt":"2026-12-07T10:00:00.000Z"}"""
 
@@ -74,8 +92,12 @@ class ThreadSendTest {
         store.resend(failed.id)
         runCurrent()
         assertEquals("true", body(server.bodies.last { "Only near" in it })["helperReply"].toString())
-        assertEquals(Delivery.SENT, store.state.value.messages.last().delivery)
+        assertFalse(store.state.value.messages.last().beingSent)
         assertFalse(store.state.value.working)
+        // Its copy comes after the answer, and takes its place.
+        store.apply(decode(event(11, "thread.message.created", """{"seq":4,"role":"user","messageId":"m4","blocks":[{"kind":"text","text":"Only near the beach"}]}""")))
+        store.apply(decode(event(12, "thread.message.created", """{"role":"bot","messageId":"m5","blocks":[{"kind":"text","text":"Two are near it"}]}""")))
+        assertEquals(listOf("h1", "m4", "m5"), store.state.value.messages.map { it.id })
 
         store.send("Thanks", ReplyQuote("h1", "Hotel prices", whole = true))
         runCurrent()
@@ -92,7 +114,7 @@ class ThreadSendTest {
     private val echo = event(11, "thread.message.created", """{"seq":4,"role":"user","messageId":"m4","blocks":[{"kind":"text","text":"Make it two days"}]}""")
 
     @Test
-    fun aMessageSentWhileTheBotWorksShowsAtOnceAndIsQueuedUntilTheBotTakesIt() = runTest {
+    fun aMessageSentWhileTheBotWorksShowsAtOnceAndKeepsItsRow() = runTest {
         val server = busyServer(this)
         val store = ThreadStore(server.api, target, backgroundScope)
         store.apply(decode(event(10, "run.started", "{}")))
@@ -100,20 +122,14 @@ class ThreadSendTest {
         store.send("Make it two days")
         // Before the server has answered.
         val pending = store.state.value.messages.single()
-        assertTrue(pending.queued)
-        assertEquals(setOf("r1"), pending.sentDuring)
+        assertTrue(pending.beingSent)
         runCurrent()
-        assertTrue(store.state.value.messages.single().queued)
+        assertFalse(store.state.value.messages.single().beingSent)
 
         store.apply(decode(echo))
         val stored = store.state.value.messages.single()
         assertEquals(Delivery.SENT, stored.delivery)
-        assertTrue(stored.queued)
-        assertEquals(setOf("r1"), stored.sentDuring)
-
         store.apply(decode(event(12, "run.steering.claimed", """{"steeringIds":["s1"],"nextMessageSeq":5}""")))
-        assertFalse(store.state.value.messages.single().queued)
-        // What the bot writes now answers it, so it goes under it.
         store.apply(decode(botWrites(13, "m5", "Two days it is")))
         assertEquals(listOf("Make it two days", "Two days it is"), store.texts)
         // The message kept its row from the start.
@@ -131,7 +147,7 @@ class ThreadSendTest {
     private val atWork = ""","activeRuns":[{"id":"r1","taskId":"k1","botId":"b1","threadId":"t1","status":"running","trigger":"user","createdAt":"2026-12-09T10:02:00.000Z"}]"""
 
     @Test
-    fun aMessageTheBotDidNotTakeStaysUnderTheReplyItWasSentDuring() = runTest {
+    fun aMessageTheBotDidNotTakeStaysAboveTheReplyItWasSentDuring() = runTest {
         val server = busyServer(this)
         val store = ThreadStore(server.api, target, backgroundScope)
         store.apply(decode(event(9, "thread.message.created", """{"seq":3,"role":"user","messageId":"m3","blocks":[{"kind":"text","text":"Plan a day"}]}""")))
@@ -140,7 +156,7 @@ class ThreadSendTest {
         runCurrent()
         store.apply(decode(echo))
         store.apply(decode(botWrites(12, "m5", "Here is a day")))
-        val shown = listOf("Plan a day", "Here is a day", "Make it two days")
+        val shown = listOf("Plan a day", "Make it two days", "Here is a day")
         assertEquals(shown, store.texts)
         store.apply(decode(event(13, "run.completed", "{}")))
         assertEquals(shown, store.texts)
@@ -149,34 +165,21 @@ class ThreadSendTest {
         store.apply(decode(botWrites(15, "m6", "Two days it is", runId = "r2")))
         assertEquals(shown + "Two days it is", store.texts)
 
-        // The server's own order, on a load, does not move what is on the screen.
+        // A load moves nothing.
         server.json("/api/app/thread", thread(listOf(mine("m3", 3, "Plan a day"), mine("m4", 4, "Make it two days"), bots("m5", 5, "Here is a day"), bots("m6", 6, "Two days it is", "r2"))))
         store.load()
         assertEquals(shown + "Two days it is", store.texts)
     }
 
     @Test
-    fun severalMessagesSentDuringOneReplyKeepTheirOrderUnderIt() = runTest {
+    fun severalMessagesSentDuringOneReplyKeepTheirOrderAboveIt() = runTest {
         val server = busyServer(this)
         val store = ThreadStore(server.api, target, backgroundScope)
         store.apply(decode(event(10, "run.started", "{}")))
         store.apply(decode(echo))
         store.apply(decode(event(12, "thread.message.created", """{"seq":5,"role":"user","messageId":"m5","blocks":[{"kind":"text","text":"And by train"}]}""")))
         store.apply(decode(botWrites(13, "m6", "Here is a day")))
-        assertEquals(listOf("Here is a day", "Make it two days", "And by train"), store.texts)
-    }
-
-    @Test
-    fun aMessageTakenBeforeTheSendAnswerIsNotQueuedAgain() = runTest {
-        val server = busyServer(this)
-        val store = ThreadStore(server.api, target, backgroundScope)
-        store.send("Plan a day in Penang")
-        store.send("Make it two days")
-        store.apply(decode(event(10, "thread.message.created", """{"seq":3,"role":"user","messageId":"m3","blocks":[{"kind":"text","text":"Plan a day in Penang"}]}""")))
-        store.apply(decode(echo))
-        store.apply(decode(event(12, "run.steering.claimed", """{"steeringIds":["s1"],"nextMessageSeq":5}""")))
-        runCurrent()
-        assertEquals(listOf(false, false), store.state.value.messages.map { it.queued })
+        assertEquals(listOf("Make it two days", "And by train", "Here is a day"), store.texts)
     }
 
     private suspend fun kotlinx.coroutines.test.TestScope.opened(messages: List<String>, past: List<String>, extra: String = ""): ThreadStore {
@@ -186,44 +189,9 @@ class ThreadSendTest {
         return ThreadStore(server.api, target, backgroundScope).also { it.load() }
     }
 
-    private val sentAtWork = event(5, "thread.message.created", """{"seq":4,"role":"user","messageId":"m4","blocks":[]}""")
-
-    @Test
-    fun aChatOpenedMidTurnShowsWhatTheBotHasNotTaken() = runTest {
-        val messages = listOf(mine("m1", 1, "Plan a day in Penang"), mine("m4", 4, "Make it two days"))
-        val waiting = opened(messages, listOf(sentAtWork, event(10, "agent.tool.called", """{"name":"web"}""")), atWork)
-        assertEquals(listOf("m1" to false, "m4" to true), waiting.state.value.messages.map { it.id to it.queued })
-        // And the bot can still take it.
-        waiting.apply(decode(event(11, "run.steering.claimed", """{"nextMessageSeq":5}""")))
-        assertFalse(waiting.state.value.messages.last().queued)
-
-        val taken = opened(messages, listOf(sentAtWork, event(10, "run.steering.claimed", """{"nextMessageSeq":5}""")), atWork)
-        assertEquals(listOf(false, false), taken.state.value.messages.map { it.queued })
-        // A claim of what came before it is not its own.
-        val earlier = opened(messages, listOf(sentAtWork, event(10, "run.steering.claimed", """{"nextMessageSeq":4}""")), atWork)
-        assertTrue(earlier.state.value.messages.last().queued)
-        // Sent longer ago than the events read: nothing is claimed about it.
-        val unknown = opened(messages, listOf(event(10, "agent.tool.called", """{"name":"web"}""")), atWork)
-        assertEquals(listOf(false, false), unknown.state.value.messages.map { it.queued })
-    }
-
-    @Test
-    fun aChatOpenedAfterTheTurnKeepsTheMessageUnderTheReplyItWaitedFor() = runTest {
-        val messages = listOf(mine("m1", 1, "Plan a day"), mine("m4", 4, "Make it two days"), bots("m5", 5, "Here is a day"), bots("m6", 6, "Two days it is", "r2"))
-        val wrote = event(6, "thread.message.created", """{"role":"bot","messageId":"m5","blocks":[]}""")
-        val waited = opened(messages, listOf(sentAtWork, wrote, event(7, "run.completed", "{}"), event(10, "run.completed", "{}", "r2")))
-        assertEquals(listOf("m1", "m5", "m4", "m6"), waited.state.value.messages.map { it.id })
-        assertFalse(waited.state.value.messages.any { it.queued })
-
-        // Taken first, so the reply answers it.
-        val claim = event(6, "run.steering.claimed", """{"nextMessageSeq":5}""")
-        val taken = opened(messages, listOf(sentAtWork, claim, wrote.replace("\"seq\":6", "\"seq\":7"), event(10, "run.completed", "{}")))
-        assertEquals(listOf("m1", "m4", "m5", "m6"), taken.state.value.messages.map { it.id })
-    }
-
     /** r2 took up m4, so m7, sent during it, is the only message of yours that names r2; m9 started r3. */
     @Test
-    fun aMessageSentDuringAFollowUpTurnIsPlacedToo() = runTest {
+    fun aMessageSentDuringAFollowUpTurnStaysInPlaceToo() = runTest {
         fun of(run: String, message: String) = message.replace("\"runId\":\"r1\"", "\"runId\":\"$run\"")
         fun created(seq: Long, id: String, role: String, run: String) = event(seq, "thread.message.created", """{"role":"$role","messageId":"$id","blocks":[]}""", run)
         val messages = listOf(
@@ -238,27 +206,7 @@ class ThreadSendTest {
                 created(8, "m9", "user", "r3"), event(9, "run.started", "{}", "r3"), created(10, "m10", "bot", "r3"),
             ),
         )
-        assertEquals(listOf("m1", "m5", "m4", "m8", "m7", "m9", "m10"), store.state.value.messages.map { it.id })
-    }
-
-    @Test
-    fun aLoadWithNothingToPlaceReadsNoEvents() = runTest {
-        val server = busyServer(this)
-        server.json("/api/app/thread", thread(listOf(mine("m1", 1, "Plan a day"), bots("m2", 2, "Here"))))
-        ThreadStore(server.api, target, backgroundScope).load()
-        assertTrue(server.paths("/api/app/thread/events").isEmpty())
-    }
-
-    @Test
-    fun aQueuedMessageWaitsNoMoreOnceTheTurnEnds() = runTest {
-        val server = busyServer(this)
-        val store = ThreadStore(server.api, target, backgroundScope)
-        store.apply(decode(event(10, "run.started", "{}")))
-        store.send("Make it two days")
-        runCurrent()
-        store.apply(decode(echo))
-        store.apply(decode(event(12, "run.completed", "{}")))
-        assertFalse(store.state.value.messages.single().queued)
+        assertEquals(listOf("m1", "m4", "m5", "m7", "m8", "m9", "m10"), store.state.value.messages.map { it.id })
     }
 
     /** The server's live event for a bot's message has no place number. */
@@ -273,37 +221,24 @@ class ThreadSendTest {
     }
 
     @Test
-    fun theMessageThatStartsTheRunIsNotQueuedButTheNextOneIs() = runTest {
-        val server = busyServer(this)
-        val store = ThreadStore(server.api, target, backgroundScope)
-        // Both before the server has answered the first.
-        store.send("Plan a day in Penang")
-        store.send("Make it two days")
-        runCurrent()
-        assertEquals(listOf(false, true), store.state.value.messages.map { it.queued })
-        assertEquals(listOf(emptySet(), setOf("r1")), store.state.value.messages.map { it.sentDuring })
-    }
-
-    @Test
-    fun anAnswerToAWaitingBotIsNotQueued() = runTest {
+    fun anAnswerToAWaitingBotSetsItGoing() = runTest {
         val server = busyServer(this)
         val store = ThreadStore(server.api, target, backgroundScope)
         store.apply(decode(event(10, "run.waiting_input", "{}")))
         store.send("Yes")
         runCurrent()
-        assertFalse(store.state.value.messages.single().queued)
         assertTrue(store.state.value.working)
     }
 
     @Test
-    fun aLoadKeepsAQueuedMessageQueued() = runTest {
+    fun aLoadPutsTheServersCopyInThePlaceOfTheMessageBeingSent() = runTest {
         val server = busyServer(this)
         server.json("/api/app/thread", thread(listOf(mine("m1", 1, "Plan a day in Penang"), mine("m4", 4, "Make it two days")), extra = atWork))
         val store = ThreadStore(server.api, target, backgroundScope)
         store.apply(decode(event(10, "run.started", "{}")))
         store.send("Make it two days")
         store.load()
-        assertEquals(listOf("m1" to false, "m4" to true), store.state.value.messages.map { it.id to it.queued })
+        assertEquals(listOf("m1", "m4"), store.state.value.messages.map { it.id })
     }
 
     @Test
@@ -368,7 +303,7 @@ class ThreadSendTest {
         assertEquals("Here is a better plan", store.state.value.runs.single().text)
 
         store.apply(decode(event(6, "thread.progress", """{"reset":true,"text":"Checking","activity":true}""")))
-        assertEquals(LiveRun("r1", "b1", text = "", activity = "Checking"), store.state.value.runs.single())
+        assertEquals(LiveRun("r1", "b1", text = "", activity = "Checking", heardSeq = 6), store.state.value.runs.single())
 
         store.apply(decode(event(7, "thread.message.created", """{"role":"bot","messageId":"m9","blocks":[{"kind":"text","text":"Done"}]}""")))
         assertEquals("Done", store.state.value.messages.single().plainText)
@@ -503,6 +438,54 @@ class ThreadSendTest {
         val sent = body(server.bodies.single())
         assertEquals("m2", sent["replyToMessageId"]!!.toString().trim('"'))
         assertFalse("replyQuote" in sent)
+    }
+
+    /** The server leaves out a passage it does not find in its message, and keeps the reply and its comment. */
+    @Test
+    fun aMessageWhoseQuoteWasDroppedIsNotShownTwiceBeforeItsAnswerIsBack() = runTest {
+        val server = FakeThreadServer(this)
+        val store = ThreadStore(server.api, target, backgroundScope)
+        // No answer to the send yet.
+        store.send("Thanks", quotes = listOf(QuotedPassage("m2", "in it", "Good"), QuotedPassage("m2", "not in it", "Why?")))
+        assertEquals(1, store.state.value.messages.size)
+        val kept = """"replyToMessageId":"m2","replyQuotes":[{"messageId":"m2","quote":"in it","comment":"Good"}]"""
+        store.apply(decode(event(11, "thread.message.created", """{"seq":4,"role":"user","messageId":"m4",$kept,"blocks":[{"kind":"text","text":"Good\n\nWhy?\n\nThanks"}]}""")))
+        assertEquals(listOf("m4"), store.state.value.messages.map { it.id })
+        assertEquals(listOf("in it"), store.state.value.messages.single().quotes.map { it.text })
+    }
+
+    @Test
+    fun aQuoteTheServerDropsLeavesTheReplyLine() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread/send", """{"taskId":"k1","runId":"r1","seq":4}""")
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.send("Thanks", quotes = listOf(QuotedPassage("m2", "not in it", "Why?")))
+        assertEquals("not in it", store.state.value.messages.single().quotes.single().text)
+        runCurrent()
+
+        val preview = """"replyToMessageId":"m2","replyPreview":{"role":"bot","text":"Take the early ferry"}"""
+        store.apply(decode(event(11, "thread.message.created", """{"seq":4,"role":"user","messageId":"m4",$preview,"blocks":[{"kind":"text","text":"Why?\n\nThanks"}]}""")))
+        val message = store.state.value.messages.single()
+        assertEquals(ReplyQuote("m2", "Take the early ferry", whole = true), message.reply)
+        assertEquals("Why?\n\nThanks", message.plainText)
+
+        // The same after the chat is opened again. A page's card has no line, and a file's is its name.
+        fun reply(id: String, seq: Int, preview: String) =
+            """{"id":"$id","threadId":"t1","seq":$seq,"role":"user","blocks":[{"kind":"text","text":"Ok"}],"replyToMessageId":"m2","replyPreview":$preview,"createdAt":"2026-12-09T10:00:00.000Z"}"""
+        server.json(
+            "/api/app/thread",
+            FakeThreadServer.thread(
+                listOf(
+                    reply("m4", 4, """{"role":"bot","text":"Take the early ferry"}"""),
+                    reply("m5", 5, """{"role":"bot","text":"Plan","page":true}"""),
+                    reply("m6", 6, """{"role":"bot","text":"","attachment":{"kind":"file","artifactId":"a1","mimeType":"application/pdf","name":"Trip.pdf"}}"""),
+                    reply("m7", 7, "null"),
+                ),
+            ),
+        )
+        val again = ThreadStore(server.api, target, backgroundScope)
+        again.load()
+        assertEquals(listOf("Take the early ferry", null, "Trip.pdf", null), again.state.value.messages.map { it.reply?.text })
     }
 
     @Test

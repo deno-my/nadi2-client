@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="page_pins_title">Halaman</string>
+    <string name="page_pins_pin">Sematkan halaman</string>
+    <string name="page_pins_unpin">Nyahsemat halaman</string>
+    <string name="page_pins_open">Buka</string>
+    <string name="page_pins_remove">Nyahsemat</string>
+    <string name="page_pins_menu">Tindakan untuk %1$s</string>
+    <string name="page_pins_failed">Halaman tidak dapat disematkan</string>
+    <string name="page_pins_remove_failed">Halaman tidak dapat dinyahsemat</string>
+</resources>

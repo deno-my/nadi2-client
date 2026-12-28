@@ -44,7 +44,7 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlin.math.abs
 
 /** A swipe that starts this close to the left edge goes back, whatever is under it. */
-private val BackEdge = 32.dp
+internal val BackEdge = 32.dp
 
 /** A flick faster than this, in points a second, decides by its direction whatever the distance. */
 private val FLING = 400.dp

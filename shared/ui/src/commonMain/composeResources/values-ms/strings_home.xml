@@ -9,7 +9,7 @@
     <string name="home_pinned_unread">Disemat, belum dibaca</string>
     <string name="home_pinned_working">Disemat, sedang bekerja</string>
     <string name="home_pinned_unread_working">Disemat, belum dibaca, sedang bekerja</string>
-    <string name="home_working">Sedang bekerja</string>
+    <string name="home_working">Sedang bekerja…</string>
     <string name="home_search">Cari</string>
     <string name="home_no_chats">Belum ada chat</string>
     <string name="home_no_chats_body">Mulakan chat dengan bot dan ia akan dipaparkan di sini.</string>

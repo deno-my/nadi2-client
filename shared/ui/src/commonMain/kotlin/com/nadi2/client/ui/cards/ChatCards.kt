@@ -4,6 +4,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -46,6 +47,19 @@ class CardWork {
 /** The routine a skill's card starts: its [name], and what it is asked to do. */
 data class NewRoutine(val name: String, val prompt: String)
 
+/** Where a card leads outside the chat. */
+sealed interface CardPlace {
+    data object Models : CardPlace
+    data object Approvals : CardPlace
+
+    /** The bot's routines, where the address and key of its webhook are. */
+    data object Routines : CardPlace
+    data class Routine(val routineId: String) : CardPlace
+
+    /** A tool server, in App Connect. */
+    data class Server(val serverId: String) : CardPlace
+}
+
 /**
  * What a chat's cards about skills, tool servers and the bot's computer do. Their state is kept
  * here by message, so a card scrolled out of view loses nothing and its work goes on.
@@ -62,9 +76,13 @@ class ChatCards(
     val onAddRoutine: ((botId: String, NewRoutine) -> Unit)? = null,
     /** Opens the bot's chat on the web, where its computer can be controlled. */
     val onOpenWeb: ((botId: String) -> Unit)? = null,
+    val onOpenPlace: ((botId: String, CardPlace) -> Unit)? = null,
 ) {
     private val works = HashMap<String, CardWork>()
     private val skills = HashMap<String, SkillForm>()
+
+    /** The messages whose change to a bot was undone here. The server keeps no mark of it on them. */
+    private val undone = mutableStateMapOf<String, Unit>()
 
     /** The ready-made skills; null until they are read. */
     var curated: List<CuratedSkill>? by mutableStateOf(null)
@@ -143,6 +161,13 @@ class ChatCards(
 
     fun dismissServer(message: ChatMessage, botId: String, part: MessagePart.ServerApproval) =
         run(message.id) { api.dismissServer(botId, part.serverId, store.threadId, message.id) }
+
+    fun isUndone(messageId: String): Boolean = messageId in undone
+
+    /** Puts back what a chat changed of a bot. */
+    fun undo(messageId: String, part: MessagePart.BotChange) = run(messageId) {
+        api.undoBotChange(part.botId, part.undo).also { if (it is Nadi2Result.Success) undone[messageId] = Unit }
+    }
 
     /** Tells the bot that waits on its computer to go on: the person did what it asked, or [skipped] it. */
     fun answerComputer(message: ChatMessage, botId: String, skipped: Boolean) {

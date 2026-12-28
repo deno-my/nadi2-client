@@ -54,6 +54,8 @@ data class ArtifactsState(
     val notice: String? = null,
     /** The server refused the last delete: this person may not change the file's bot. Until dismissed. */
     val removeRefused: Boolean = false,
+    /** Some of the files just deleted together stayed, as the person may only read them. Until dismissed. */
+    val someKept: Boolean = false,
 )
 
 /**
@@ -119,11 +121,33 @@ class ArtifactsStore(
         }
     }
 
+    /** Deletes every version of the files [familyIds]; those the person may only read stay. Returns whether the server did. */
+    suspend fun removeMany(familyIds: Set<String>): Boolean {
+        if (familyIds.isEmpty() || familyIds.size > ArtifactsApi.MAX_REMOVED) return false
+        return when (val result = api.removeMany(familyIds.toList())) {
+            is Nadi2Result.Success -> {
+                val kept = result.value.toSet()
+                val gone = familyIds - kept
+                fun List<Artifact>.left() = filterNot { it.id in gone }.map { if (it.id in kept) it.copy(canRemove = false) else it }
+                mutableState.update { s -> s.copy(loaded = s.loaded.left(), shown = s.shown.left(), someKept = kept.isNotEmpty(), notice = null) }
+                // The files after the ones deleted take their place.
+                lock.withLock { if (state.value.shown.isEmpty() && cursor != null && nextPage()) fill() }
+                true
+            }
+            is Nadi2Result.Failure -> {
+                // Some of them may be gone all the same.
+                refresh()
+                mutableState.update { it.copy(notice = result.error.said) }
+                false
+            }
+        }
+    }
+
     suspend fun versions(familyId: String): Nadi2Result<List<ArtifactVersion>> = api.versions(familyId)
 
     fun artifact(id: String): Artifact? = state.value.loaded.firstOrNull { it.id == id }
 
-    fun dismissNotice() = mutableState.update { it.copy(notice = null, removeRefused = false) }
+    fun dismissNotice() = mutableState.update { it.copy(notice = null, removeRefused = false, someKept = false) }
 
     private suspend fun firstPage() {
         val filters = state.value.filters

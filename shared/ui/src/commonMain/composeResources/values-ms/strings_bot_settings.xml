@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="bot_email">Alamat e-mel</string>
-    <string name="bot_email_claim">Tuntut</string>
     <string name="bot_email_copy">Salin %1$s</string>
-    <string name="bot_email_unverified">Sahkan e-mel anda untuk menuntut alamat.</string>
-    <string name="bot_email_length">Gunakan 2 hingga 64 aksara</string>
-    <string name="bot_email_taken">Alamat itu tidak tersedia</string>
-    <string name="bot_email_characters">Gunakan huruf, nombor, titik, sengkang atau garis bawah</string>
     <string name="bot_switch_check_ins">Semakan harian tentang kerja yang belum selesai</string>
     <string name="bot_switch_short_texts">Balas dalam teks pendek</string>
     <string name="bot_switch_read_aloud">Bacakan balasan</string>
-    <string name="bot_switch_own_computer">Komputer sendiri</string>
     <string name="bot_switch_team_computer">Menggunakan Komputer Pasukan kongsi milik Ruang ini.</string>
     <string name="bot_switch_other_bots">Urus bot lain</string>
     <string name="bot_switch_cross_space">Benarkan komunikasi bot antara Ruang</string>

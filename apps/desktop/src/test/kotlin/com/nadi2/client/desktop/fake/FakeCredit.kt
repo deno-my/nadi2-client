@@ -2,7 +2,9 @@ package com.nadi2.client.desktop.fake
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -30,6 +32,13 @@ object FakeCredit {
     val CALLS = """{"calls":[{"id":"1","at":"${at(18, "09:12")}","inputTokens":1204,"outputTokens":310,"amountMicros":-8300},
         {"id":"2","at":"${at(18, "09:12")}","inputTokens":86,"outputTokens":12,"amountMicros":-400},{"id":"3","at":"${at(18, "09:13")}","inputTokens":18440,"outputTokens":2102,"amountMicros":-86900}],"total":14}"""
 
+    /** The credit of [plan]'s sources together, as the server counts its balance. The allowance is not part of it. */
+    fun leftOf(plan: String): Double {
+        val fields = Json.parseToJsonElement(plan).jsonObject
+        val dated = listOf("monthlyCredit", "bonusCredit").sumOf { (fields[it] as? JsonObject)?.get("usd")?.jsonPrimitive?.double ?: 0.0 }
+        return dated + (fields["purchasedCreditUsd"]?.jsonPrimitive?.double ?: 0.0)
+    }
+
     fun balance(usd: Double) = """{"access":true,"balanceUsd":$usd,"canManage":true}"""
 
     private val RUNS = listOf(18, 12, 0, 31, 6, 24, 37)
@@ -46,14 +55,25 @@ object FakeCredit {
     val LIMITS = """[{"credentialId":"c1","name":"Claude","label":"Max","windows":[{"period":"session","usedPercent":34,"resetsAt":"${Instant.now().plusSeconds(8_000)}"},{"period":"week","usedPercent":81,"resetsAt":"${Instant.now().plusSeconds(260_000)}"}]}]"""
 
     /** For [plan]: credit from every source, the bonus expiring before the monthly credit. */
-    const val CARDS = ""","monthlyCredit":{"usd":3.4,"totalUsd":5,"expiresAt":"2027-01-16T04:00:00Z"},"bonusCredit":{"usd":0.99,"expiresAt":"2026-12-31T04:00:00Z"},
-        "allowances":{"voice":{"leftUsd":0.8,"limitUsd":1},"computer":{"leftUsd":1.1,"limitUsd":2},"endsAt":"2027-01-16T04:00:00Z","oneTime":false},
+    const val CARDS = ""","monthlyCredit":{"usd":3.4,"expiresAt":"2027-01-16T04:00:00Z"},"bonusCredit":{"usd":0.99,"expiresAt":"2026-12-31T04:00:00Z"},
+        "allowances":{"computer":{"leftUsd":1.1,"limitUsd":2},"endsAt":"2027-01-16T04:00:00Z","oneTime":false},
         "computerPricing":{"serverNow":"2026-12-23T00:00:00Z","promoEndsAt":null,"promoActive":false,"lastPromoDay":null,"sizes":{"s":{"listMicros":200000,"effectiveMicros":200000}}}"""
 
     /** A plan that runs, with [more] fields, each after a comma, over its own. */
     fun plan(more: String = ""): String {
         val own = Json.parseToJsonElement(PLAN).jsonObject
         return JsonObject(own + Json.parseToJsonElement("{${more.removePrefix(",")}}").jsonObject).toString()
+    }
+
+    /** [plan] in one of its states, by name. */
+    fun planIn(state: String): String? = when (state) {
+        "paid" -> plan()
+        "sources" -> plan(CARDS)
+        "trial" -> plan(""","state":"trialing","trialEndsAt":"${Instant.now().plusSeconds(4 * 86_400)}"""" )
+        "free" -> plan(""","state":"none","freePlan":true,"interval":null,"subscriptionStore":null,"hasCustomer":false,"currentPeriodEndsAt":null,"monthlyCredit":null""")
+        "ended" -> plan(""","access":false,"state":"canceled","lapsed":true,"interval":null,"currentPeriodEndsAt":null,"monthlyCredit":null""")
+        "member" -> plan(""","canManage":false""")
+        else -> null
     }
 
     private const val PLAN = """{"access":true,"state":"active","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":false,

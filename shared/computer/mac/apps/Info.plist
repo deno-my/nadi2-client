@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Linked into the program: macOS gives nothing of the person's to one without these. The app's own are in apps/desktop. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>com.nadi2.desktop.mac-apps</string>
+	<key>CFBundleName</key>
+	<string>Nadi Bot</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Allow Nadi Bot to read and add events in calendars you choose for your bots.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Allow Nadi Bot to read and add events in calendars you choose for your bots.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Allow Nadi Bot to read, add and complete reminders in lists you choose for your bots.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Allow Nadi Bot to read, add and complete reminders in lists you choose for your bots.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Allow Nadi Bot to look up people in your contacts for your bots.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Allow Nadi Bot to use your Mac’s apps for your bots when you confirm each request.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Allow Nadi Bot to share your location with your bots when you approve it.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Allow Nadi Bot to share your location with your bots when you approve it.</string>
+</dict>
+</plist>

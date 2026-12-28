@@ -6,10 +6,11 @@ import androidx.compose.ui.unit.dp
 /*
  * Design values from the Nadi2 design tokens (the `ui-tokens` package the other Nadi2 apps use),
  * copied as values. The other apps keep two palettes, one for the phone app and one for the web
- * and desktop app. This client draws one merged palette on every platform: for each token it takes
- * whichever of the two values suits both (docs/design-system.md lists the choice and the reason for
- * each). Colours are written exactly as the tokens give them, `#RRGGBB` or `#RRGGBBAA`, and parsed
- * by [tokenColor], so they can be compared with the source line by line.
+ * and desktop app. This client starts from one merged palette: for each token it takes whichever of
+ * the two values suits both (docs/design-system.md lists the choice and the reason for each). Dark
+ * mode is that palette on every platform; in light mode a computer has [DesktopLightColors]. Colours
+ * are written exactly as the tokens give them, `#RRGGBB` or `#RRGGBBAA`, and parsed by [tokenColor],
+ * so they can be compared with the source line by line.
  */
 
 /** The semantic palette: the same slot means the same thing in both themes. */
@@ -23,7 +24,7 @@ data class Nadi2Colors(
     val cardForeground: Color,
     /** Menus and popovers. */
     val popover: Color,
-    /** The composer's fill and its hairline. */
+    /** A round button or the search pill floating over the page: its fill and its hairline. The composer takes the same. */
     val glassFill: Color,
     val glassStroke: Color,
     val primary: Color,
@@ -37,10 +38,10 @@ data class Nadi2Colors(
     /** Your own messages in a group chat; in a bot's chat they take the bot's colour. */
     val chatUser: Color,
     val chatUserForeground: Color,
-    /** The bot's message bubble, tracks and inset tiles. */
+    /** Tracks and inset tiles. */
     val muted: Color,
     val mutedForeground: Color,
-    /** Tertiary text: placeholders, timestamps. */
+    /** Tertiary text: placeholders, timestamps. Quieter than [mutedForeground], and still 4.5:1 on the page, a card and a row under the pointer. */
     val faintForeground: Color,
     /** Hover, pressed and the highlighted menu item. */
     val accent: Color,
@@ -73,14 +74,20 @@ data class Nadi2Colors(
     val link: Color,
     /** The fill of the lit menu row on a computer, under white words. */
     val menuHighlight: Color,
+    /** What went well, as words and icons, also on a tint of itself. */
     val success: Color,
+    /** Behind a white thumb or tick, where [success] is too light in dark mode. */
+    val successFill: Color,
     val warning: Color,
-    /** "Working" in the chat list, a running step, and the "Writing" sparkle. */
+    /** "Working…" in the chat list, a running step, and the "Writing" sparkle. */
     val statusWorking: Color,
     /** Unread dot: the one blue in the inbox. */
     val unread: Color,
     /** Working dot on a busy bot's avatar: the one green. */
     val workingDot: Color,
+    /** The star of the computer bots use by default: its inside and its outline, the web app's yellows. */
+    val defaultStar: Color,
+    val defaultStarEdge: Color,
     /** The scrim behind menus, sheets and dialogs. */
     val overlay: Color,
     /** A saved page's icon tile: fill, edge and the lines drawn on its preview. */
@@ -90,6 +97,20 @@ data class Nadi2Colors(
     /** The top of the sky behind sign-in; it fades into [background]. */
     val skyTop: Color,
     val isDark: Boolean,
+    /** The bot's message bubble: [muted] on a phone in light mode, white on a computer there, and darker than [muted] in dark mode. */
+    val botBubble: Color = muted,
+    /** A bubble in the conversation between two bots, and a file's card on the page: white on a computer in light mode, as [botBubble] is. */
+    val peerBubble: Color = muted,
+    val fileCard: Color = card,
+    /** An item on the Kanban: white in light mode, and in dark mode lighter than its column, [muted]. */
+    val boardCard: Color = glassFill,
+    /** The composer's fill and its hairline: the round buttons' in every palette. Solid on every device. */
+    val composerFill: Color = glassFill,
+    val composerStroke: Color = glassStroke,
+    /** A search field on the page: in light mode [secondary] on a phone and white on a computer, in dark mode [accent]. */
+    val searchFill: Color = secondary,
+    /** [faintForeground] on the selected row, whose fill on a computer in light mode is too dark for it. */
+    val sidebarAccentFaint: Color = faintForeground,
 )
 
 val LightColors = Nadi2Colors(
@@ -110,12 +131,12 @@ val LightColors = Nadi2Colors(
     chatUser = tokenColor("#EBEDF1"),
     chatUserForeground = tokenColor("#26282C"),
     muted = tokenColor("#F1F1F3"),
-    mutedForeground = tokenColor("#5C616A"),
-    faintForeground = tokenColor("#7C818A"),
+    mutedForeground = tokenColor("#555A63"),
+    faintForeground = tokenColor("#676C75"),
     accent = tokenColor("#78788029"),
     accentForeground = tokenColor("#26282C"),
-    destructive = tokenColor("#CE2C31"),
-    destructiveFill = tokenColor("#E5484D"),
+    destructive = tokenColor("#B51721"),
+    destructiveFill = tokenColor("#D93A40"),
     destructiveForeground = tokenColor("#FFFFFF"),
     border = tokenColor("#14141414"),
     input = tokenColor("#3C3C434A"),
@@ -132,11 +153,14 @@ val LightColors = Nadi2Colors(
     cardOutline = tokenColor("#14141414"),
     link = tokenColor("#0C64C1"),
     menuHighlight = tokenColor("#0C64C1"),
-    success = tokenColor("#007041"),
-    warning = tokenColor("#885A07"),
+    success = tokenColor("#006A3C"),
+    successFill = tokenColor("#007041"),
+    warning = tokenColor("#7F5303"),
     statusWorking = tokenColor("#0C64C1"),
     unread = tokenColor("#006CEB"),
     workingDot = tokenColor("#3FA266"),
+    defaultStar = tokenColor("#FDC700"),
+    defaultStarEdge = tokenColor("#F0B100"),
     overlay = tokenColor("rgba(0, 0, 0, 0.19)"),
     pageTile = tokenColor("#ECECEE"),
     pageTileEdge = tokenColor("#DADADD"),
@@ -145,6 +169,7 @@ val LightColors = Nadi2Colors(
     isDark = false,
 )
 
+/** The dark palette of every device: the phone and the computer look the same in dark mode. */
 val DarkColors = Nadi2Colors(
     background = tokenColor("#17181A"),
     dialog = tokenColor("#1E1E1E"),
@@ -152,8 +177,8 @@ val DarkColors = Nadi2Colors(
     card = tokenColor("#222326"),
     cardForeground = tokenColor("#E3E5E8"),
     popover = tokenColor("#222326"),
-    glassFill = tokenColor("#2C2C2E"),
-    glassStroke = tokenColor("#FCFCFC26"),
+    glassFill = tokenColor("#202124"),
+    glassStroke = tokenColor("#FCFCFC1F"),
     primary = tokenColor("#F2F3F5"),
     primaryForeground = tokenColor("#111214"),
     primaryHover = tokenColor("#D6D8DD"),
@@ -164,11 +189,11 @@ val DarkColors = Nadi2Colors(
     chatUserForeground = tokenColor("#FFFFFF"),
     muted = tokenColor("#222326"),
     mutedForeground = tokenColor("#A4A8B0"),
-    faintForeground = tokenColor("#7C808A"),
+    faintForeground = tokenColor("#8E939D"),
     accent = tokenColor("#78788052"),
     accentForeground = tokenColor("#E3E5E8"),
     destructive = tokenColor("#FF9592"),
-    destructiveFill = tokenColor("#E5484D"),
+    destructiveFill = tokenColor("#D93A40"),
     destructiveForeground = tokenColor("#FFFFFF"),
     border = tokenColor("#FCFCFC14"),
     input = tokenColor("#54545899"),
@@ -177,55 +202,68 @@ val DarkColors = Nadi2Colors(
     sidebarForeground = tokenColor("#E3E5E8"),
     sidebarBorder = tokenColor("#FCFCFC14"),
     sidebarAccent = tokenColor("#2B2B2E"),
-    sidebarHover = tokenColor("#78788052"),
+    sidebarHover = tokenColor("#232325"),
     sidebarAccentForeground = tokenColor("#E3E5E8"),
     rail = tokenColor("#0F0F0F"),
     railAccent = tokenColor("#2B2B2E"),
     paneDivider = tokenColor("#262628"),
-    cardOutline = tokenColor("#FCFCFC14"),
+    // As easy to see on the dark page as #E9E9EA is on a light one.
+    cardOutline = tokenColor("#2C2C2E"),
     link = tokenColor("#459FFE"),
     menuHighlight = tokenColor("#0C64C1"),
-    success = tokenColor("#3FA266"),
+    success = tokenColor("#4BAD70"),
+    successFill = tokenColor("#3FA266"),
     warning = tokenColor("#DB941E"),
     statusWorking = tokenColor("#459FFE"),
     unread = tokenColor("#006CEB"),
     workingDot = tokenColor("#3FA266"),
+    defaultStar = tokenColor("#FDC700"),
+    defaultStarEdge = tokenColor("#F0B100"),
     overlay = tokenColor("rgba(0, 0, 0, 0.28)"),
     pageTile = tokenColor("#343434"),
     pageTileEdge = tokenColor("#414141"),
     pageTileLine = tokenColor("#626262"),
     skyTop = tokenColor("#0E1233"),
     isDark = true,
+    botBubble = tokenColor("#1D1E21"),
+    boardCard = tokenColor("#2C2C2E"),
+    // The same as the accent.
+    searchFill = tokenColor("#78788052"),
 )
 
 /**
- * The computer's light palette: [LightColors] with a grey window, [Nadi2Colors.rail] `#E8E8EB`, behind
- * its panels, and a selected row, a group's own bubble and the outlines a step darker. The page,
- * the bot's bubble and the text are the phone's.
+ * The computer's light palette: a soft grey page in a grey window, [Nadi2Colors.rail] `#E5E5E8`, with
+ * white bubbles, file cards, search and composer on it. The fills, outlines and quieter greys that stand on the
+ * page are a step darker than in [LightColors], so they show on it as well as they do on the phone's.
  */
 val DesktopLightColors = LightColors.copy(
-    chatUser = tokenColor("#E6E8ED"),
-    sidebarAccent = tokenColor("#EEEEF0"),
-    sidebarHover = tokenColor("#F4F4F6"),
-    rail = tokenColor("#E8E8EB"),
-    paneDivider = tokenColor("#E5E5E6"),
-    cardOutline = tokenColor("#E9E9EA"),
-    pageTile = tokenColor("#EAEAEC"),
+    background = tokenColor("#F3F3F5"),
+    card = tokenColor("#E9E9EC"),
+    muted = tokenColor("#E9E9EC"),
+    mutedForeground = tokenColor("#52575F"),
+    faintForeground = tokenColor("#646972"),
+    chatUser = tokenColor("#DFE1E7"),
+    sidebarAccent = tokenColor("#DADADB"),
+    sidebarAccentFaint = tokenColor("#5B6069"),
+    sidebarHover = tokenColor("#E8E8EA"),
+    rail = tokenColor("#E5E5E8"),
+    railAccent = tokenColor("#D9D9DC"),
+    paneDivider = tokenColor("#DEDEE0"),
+    cardOutline = tokenColor("#E2E2E4"),
+    statusWorking = tokenColor("#0A5AB0"),
+    workingDot = tokenColor("#2F8A54"),
+    pageTile = tokenColor("#E3E3E6"),
+    botBubble = tokenColor("#FFFFFF"),
+    peerBubble = tokenColor("#FFFFFF"),
+    fileCard = tokenColor("#FFFFFF"),
+    searchFill = tokenColor("#FFFFFF"),
 )
 
-/**
- * The computer's dark palette: [DarkColors] with a solid group outline as easy to see on the
- * dark page as `#E9E9EA` is on the light one. The phone keeps [DarkColors].
- */
-val DesktopDarkColors = DarkColors.copy(
-    sidebarHover = tokenColor("#232325"),
-    cardOutline = tokenColor("#2C2C2E"),
-)
-
-/** The palette for [dark] or light on [formFactor]: the computer has a window behind its panels. */
-fun nadi2Colors(dark: Boolean, formFactor: Nadi2FormFactor): Nadi2Colors = when (formFactor) {
-    Nadi2FormFactor.DESKTOP -> if (dark) DesktopDarkColors else DesktopLightColors
-    else -> if (dark) DarkColors else LightColors
+/** The palette for [dark] or light on [formFactor]: dark is one for all, and a computer's light one has a grey page. */
+fun nadi2Colors(dark: Boolean, formFactor: Nadi2FormFactor): Nadi2Colors = when {
+    dark -> DarkColors
+    formFactor == Nadi2FormFactor.DESKTOP -> DesktopLightColors
+    else -> LightColors
 }
 
 /** Brand colours, the same in both themes. */
@@ -316,8 +354,11 @@ object Nadi2Layout {
     /** The desktop Theme row's System, Light and Dark control. */
     val themeControlWidth = 300.dp
 
-    /** The transcript and composer never grow wider than this. */
-    val threadMaxWidth = 720.dp
+    /** On a computer the transcript and composer never grow wider than this, as on the web (60rem). [Nadi2Dimens] has it for each form factor. */
+    val threadMaxWidth = 960.dp
+
+    /** On a computer no message is wider than this, as on the web (39rem). */
+    val bubbleMaxWidth = 624.dp
 }
 
 /** Spacing steps on the 4-point grid the tokens use. */

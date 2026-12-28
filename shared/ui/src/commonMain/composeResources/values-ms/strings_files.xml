@@ -12,6 +12,11 @@
     <string name="files_saved_photos">Disimpan ke Foto</string>
     <string name="files_photos_denied">Benarkan Nadi Bot menambah foto dalam Tetapan untuk menyimpan gambar.</string>
     <string name="files_save_title">Simpan fail</string>
+    <string name="table_cut_rows">Menunjukkan %1$s baris pertama. Buka fail dalam app lain untuk melihat semuanya.</string>
+    <string name="table_cut_columns">Menunjukkan %1$s lajur pertama. Buka fail dalam app lain untuk melihat semuanya.</string>
+    <string name="table_cut_both">Menunjukkan %1$s baris dan %2$s lajur pertama. Buka fail dalam app lain untuk melihat semuanya.</string>
+    <string name="table_cut_start">Menunjukkan permulaan fail. Buka dalam app lain untuk melihat semuanya.</string>
+    <string name="table_unreadable">Fail ini tidak dapat ditunjukkan sebagai jadual. Buka dalam app lain.</string>
     <string name="viewer_count">%1$d daripada %2$d</string>
     <string name="viewer_close">Tutup</string>
     <string name="viewer_save">Simpan</string>

@@ -65,6 +65,7 @@ import com.nadi2.client.ui.components.DialogSurface
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.files.DarkSystemBars
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_photo
@@ -129,6 +130,7 @@ fun PhotoCropFlow(image: ImageBitmap, onUse: (Rect) -> Unit, onCancel: () -> Uni
             }
         }
     } else {
+        DarkSystemBars()
         Dialog(onDismissRequest = onCancel, properties = nadi2DialogProperties(dismissOnClickOutside = false)) {
             Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
                 Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = Nadi2Spacing.sm)) {
