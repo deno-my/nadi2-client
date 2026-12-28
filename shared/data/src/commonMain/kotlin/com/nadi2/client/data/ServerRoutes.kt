@@ -72,6 +72,9 @@ enum class ServerRoute(
     BOT_SWITCHES("POST", "/bots/{botId}/computer/mode"),
     MEMORY("GET", "/memory"),
     APPROVAL_RULES("GET", "/approvals/rules"),
+
+    /** Saves a rule from an approval card and allows the card. A server with it also drafts the rule. */
+    RULE_FROM_CARD("POST", "/approvals/rules/save-and-allow"),
     VAULT("GET", "/vault"),
     ACTIVITY_LOG("GET", "/audit-events"),
     TRANSCRIBE("POST", "/voice/transcribe"),

@@ -171,6 +171,8 @@ data class ThreadState(
     val notice: FailedAction? = null,
     /** Answers sent from cards, by message id. */
     val answers: Map<String, CardSend> = emptyMap(),
+    /** The rules saved from cards here, by message id. The server keeps such a card as allowed once. */
+    val savedRules: Map<String, SavedRule> = emptyMap(),
     /** The signed-in person, once a card needed to know. */
     val userId: String? = null,
     /**
@@ -1185,6 +1187,19 @@ class ThreadStore(
     suspend fun answer(messageId: String, answer: String): Boolean = sendAnswer(messageId, answer) { runId ->
         api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, answer))
     }
+
+    /**
+     * Allows the request on message [messageId] together with a rule that [save] writes for it: it gets
+     * the reply's id, and answers whether the person had that rule already.
+     */
+    suspend fun allowWithRule(messageId: String, save: suspend (runId: String) -> Nadi2Result<Boolean>): Boolean = sendAnswer(messageId, ANSWER_ALLOW) { runId ->
+        save(runId).also { saved ->
+            if (saved is Nadi2Result.Success) mutableState.update { it.copy(savedRules = it.savedRules + (messageId to if (saved.value) SavedRule.ALREADY else SavedRule.NEW)) }
+        }
+    }
+
+    /** Forgets that the last answer from message [messageId] did not go through. */
+    fun forgetFailedAnswer(messageId: String) = mutableState.update { if (it.answers[messageId]?.busy == false) it.copy(answers = it.answers - messageId) else it }
 
     /** Turns down a question that can be dismissed. */
     suspend fun dismiss(messageId: String): Boolean = sendAnswer(messageId, "") { runId ->

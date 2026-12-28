@@ -35,6 +35,7 @@ import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.approvals.AppApiApprovals
 import com.nadi2.client.data.apps.AppsApi
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
@@ -200,7 +201,7 @@ internal fun OpenChat(
         val latestOpenPlace by rememberUpdatedState(onOpenPlace)
         val cards = remember {
             if (readOnlyBanner != null) null
-            else ChatCards(ChatApi(session.appTransport { row.spaceId }), store, scope, routes, appCards?.model, { botId, routine -> latestAddRoutine(botId, routine) }, openWeb, { botId, place -> latestOpenPlace(botId, place) })
+            else ChatCards(ChatApi(session.appTransport { row.spaceId }), store, scope, routes, appCards?.model, { botId, routine -> latestAddRoutine(botId, routine) }, openWeb, { botId, place -> latestOpenPlace(botId, place) }, AppApiApprovals(session.appTransport { row.spaceId }))
         }
         val readAloud = rememberReadAloud(session, routes, scope, row, sideThreadId = null)
         val dictation = if (readOnlyBanner != null) null else rememberDictation(session, routes, scope, row)
@@ -399,6 +400,7 @@ private fun SideChatPane(
         ) }
     }
     val cards = remember(store) {
+        // No rules from cards: the server looks for the card in the bot's main chat only.
         ChatCards(ChatApi(session.appTransport(open.id) { row.spaceId }), store, scope, routes, appCards?.model, onAddRoutine, appCards?.let { { botId: String -> it.openWeb(botId) } }, onOpenPlace)
     }
     DisposableEffect(store) {

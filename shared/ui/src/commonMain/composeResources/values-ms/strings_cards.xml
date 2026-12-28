@@ -218,4 +218,11 @@
     <string name="card_routine_messaging">Hantar balasan ke app chat juga</string>
     <string name="card_routine_yes">Ya</string>
     <string name="card_routine_no">Tidak</string>
+    <string name="card_always_allow">Sentiasa benarkan...</string>
+    <string name="card_rule_title">Sentiasa benarkan ini?</string>
+    <string name="card_rule_from_command">Saya sudah merangka peraturan daripada arahan ini. Edit jika anda mahu.</string>
+    <string name="card_rule_from_action">Saya sudah merangka peraturan daripada tindakan ini. Edit jika anda mahu.</string>
+    <string name="card_rule_save">Simpan dan benarkan</string>
+    <string name="card_done_rule_saved">Dibenarkan, dan peraturan anda disimpan</string>
+    <string name="card_done_rule_already">Dibenarkan. Peraturan ini sudah disimpan sebelum ini</string>
 </resources>

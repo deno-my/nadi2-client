@@ -13,6 +13,7 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.approvals.ApprovalsApi
 import com.nadi2.client.data.apps.ConnectOutcome
 import com.nadi2.client.data.thread.ChatApi
 import com.nadi2.client.data.thread.ChatMessage
@@ -77,7 +78,12 @@ class ChatCards(
     /** Opens the bot's chat on the web, where its computer can be controlled. */
     val onOpenWeb: ((botId: String) -> Unit)? = null,
     val onOpenPlace: ((botId: String, CardPlace) -> Unit)? = null,
+    /** Writes rules from permissions; null where the server cannot in this chat. */
+    approvals: ApprovalsApi? = null,
 ) {
+    /** "Always allow..." on the chat's permissions; null where it is not offered. */
+    val rules: CardRules? = approvals?.takeIf { ServerRoute.RULE_FROM_CARD in routes }?.let { CardRules(it, store, scope) }
+
     private val works = HashMap<String, CardWork>()
     private val skills = HashMap<String, SkillForm>()
 

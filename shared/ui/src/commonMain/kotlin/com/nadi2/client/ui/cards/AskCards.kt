@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,6 +57,7 @@ import com.nadi2.client.data.thread.ChoiceOption
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.RoutineChange
 import com.nadi2.client.data.thread.RuleLimit
+import com.nadi2.client.data.thread.SavedRule
 import com.nadi2.client.data.thread.isSettled
 import com.nadi2.client.ui.MarkdownContent
 import com.nadi2.client.ui.apps.LocalAppCards
@@ -92,6 +95,8 @@ class CardHost(
     /** What is filled in so far, kept while a card is scrolled out of view. */
     val forms: MutableMap<String, ToolFormState>,
     val drafts: MutableMap<String, DraftFormState>,
+    /** The rule saved here together with allowing a card, which the server does not keep on it. */
+    val savedRule: (messageId: String) -> SavedRule? = { null },
 )
 
 /** The open chat's [CardHost]; null in previews and chats that can only be read, where cards take no answer. */
@@ -103,19 +108,26 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
     val cards = message.parts.filter { it.isCard }
     if (cards.isEmpty()) return
     val host = LocalCardHost.current
+    val rules = LocalChatCards.current?.rules
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
         cards.forEachIndexed { index, card ->
             val access = host?.access?.invoke(message, card) ?: CardAccess.CLOSED
             val sent = host?.sent?.invoke(message.id)
             when (card) {
                 // Once answered, a permission is one quiet line that opens to what it covered.
-                is MessagePart.Ask if card.isSettled -> SettledApprovalRow(card, key = "${message.id}:$index")
+                is MessagePart.Ask if card.isSettled -> SettledApprovalRow(card, key = "${message.id}:$index", savedRule = host?.savedRule?.invoke(message.id))
                 is MessagePart.Ask if card.draft != null -> DraftCard(
                     card, card.draft!!, access, sent,
                     formOf = { host?.drafts?.getOrPut(message.id) { DraftFormState(card.draft!!) } ?: DraftFormState(card.draft!!) },
                     onAnswer = { host?.onAnswer?.invoke(message.id, it) },
                 )
-                is MessagePart.Ask -> AskCard(card, access, sent, onAnswer = { host?.onAnswer?.invoke(message.id, it) }, onDismiss = { host?.onDismiss?.invoke(message.id) })
+                is MessagePart.Ask -> AskCard(
+                    card, access, sent,
+                    onAnswer = { host?.onAnswer?.invoke(message.id, it) },
+                    onDismiss = { host?.onDismiss?.invoke(message.id) },
+                    onAlwaysAllow = card.ruleDraft?.takeIf { rules != null && message.runId != null }?.let { draft -> { rules?.start(message.id, draft) } },
+                    draftingRule = rules?.drafting == message.id,
+                )
                 is MessagePart.Secret -> SecretCard(
                     card, access, sent,
                     onOpenLogin = { host?.onOpenLogin?.invoke(message.id) },
@@ -155,9 +167,21 @@ private fun WorkCard(card: MessagePart, message: ChatMessage, access: CardAccess
     }
 }
 
-/** A question or a request for permission, as in mockup 04. */
+/**
+ * A question or a request for permission, as in mockup 04. With [onAlwaysAllow] a permission can also
+ * be allowed by saving a rule for it; [draftingRule] while that is being drafted.
+ */
 @Composable
-fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer: (String) -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun AskCard(
+    ask: MessagePart.Ask,
+    access: CardAccess,
+    sent: CardSend?,
+    onAnswer: (String) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    onAlwaysAllow: (() -> Unit)? = null,
+    draftingRule: Boolean = false,
+) {
     val busy = sent?.busy == true
     val open = !ask.answered && access == CardAccess.OPEN
     // A bot's own note on its question sits under the title; what a permission covers has its own block.
@@ -206,7 +230,7 @@ fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer:
             !open -> CardWaiting(access)
             ask.instructionUpdate -> InstructionAnswers(ask, sent, onAnswer)
             ask.approval -> {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                val answers = @Composable {
                     val main = if (ask.actions.any { it.id == ANSWER_ALLOW_RUN }) ANSWER_ALLOW_RUN else ANSWER_ALLOW
                     for (action in ask.actions) {
                         CardButton(
@@ -218,8 +242,16 @@ fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer:
                             },
                             enabled = !busy,
                         ) { onAnswer(action.id) }
+                        if (action.id == ANSWER_ALLOW && onAlwaysAllow != null) {
+                            CardButton(stringResource(Res.string.card_always_allow), ButtonVariant.OUTLINE, enabled = !busy && !draftingRule, onClick = onAlwaysAllow)
+                        }
                     }
                     ReviewRoutineButton(ask, enabled = !busy)
+                }
+                if (onAlwaysAllow != null) {
+                    StackedAnswers(answers)
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) { answers() }
                 }
                 CardSendLine(sent)
             }
@@ -232,6 +264,23 @@ fun AskCard(ask: MessagePart.Ask, access: CardAccess, sent: CardSend?, onAnswer:
                 // An option says "Sending" on its own row.
                 CardSendLine(sent?.takeIf { !it.busy || ask.actions.isEmpty() })
             }
+        }
+    }
+}
+
+/** A card's buttons side by side or, where one would go to a second line, all under each other at the card's width. */
+@Composable
+private fun StackedAnswers(buttons: @Composable () -> Unit) = Layout(buttons) { measurables, constraints ->
+    val gap = Nadi2Spacing.sm.roundToPx()
+    val width = constraints.maxWidth
+    val sideBySide = measurables.sumOf { it.maxIntrinsicWidth(Constraints.Infinity) } + gap * (measurables.size - 1) <= width
+    val placed = measurables.map { it.measure(if (sideBySide) Constraints() else Constraints.fixedWidth(width)) }
+    val height = if (sideBySide) placed.maxOf { it.height } else placed.sumOf { it.height } + gap * (placed.size - 1)
+    layout(width, height) {
+        var at = 0
+        for (button in placed) {
+            if (sideBySide) button.placeRelative(at, 0) else button.placeRelative(0, at)
+            at += gap + if (sideBySide) button.width else button.height
         }
     }
 }
@@ -339,13 +388,15 @@ private fun AskOutcome(ask: MessagePart.Ask) {
     }
 }
 
-/** What became of an answered permission, in the app's words: "Allowed once", "Denied" and the rest. */
+/** What became of an answered permission, in the app's words: "Allowed once", "Denied" and the rest, or that a rule was saved with it. */
 @Composable
-internal fun approvalOutcome(ask: MessagePart.Ask): String {
+internal fun approvalOutcome(ask: MessagePart.Ask, savedRule: SavedRule? = null): String {
     val answer = ask.answer
     val action = ask.actions.firstOrNull { it.id == answer }
     return when {
         ask.expired -> stringResource(Res.string.card_done_expired)
+        savedRule == SavedRule.NEW -> stringResource(Res.string.card_done_rule_saved)
+        savedRule == SavedRule.ALREADY -> stringResource(Res.string.card_done_rule_already)
         answer == null -> stringResource(Res.string.card_done_answered)
         action?.outcome == "created" -> stringResource(Res.string.card_done_created)
         action?.outcome == "cancelled" -> stringResource(Res.string.card_done_cancelled)
@@ -562,19 +613,22 @@ internal fun CardWaiting(access: CardAccess) {
     }
 }
 
+/** Why an answer did not go through. */
+@Composable
+internal fun cardErrorText(error: CardError): String = when (error) {
+    CardError.Offline -> stringResource(Res.string.card_error_offline)
+    CardError.Closed -> stringResource(Res.string.card_error_closed)
+    CardError.VaultBlocked -> stringResource(Res.string.secret_error_blocked)
+    CardError.VaultOtherBots -> stringResource(Res.string.secret_error_other_bots)
+    CardError.VaultFull -> stringResource(Res.string.secret_error_full)
+    is CardError.Refused -> if (error.reason.isBlank()) stringResource(Res.string.card_error_again) else stringResource(Res.string.card_error_refused, error.reason)
+}
+
 /** Under a card's buttons: "Sending", or a short line that the answer did not go through. */
 @Composable
 internal fun CardSendLine(sent: CardSend?) {
     if (sent == null) return
-    val text = when (val error = sent.error) {
-        null -> stringResource(Res.string.card_sending)
-        CardError.Offline -> stringResource(Res.string.card_error_offline)
-        CardError.Closed -> stringResource(Res.string.card_error_closed)
-        CardError.VaultBlocked -> stringResource(Res.string.secret_error_blocked)
-        CardError.VaultOtherBots -> stringResource(Res.string.secret_error_other_bots)
-        CardError.VaultFull -> stringResource(Res.string.secret_error_full)
-        is CardError.Refused -> if (error.reason.isBlank()) stringResource(Res.string.card_error_again) else stringResource(Res.string.card_error_refused, error.reason)
-    }
+    val text = sent.error?.let { cardErrorText(it) } ?: stringResource(Res.string.card_sending)
     Text(
         text,
         Modifier.semantics { liveRegion = LiveRegionMode.Polite },

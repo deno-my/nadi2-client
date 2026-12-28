@@ -50,6 +50,20 @@ data class JobQuote(val service: String, val credits: Double?)
 enum class RuleLimit { ALWAYS, NO_RULE }
 
 /**
+ * The [action] of a permission as the server describes it, sent back as it is for a rule to edit.
+ * Only the server knows whether one can be written from it.
+ */
+data class RuleDraft(val action: JsonObject) {
+    /** The computer the rule is for. */
+    val deviceId: String? get() = action.str("deviceId")
+
+    val isCommand: Boolean get() = action.str("command") != null
+}
+
+/** What became of a rule saved from a permission. */
+enum class SavedRule { NEW, ALREADY }
+
+/**
  * The routines a card's call is part of, which the person has yet to approve: the bot wrote or
  * changed them, [afterOutsideContent] after reading something from outside.
  */
@@ -279,8 +293,20 @@ internal fun askPart(o: JsonObject): MessagePart.Ask? {
         anySite = approval && ANSWER_ALWAYS in ids && o.bool("anySite"),
         newInstructions = instructions?.str("after"),
         existingRule = (o["existingRule"] as? JsonPrimitive)?.contentOrNull,
+        ruleDraft = if (approval && ANSWER_ALWAYS !in ids) ruleDraftOf(o) else null,
         email = if (approval) emailOf(o, detail) else null,
     )
+}
+
+/**
+ * What "Always allow..." starts from, under the web app's conditions: the server says the action can
+ * have a rule, rules can judge the command, and the person has approved the routines it is part of.
+ * The server leaves the draft out where the person has the rule already.
+ */
+private fun ruleDraftOf(o: JsonObject): RuleDraft? {
+    if (!o.bool("standingAllowed") || o["unapprovedRoutine"] is JsonObject) return null
+    if (o.bool("rulesCannotApprove") && o.bool("rulesCannotCover") && !o.bool("alwaysAsks")) return null
+    return (o["ruleDraft"] as? JsonObject)?.let(::RuleDraft)
 }
 
 /** Who an email goes to, and what it says. */

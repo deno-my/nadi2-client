@@ -93,6 +93,20 @@ class AiConsentTest {
     }
 
     @Test
+    fun aRuleSavedFromACardSetsTheBotGoingAndSoAsks() = runTest {
+        consent.shown(true)
+        val saving = async { transport().post("/approvals/rules/save-and-allow", "botId" to "b1", "sentence" to "Always allow x") }
+        runCurrent()
+        assertEquals(1, consent.questions.value.size)
+        answer(true)
+        assertIs<Nadi2Result.Success<*>>(saving.await())
+        assertTrue(sent.last().startsWith("/approvals/rules/save-and-allow"))
+        // Drafting one sets nothing going.
+        transport().post("/approvals/rules/draft", "toolName" to "bash")
+        assertTrue(sent.last().startsWith("/approvals/rules/draft"))
+    }
+
+    @Test
     fun twoRequestsAskOnce() = runTest {
         consent.shown(true)
         val both = listOf("/thread/send", "/thread/react").map { async { transport().post(it, "botId" to "b1") } }

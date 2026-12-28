@@ -106,6 +106,7 @@ import com.nadi2.client.ui.attach.PasteMenuAttaches
 import com.nadi2.client.ui.attach.attachmentDropTarget
 import com.nadi2.client.ui.attach.rememberAttachmentPicker
 import com.nadi2.client.ui.cards.CardHost
+import com.nadi2.client.ui.cards.CardRuleHost
 import com.nadi2.client.ui.cards.ChatCards
 import com.nadi2.client.ui.cards.DraftFormState
 import com.nadi2.client.ui.cards.LocalCardHost
@@ -617,8 +618,14 @@ fun ChatScreen(
         onToolAnswer = { id, values -> scope.launch { store.answerToolQuestion(id, values) } },
         onSecret = { id, value -> scope.launch { store.answerSecret(id, value) } },
         onOpenLogin = { loginFor = it },
-        forms = toolForms, drafts = draftForms,
+        forms = toolForms, drafts = draftForms, savedRule = state.savedRules::get,
     )
+    val cardRules = cards?.rules
+    cardRules?.open?.let { rule ->
+        // Answered elsewhere, the card takes no rule any more. What became of an answer from here still shows.
+        val waits = cardHost != null && (rule.messageId in state.answers || cardRules.waits(rule.messageId, state))
+        if (waits) CardRuleHost(cardRules, rule, state.answers[rule.messageId]) else LaunchedEffect(rule) { cardRules.close() }
+    }
     val loginMessage = loginFor?.let { id -> state.messages.firstOrNull { it.id == id } }
     val loginCard = loginMessage?.parts?.firstNotNullOfOrNull { it as? MessagePart.Secret }
     if (cardHost != null && loginMessage != null && loginCard != null && !loginCard.answered && state.cardAccess(loginMessage, loginCard) == CardAccess.OPEN) {
