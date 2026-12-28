@@ -10,6 +10,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Result
@@ -95,9 +97,9 @@ class RealNeedsYouTest {
 
     private val owner get() = """"userId":"${person.first}","spaceId":"${person.second}""""
 
-    private fun bot(name: String) = ask("bot", """$owner,"name":"$name"""").let { Bot(it.getValue("botId").jsonPrimitive.content, it.getValue("threadId").jsonPrimitive.content) }
+    private fun bot(name: String, more: String = "", owner: String = this.owner) = ask("bot", """$owner,"name":"$name"$more""").let { Bot(it.getValue("botId").jsonPrimitive.content, it.getValue("threadId").jsonPrimitive.content) }
 
-    private fun run(bot: Bot, status: String, vararg blocks: String) =
+    private fun run(bot: Bot, status: String, vararg blocks: String, owner: String = this.owner) =
         ask("run", """$owner,"botId":"${bot.id}","threadId":"${bot.threadId}","status":"$status","messages":[${blocks.joinToString(",") { "[$it]" }}]""").getValue("messageIds").jsonArray.map { it.jsonPrimitive.content }
 
     private fun signedIn(): SessionManager = SessionManager(SessionTokenStore(InMemorySecureStore()), { null }, Nadi2Config(address!!)).also {
@@ -171,6 +173,41 @@ class RealNeedsYouTest {
             until("the takeover went") { !has("Needs you") }
             assertEquals(0, others())
             shot("real-empty")
+        }
+    }
+
+    /** The list of an account with two Spaces, where a pinned bot and a bot in the other Space need the person. */
+    @Test
+    fun theListHasTheButtonOnTopAndBothDots() {
+        val ask = """{"kind":"ask","text":"Which day?","status":"pending","actions":[{"id":"a","label":"Thursday"},{"id":"b","label":"Friday"}]}"""
+        fun said(text: String) = """{"kind":"text","text":"$text"}"""
+        val family = """"userId":"${person.first}","spaceId":"${ask("space", """$owner,"name":"Family"""").getValue("spaceId").jsonPrimitive.content}""""
+        val travel = bot("Travel", ""","color":"#2A92FE","pinned":true""")
+        val budget = bot("Budget", ""","color":"#3FA266","pinned":true""")
+        val mail = bot("Mail", ""","color":"#E5484D"""")
+        val recipes = bot("Recipes", ""","color":"#F76B15"""")
+        val school = bot("School", ""","color":"#8E4EC6"""", family)
+        run(recipes, "completed", said("Three soups for the week are on your list."))
+        run(budget, "completed", said("This month is RM 120 under the plan."))
+        run(travel, "waiting_input", ask)
+        run(mail, "waiting_input", ask)
+        run(school, "waiting_input", ask, owner = family)
+        val session = signedIn()
+        val signed = runBlocking { session.restore(); session.state.value as SessionState.SignedIn }
+        for (form in Nadi2FormFactor.entries) for (dark in listOf(true, false)) {
+            val size = if (form == Nadi2FormFactor.DESKTOP) DpSize(1280.dp, 860.dp) else DpSize(402.dp, 874.dp)
+            runDesktopComposeUiTest(size.width.value.toInt(), size.height.value.toInt()) {
+                setContent {
+                    Nadi2Theme(darkTheme = dark, formFactor = form, reduceMotion = true) { Box(Modifier.requiredSize(size)) { HomeScreen(session, signed) } }
+                }
+                until("the count") { shows("Needs you, 2 cards") }
+                until("the other Space") { onAllNodes(hasContentDescription("Family, needs you", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+                val button = onAllNodes(hasContentDescription("Needs you, 2 cards")).fetchSemanticsNodes().single().boundsInRoot
+                val pinned = onAllNodes(hasText("Travel") and hasStateDescription("Pinned, needs you") or hasStateDescription("Pinned, needs you, unread")).fetchSemanticsNodes().single().boundsInRoot
+                assertTrue(button.bottom <= pinned.top, "$button $pinned")
+                assertEquals(2, onAllNodesWithTag(NEEDS_YOU_NAME_DOT_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+                shot("${if (form == Nadi2FormFactor.DESKTOP) "mac" else "iphone-size"}-list-${if (dark) "dark" else "light"}")
+            }
         }
     }
 
