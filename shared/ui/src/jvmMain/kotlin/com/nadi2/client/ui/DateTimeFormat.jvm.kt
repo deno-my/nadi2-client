@@ -23,18 +23,27 @@ internal data class SystemDates(val localeTag: String, val hour24: Boolean?, val
     val firstDayOfWeek: DayOfWeek get() = weekStart ?: DayOfWeek(WeekFields.of(Locale.forLanguageTag(localeTag)).firstDayOfWeek.value)
 }
 
-/** The format locale from before the app set its own default. */
-private val startLocale: String = Locale.getDefault(Locale.Category.FORMAT).toLanguageTag()
-
 /** Java knows a Mac's locale but not its 24-hour switch or a region that differs from the language's, so a Mac is asked. */
-internal fun systemDates(setting: (String) -> String? = ::macSetting): SystemDates {
+internal fun systemDates(setting: (String) -> String? = ::macSetting, variable: (String) -> String? = ::linuxVariable): SystemDates {
     val (tag, hours) = appleLocale(setting("AppleLocale"))
     val hour24 = when {
         setting("AppleICUForce24HourTime") == "1" -> true
         setting("AppleICUForce12HourTime") == "1" -> false
         else -> hours
     }
-    return SystemDates(tag ?: startLocale, hour24, setting("AppleFirstWeekday")?.let(::appleWeekStart))
+    return SystemDates(tag ?: linuxDatesLocale(variable) ?: systemFormatLocale.toLanguageTag(), hour24, setting("AppleFirstWeekday")?.let(::appleWeekStart))
+}
+
+private fun linuxVariable(name: String): String? = if (System.getProperty("os.name").orEmpty().startsWith("Linux")) System.getenv(name) else null
+
+/**
+ * The locale a Linux computer writes dates in, `en_MY.UTF-8` as `en-MY`. The formats chosen in its settings are in
+ * `LC_TIME`, but Java takes them from `LC_CTYPE`, which stays with the language. Null for one without a region, as `C`.
+ */
+private fun linuxDatesLocale(variable: (String) -> String?): String? {
+    val value = listOf("LC_ALL", "LC_TIME", "LANG").firstNotNullOfOrNull { name -> variable(name)?.takeIf { it.isNotBlank() } } ?: return null
+    val (language, region) = Regex("([A-Za-z]{2,3})_([A-Za-z]{2}|\\d{3})(?:[.@].*)?").matchEntire(value)?.destructured ?: return null
+    return "${language.lowercase()}-${region.uppercase()}"
 }
 
 /** `{ gregorian = 2; }` as Monday: Apple counts the days from Sunday, 1, to Saturday, 7. */
