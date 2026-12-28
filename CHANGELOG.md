@@ -277,6 +277,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On an iPhone, the system could keep what the app sent in a cache file on the phone: the sign-in token, and passwords, keys and card numbers typed in the app. That needed a server that does not forbid it, as nadi.bot does. The app no longer relies on the server for this, and deletes that file when it starts.
 - On an iPhone, a picture whose name has no ending, such as ".png", is saved to Photos from the photo viewer. It was refused. Sharing and opening it use the name with its ending too.
 - On a phone, the "..." menu of an invitation, a shared model or a person in a Space shows over Settings. It opened behind the sheet, where it could not be seen or pressed.
 - On a computer, a message with a very long row of dashes or other marks, or a very long text in brackets, shows. It could close the app each time its chat was opened.

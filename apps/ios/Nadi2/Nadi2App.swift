@@ -18,6 +18,7 @@ struct Nadi2App: App {
 /// Hands the shared app what iOS gives only to the app delegate: the push token, and the tap on a notification that started the app.
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, willFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        IosWebCache.shared.clear()
         IosPush.shared.start()
         // Also when iOS started the app in the background, for a live card the server put on the Lock Screen.
         IosPhone.shared.start(bridge: PhoneLink())
