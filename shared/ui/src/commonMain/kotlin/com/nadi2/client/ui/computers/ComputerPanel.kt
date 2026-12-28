@@ -67,6 +67,7 @@ import com.nadi2.client.ui.components.MenuItem
 import com.nadi2.client.ui.components.MenuRequest
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.components.overKeyboard
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.header
 import com.nadi2.client.ui.pages.ChatWidthBesidePage
@@ -123,7 +124,7 @@ internal fun ComputerPane(computers: BotComputers, bot: ChatRow, modifier: Modif
         // The window's top strip keeps its place, so no button moves between the two. The row over it is the clock's.
         if (full) Spacer(Modifier.fillMaxWidth().background(colors.rail).windowInsetsTopHeight(LocalWindowChrome.current.topInsets()))
         if (full) LocalWindowChrome.current.dragArea(Modifier.fillMaxWidth().height(Nadi2Layout.windowStripHeight).background(colors.rail)) { ChatSwitch(computers, bot) }
-        Column(Modifier.weight(1f).then(panel)) {
+        Column(Modifier.weight(1f).then(if (full) Modifier.overKeyboard() else Modifier).then(panel)) {
             ComputerBar(computers, bot, state, name, choices)
             HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.paneDivider)
             if (full && shows == Shows.SCREEN) {

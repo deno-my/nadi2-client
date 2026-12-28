@@ -63,6 +63,7 @@ import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.PageIcon
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.TopBarTitle
+import com.nadi2.client.ui.components.overKeyboard
 import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.rememberFileActions
 import com.nadi2.client.ui.files.safeFileName
@@ -138,8 +139,8 @@ internal fun PagePanel(host: PageHost, onNotice: (String) -> Unit, modifier: Mod
             if (closes) PageButton(Nadi2Icons.X, stringResource(Res.string.page_close), onClick = host::close)
         }
     }
-    // At full size nothing else keeps it clear of the clock.
-    val clear = if (host.fullSize) Modifier.windowInsetsPadding(chrome.topInsets()) else Modifier
+    // At full size nothing else keeps it clear of the clock and the keyboard.
+    val clear = if (host.fullSize) Modifier.windowInsetsPadding(chrome.topInsets()).overKeyboard() else Modifier
     Column(modifier.fillMaxSize().background(colors.background).then(clear).semantics { paneTitle = title }) {
         if (host.fullSize) chrome.dragArea(Modifier.fillMaxWidth()) { bar() } else bar()
         HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.paneDivider)

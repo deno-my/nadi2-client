@@ -241,6 +241,7 @@ import com.nadi2.client.ui.phone.PhoneSystemLinks
 import com.nadi2.client.data.apps.TeamChat
 import com.nadi2.client.data.needsyou.NeedsYouState
 import com.nadi2.client.data.needsyou.WaitingCard
+import com.nadi2.client.ui.components.overKeyboard
 import com.nadi2.client.ui.needsyou.LocalNeedsYou
 import com.nadi2.client.ui.needsyou.NeedsYou
 import com.nadi2.client.ui.needsyou.NeedsYouButton
@@ -1687,7 +1688,8 @@ private fun HomeContent(
                         else if (open != null) ChatTitle(open.header(), 24.dp, toggleProfile) else if (chatPaneHeader != null) ChatTitle(chatPaneHeader, 24.dp, null)
                     }
                 }
-                Row(Modifier.weight(1f).fillMaxWidth().padding(end = gap, bottom = gap)) {
+                // All under the strip ends over the keyboard, and the strip stays.
+                Row(Modifier.weight(1f).fillMaxWidth().overKeyboard().padding(end = gap, bottom = gap)) {
                     if (besideFull) Spacer(Modifier.width(gap)) else AppRail(
                         needsYou = anySpaceNeedsYou,
                         selected = destination,
