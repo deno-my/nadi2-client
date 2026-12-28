@@ -91,6 +91,7 @@ import com.nadi2.client.data.thread.OutgoingText
 import com.nadi2.client.data.thread.PeerExchange
 import com.nadi2.client.data.thread.PinsStore
 import com.nadi2.client.data.thread.ReplyQuote
+import com.nadi2.client.data.thread.SecretKind
 import com.nadi2.client.data.thread.SlashAction
 import com.nadi2.client.data.thread.ThreadState
 import com.nadi2.client.data.thread.ThreadStore
@@ -100,6 +101,7 @@ import com.nadi2.client.data.thread.sideChatStart
 import com.nadi2.client.data.thread.transcriptView
 import com.nadi2.client.data.thread.unreadDividerId
 import com.nadi2.client.data.thread.workingLine
+import com.nadi2.client.data.vault.VaultItem
 import com.nadi2.client.data.voice.VoiceApi
 import com.nadi2.client.ui.attach.AttachSource
 import com.nadi2.client.ui.attach.PasteMenuAttaches
@@ -114,6 +116,7 @@ import com.nadi2.client.ui.cards.LocalRichCardHost
 import com.nadi2.client.ui.cards.LoginFormHost
 import com.nadi2.client.ui.cards.OpenHelper
 import com.nadi2.client.ui.cards.RichCardHost
+import com.nadi2.client.ui.cards.SecretFormHost
 import com.nadi2.client.ui.cards.ToolFormState
 import com.nadi2.client.ui.chat.LocalMessagePicking
 import com.nadi2.client.ui.chat.MessagePicking
@@ -339,6 +342,8 @@ fun ChatScreen(
     onVoiceSettings: (() -> Unit)? = null,
     /** This chat is itself a side chat. */
     sidePane: SidePane? = null,
+    /** Reads the saved contacts that a payment card typed here can bill to. */
+    billingContacts: suspend () -> List<VaultItem> = { emptyList() },
 ) {
     val colors = Nadi2Theme.colors
     // On a phone an open page lies over the messages.
@@ -604,8 +609,8 @@ fun ChatScreen(
     val toolForms = remember(store) { HashMap<String, ToolFormState>() }
     val draftForms = remember(store) { HashMap<String, DraftFormState>() }
     val openSteps = remember(store) { OpenSteps() }
-    // The login card whose form is open. The form is drawn here, not in the list, so a row leaving the screen does not close it.
-    var loginFor by remember(store) { mutableStateOf<String?>(null) }
+    // The card whose form is open. The form is drawn here, not in the list, so a row leaving the screen does not close it.
+    var formFor by remember(store) { mutableStateOf<String?>(null) }
     val cardHost = if (readOnlyBanner != null) null else CardHost(
         access = state::cardAccess,
         sent = state.answers::get,
@@ -616,19 +621,27 @@ fun ChatScreen(
         onConnectApp = onConnectApp,
         onToolAnswer = { id, values -> scope.launch { store.answerToolQuestion(id, values) } },
         onSecret = { id, value -> scope.launch { store.answerSecret(id, value) } },
-        onOpenLogin = { loginFor = it },
+        onOpenForm = { formFor = it },
         forms = toolForms, drafts = draftForms,
     )
-    val loginMessage = loginFor?.let { id -> state.messages.firstOrNull { it.id == id } }
-    val loginCard = loginMessage?.parts?.firstNotNullOfOrNull { it as? MessagePart.Secret }
-    if (cardHost != null && loginMessage != null && loginCard != null && !loginCard.answered && state.cardAccess(loginMessage, loginCard) == CardAccess.OPEN) {
-        val id = loginMessage.id
-        LoginFormHost(
-            loginCard, state.answers[id],
-            onSend = { values, remember -> scope.launch { if (store.answerLogin(id, values, remember)) loginFor = null } },
-            onDismissRequest = { scope.launch { if (store.dismiss(id)) loginFor = null } },
-            onClose = { loginFor = null },
-        )
+    val formMessage = formFor?.let { id -> state.messages.firstOrNull { it.id == id } }
+    val formCard = formMessage?.parts?.firstNotNullOfOrNull { it as? MessagePart.Secret }
+    if (cardHost != null && formMessage != null && formCard != null && !formCard.answered && state.cardAccess(formMessage, formCard) == CardAccess.OPEN) {
+        val id = formMessage.id
+        val close = { if (formFor == id) formFor = null }
+        if (formCard.kind == SecretKind.LOGIN) LoginFormHost(
+            formCard, state.answers[id],
+            onSend = { values, remember -> scope.launch { if (store.answerLogin(id, values, remember)) close() } },
+            onDismissRequest = { scope.launch { if (store.dismiss(id)) close() } },
+            onClose = close,
+        ) else androidx.compose.runtime.key(id) {
+            SecretFormHost(
+                formCard, state.answers[id], billingContacts,
+                onSend = { value, failed -> scope.launch { if (store.answerSecret(id, value)) close() else failed() } },
+                onDismissRequest = { failed -> scope.launch { if (store.dismiss(id)) close() else failed() } },
+                onClose = close,
+            )
+        }
     }
     val rows = remember(items, failures, writing, workingLine != null) { chatRows(items, failures, writing, atWork = workingLine != null) }
     // Failed replies, then replies being written.

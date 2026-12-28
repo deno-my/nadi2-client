@@ -77,7 +77,6 @@ class CardsTest {
 
     @Test
     fun cardsItDoesNotKnowStayPlainLines() {
-        assertEquals(MessagePart.Notice("Card"), part("""{"kind":"ask","text":"Card","input":"secret","credential":{"name":"x","auth":{"type":"card"}}}"""))
         // A permission with an action this app does not know must not look like a harmless question.
         assertEquals(MessagePart.Notice("Allow?"), part("""{"kind":"ask","text":"Allow?","approvalEffectId":"e","actions":[{"id":"allow","label":""},{"id":"burn","label":""}]}"""))
         assertEquals(MessagePart.Notice("Changed"), part("""{"kind":"ask","text":"Changed","settingsUpdate":{"botId":"b"}}"""))

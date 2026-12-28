@@ -215,6 +215,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     /** What was said in each chat since the start, so that it is still there when the chat is opened again. */
     private val written = ConcurrentHashMap<String, List<JsonObject>>()
 
+    /** The server takes no answer to a card, as when it is out of order. */
+    @Volatile
+    var refusesAnswers = false
+
     /** False while the server finds no quoted passage in its message, and so leaves each out. */
     @Volatile
     var findsQuotes = true
@@ -359,6 +363,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     val body = Json.parseToJsonElement(bodyText(request)).jsonObject
                     val answer = body["answer"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     val dismissed = body["dismiss"]?.jsonPrimitive?.contentOrNull == "true"
+                    if (refusesAnswers) {
+                        if (showcase) println("Demo server: an answer was refused")
+                        return@addHandler respond("""{"code":"UNAVAILABLE","status":503,"message":"Try later"}""", HttpStatusCode.ServiceUnavailable, json)
+                    }
                     if (showcase) println("Demo server: ${if (dismissed) "a request was dismissed" else "an answer of ${answer.length} characters with ${answer.count { it == '\n' }} line feeds and ${answer.count { it == '\r' }} carriage returns"}")
                     thread = thread?.replace("\"input\":\"secret\"", "\"input\":\"secret\",\"status\":\"answered\",\"answer\":\"\",\"dismissed\":$dismissed")
                     respond("""{"ok":true}""", HttpStatusCode.OK, json)

@@ -88,7 +88,7 @@ class TeamChatAsksStore(private val api: TeamChatsApi, val chatId: String) {
 
     suspend fun dismiss(messageId: String): Boolean = send(messageId, "") { api.dismiss(chatId, it, messageId) }
 
-    /** Sends the key, password or code a question asks for. */
+    /** Sends the key, password, code, payment card or contact a question asks for. */
     suspend fun answerSecret(messageId: String, value: String): Boolean = send(messageId, "", secret = true) { api.answer(chatId, it, messageId, value) }
 
     suspend fun answerLogin(messageId: String, values: List<LoginValue>, remember: Boolean): Boolean =

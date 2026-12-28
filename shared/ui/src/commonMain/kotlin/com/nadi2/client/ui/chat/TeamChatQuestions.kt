@@ -49,12 +49,16 @@ import com.nadi2.client.data.apps.waitsForAnswer
 import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.data.thread.SecretKind
+import com.nadi2.client.data.vault.VaultItem
+import com.nadi2.client.data.vault.savedContacts
 import com.nadi2.client.ui.apps.title
 import com.nadi2.client.ui.cards.CardHost
 import com.nadi2.client.ui.cards.DraftFormState
 import com.nadi2.client.ui.cards.LocalCardHost
 import com.nadi2.client.ui.cards.LoginFormHost
 import com.nadi2.client.ui.cards.MessageCards
+import com.nadi2.client.ui.cards.SecretFormHost
 import com.nadi2.client.ui.cards.ToolFormState
 import com.nadi2.client.ui.components.EmptyState
 import com.nadi2.client.ui.components.Nadi2Button
@@ -127,6 +131,8 @@ internal class TeamChatQuestions(
 
     fun asksOf(chat: WaitingTeamChat) = TeamChatAsksStore(TeamChatsApi(transportIn(chat.spaceId)), chat.chat.id)
 
+    suspend fun billingContactsOf(chat: WaitingTeamChat): List<VaultItem> = savedContacts(transportIn(chat.spaceId))
+
     /** Runs [read] now, when the window is looked at again, and shortly after a run started or ended. */
     @Composable
     fun KeepRead(key: Any, read: suspend () -> Unit) {
@@ -189,7 +195,7 @@ internal fun TeamChatQuestionsPane(questions: TeamChatQuestions, open: WaitingTe
     val then = { sent: Boolean -> if (sent) scope.launch { questions.load() } }
     val forms = remember(store) { HashMap<String, ToolFormState>() }
     val drafts = remember(store) { HashMap<String, DraftFormState>() }
-    var loginFor by remember(store) { mutableStateOf<String?>(null) }
+    var formFor by remember(store) { mutableStateOf<String?>(null) }
     val host = CardHost(
         access = { _, _ -> CardAccess.OPEN },
         sent = state.sends::get,
@@ -197,31 +203,30 @@ internal fun TeamChatQuestionsPane(questions: TeamChatQuestions, open: WaitingTe
         onDismiss = { id -> scope.launch { then(store.dismiss(id)) } },
         onChoose = { _, _ -> }, onDismissChoice = { }, onConnectApp = { _, _ -> }, onToolAnswer = { _, _ -> },
         onSecret = { id, value -> scope.launch { then(store.answerSecret(id, value)) } },
-        onOpenLogin = { loginFor = it },
+        onOpenForm = { formFor = it },
         forms = forms, drafts = drafts,
     )
     val messages = state.asks?.messages
-    val login = messages?.firstOrNull { it.id == loginFor }?.parts?.firstNotNullOfOrNull { part -> (part as? MessagePart.Secret)?.takeIf { it.waitsForAnswer } }
-    if (login != null) {
-        val id = loginFor!!
-        LoginFormHost(
-            login, state.sends[id],
-            onSend = { values, remember ->
-                scope.launch {
-                    val sent = store.answerLogin(id, values, remember)
-                    if (sent) loginFor = null
-                    then(sent)
-                }
-            },
-            onDismissRequest = {
-                scope.launch {
-                    val sent = store.dismiss(id)
-                    if (sent) loginFor = null
-                    then(sent)
-                }
-            },
-            onClose = { loginFor = null },
-        )
+    val asked = messages?.firstOrNull { it.id == formFor }?.parts?.firstNotNullOfOrNull { part -> (part as? MessagePart.Secret)?.takeIf { it.waitsForAnswer } }
+    if (asked != null) {
+        val id = formFor!!
+        val closeIf = { sent: Boolean ->
+            if (sent && formFor == id) formFor = null
+            then(sent)
+        }
+        if (asked.kind == SecretKind.LOGIN) LoginFormHost(
+            asked, state.sends[id],
+            onSend = { values, remember -> scope.launch { closeIf(store.answerLogin(id, values, remember)) } },
+            onDismissRequest = { scope.launch { closeIf(store.dismiss(id)) } },
+            onClose = { formFor = null },
+        ) else androidx.compose.runtime.key(id) {
+            SecretFormHost(
+                asked, state.sends[id], { questions.billingContactsOf(open) },
+                onSend = { value, failed -> scope.launch { store.answerSecret(id, value).also { if (!it) failed() }.let(closeIf) } },
+                onDismissRequest = { failed -> scope.launch { store.dismiss(id).also { if (!it) failed() }.let(closeIf) } },
+                onClose = { formFor = null },
+            )
+        }
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         when {

@@ -174,6 +174,13 @@ class VaultEditor(
         if (!exceptKey) key.forget()
     }
 
+    /** Empties all of a card or a contact, not only what is protected. */
+    fun clear() {
+        forget()
+        (listOf(expiry, cardName) + contact.values).forEach { it.forget() }
+        billing = null
+    }
+
     companion object {
         val API_TYPES = listOf("bearer", "header", "basic")
         private const val MAX_CARD_DIGITS = 19

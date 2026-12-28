@@ -36,6 +36,10 @@ private const val CODE = """{"kind":"ask","text":"Code for penanghotels.example"
     """"oneTimeCode":{"origin":"https://penanghotels.example"}"""
 private const val DEPLOY_KEY = """{"kind":"ask","text":"Deploy key for the bakery website","input":"secret","purpose":"api_key",""" +
     """"credential":{"name":"bakery-deploy-key","origin":"","auth":{"type":"command"}}"""
+private const val PAYMENT_CARD = """{"kind":"ask","text":"Payment card for Penang Hotels","input":"secret","purpose":"password",""" +
+    """"credential":{"name":"card","origin":"","auth":{"type":"card"}}"""
+private const val CONTACT = """{"kind":"ask","text":"Contact details for the booking","input":"secret","purpose":"password",""" +
+    """"credential":{"name":"contact","origin":"","auth":{"type":"contact"}}"""
 private const val ANSWERED = """"status":"answered","answer":"""""
 
 internal fun said(text: String) = """{"kind":"text","text":${JsonPrimitive(text)}}"""
@@ -86,8 +90,15 @@ internal val FIRST_QUESTION = CardScreen(
     ),
 )
 
+private val ASKS_CARD = CardScreen(FakeBots.TRAVEL, "Book the Penang hotel for Saturday.", listOf(said("I need a card to hold the room."), "$PAYMENT_CARD}"))
+private val ASKS_CONTACT = CardScreen(FakeBots.TRAVEL, "Book the Penang hotel for Saturday.", listOf(said("The hotel asks who is staying."), "$CONTACT}"))
+
 /** The secret cards, by the names of their mockups where they have one. What is typed in them is made up. */
 internal val SECRET_SCREENS = linkedMapOf(
+    "payment-card" to ASKS_CARD,
+    "payment-card-form" to ASKS_CARD,
+    "contact" to ASKS_CONTACT,
+    "contact-form" to ASKS_CONTACT,
     "login-card" to CardScreen(FakeBots.TRAVEL, "Check my booking on Penang Hotels.", listOf(said("I need to sign in to Penang Hotels to see your booking."), "$LOGIN}")),
     "login-form" to CardScreen(FakeBots.TRAVEL, "Check my booking on Penang Hotels.", listOf(said("I need to sign in to Penang Hotels to see your booking."), "$LOGIN}")),
     "apikey" to CardScreen(FakeBots.NADI, "Get the weather for Penang this weekend.", listOf(said("The weather service needs an API key. You can get one from your account page on their site."), "$API_KEY}")),
@@ -98,6 +109,9 @@ internal val SECRET_SCREENS = linkedMapOf(
     "answered" to CardScreen(
         FakeBots.TRAVEL, "Check my booking on Penang Hotels.",
         listOf("$LOGIN,$ANSWERED}", "$API_KEY,$ANSWERED}", "$CODE,$ANSWERED}", "$LOGIN,$ANSWERED,\"dismissed\":true}"), status = null,
+    ),
+    "answered-forms" to CardScreen(
+        FakeBots.TRAVEL, "Book the Penang hotel for Saturday.", listOf("$PAYMENT_CARD,$ANSWERED}", "$CONTACT,$ANSWERED}", "$CONTACT,$ANSWERED,\"dismissed\":true}"), status = null,
     ),
 )
 
