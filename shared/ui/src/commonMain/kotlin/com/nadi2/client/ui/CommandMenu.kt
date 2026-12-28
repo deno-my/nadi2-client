@@ -256,7 +256,7 @@ private fun MenuRow(chosen: Boolean, name: String, detail: String, onClick: () -
 
 /** A key, or keys pressed together, as a small cap. */
 @Composable
-private fun KeyCap(keys: String, modifier: Modifier = Modifier) {
+internal fun KeyCap(keys: String, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     Box(modifier.clip(RoundedCornerShape(5.dp)).background(colors.muted).padding(horizontal = 6.dp, vertical = 2.dp)) {
         Text(keys, color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1)

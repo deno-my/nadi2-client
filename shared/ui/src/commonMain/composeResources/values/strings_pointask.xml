@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pointask_title">Point and Ask</string>
+    <string name="pointask_detail">Ask a bot about something on your screen.</string>
+    <string name="pointask_footer">Point at something on your screen and ask a bot about it. When you send, the bot gets its text. It gets a picture only of an area you drag over, or of something with no text to read.</string>
+    <string name="pointask_shortcut">Shortcut</string>
+    <string name="pointask_shortcut_detail">Works in every app. Press it here to test it.</string>
+    <string name="pointask_shortcut_none">Set one to use it from every app.</string>
+    <string name="pointask_listening">Press the new shortcut</string>
+    <string name="pointask_plain">Hold Control, Option or Command as well.</string>
+    <string name="pointask_change">Change</string>
+    <string name="pointask_set">Set</string>
+    <string name="pointask_not_set">Not set</string>
+    <string name="pointask_clear">Clear</string>
+    <string name="pointask_arrived">It works. The shortcut reached Nadi Bot.</string>
+    <string name="pointask_refused">macOS did not accept this shortcut, so it does nothing. Choose another one.</string>
+    <string name="pointask_clash_option_space">Other apps use Option Space too, such as the earlier Nadi Bot app. If another app opens, choose a different shortcut.</string>
+    <string name="pointask_clash_macos">macOS may use this shortcut itself. Press it here to test it, or choose another one.</string>
+    <string name="pointask_clash_menus">Apps use shortcuts like this in their own menus. They would stop working there. Add Control or Option to avoid this.</string>
+    <string name="pointask_menu_bar">Show in the menu bar</string>
+    <string name="pointask_screen_detail">Optional. Takes the picture of an area.</string>
+    <string name="pointask_screen_detail_reopen">Optional. Takes the picture of an area. You may need to reopen Nadi Bot after you allow it.</string>
+    <string name="pointask_accessibility_detail">Finds the text and buttons under the pointer.</string>
+</resources>

@@ -6,6 +6,8 @@ import com.nadi2.client.data.auth.SecureStore
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.update.MacUpdateSource
+import com.nadi2.client.ui.pointask.MacPointAsk
+import com.nadi2.client.ui.pointask.PointAsk
 import com.nadi2.client.ui.speech.MacSpeech
 import com.nadi2.client.ui.speech.SystemSpeech
 import java.nio.file.Files
@@ -38,5 +40,9 @@ internal fun macComputer(session: SessionManager, secrets: SecureStore, preferen
 
 /** The Mac's own speech recognition, for dictation; null in an app without its helper, as above. */
 internal fun macSpeech(): SystemSpeech? = MacUpdateSource.runningBundle()?.let { helperIn(it.toPath(), "nadi2-speech") }?.let(::MacSpeech)
+
+/** Point and Ask; null while it is hidden, and in an app without the helper, as above. */
+internal fun macPointAsk(preferences: LocalPreferences, start: () -> Unit): PointAsk? =
+    MacUpdateSource.runningBundle()?.let { helperIn(it.toPath(), "nadi2-computer-helper") }?.let { MacPointAsk.orNull(preferences, start = start) }
 
 private fun helperIn(bundle: Path, name: String): Path? = bundle.resolve("Contents/Helpers/$name").takeIf(Files::isExecutable)

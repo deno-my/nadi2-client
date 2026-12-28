@@ -15,6 +15,8 @@ import com.nadi2.client.ui.AppCommands
 import com.nadi2.client.ui.AppShell
 import com.nadi2.client.ui.notify.png
 import com.nadi2.client.ui.onMac
+import com.nadi2.client.ui.pointask.PointAsk
+import com.nadi2.client.ui.pointask.PointAskState
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.*
 import com.nadi2.client.ui.updates.UpdateMenuCheck
@@ -160,9 +162,10 @@ private fun edit(selector: String, key: Int, shift: Boolean = false, command: Bo
 /**
  * The app's icon in a Mac's menu bar: how many chats are [unread] beside it, and a menu with the
  * bots that wrote last. [icon] is a PNG for each scale of screen, of which only the shape counts.
+ * [pointAsk] is in the menu when the person chose that.
  */
 @Composable
-fun MacMenuBarIcon(icon: List<ByteArray>, shell: AppShell, unread: Int, commands: AppCommands, window: WindowActions) {
+fun MacMenuBarIcon(icon: List<ByteArray>, shell: AppShell, unread: Int, commands: AppCommands, window: WindowActions, pointAsk: PointAsk? = null) {
     if (!onMac) return
     val recent by shell.recentBots.collectAsState()
     val heading = stringResource(Res.string.tray_recent)
@@ -170,7 +173,8 @@ fun MacMenuBarIcon(icon: List<ByteArray>, shell: AppShell, unread: Int, commands
     val settings = stringResource(Res.string.menu_settings)
     val quit = stringResource(Res.string.menu_quit, AppInfo.NAME)
     val bots = recent.orEmpty().map { it to stringResource(Res.string.tray_unread, it.name) }
-    LaunchedEffect(icon, bots, recent == null, unread, open) {
+    val pointing = pointAsk?.let { pointAskLine(it, it.state.collectAsState().value, stringResource(Res.string.pointask_title)) }
+    LaunchedEffect(icon, bots, recent == null, unread, open, pointing != null) {
         val faces = withContext(Dispatchers.Main) { bots.associate { (bot, _) -> bot.id to shell.faceOf(bot.id)?.png((MacMenus.PICTURE_POINTS * 2).toInt()) } }
         MacMenus.statusItem(
             icon,
@@ -186,6 +190,7 @@ fun MacMenuBarIcon(icon: List<ByteArray>, shell: AppShell, unread: Int, commands
                     )
                     add(MacMenuLine.Separator)
                 }
+                pointing?.let(::add)
                 add(MacMenuLine.Item(open, run = window::show))
                 add(
                     MacMenuLine.Item(settings, key = ",", enabled = recent != null) {
@@ -199,5 +204,9 @@ fun MacMenuBarIcon(icon: List<ByteArray>, shell: AppShell, unread: Int, commands
         )
     }
 }
+
+/** Point and Ask in the menu; null while it is off, or not wanted there. */
+internal fun pointAskLine(pointAsk: PointAsk, state: PointAskState, title: String): MacMenuLine.Item? =
+    if (state.on && state.inMenuBar) MacMenuLine.Item(title, run = pointAsk::begin) else null
 
 private const val MOST_SHOWN = 99

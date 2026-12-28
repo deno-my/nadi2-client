@@ -175,6 +175,7 @@ Lets the person's bots use this Mac, for the packaged Mac app only: the terminal
 - `helper/`: our own small Rust program on the unmodified axp-cu 0.20.0 library. It checks the window before each action and refuses when it is not the right one. It starts when a bot first needs the screen and talks over its stdin and stdout. Its README has the messages, the window rule and what it cannot promise.
 - The packaged Mac app holds the helper and the two Swift programs in `Contents/Helpers`. An app run from Gradle has none, as macOS would give the permissions to the terminal it was started from, so its Settings has no Computers page.
 - `PilotMain` (in `src/test`) tries the helper on a Mac outside the app, on windows of its own.
+- Point and Ask (`shared/ui`, `ui/pointask`) lets the person point at something on the screen and ask a bot about it. It is not finished, so `POINT_AND_ASK` hides it: while that is false the app makes no `PointAsk`, and no page, menu line or shortcut follows from it. `MacPointAsk` holds the choices, and `CarbonKeys` registers the shortcut with macOS, only while Point and Ask is on. macOS does not say when another app has the same shortcut, so the page warns of the known ones and shows when a press arrives.
 
 ## Dependency direction
 

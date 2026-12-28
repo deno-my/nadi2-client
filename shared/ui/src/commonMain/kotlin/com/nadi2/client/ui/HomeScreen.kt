@@ -246,6 +246,7 @@ import com.nadi2.client.ui.needsyou.NeedsYouButton
 import com.nadi2.client.ui.needsyou.NeedsYouPage
 import com.nadi2.client.ui.needsyou.NeedsYouPane
 import com.nadi2.client.ui.needsyou.NeedsYouTitle
+import com.nadi2.client.ui.pointask.LocalPointAsk
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.boards_title
 import com.nadi2.client.ui.resources.chat_bot_profile
@@ -1564,9 +1565,10 @@ private fun HomeContent(
     val computer = LocalBotComputer.current
     // Also where the server has no Computers page: a bot that reaches this Mac can still ask.
     val deviceSettings = rememberDeviceSettings(session, routes) { spaceNow()?.spaceId }
+    val pointAsk = LocalPointAsk.current
     val pairs = ServerRoute.PAIR_COMPUTER in routes
     val appsServed = ServerRoute.DEVICE_REQUESTS in routes
-    val computers = remember(computer, deviceSettings, pairs, appsServed) { if (computer == null && deviceSettings == null) null else ComputersArea(computer, deviceSettings, pairs, appsServed) }
+    val computers = remember(computer, deviceSettings, pairs, appsServed, pointAsk) { if (computer == null && deviceSettings == null) null else ComputersArea(computer, deviceSettings, pairs, appsServed, pointAsk) }
     val desktopSettings = Nadi2Theme.isDesktop
     val settingsAreas = rememberSettingsAreas(
         session, store, preferences, routes, accountModel, computers, features.settings,

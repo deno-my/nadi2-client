@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pointask_title">Tunjuk dan Tanya</string>
+    <string name="pointask_detail">Tanya bot tentang sesuatu pada skrin anda.</string>
+    <string name="pointask_footer">Tunjuk sesuatu pada skrin anda dan tanya bot tentangnya. Apabila anda menghantar, bot menerima teksnya. Bot menerima gambar hanya bagi kawasan yang anda seret, atau sesuatu yang tiada teks untuk dibaca.</string>
+    <string name="pointask_shortcut">Pintasan</string>
+    <string name="pointask_shortcut_detail">Berfungsi dalam semua aplikasi. Tekan di sini untuk mengujinya.</string>
+    <string name="pointask_shortcut_none">Tetapkan satu untuk menggunakannya dari semua aplikasi.</string>
+    <string name="pointask_listening">Tekan pintasan baharu</string>
+    <string name="pointask_plain">Tahan Control, Option atau Command juga.</string>
+    <string name="pointask_change">Tukar</string>
+    <string name="pointask_set">Tetapkan</string>
+    <string name="pointask_not_set">Belum ditetapkan</string>
+    <string name="pointask_clear">Kosongkan</string>
+    <string name="pointask_arrived">Berfungsi. Pintasan itu sampai kepada Nadi Bot.</string>
+    <string name="pointask_refused">macOS tidak menerima pintasan ini, jadi pintasan ini tidak berfungsi. Pilih yang lain.</string>
+    <string name="pointask_clash_option_space">Aplikasi lain juga menggunakan Option Space, seperti aplikasi Nadi Bot yang terdahulu. Jika aplikasi lain terbuka, pilih pintasan yang berbeza.</string>
+    <string name="pointask_clash_macos">macOS mungkin menggunakan pintasan ini sendiri. Tekan di sini untuk mengujinya, atau pilih yang lain.</string>
+    <string name="pointask_clash_menus">Aplikasi menggunakan pintasan seperti ini dalam menunya sendiri. Pintasan itu tidak akan berfungsi lagi di sana. Tambah Control atau Option untuk mengelakkannya.</string>
+    <string name="pointask_menu_bar">Tunjukkan dalam bar menu</string>
+    <string name="pointask_screen_detail">Tidak wajib. Mengambil gambar kawasan.</string>
+    <string name="pointask_screen_detail_reopen">Tidak wajib. Mengambil gambar kawasan. Anda mungkin perlu membuka semula Nadi Bot selepas membenarkannya.</string>
+    <string name="pointask_accessibility_detail">Mencari teks dan butang di bawah penuding.</string>
+</resources>
