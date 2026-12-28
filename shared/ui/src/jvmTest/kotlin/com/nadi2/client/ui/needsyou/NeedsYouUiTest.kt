@@ -1,5 +1,10 @@
 package com.nadi2.client.ui.needsyou
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.platform.LocalPlatformWindowInsets
+import androidx.compose.ui.platform.PlatformInsets
+import androidx.compose.ui.platform.PlatformWindowInsets
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -30,7 +35,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 
 /** What waits for the person, in every place that says so: the list, the page, the open chat and the dots. */
-@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class, InternalComposeUiApi::class)
 class NeedsYouUiTest {
     @BeforeTest
     fun mainThread() = Dispatchers.setMain(Dispatchers.Unconfined)
@@ -181,6 +186,28 @@ class NeedsYouUiTest {
                     press("Back")
                     waitFor("hi Researcher")
                 }
+            }
+        }
+    }
+
+    @Test
+    fun aCardOpenedFromThePageGetsItsRingWhileTheChatSlidesIn() {
+        val card = Card("c1", 1, secret)
+        val insets = object : PlatformWindowInsets {
+            override val statusBars = PlatformInsets(getTop = { 60 })
+            override val navigationBars = PlatformInsets(getBottom = { 34 })
+        }
+        for (after in listOf(1, 30)) for (form in Nadi2FormFactor.entries) {
+            val server = home().apply { chat(card, after = after); list(card) }
+            server.open(form, chat = null, still = false, around = { home -> CompositionLocalProvider(LocalPlatformWindowInsets provides insets) { home() } }) {
+                waitFor("Needs you, 1 card")
+                press("Needs you, 1 card")
+                waitFor("Open in chat")
+                onNodeWithText("Open in chat").performClick()
+                until("the ring of the page's jump") { rings() == 1 }
+                until("the ring is brief") { rings() == 0 }
+                onNodeWithText("Needs you: Password for the hotel", substring = true).performClick()
+                until("the ring of the notice's jump") { rings() == 1 }
             }
         }
     }

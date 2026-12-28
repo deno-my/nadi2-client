@@ -231,7 +231,10 @@ import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.video.LocalVideoHost
 import kotlin.time.Clock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -690,10 +693,19 @@ fun ChatScreen(
     LaunchedEffect(jumpTo) {
         val jump = jumpTo ?: return@LaunchedEffect
         // The message may be a page or two back, still being drawn.
-        val index = withTimeoutOrNull(3_000) { snapshotFlow { jumpIndex }.filterNotNull().first() } ?: return@LaunchedEffect
+        val index = withTimeoutOrNull(3_000) { snapshotFlow { jumpIndex }.filterNotNull().first() }
+        if (index == null) {
+            jumpTo = null
+            return@LaunchedEffect
+        }
         // In a chat that has just opened, how much shows is known once it is drawn.
         withTimeoutOrNull(3_000) { snapshotFlow { room.box > 0 && listState.layoutInfo.viewportSize.height > 0 && listState.layoutInfo.beforeContentPadding >= room.covered }.first { it } }
-        listState.animateScrollToItem(index, -listState.shownHeight / 3)
+        try {
+            listState.animateScrollToItem(index, -listState.shownHeight / 3)
+        } catch (e: CancellationException) {
+            // Another scroll took over, such as the person's own: the ring still says which one it is.
+            currentCoroutineContext().ensureActive()
+        }
         ringed = jump
         jumpTo = null
     }
@@ -714,12 +726,13 @@ fun ChatScreen(
             // above as much of that as leaves it in view. With less under it this is the bottom.
             val index = rows.asReversed().indexOfFirst { it.key == sending.key }.coerceAtLeast(0)
             listState.animateScrollToItem(index, -listState.shownHeight * 3 / 5)
-        } else if (listState.firstVisibleItemIndex <= 2) {
+        } else if (jumpTo == null && listState.firstVisibleItemIndex <= 2) {
             listState.animateScrollToItem(0)
         }
     }
     LaunchedEffect(liveKeys.lastOrNull()) {
-        if (liveKeys.isNotEmpty() && listState.firstVisibleItemIndex <= 2) listState.animateScrollToItem(0)
+        // A chat that opens for a jump hears of its bots at work in the middle of it.
+        if (jumpTo == null && liveKeys.isNotEmpty() && listState.firstVisibleItemIndex <= 2) listState.animateScrollToItem(0)
     }
 
     val picking = remember(store) { MessagePicking() }
