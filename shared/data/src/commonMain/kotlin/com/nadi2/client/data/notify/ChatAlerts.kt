@@ -140,7 +140,7 @@ class AppNotifications(
     }
 
     companion object {
-        /** Never posts: for previews, tests and platforms without notifications. */
+        /** Never posts, and the app always counts as in front: for previews and tests. */
         val None = AppNotifications(MutableStateFlow(true), SystemNotifier.None)
     }
 }

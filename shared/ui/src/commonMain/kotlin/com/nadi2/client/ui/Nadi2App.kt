@@ -108,10 +108,11 @@ class Nadi2Environment(
 
     companion object {
         /** Keeps the session in memory only. For the web build and previews. */
-        fun inMemory(config: Nadi2Config = Nadi2Config()) = Nadi2Environment(
+        fun inMemory(config: Nadi2Config = Nadi2Config(), notifications: AppNotifications = AppNotifications.None) = Nadi2Environment(
             secureStore = InMemorySecureStore(),
             browser = { null },
             defaultConfig = config,
+            notifications = notifications,
         )
     }
 }

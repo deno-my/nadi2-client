@@ -202,8 +202,8 @@ Keep platform code out of `commonMain` where possible. When a platform API is ne
 | iOS | Xcode project `apps/ios/Nadi2.xcodeproj`. A build phase runs Gradle to produce `Nadi2UI.framework`, and SwiftUI hosts `MainViewController()` in a `UIViewControllerRepresentable`. The Keychain store and the sign-in sheet are set up in Kotlin. |
 | macOS, Windows, Linux | `apps/desktop` sets up the OS keyring and the loopback browser sign-in, then opens a Compose `Window` that renders `Nadi2App(environment)`. |
 | CLI | `apps/cli` has no UI. It reads the same `Nadi2Config` and `AppInfo`. |
-| Android | `MainActivity` sets up the Keystore store and passes `nadi2app://auth/callback` links to the sign-in flow, then calls `setContent { Nadi2App(environment) }`. |
-| Web | `apps/web` renders `Nadi2App()` into the page with `ComposeViewport`. Experimental. |
+| Android | `MainActivity` sets up the Keystore store and passes `nadi2app://auth/callback` links to the sign-in flow, then calls `setContent { Nadi2App(environment) }`. `AppInFront` follows the activity from start to stop, so a chat is marked read only while the app is in front. |
+| Web | `apps/web` renders `Nadi2App(environment)` into the page with `ComposeViewport`. `PageInFront` says whether the tab is visible and its window focused, for the same purpose. Experimental. |
 
 ## Targets
 
