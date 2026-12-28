@@ -61,6 +61,15 @@ actual fun platformFileCacheDisk(): FileCacheDisk? {
 
 private val files: NSFileManager get() = NSFileManager.defaultManager
 
+/** At most [count] bytes from the start of the file at [path]; null when it cannot be read. */
+private fun firstBytes(path: String, count: Int): ByteArray? {
+    val handle = fopen(path, "rb") ?: return null
+    val out = ByteArray(count)
+    val n = out.usePinned { fread(it.addressOf(0), 1.convert(), count.convert(), handle) }.toInt()
+    fclose(handle)
+    return out.copyOf(n)
+}
+
 /** A [FileCacheDisk] in a folder: written with `fwrite` a chunk at a time, moved into place when whole. */
 private class IosFileCacheDisk(private val folder: String) : FileCacheDisk {
     init {
@@ -119,11 +128,7 @@ private class IosFileCacheDisk(private val folder: String) : FileCacheDisk {
 
     override fun read(path: String, count: Int): ByteArray? {
         if (!path.startsWith("$folder/")) return null
-        val handle = fopen(path, "rb") ?: return null
-        val out = ByteArray(count)
-        val n = out.usePinned { fread(it.addressOf(0), 1.convert(), count.convert(), handle) }.toInt()
-        fclose(handle)
-        return out.copyOf(n)
+        return firstBytes(path, count)
     }
 
     override fun trim(maxBytes: Long) {
@@ -169,6 +174,15 @@ internal fun namedCopy(path: String, name: String): NSURL? {
     return NSURL.fileURLWithPath(copy)
 }
 
+/**
+ * [name] with the ending of the picture at [path] when it has none the app knows: Photos refuses a
+ * picture without one. The name of any other file stays as it is.
+ */
+internal fun pictureName(path: String, name: String): String {
+    val type = firstBytes(path, FILE_HEAD_BYTES)?.let(::typeOfBytes)?.takeIf { it.startsWith("image/") } ?: return name
+    return openFileName(name, type, fallback = "picture")
+}
+
 /** The controller on top, which can present another. */
 private fun topController(): UIViewController? {
     var top = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return null
@@ -210,7 +224,7 @@ private object IosFileActions : FileActions {
     override val canShare: Boolean = true
 
     override fun open(path: String, name: String, onFailed: () -> Unit) {
-        val url = namedCopy(path, name) ?: return onFailed()
+        val url = namedCopy(path, pictureName(path, name)) ?: return onFailed()
         val top = topController() ?: return onFailed()
         val source = PreviewSource(PreviewItem(url, name))
         kept = source
@@ -220,12 +234,12 @@ private object IosFileActions : FileActions {
     }
 
     override fun save(path: String, name: String, picture: Boolean, done: (SaveResult) -> Unit) {
-        val url = namedCopy(path, name) ?: return done(SaveResult(SaveOutcome.FAILED))
+        val url = namedCopy(path, pictureName(path, name)) ?: return done(SaveResult(SaveOutcome.FAILED))
         if (picture) savePicture(url, done) else exportToFiles(url, done)
     }
 
     override fun share(path: String, name: String, anchor: Rect?) {
-        shareItem(namedCopy(path, name) ?: return)
+        shareItem(namedCopy(path, pictureName(path, name)) ?: return)
     }
 
     override fun shareLink(url: String) {

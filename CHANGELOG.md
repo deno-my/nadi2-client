@@ -276,6 +276,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On an iPhone, a picture whose name has no ending, such as ".png", is saved to Photos from the photo viewer. It was refused. Sharing and opening it use the name with its ending too.
 - On a phone, the "..." menu of an invitation, a shared model or a person in a Space shows over Settings. It opened behind the sheet, where it could not be seen or pressed.
 - On a computer, a message with a very long row of dashes or other marks, or a very long text in brackets, shows. It could close the app each time its chat was opened.
 - The messages of a chat are in the order of the server's times, live and after opening it again. A message you sent while a bot worked could move below the reply the bot was writing, and a reply could show above the message it answers. A reply that failed is now under the messages too.
