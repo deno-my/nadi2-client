@@ -62,6 +62,8 @@ data class LiveCalls(
     val calls: List<LiveCall> = emptyList(),
     /** Whether each call that ended failed, by id. A result can arrive before its call does. */
     private val results: Map<String, Boolean> = emptyMap(),
+    /** The ids of calls that are among [calls] without their id: a load names the calls but not which is which. */
+    private val unplaced: Set<String> = emptySet(),
 ) {
     /** The calls as steps. Of the calls without an id, only the newest can be said to be running. */
     val steps: List<ToolStep> = calls.foldIndexed(emptyList()) { index, steps, call ->
@@ -89,27 +91,52 @@ data class LiveCalls(
     /** With a call of [toolName] (its raw name). One that goes on after waiting for an answer is announced again with the same [id]. */
     internal fun called(toolName: String, id: String?): LiveCalls {
         if (!isStep(toolName)) return this
-        if (id != null && calls.any { it.id == id }) return this
+        if (id != null && (id in unplaced || calls.any { it.id == id })) return this
         return copy(calls = calls + LiveCall(stepLabel(toolName), id, failed = id?.let { results[it] }))
     }
 
-    /** With the result of the call [id]. When that call came without its id, it is taken to be the newest one of the tool without a result. */
-    internal fun ended(toolName: String, id: String, failed: Boolean): LiveCalls {
+    /**
+     * With the result of the call [id]. When that call came without its id, it is taken to be the newest one of the
+     * tool without a result, unless a load has [counted] the result already.
+     */
+    internal fun ended(toolName: String, id: String, failed: Boolean, counted: Boolean = false): LiveCalls {
         if (id in results) return this
         val label = stepLabel(toolName)
-        val index = calls.indexOfFirst { it.id == id }.takeIf { it >= 0 }
-            ?: calls.indexOfLast { it.id == null && it.failed == null && it.label == label }
+        val exact = calls.indexOfFirst { it.id == id }
+        val index = if (exact >= 0 || counted) exact else calls.indexOfLast { it.id == null && it.failed == null && it.label == label }
         return LiveCalls(
-            calls.mapIndexed { i, call -> if (i == index) call.copy(id = id, failed = failed) else call },
+            calls.mapIndexed { i, call -> if (i == index) call.copy(failed = failed) else call },
             results + (id to failed),
+            if (index >= 0 && exact < 0) unplaced + id else unplaced,
         )
     }
 
-    /** These calls after a load that found [names], keeping the results known here. The longer list wins, since either side can be ahead. */
-    internal fun caughtUp(names: List<String>): LiveCalls {
-        if (names.size < calls.size) return this
-        val known = if (calls.map { it.label } == names.take(calls.size)) calls else emptyList()
-        return copy(calls = known + names.drop(known.size).map { LiveCall(it) })
+    /**
+     * These calls after a load that found [row]. The longer list wins, since either side can be ahead. Without any
+     * result in [row], as from an old server, the results known here stay as they are. Otherwise those of calls known
+     * by their id stay, and the row says how the others of each step stand.
+     */
+    internal fun caughtUp(row: List<LiveCall>): LiveCalls {
+        if (row.size < calls.size) return this
+        val known = if (calls.map { it.label } == row.take(calls.size).map { it.label }) calls else emptyList()
+        if (row.none { it.failed != null }) return copy(calls = known + row.drop(known.size))
+        val all = ArrayList<LiveCall>(row.size)
+        val lost = HashSet<String>()
+        while (all.size < row.size) {
+            val step = row.drop(all.size).let { rest -> rest.takeWhile { it.label == rest.first().label } }
+            val here = known.drop(all.size).take(step.size)
+            val told = step.mapNotNull { it.failed }.toMutableList()
+            here.forEach { if (it.id != null && it.failed != null) told.remove(it.failed) }
+            val news = told.isNotEmpty()
+            // The open calls go last, where the newest one shows as running.
+            all += step.mapIndexed { i, named ->
+                val call = here.getOrNull(i)
+                if (call?.id != null && (call.failed != null || !news)) return@mapIndexed call
+                call?.id?.let { lost += it }
+                LiveCall(named.label, failed = told.removeFirstOrNull())
+            }.sortedBy { it.failed == null }
+        }
+        return copy(calls = all, unplaced = unplaced + lost)
     }
 }
 
@@ -127,8 +154,8 @@ private fun stepLabel(toolName: String): String =
  * reply is saved. The chat shows it as the run's [LiveRun], never as a message.
  */
 internal class LiveRow(blocks: List<JsonElement>, /** The newest event it was told of. */ val seq: Long) {
-    /** The name of each tool call so far, as its step shows it. */
-    val calls: List<String>
+    /** Each tool call so far, with how it ended where the server says. In a step, the calls without a result are last. */
+    val calls: List<LiveCall>
     val text: String
     val activity: String?
     val wait: ModelWait?
@@ -143,7 +170,18 @@ internal class LiveRow(blocks: List<JsonElement>, /** The newest event it was to
         val progress = objects.filter { it.text("kind") == "progress" }
         // Tools called in the middle of a sentence wait here until it ends.
         val waiting = progress.flatMap { (it["pendingToolNames"] as? JsonArray).orEmpty() }.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-        calls = saved.flatMap { step -> List(step.count) { step.label } } + waiting.filter(::isStep).map(::stepLabel)
+        calls = saved.flatMap { step ->
+            List(step.count) { i ->
+                LiveCall(
+                    step.label,
+                    failed = when {
+                        i < step.succeeded -> false
+                        i < step.succeeded + step.failed -> true
+                        else -> null
+                    },
+                )
+            }
+        } + waiting.filter(::isStep).map { LiveCall(stepLabel(it)) }
         val (doing, writing) = objects.filter { it.text("kind") == "text" || it.text("kind") == "progress" }
             .partition { (it["activity"] as? JsonPrimitive)?.contentOrNull == "true" }
         text = writing.joinToString("") { it.text("text").orEmpty() }

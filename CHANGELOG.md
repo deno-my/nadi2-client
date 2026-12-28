@@ -282,6 +282,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A chat opened while its bot is at work shows which steps are done and which failed, as when you watch from the start. So does one you come back to, or whose connection was lost for a while. Shows once the server can.
 - What two bots said to each other opens at once, also in a long chat. It shows the newest messages first and loads older ones as you scroll up, where the app used to read the whole chat before it showed anything, and again for each new message. If older ones cannot be loaded, what is there stays and you can try again. In a group it still reads the whole chat. Works once the server can.
 - After signing in, the app could very rarely stay on its opening screen until it was started again.
 - A bot's reply in the chat you have open no longer shows as unread for a moment: not on the Space's tab, the chat's row or the app icon, nor when you close the chat or open another right after it. While the app is not in front, a reply stays unread, and the open chat is marked read once you are back; before, it was marked read with nobody there. This holds on every device, and on the web while the tab is hidden or its window does not have the focus. An open chat you mark as unread stays unread until you open it again or mark it read; the bot's next reply marked it read.
