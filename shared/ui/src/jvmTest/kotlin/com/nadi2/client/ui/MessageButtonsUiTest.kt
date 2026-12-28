@@ -45,6 +45,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
@@ -61,10 +64,13 @@ class MessageButtonsUiTest {
 
     private var seq = 0
 
+    /** A time of day where the test runs. The messages are from after ten: beside "2:14 am" the buttons of a narrow chat have room, beside "10:14 am" they do not. */
+    private fun at(hour: Int, minute: Int) = LocalDateTime(2026, 12, 9, hour, minute).toInstant(TimeZone.currentSystemDefault())
+
     private fun message(role: String, vararg blocks: String, replyTo: String? = null): String {
         val id = "m${++seq}"
         val answers = replyTo?.let { "\"replyToMessageId\":\"$it\"," } ?: ""
-        return """{"id":"$id","threadId":"t","seq":$seq,"role":"$role","blocks":[${blocks.joinToString(",")}],$answers"createdAt":"2026-12-09T02:${10 + seq}:00.000Z"}"""
+        return """{"id":"$id","threadId":"t","seq":$seq,"role":"$role","blocks":[${blocks.joinToString(",")}],$answers"createdAt":"${at(10, 10 + seq)}"}"""
     }
 
     private fun text(value: String) = """{"kind":"text","text":${JsonPrimitive(value)}}"""
@@ -91,7 +97,7 @@ class MessageButtonsUiTest {
     /** One line, and too wide for a time beside its buttons in a chat 390 wide. */
     private val wideLine = "The last ferry is at 21:40 today."
 
-    private val atWork = ""","activeRuns":[{"id":"r1","userId":"u1","botId":"${FakeChat.BOT}","threadId":"t","taskId":"k","status":"running","trigger":"user","createdAt":"2026-12-09T10:05:00.000Z"}]"""
+    private val atWork = ""","activeRuns":[{"id":"r1","userId":"u1","botId":"${FakeChat.BOT}","threadId":"t","taskId":"k","status":"running","trigger":"user","createdAt":"${at(18, 5)}"}]"""
 
     /** With these the menu is too high for the room under the newest message. */
     private val menuRows = object : ChatFeature {
@@ -99,7 +105,8 @@ class MessageButtonsUiTest {
         override fun messageActions(chat: ChatPlace, message: ChatMessage) = listOf(PlaceAction("Read aloud", Nadi2Icons.Volume) {}, PlaceAction("Make a page", Nadi2Icons.TextSelect) {}, PlaceAction("Leave out", Nadi2Icons.X) {})
     }
 
-    private fun chat(messages: List<String>, width: Int = 1000, height: Int = 760, dark: Boolean = true, extra: String = "", test: SkikoComposeUiTest.() -> Unit) =
+    /** Times are written with "am", whatever the computer that runs the tests is set to: they are part of the widths. */
+    private fun chat(messages: List<String>, width: Int = 1000, height: Int = 760, dark: Boolean = true, extra: String = "", test: SkikoComposeUiTest.() -> Unit) = withSystemDates("en-MY") {
         runSkikoComposeUiTest(Size(width * 2f, height * 2f), Density(2f)) {
             val server = FakeChat(messages, extra)
             val store = server.store(scope).also { it.start() }
@@ -107,8 +114,10 @@ class MessageButtonsUiTest {
             val place = ChatPlace(row, store, listOf(menuRows))
             setContent {
                 Nadi2Theme(darkTheme = dark, formFactor = Nadi2FormFactor.DESKTOP) {
-                    CompositionLocalProvider(LocalChatPlace provides place) {
-                        Box(Modifier.fillMaxSize()) { ChatScreen(store, row.header(), wide = true, onBack = {}, canReact = true, pins = pins) }
+                    FixedDates {
+                        CompositionLocalProvider(LocalChatPlace provides place) {
+                            Box(Modifier.fillMaxSize()) { ChatScreen(store, row.header(), wide = true, onBack = {}, canReact = true, pins = pins) }
+                        }
                     }
                 }
             }
@@ -116,6 +125,7 @@ class MessageButtonsUiTest {
             waitForIdle()
             test()
         }
+    }
 
     private fun SkikoComposeUiTest.shoot(name: String) {
         val folder = System.getenv("NADI2_BUTTON_SHOTS")?.takeIf { it.isNotBlank() } ?: return
