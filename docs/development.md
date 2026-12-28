@@ -251,6 +251,10 @@ NADI2_TEST_SERVER=http://127.0.0.1:3390 NADI2_TEST_SERVER_CONTROL=http://127.0.0
 
 The control address is a small program of your own beside the server. It takes `POST` with JSON: `/start`, `/stop` and `/crash` (which answer once that is done), `/verify {email}` (answers the account's `id`), `/list {userId}` and `/rows {userId}` (its computers as the server lists them, and all it ever had with `revokedBy`), `/run {userId, request}` (sends a request to the computer as a bot's work is sent, and answers `values` and `error`), and `/runOwn`, the same with only the server's own time limit, which also answers `millis`. The server needs `NADI2_APP_API_ENABLED=true`. `howLongTheServerWaits` measures that limit for a request that waits for the person; it takes over ten minutes and runs only with `NADI2_TEST_SERVER_WAIT` set.
 
+`RealNeedsYouTest` does the same for "Needs you": it answers a question, an approval, a secret and a takeover, and a second signed-in client must see each one go. Set the same two addresses and run `./gradlew :shared:ui:jvmTest --tests '*RealNeedsYouTest'`. With `NADI2_TEST_SHOTS=<folder>` it also saves pictures. Its control address takes `/signup {name, email, password}` (answers `userId` and `spaceId`), `/token {email, password}` (answers an app `token`), `/bot {userId, spaceId, name}` (answers `botId` and `threadId`) and `/run {userId, spaceId, botId, threadId, status, messages, agoMinutes}`, which saves a run in that state with those messages, each a list of blocks, and answers `messageIds`.
+
+To see the Mac app itself on such a server, give the demo its address and an app token of a test account: `NADI2_DEMO_SERVER=http://127.0.0.1:3390 NADI2_DEMO_TOKEN=<token> ./gradlew :apps:desktop:runDemo`.
+
 Settings has the Computers page only in a packaged app (`createDistributable`), and only with a server that has `POST /devices/pair`.
 
 Run the shared tests on the iOS simulator (macOS only):
