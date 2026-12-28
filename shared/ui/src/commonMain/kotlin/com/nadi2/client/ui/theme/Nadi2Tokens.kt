@@ -102,8 +102,10 @@ data class Nadi2Colors(
     /** A bubble in the conversation between two bots, and a file's card on the page: white on a computer in light mode, as [botBubble] is. */
     val peerBubble: Color = muted,
     val fileCard: Color = card,
-    /** An item on the Kanban: white in light mode, and in dark mode lighter than its column, [muted]. */
+    /** An item on the Kanban: white in light mode, and in dark mode the bot bubble's shade, lighter than its column. */
     val boardCard: Color = glassFill,
+    /** A column of a computer's Kanban: darker than the page in dark mode. A phone has no columns: its cards are on the page. */
+    val boardColumn: Color = muted,
     /** The composer's fill and its hairline: the round buttons' in every palette. Solid on every device. */
     val composerFill: Color = glassFill,
     val composerStroke: Color = glassStroke,
@@ -226,7 +228,8 @@ val DarkColors = Nadi2Colors(
     skyTop = tokenColor("#0E1233"),
     isDark = true,
     botBubble = tokenColor("#1D1E21"),
-    boardCard = tokenColor("#2C2C2E"),
+    boardCard = tokenColor("#1D1E21"),
+    boardColumn = tokenColor("#101113"),
     // The same as the accent.
     searchFill = tokenColor("#78788052"),
 )
@@ -256,6 +259,8 @@ val DesktopLightColors = LightColors.copy(
     botBubble = tokenColor("#FFFFFF"),
     peerBubble = tokenColor("#FFFFFF"),
     fileCard = tokenColor("#FFFFFF"),
+    // The same as its muted: a copy keeps the phone's.
+    boardColumn = tokenColor("#E9E9EC"),
     searchFill = tokenColor("#FFFFFF"),
 )
 

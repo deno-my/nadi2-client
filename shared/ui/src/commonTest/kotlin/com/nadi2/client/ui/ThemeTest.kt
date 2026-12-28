@@ -209,6 +209,22 @@ class ThemeTest {
     }
 
     @Test
+    fun aDarkBoardHasCardsInTheBubblesShadeOnDarkerColumns() {
+        val c = DarkColors
+        assertEquals(listOf("#1D1E21", "#101113").map(::tokenColor), listOf(c.boardCard, c.boardColumn))
+        assertEquals(c.botBubble, c.boardCard)
+        assertTrue(contrastRatio(c.boardCard, c.boardColumn) > 1.1)
+        assertTrue(contrastRatio(c.faintForeground, c.boardCard) >= 4.5)
+        // The outlines of a card that is open or not saved, against the card and its column.
+        for (mark in listOf(c.ring, c.destructive)) for (fill in listOf(c.boardCard, c.boardColumn)) assertTrue(contrastRatio(mark, fill) >= 3.0, "$mark on $fill")
+    }
+
+    @Test
+    fun aLightBoardHasWhiteCardsOnMutedColumns() {
+        for (light in listOf(LightColors, DesktopLightColors)) assertEquals(listOf(Color.White, light.muted), listOf(light.boardCard, light.boardColumn))
+    }
+
+    @Test
     fun theSearchFieldKeepsItsFillElsewhere() {
         assertEquals(LightColors.secondary, LightColors.searchFill)
         assertEquals(DarkColors.accent, DarkColors.searchFill)

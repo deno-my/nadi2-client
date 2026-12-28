@@ -217,7 +217,7 @@ internal class ComputerPanelUiTest : BotComputerTest() {
         waitFor("screen to see")
         waitForIdle()
         waitForList(true)
-        assertNear(998f, computerWidth(), "the computer")
+        assertNear(978f, computerWidth(), "the computer")
     }
 
     @Test
@@ -250,7 +250,7 @@ internal class ComputerPanelUiTest : BotComputerTest() {
             waitForList(false)
             bring()
             waitForList(true)
-            assertNear(728f, computerWidth(), "the computer after $way")
+            assertNear(708f, computerWidth(), "the computer after $way")
             assertNull(preferences.boolean(SidebarViewModel.KEY_EXPANDED), "$way is not kept")
         }
     }

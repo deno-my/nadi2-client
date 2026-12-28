@@ -105,7 +105,7 @@ internal class PageRoomUiTest : BotComputerTest() {
 
     @Test
     fun theListStaysInTheSameWindowsForAPageAsForAComputer() {
-        for ((width, stays) in listOf(1761 to false, 1762 to true)) pages().home(DpSize(width.dp, 923.dp)) {
+        for ((width, stays) in listOf(1781 to false, 1782 to true)) pages().home(DpSize(width.dp, 923.dp)) {
             openFirst()
             waitForIdle()
             waitForList(stays)

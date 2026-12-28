@@ -12,16 +12,16 @@ class ComputerRoomTest {
 
     @Test
     fun theListStaysWhereItTakesNothingFromTheChatAndTheComputer() {
-        assertTrue(listFitsBesideOpenChat(1762.dp, 300.dp))
-        assertFalse(listFitsBesideOpenChat(1761.dp, 300.dp))
-        assertFalse(listFitsBesideOpenChat(1470.dp, 300.dp))
-        assertFalse(listFitsBesideOpenChat(1728.dp, 300.dp))
-        assertTrue(listFitsBesideOpenChat(1920.dp, 300.dp))
+        assertTrue(listFitsBesideOpenChat(1782.dp, 320.dp))
+        assertFalse(listFitsBesideOpenChat(1781.dp, 320.dp))
+        assertFalse(listFitsBesideOpenChat(1470.dp, 320.dp))
+        assertFalse(listFitsBesideOpenChat(1728.dp, 320.dp))
+        assertTrue(listFitsBesideOpenChat(1920.dp, 320.dp))
     }
 
     @Test
     fun aWiderListNeedsAWiderWindow() {
-        assertFalse(listFitsBesideOpenChat(1762.dp, 420.dp))
+        assertFalse(listFitsBesideOpenChat(1782.dp, 420.dp))
         assertTrue(listFitsBesideOpenChat(1882.dp, 420.dp))
         assertTrue(listFitsBesideOpenChat(1682.dp, 220.dp))
         // Never counted wider than it can be.
