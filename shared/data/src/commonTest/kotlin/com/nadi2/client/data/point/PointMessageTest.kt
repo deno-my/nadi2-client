@@ -94,6 +94,7 @@ class PointMessageTest {
         assertEquals(PointSending.Sent, asked.message.state.first())
         assertEquals(listOf(""""Why?"""", """"Why so much?""""), asked.bodies.map { it["text"].toString() })
         assertEquals(asked.bodies[0]["pointSources"], asked.bodies[1]["pointSources"], "the picks are still there")
+        assertEquals(1, asked.stores.shown("b1")!!.state.value.messages.count { it.clientNonce != null }, "the refused one is gone from the chat")
     }
 
     @Test
