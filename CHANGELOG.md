@@ -278,6 +278,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A bot's reply in the chat you have open no longer shows as unread for a moment: not on the Space's tab, the chat's row or the app icon, nor when you close the chat or open another right after it. With the app not in front it still counts. An open chat you mark as unread stays unread until you open it again or mark it read; the bot's next reply marked it read.
 - A chat that opens before the app has heard what the server can do gets its cards, pinned messages and side chats as soon as it has, and marks your own reactions as yours. The card of a bot that needs you at its computer said "Open Nadi Bot on the web to use this" in place of "Take control", until the chat was opened again.
 - On an iPhone, a picture whose name has no ending, such as ".png", is saved to Photos from the photo viewer. It was refused. Sharing and opening it use the name with its ending too.
 - On a phone, the "..." menu of an invitation, a shared model or a person in a Space shows over Settings. It opened behind the sheet, where it could not be seen or pressed.

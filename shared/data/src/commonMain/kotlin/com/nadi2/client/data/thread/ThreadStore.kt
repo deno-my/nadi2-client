@@ -7,6 +7,7 @@ import com.nadi2.client.api.app.ThreadsAnswerRequest
 import com.nadi2.client.api.app.ThreadsAnswerToolQuestionRequest
 import com.nadi2.client.api.app.ThreadsGetResponse
 import com.nadi2.client.api.app.ThreadsMarkReadRequest
+import com.nadi2.client.api.app.ThreadsMarkReadResponse
 import com.nadi2.client.api.app.ThreadsMessagesResponse
 import com.nadi2.client.api.app.ThreadsReactRequest
 import com.nadi2.client.api.app.ThreadsStopHelperRequest
@@ -288,6 +289,11 @@ class ThreadStore(
     private var cursor: Long? = null
     private var job: Job? = null
     private var readJob: Job? = null
+    /** A message was shown and the pause before the chat is marked read is not over. */
+    private var readWaits = false
+
+    /** Marks the chat read where the chat list does it (`ChatListStore.read`); without it the chat asks the server itself. */
+    var markReadInList: (() -> Deferred<ThreadsMarkReadResponse?>)? = null
     private var settling: Job? = null
     /** The first answer of this visit says where the unread messages start; later ones do not. */
     private var readBoundaryKnown = false
@@ -359,6 +365,7 @@ class ThreadStore(
     }
 
     fun stop() {
+        readNow()
         job?.cancel()
         job = null
         again?.cancel()
@@ -1308,14 +1315,26 @@ class ThreadStore(
 
     private fun scheduleRead() {
         readJob?.cancel()
+        readWaits = true
         readJob = scope.launch {
             delay(READ_DEBOUNCE_MILLIS)
             markRead()
         }
     }
 
+    /** The person looks away: what they were shown is marked read without the rest of the pause. */
+    fun readNow() {
+        val read = markReadInList ?: return
+        if (!readWaits) return
+        readWaits = false
+        readJob?.cancel()
+        read()
+    }
+
     private suspend fun markRead() {
-        val answer = api.threadsMarkRead(ThreadsMarkReadRequest(botId = target.botId, groupId = target.groupId)).getOrNull() ?: return
+        readWaits = false
+        val inList = markReadInList
+        val answer = (if (inList != null) inList().await() else api.threadsMarkRead(ThreadsMarkReadRequest(botId = target.botId, groupId = target.groupId)).getOrNull()) ?: return
         if (readBoundaryKnown) return
         readBoundaryKnown = true
         mutableState.update { it.copy(readUpTo = answer.unreadAfterSeq) }

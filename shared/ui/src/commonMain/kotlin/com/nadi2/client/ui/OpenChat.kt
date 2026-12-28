@@ -41,6 +41,7 @@ import com.nadi2.client.data.apps.AppsApi
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.bots.BotRepository
+import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.offline.offlineKey
 import com.nadi2.client.data.onboarding.AppApiOnboarding
@@ -118,6 +119,8 @@ internal fun OpenChat(
     wide: Boolean,
     onBack: () -> Unit,
     onOpenProfile: (() -> Unit)?,
+    /** The chat list this chat is in, which counts nothing in it as unread while it is open; null for a chat that is in none. */
+    inbox: ChatListStore? = null,
     /** What waits in the composer; null for a chat that can only be read. */
     draft: ChatDraft? = null,
     readOnlyBanner: (@Composable () -> Unit)? = null,
@@ -175,9 +178,12 @@ internal fun OpenChat(
         SideEffect { store.reactions = canReact }
         DisposableEffect(store) {
             fill?.opened(row.offlineKey)
+            inbox?.opened(row)
+            store.markReadInList = inbox?.let { { it.read(row) } }
             store.start()
             onDispose {
                 stores.leave(store)
+                inbox?.closed(row)
                 fill?.left(row.offlineKey)
             }
         }

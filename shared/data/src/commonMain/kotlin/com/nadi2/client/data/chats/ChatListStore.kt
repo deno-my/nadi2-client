@@ -4,6 +4,7 @@ import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.LiveUpdate
 import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.api.app.ThreadsMarkReadRequest
+import com.nadi2.client.api.app.ThreadsMarkReadResponse
 import com.nadi2.client.api.app.ThreadsMarkUnreadRequest
 import com.nadi2.client.api.notificationUpdates
 import com.nadi2.client.api.snoozeThread
@@ -29,7 +30,9 @@ import com.nadi2.client.data.thread.toChatMessage
 import com.nadi2.client.data.thread.userVisibleMessages
 import io.ktor.http.encodeURLPathPart
 import kotlin.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
@@ -97,6 +100,9 @@ data class ExportedChat(val fileName: String, val markdown: String)
  * time, in the order they were made. Until the server has one, lists loaded meanwhile show it too;
  * when the server refuses it, the chat goes back to what the server last said.
  *
+ * A reply in the chat the person has open ([opened]) while the app is in front ([inFront]) is not
+ * unread in [state], so no count, row or badge made from it shows one.
+ *
  * @param transportIn The App API acting in the space with that id, or in the one the session opened for null.
  * @param onSessionRefused Called when the server refuses the session, so the app can sign out.
  * @param kept The list the device keeps: it shows first, until the server answers.
@@ -116,7 +122,9 @@ class ChatListStore(
     private val api = Nadi2AppApi(transports.getOrPut(null) { transportIn(null) })
     /** The list as the server last gave it, and the changes on top of it. */
     private var serverList = ChatList.EMPTY
-    private val edits = mutableListOf<Edit>()
+    private val edits = MutableStateFlow<List<Edit>>(emptyList())
+    private var open: OpenChat? = null
+    private var front = true
     private var watchJob: Job? = null
     /** Previews read from bots' chats, by bot id, with the [ChatRow.updatedAt] they were read at. */
     private val questions = HashMap<String, Pair<Instant?, String>>()
@@ -181,14 +189,72 @@ class ChatListStore(
     /** A bot asked something of a device of this account, such as its calendar. */
     val deviceRequests: SharedFlow<Unit> = mutableDeviceRequests.asSharedFlow()
 
-    /** Marks a chat read or unread (`POST /thread/read` or `/thread/unread`). */
-    suspend fun setUnread(row: ChatRow, unread: Boolean): Nadi2Result<Unit> = change(row, { it.copy(unread = unread) }) { transport ->
-        val api = Nadi2AppApi(transport)
-        if (unread) {
-            api.threadsMarkUnread(ThreadsMarkUnreadRequest(botId = row.botId, groupId = row.groupId)).map { }
-        } else {
-            api.threadsMarkRead(ThreadsMarkReadRequest(botId = row.botId, groupId = row.groupId)).map { }
+    /** Marks a chat read or unread (`POST /thread/read` or `/thread/unread`). The open chat marked unread stays so until it is opened again or marked read. */
+    suspend fun setUnread(row: ChatRow, unread: Boolean): Nadi2Result<Unit> {
+        val open = open?.takeIf { it.isOf(row) }
+        val before = open?.keptUnread == true
+        open?.keptUnread = unread
+        return change(row, { it.copy(unread = unread) }) { transport ->
+            val api = Nadi2AppApi(transport)
+            val result = if (unread) {
+                api.threadsMarkUnread(ThreadsMarkUnreadRequest(botId = row.botId, groupId = row.groupId)).map { }
+            } else {
+                api.threadsMarkRead(ThreadsMarkReadRequest(botId = row.botId, groupId = row.groupId)).map { }
+            }
+            if (result is Nadi2Result.Failure) open?.keptUnread = before
+            result
         }
+    }
+
+    /** The chat the person has open. */
+    private class OpenChat(private val kind: ChatRow.Kind, private val id: String) {
+        /** It was read since it was opened, so what is unread in it came after that. */
+        var caughtUp = false
+
+        /** The person marked it unread while it was open. */
+        var keptUnread = false
+
+        fun isOf(row: ChatRow) = row.kind == kind && row.id == id
+        fun inList(list: ChatList) = list.row(kind, id)
+        fun readIn(list: ChatList) = if (inList(list)?.unread == true) list.withRow(kind, id) { it.copy(unread = false) } else list
+    }
+
+    /** The chat [row] is on screen until [closed], and is marked read as its messages come in ([read]). */
+    fun opened(row: ChatRow) {
+        open = OpenChat(row.kind, row.id)
+        showList()
+    }
+
+    fun closed(row: ChatRow) {
+        if (open?.isOf(row) != true) return
+        open = null
+        showList()
+    }
+
+    /** The person chose the chat [row] in the list. When it is open already and they had marked it unread, that reads it. */
+    fun chosen(row: ChatRow) {
+        if (open?.let { it.isOf(row) && it.keptUnread } == true) scope.launch { setUnread(row, false) }
+    }
+
+    /** Whether the person has the app in front of them: what comes in while they do not is unread, also in the open chat. */
+    fun inFront(active: Boolean) {
+        front = active
+        showList()
+    }
+
+    /**
+     * Marks the open chat read, as its messages were shown, and answers what the server says. It is
+     * read here at once, and closing the chat does not stop the request. Null when the server did not
+     * take it, or when the person keeps the chat unread.
+     */
+    fun read(row: ChatRow): Deferred<ThreadsMarkReadResponse?> {
+        val answer = CompletableDeferred<ThreadsMarkReadResponse?>()
+        if (open?.let { it.isOf(row) && it.keptUnread } == true) return answer.apply { complete(null) }
+        changing(row, { it.copy(unread = false) }) { transport ->
+            Nadi2AppApi(transport).threadsMarkRead(ThreadsMarkReadRequest(botId = row.botId, groupId = row.groupId))
+                .also { answer.complete(it.getOrNull()) }.map { }
+        }.invokeOnCompletion { answer.complete(null) }
+        return answer
     }
 
     /** Puts a bot's chat among the pinned ones, or takes it out (`POST /bots/{botId}`). */
@@ -298,29 +364,51 @@ class ChatListStore(
     private class Edit(val apply: (ChatList) -> ChatList)
 
     /** Runs in the store's scope, so leaving the list does not cut a change short. */
-    private suspend fun change(row: ChatRow, edit: (ChatRow) -> ChatRow?, send: suspend (AppApiTransport) -> Nadi2Result<Unit>): Nadi2Result<Unit> = scope.async {
-        val shown = Edit { it.withRow(row.kind, row.id, edit) }
-        edits += shown
-        showList()
-        val result = sendLock.withLock { send(transport(row.spaceId)) }
-        when (result) {
-            // A load that started before the server had the change finishes with the old list, so wait for it.
-            is Nadi2Result.Success -> loadLock.withLock {
-                serverList = shown.apply(serverList)
-                edits -= shown
-                showList()
-            }
-            is Nadi2Result.Failure -> {
-                edits -= shown
-                showList()
-                if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
-            }
-        }
-        result
-    }.await()
+    private suspend fun change(row: ChatRow, edit: (ChatRow) -> ChatRow?, send: suspend (AppApiTransport) -> Nadi2Result<Unit>): Nadi2Result<Unit> =
+        changing(row, edit, send).await()
 
-    /** Shows the server's list, with the questions it leaves out, and the changes it does not have yet. */
-    private fun showList() = mutableState.update { it.copy(list = edits.fold(serverList.withQuestions()) { list, edit -> edit.apply(list) }) }
+    /** [change], shown by the time this returns. */
+    private fun changing(row: ChatRow, edit: (ChatRow) -> ChatRow?, send: suspend (AppApiTransport) -> Nadi2Result<Unit>): Deferred<Nadi2Result<Unit>> {
+        val shown = Edit { it.withRow(row.kind, row.id, edit) }
+        edits.update { it + shown }
+        showList()
+        return scope.async {
+            val result = sendLock.withLock { send(transport(row.spaceId)) }
+            when (result) {
+                // A load that started before the server had the change finishes with the old list, so wait for it.
+                is Nadi2Result.Success -> loadLock.withLock {
+                    serverList = shown.apply(serverList)
+                    edits.update { it - shown }
+                    showList()
+                }
+                is Nadi2Result.Failure -> {
+                    edits.update { it - shown }
+                    showList()
+                    if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
+                }
+            }
+            result
+        }
+    }
+
+    /**
+     * Shows the server's list, with the questions it leaves out, and the changes it does not have yet.
+     * What came into the open chat in front of the person is not unread, though the server says so until it is marked read.
+     * It is made inside the update, which starts over when a list was shown meanwhile, so an older one never takes its place.
+     */
+    private fun showList() = mutableState.update { it.copy(list = listToShow()) }
+
+    private fun listToShow(): ChatList {
+        val open = open
+        if (open?.inList(serverList)?.unread == false) {
+            open.caughtUp = true
+            // Read on another device, once no change of this one is on its way.
+            if (edits.value.isEmpty()) open.keptUnread = false
+        }
+        val list = edits.value.fold(serverList.withQuestions()) { list, edit -> edit.apply(list) }
+        val inSight = open?.takeIf { front && it.caughtUp && !it.keptUnread }
+        return inSight?.readIn(list) ?: list
+    }
 
     private fun ChatList.withQuestions(): ChatList = if (questions.isEmpty()) this else copy(
         spaces = spaces.map { space ->

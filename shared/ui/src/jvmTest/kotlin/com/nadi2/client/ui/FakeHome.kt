@@ -17,6 +17,7 @@ import com.nadi2.client.data.auth.InMemorySecureStore
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SessionTokenStore
+import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.offline.OfflineDisk
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
@@ -83,6 +84,19 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         news!!.flush()
     }
 
+    /** The live events of the chat that is open, on the connection opened last. */
+    @Volatile
+    private var chatNews: ByteChannel? = null
+
+    /** Whether the open chat is followed, so that [reply] reaches it. */
+    val followed: Boolean get() = chatNews != null
+
+    /** Tells the open chat of a new message of the bot's. */
+    fun reply(id: String, seq: Int, text: String) = runBlocking {
+        chatNews!!.writeStringUtf8("event: message\ndata: {\"id\":\"e$id\",\"spaceId\":\"home\",\"threadId\":\"t\",\"botId\":\"a\",\"seq\":$seq,\"type\":\"thread.message.created\",\"runId\":\"r$id\",\"createdAt\":\"2026-12-24T01:20:00.000Z\",\"payload\":{\"messageId\":\"$id\",\"seq\":$seq,\"role\":\"bot\",\"blocks\":[{\"kind\":\"text\",\"text\":\"$text\"}]}}\n\n")
+        chatNews!!.flush()
+    }
+
     private val engine = MockEngine { request ->
         check(up) { "connection refused" }
         val json = headersOf(HttpHeaders.ContentType, "application/json")
@@ -103,13 +117,14 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
             "/files/" in path -> respond(files[path.substringAfterLast('/')] ?: ByteArray(0), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
             answer != null -> answer(body).let { (status, said) -> respond(said, HttpStatusCode.fromValue(status), json) }
             path == "/notifications/events" -> respond(ByteChannel().also { news = it }, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            path == "/thread/events" -> respond(ByteChannel().also { chatNews = it }, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             path.endsWith("/events") -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             else -> respond("""{"code":"NOT_FOUND","status":404,"message":"Not found"}""", HttpStatusCode.NotFound, json)
         }
     }
 
     /** Opens the app, and the chat of [chat] in it. [shown] is a text to wait for, [offlineDisk] is what the device keeps, [size] is a computer's window and [touchSize] the screen of anything else, [still] leaves out the motion, and [around] goes around the home. */
-    fun open(form: Nadi2FormFactor, chat: String? = "a", shown: String = if (chat == null) "Writer" else "Here is the plan", destination: Destination = Destination.CHATS, start: HomeStart = HomeStart(chatWithBot = chat), offlineDisk: OfflineDisk? = null, size: DpSize = DpSize(1000.dp, 700.dp), touchSize: DpSize = DpSize(390.dp, 700.dp), preferences: LocalPreferences = InMemoryLocalPreferences(), commands: AppCommands = AppCommands(), still: Boolean = true, around: @Composable (@Composable () -> Unit) -> Unit = { it() }, test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(maxOf(1024, size.width.value.toInt()), maxOf(768, size.height.value.toInt())) {
+    fun open(form: Nadi2FormFactor, chat: String? = "a", shown: String = if (chat == null) "Writer" else "Here is the plan", destination: Destination = Destination.CHATS, start: HomeStart = HomeStart(chatWithBot = chat), offlineDisk: OfflineDisk? = null, size: DpSize = DpSize(1000.dp, 700.dp), touchSize: DpSize = DpSize(390.dp, 700.dp), preferences: LocalPreferences = InMemoryLocalPreferences(), commands: AppCommands = AppCommands(), notifications: AppNotifications = AppNotifications.None, still: Boolean = true, around: @Composable (@Composable () -> Unit) -> Unit = { it() }, test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(maxOf(1024, size.width.value.toInt()), maxOf(768, size.height.value.toInt())) {
         val config = Nadi2Config("https://example.test")
         val tokens = SessionTokenStore(InMemorySecureStore())
         session = SessionManager(tokens, browser = { null }, defaultConfig = config, engine = engine)
@@ -121,7 +136,7 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = form, reduceMotion = still) {
                 Box(Modifier.requiredSize(if (form == Nadi2FormFactor.DESKTOP) size else touchSize)) {
-                    around { HomeScreen(session, signedIn, initialDestination = destination, start = start, offlineDisk = offlineDisk, preferences = preferences, commands = commands) }
+                    around { HomeScreen(session, signedIn, initialDestination = destination, start = start, offlineDisk = offlineDisk, preferences = preferences, notifications = notifications, commands = commands) }
                 }
             }
         }

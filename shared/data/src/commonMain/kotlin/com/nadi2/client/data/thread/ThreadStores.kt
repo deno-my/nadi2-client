@@ -42,6 +42,9 @@ class ThreadStores(private val scope: CoroutineScope) {
     /** The server was reached: every chat sends what waited for that. */
     fun online() = (open + left).forEach { it.store.online() }
 
+    /** The person looks away from the app: the open chats are read up to here. */
+    fun readNow() = open.forEach { it.store.readNow() }
+
     /** The session is over: nothing more is sent. */
     fun close() {
         (open + left).forEach { it.scope.cancel() }

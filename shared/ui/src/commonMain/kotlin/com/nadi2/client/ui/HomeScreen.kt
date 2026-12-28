@@ -545,6 +545,13 @@ private fun HomeContent(
     LaunchedEffect(store, drafts) {
         store.state.map { it.live && !it.unreachable }.distinctUntilChanged().filter { it }.collect { drafts.stores.online() }
     }
+    // What was shown before the person looked away is read; what comes after is not.
+    LaunchedEffect(store, notifications) {
+        notifications.appActive.collect { active ->
+            if (!active) drafts.stores.readNow()
+            store.inFront(active)
+        }
+    }
     // What opens the bot that draws the others, once the rest of the home is there to open it in.
     val openDesigner = remember(signedIn) { arrayOfNulls<suspend (String) -> Boolean>(1) }
     val shownSpaceId = { preferences.string(SPACE_KEY) }
@@ -684,6 +691,7 @@ private fun HomeContent(
         teamChat = null
         needsYouOpen = false
         showSpace(row.spaceId)
+        store.chosen(row)
         openChat = row
     }
     LaunchedEffect(openChat?.key) {
@@ -995,6 +1003,7 @@ private fun HomeContent(
     val chat: @Composable (ChatRow, Boolean) -> Unit = { row, wide ->
         askingLinks { CompositionLocalProvider(LocalOpenMeeting provides openMeetingFromChat, LocalNeedsYou provides needsYou) { key(cleared) { OpenChat(
             session, signedIn, row, wide,
+            inbox = store,
             unreadElsewhere = unreadElsewhere,
             needsYouElsewhere = needsYouState.needsYouBeside(row, state.list.spaces),
             canReadPages = canReadPages,
