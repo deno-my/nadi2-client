@@ -214,7 +214,7 @@ class CardRulesUiTest {
         assertEquals("m1", rules.open?.messageId, "one at a time")
         answered()
         runBlocking { store.load() }
-        assertTrue(!rules.waits("m1", store.state.value))
+        assertTrue(!rules.waits("m1"))
         rules.close()
         rules.start("m1", asked[0])
         waitUntil(timeoutMillis = 5_000) { rules.drafting == null }

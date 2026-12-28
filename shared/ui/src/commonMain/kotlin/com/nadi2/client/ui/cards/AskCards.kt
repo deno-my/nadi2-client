@@ -68,7 +68,11 @@ import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.components.LocalCardRing
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.needsyou.needsYouRing
+import com.nadi2.client.data.thread.isHeld
+import com.nadi2.client.data.thread.waitsForPerson
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.*
 import com.nadi2.client.ui.theme.Nadi2Radius
@@ -97,10 +101,17 @@ class CardHost(
     val drafts: MutableMap<String, DraftFormState>,
     /** The rule saved here together with allowing a card, which the server does not keep on it. */
     val savedRule: (messageId: String) -> SavedRule? = { null },
+    /** A question also takes the person's own words, from the message box under it. */
+    val takesOwnWords: Boolean = true,
 )
 
 /** The open chat's [CardHost]; null in previews and chats that can only be read, where cards take no answer. */
 val LocalCardHost = staticCompositionLocalOf<CardHost?> { null }
+
+/** What cards need of the place they stand in outside a chat. In a chat its [ChatCards] have it. */
+class CardTools(val rules: CardRules?, val onOpenPlace: ((botId: String, CardPlace) -> Unit)?)
+
+internal val LocalCardTools = staticCompositionLocalOf<CardTools?> { null }
 
 /** The cards of a bot's message, under its text. */
 @Composable
@@ -108,12 +119,13 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
     val cards = message.parts.filter { it.isCard }
     if (cards.isEmpty()) return
     val host = LocalCardHost.current
-    val rules = LocalChatCards.current?.rules
+    val rules = LocalCardTools.current?.rules ?: LocalChatCards.current?.rules
+    val led = LocalCardRing.current
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-        cards.forEachIndexed { index, card ->
-            val access = host?.access?.invoke(message, card) ?: CardAccess.CLOSED
+        cards.forEachIndexed { index, card -> Box(if (led && card.waitsForPerson) Modifier.needsYouRing() else Modifier) {
+            val access = (host?.access?.invoke(message, card) ?: CardAccess.CLOSED).let { if (it == CardAccess.OPEN && card.isHeld) CardAccess.HELD else it }
             // While its rule is open, the editor over the card says why an answer failed.
-            val sent = host?.sent?.invoke(message.id)?.takeIf { it.busy || rules?.open?.messageId != message.id }
+            val sent = host?.sent?.invoke(message.id)?.takeIf { access != CardAccess.HELD }?.takeIf { it.busy || rules?.open?.messageId != message.id }
             when (card) {
                 // Once answered, a permission is one quiet line that opens to what it covered.
                 is MessagePart.Ask if card.isSettled -> SettledApprovalRow(card, key = "${message.id}:$index", savedRule = host?.savedRule?.invoke(message.id))
@@ -128,6 +140,7 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
                     onDismiss = { host?.onDismiss?.invoke(message.id) },
                     onAlwaysAllow = card.ruleDraft?.takeIf { rules != null && message.runId != null }?.let { draft -> { rules?.start(message.id, draft) } },
                     draftingRule = rules?.drafting == message.id,
+                    takesOwnWords = host?.takesOwnWords != false,
                 )
                 is MessagePart.Secret -> SecretCard(
                     card, access, sent,
@@ -149,7 +162,7 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
                 is MessagePart.SkillInstall, is MessagePart.SkillDraft, is MessagePart.ServerApproval, is MessagePart.Computer -> WorkCard(card, message, access, "${message.id}:$index")
                 else -> Unit
             }
-        }
+        } }
     }
 }
 
@@ -182,22 +195,16 @@ fun AskCard(
     modifier: Modifier = Modifier,
     onAlwaysAllow: (() -> Unit)? = null,
     draftingRule: Boolean = false,
+    takesOwnWords: Boolean = true,
 ) {
     val busy = sent?.busy == true
     val open = !ask.answered && access == CardAccess.OPEN
     // A bot's own note on its question sits under the title; what a permission covers has its own block.
     val note = ask.detail?.takeIf { !ask.approval && !ask.detailIsCode }
     val computer = ask.computer
-    val title = when {
-        ask.instructionUpdate -> stringResource(Res.string.card_update_instructions)
-        ask.email != null -> stringResource(Res.string.email_card_title)
-        computer?.app != null -> stringResource(Res.string.card_computer_app, computer.toBot, computer.app!!, computer.computer)
-        computer != null -> stringResource(Res.string.card_computer_run, computer.toBot, computer.computer)
-        else -> ask.text
-    }
     CardShell(
         icon = if (ask.approval) Nadi2Icons.ShieldCheck else Nadi2Icons.CircleQuestionMark,
-        title = title,
+        title = askTitle(ask),
         sub = listOfNotNull(
             note,
             computer?.fromBot?.takeIf { it.isNotBlank() }?.let { stringResource(Res.string.card_computer_from, it) },
@@ -258,7 +265,7 @@ fun AskCard(
             }
             else -> {
                 if (ask.actions.isNotEmpty()) {
-                    CardHint(stringResource(Res.string.card_type_own))
+                    if (takesOwnWords) CardHint(stringResource(Res.string.card_type_own))
                 } else {
                     CardHint(stringResource(Res.string.card_answer_below), Nadi2Icons.CornerUpLeft)
                 }
@@ -266,6 +273,19 @@ fun AskCard(
                 CardSendLine(sent?.takeIf { !it.busy || ask.actions.isEmpty() })
             }
         }
+    }
+}
+
+/** What a question or a permission asks, as its card's title has it. */
+@Composable
+internal fun askTitle(ask: MessagePart.Ask): String {
+    val computer = ask.computer
+    return when {
+        ask.instructionUpdate -> stringResource(Res.string.card_update_instructions)
+        ask.email != null -> stringResource(Res.string.email_card_title)
+        computer?.app != null -> stringResource(Res.string.card_computer_app, computer.toBot, computer.app!!, computer.computer)
+        computer != null -> stringResource(Res.string.card_computer_run, computer.toBot, computer.computer)
+        else -> ask.text
     }
 }
 
@@ -609,6 +629,7 @@ internal fun CardStatus(text: String, good: Boolean = true) {
 internal fun CardWaiting(access: CardAccess) {
     when (access) {
         CardAccess.CLOSED -> CardStatus(stringResource(Res.string.card_closed), good = false)
+        CardAccess.HELD -> CardHint(stringResource(Res.string.card_held))
         CardAccess.SOMEONE_ELSE -> Text(stringResource(Res.string.card_someone_else), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption)
         CardAccess.BUSY, CardAccess.OPEN -> Unit
     }

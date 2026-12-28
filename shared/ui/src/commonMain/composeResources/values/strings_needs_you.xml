@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Something waits for the person: the same words in every place that says so -->
+    <string name="needs_you">Needs you</string>
+    <!-- "Needs you: Approve sending email", over a chat -->
+    <string name="needs_you_colon">Needs you:</string>
+    <string name="needs_you_email">Approve sending email</string>
+    <!-- "1 of 3": which of the waiting cards the notice names -->
+    <string name="needs_you_at">%1$d of %2$d</string>
+    <string name="needs_you_next">Next</string>
+    <string name="needs_you_open">Open in chat</string>
+    <string name="needs_you_only_chat">You can only answer this in the chat.</string>
+    <string name="needs_you_empty">Nothing needs you</string>
+    <string name="needs_you_empty_body">Approvals and questions from your bots show here.</string>
+    <!-- How long a card has waited -->
+    <string name="needs_you_now">Just asked</string>
+    <plurals name="needs_you_minutes">
+        <item quantity="one">Waiting for %1$d minute</item>
+        <item quantity="other">Waiting for %1$d minutes</item>
+    </plurals>
+    <plurals name="needs_you_hours">
+        <item quantity="one">Waiting for %1$d hour</item>
+        <item quantity="other">Waiting for %1$d hours</item>
+    </plurals>
+    <plurals name="needs_you_days">
+        <item quantity="one">Waiting for %1$d day</item>
+        <item quantity="other">Waiting for %1$d days</item>
+    </plurals>
+    <string name="needs_you_answered">Answered just now</string>
+    <!-- It was answered on another device, or its reply ended -->
+    <string name="needs_you_over">No longer waiting</string>
+    <!-- Where a card is, when not in the bot's own chat: a group's name -->
+    <string name="needs_you_in">In %1$s</string>
+    <string name="needs_you_in_side_chat">In a side chat</string>
+    <string name="needs_you_in_team_chat">In a team chat</string>
+    <!-- A count, for screen readers -->
+    <plurals name="needs_you_count">
+        <item quantity="one">Needs you, %1$d card</item>
+        <item quantity="other">Needs you, %1$d cards</item>
+    </plurals>
+    <!-- The phone's Back button, for screen readers -->
+    <string name="needs_you_back">Back, another chat needs you</string>
+    <string name="needs_you_back_unread">Back, another chat needs you, %1$s unread in other Spaces</string>
+    <string name="needs_you_gone">This card is no longer in the chat.</string>
+</resources>

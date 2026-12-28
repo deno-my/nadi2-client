@@ -417,4 +417,27 @@ class CardsTest {
         assertTrue(ask.instructionUpdate)
         assertEquals("New", ask.newInstructions)
     }
+
+    @Test
+    fun onlyTheFirstOpenAskOfAMessageTakesAnAnswer() = runTest {
+        val secret = """{"kind":"ask","text":"The key?","input":"secret","purpose":"password","status":"pending"}"""
+        val (server, store) = waiting("$question},$question},$secret")
+        store.load()
+        fun access() = store.state.value.messages.single().let { m -> m.parts.map { store.state.value.cardAccess(m, it) } }
+        assertEquals(listOf(CardAccess.OPEN, CardAccess.HELD, CardAccess.HELD), access())
+        assertEquals(listOf(true, false, false), store.state.value.messages.single().parts.map { it.waitsForPerson })
+        assertEquals(1, store.state.value.needingYou.size)
+
+        server.json("/api/app/thread", thread(listOf(card("m1", """$question,"status":"answered","answer":"a"},$question},$secret""")), extra = runs("waiting_input")))
+        store.load()
+        assertEquals(listOf(CardAccess.OPEN, CardAccess.HELD), access().drop(1), "its turn comes once the first is answered")
+
+        // This version cannot draw the first one, and the answer would still go to it.
+        val unknown = """{"kind":"ask","text":"Pay RM 40?","approvalEffectId":"e","actions":[{"id":"pay_now","label":"Pay"}],"status":"pending"}"""
+        server.json("/api/app/thread", thread(listOf(card("m1", "$unknown,$question}")), extra = runs("waiting_input")))
+        store.load()
+        assertIs<MessagePart.Notice>(store.state.value.messages.single().parts.first())
+        assertEquals(CardAccess.HELD, access().last())
+        assertEquals(emptyList(), store.state.value.needingYou, "no card here can be answered")
+    }
 }

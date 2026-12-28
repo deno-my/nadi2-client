@@ -105,6 +105,9 @@ import org.jetbrains.compose.resources.stringResource
 /** Where the open chats' stores are kept. */
 internal val LocalThreadStores = staticCompositionLocalOf<ThreadStores> { error("No chats outside the home") }
 
+/** A message to show, in the bot's chat or in its side chat [sideChatId]. With [toCard] it has a card that waits for the person. */
+internal data class ChatJump(val messageId: String, val toCard: Boolean = false, val sideChatId: String? = null)
+
 /** One open chat: its store follows the chat live while it is shown. */
 @Composable
 internal fun OpenChat(
@@ -118,6 +121,7 @@ internal fun OpenChat(
     draft: ChatDraft? = null,
     readOnlyBanner: (@Composable () -> Unit)? = null,
     unreadElsewhere: Int = 0,
+    needsYouElsewhere: Boolean = false,
     canReadPages: Boolean = false,
     /** The routes the server has, for what the chat offers. */
     routes: Set<ServerRoute> = emptySet(),
@@ -137,7 +141,7 @@ internal fun OpenChat(
     bots: BotRepository? = null,
     commands: AppCommands? = null,
     /** A message to show as the chat opens; [onJumpHandled] clears it. */
-    jumpRequest: String? = null,
+    jumpRequest: ChatJump? = null,
     onJumpHandled: () -> Unit = {},
     /** Does what the `/` menu's Chat Settings and Settings lines say. */
     onSlashAction: ((SlashAction) -> Unit)? = null,
@@ -195,6 +199,21 @@ internal fun OpenChat(
         val sideChats = remember {
             row.target.botId?.takeIf { ServerRoute.SIDE_CHATS in routes && readOnlyBanner == null }
                 ?.let { SideChatHost(SideChatsStore(ChatApi(session.appTransport { row.spaceId }), it)) }
+        }
+        // A card that waits in a side chat, which opens with it in sight.
+        var sideJump by remember { mutableStateOf<ChatJump?>(null) }
+        val openSideCard: ((String, String) -> Unit)? = remember(sideChats) {
+            sideChats?.let { host ->
+                { sideChatId, messageId ->
+                    sideJump = ChatJump(messageId, toCard = true, sideChatId)
+                    host.open(sideChatId)
+                }
+            }
+        }
+        LaunchedEffect(jumpRequest) {
+            val sideChatId = jumpRequest?.sideChatId ?: return@LaunchedEffect
+            openSideCard?.invoke(sideChatId, jumpRequest.messageId)
+            onJumpHandled()
         }
         val openWeb = appCards?.let { { botId: String -> it.openWeb(botId) } }
         val latestAddRoutine by rememberUpdatedState(onAddRoutine)
@@ -273,7 +292,7 @@ internal fun OpenChat(
         }
         val sideChat: @Composable (OpenSideChat, narrow: Boolean) -> Unit = { open, narrow ->
             key(open.id) {
-                SideChatPane(session, signedIn, row, open, sideChats!!, sideDraft(open.id), wide, narrow, offers, routes, knownBots, onAddCredit, onResubscribe, onOpenBot, chooseModel = onOpenProfile?.let { { _: String? -> it() } }, onConnectModel, onAddRoutine, onOpenPlace)
+                SideChatPane(session, signedIn, row, open, sideChats!!, sideDraft(open.id), wide, narrow, offers, routes, knownBots, onAddCredit, onResubscribe, onOpenBot, chooseModel = onOpenProfile?.let { { _: String? -> it() } }, onConnectModel, onAddRoutine, onOpenPlace, sideJump?.takeIf { it.sideChatId == open.id }, onJumpHandled = { sideJump = null })
             }
         }
         val openPage: ((String, String) -> Unit)? = if (pages != null && canReadPages) ({ id, title -> pages.open(PageRequest(id, title, row.spaceId)) }) else null
@@ -297,7 +316,7 @@ internal fun OpenChat(
                         val chatDraft = draft ?: remember { ChatDraft() }
                         WithBotModels(row, bots, commands) { modelButton, modelMenu, modelNotice, pickModel ->
                             ChatScreen(
-                                store, row.header(), wide, onBack, unreadElsewhere, chatDraft,
+                                store, row.header(), wide, onBack, unreadElsewhere, needsYouElsewhere, chatDraft,
                                 onOpenProfile = onOpenProfile, showHeader = !wide, narrow = beside && fits, readOnlyBanner = readOnlyBanner,
                                 modelButton = modelButton, modelMenu = modelMenu, modelNotice = modelNotice, commands = commands,
                                 canReact = ServerRoute.REACT in routes && readOnlyBanner == null,
@@ -313,7 +332,9 @@ internal fun OpenChat(
                                 // The picker, or the profile where the message box has none. In a group, the bot's own chat.
                                 onChooseModel = (pickModel ?: onOpenProfile)?.let { { _: String? -> it() } } ?: onOpenBot?.let { { id: String? -> if (id != null) it(id) } },
                                 onConnectModel = onConnectModel,
-                                jumpRequest = jumpRequest ?: showMessage,
+                                jumpRequest = jumpRequest?.takeIf { it.sideChatId == null }?.messageId ?: showMessage,
+                                jumpToCard = jumpRequest?.toCard == true,
+                                onOpenSideCard = openSideCard,
                                 onJumpHandled = {
                                     showMessage = null
                                     onJumpHandled()
@@ -386,6 +407,8 @@ private fun SideChatPane(
     onConnectModel: (() -> Unit)?,
     onAddRoutine: (botId: String, NewRoutine) -> Unit,
     onOpenPlace: (botId: String, CardPlace) -> Unit,
+    jump: ChatJump?,
+    onJumpHandled: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val appCards = LocalAppCards.current
@@ -421,7 +444,8 @@ private fun SideChatPane(
         store, row.header(), wide, onBack = host::close, draft = draft, narrow = narrow,
         canReact = ServerRoute.REACT in routes, canStopHelpers = ServerRoute.STOP_HELPER in routes,
         onOpenBot = onOpenBot, knownBots = knownBots, onAddCredit = onAddCredit, onResubscribe = onResubscribe,
-        onChooseModel = chooseModel, onConnectModel = onConnectModel, offers = offers, cards = cards, readAloud = rememberReadAloud(session, routes, scope, row, open.id), dictation = rememberDictation(session, routes, scope, row), onVoiceSettings = LocalOpenVoiceSettings.current, sidePane = SidePane(host::close),
+        onChooseModel = chooseModel, onConnectModel = onConnectModel, offers = offers, cards = cards, readAloud = rememberReadAloud(session, routes, scope, row, open.id), dictation = rememberDictation(session, routes, scope, row), onVoiceSettings = LocalOpenVoiceSettings.current, sidePane = SidePane(host::close, open.id),
+        jumpRequest = jump?.messageId, jumpToCard = true, onJumpHandled = onJumpHandled,
     )
 }
 

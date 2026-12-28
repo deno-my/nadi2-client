@@ -167,8 +167,11 @@ internal val LocalMessageHover = compositionLocalOf<MutableInteractionSource?> {
 /** The time of day of the message being drawn, shown beside its buttons on a computer; null where it has none. */
 internal val LocalMessageTime = compositionLocalOf<String?> { null }
 
-/** The message was just jumped to: its bubble wears a ring for a moment. */
-internal val LocalBubbleRing = compositionLocalOf { false }
+/** Set while the message was just jumped to: its bubble wears a ring of this colour for a moment. */
+internal val LocalBubbleRing = compositionLocalOf<Color?> { null }
+
+/** The jump was to the message's card that waits for the person, which wears the ring instead of the bubble. */
+internal val LocalCardRing = compositionLocalOf { false }
 
 internal val LocalMessageActions = compositionLocalOf { MessageActions() }
 

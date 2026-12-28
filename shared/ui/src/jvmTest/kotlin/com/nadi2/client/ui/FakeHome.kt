@@ -31,6 +31,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.writeStringUtf8
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
@@ -67,6 +68,16 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
     lateinit var session: SessionManager
         private set
 
+    /** The live news of the account, on the connection that is open. */
+    @Volatile
+    private var news: ByteChannel? = null
+
+    /** Tells the open app that something of [type] changed. */
+    fun tell(type: String) = runBlocking {
+        news!!.writeStringUtf8("data: {\"type\":\"$type\"}\n\n")
+        news!!.flush()
+    }
+
     private val engine = MockEngine { request ->
         check(up) { "connection refused" }
         val json = headersOf(HttpHeaders.ContentType, "application/json")
@@ -86,6 +97,7 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
             )
             "/files/" in path -> respond(files[path.substringAfterLast('/')] ?: ByteArray(0), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
             answer != null -> answer(body).let { (status, said) -> respond(said, HttpStatusCode.fromValue(status), json) }
+            path == "/notifications/events" -> respond(ByteChannel().also { news = it }, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             path.endsWith("/events") -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             else -> respond("""{"code":"NOT_FOUND","status":404,"message":"Not found"}""", HttpStatusCode.NotFound, json)
         }

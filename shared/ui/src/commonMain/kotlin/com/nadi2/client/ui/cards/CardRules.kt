@@ -33,7 +33,9 @@ import com.nadi2.client.data.approvals.ApprovalsApi
 import com.nadi2.client.data.thread.CardSend
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.RuleDraft
-import com.nadi2.client.data.thread.ThreadState
+import com.nadi2.client.data.thread.ChatTarget
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.needsyou.NeedsYouStore
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.ui.SheetGap
 import com.nadi2.client.ui.SheetPage
@@ -67,13 +69,40 @@ class CardRule internal constructor(val messageId: String, val draft: RuleDraft,
     internal fun error(sent: CardSend?) = sent?.error?.takeIf { tried == editor.sentence }
 }
 
-/**
- * "Always allow..." on a chat's permissions: drafts a rule from a card, and saves it together with
- * allowing the card. The answer goes through the chat's [store], so the card is busy meanwhile and
- * takes no other.
- */
+/** The permissions rules are written from: an open chat's, or those of the "Needs you" page. */
+internal interface RuleCards {
+    /** The card can still take an answer. */
+    fun waits(messageId: String): Boolean
+
+    fun isBusy(messageId: String): Boolean
+
+    fun forgetFailedAnswer(messageId: String)
+
+    /** Allows the card with what [save] sends, so that it is busy meanwhile and takes no other answer. */
+    suspend fun allow(messageId: String, save: suspend (chat: ChatTarget, runId: String) -> Nadi2Result<Boolean>): Boolean
+
+    companion object {
+        fun of(store: ThreadStore) = object : RuleCards {
+            override fun waits(messageId: String) = store.state.value.messages.any { m -> m.id == messageId && m.parts.any { it is MessagePart.Ask && !it.answered && !it.held } }
+            override fun isBusy(messageId: String) = store.state.value.answers[messageId]?.busy == true
+            override fun forgetFailedAnswer(messageId: String) = store.forgetFailedAnswer(messageId)
+            override suspend fun allow(messageId: String, save: suspend (ChatTarget, String) -> Nadi2Result<Boolean>) = store.allowWithRule(messageId) { runId -> save(store.target, runId) }
+        }
+
+        fun of(store: NeedsYouStore) = object : RuleCards {
+            override fun waits(messageId: String) = store.state.value.waits(messageId)
+            override fun isBusy(messageId: String) = store.state.value.sends[messageId]?.busy == true
+            override fun forgetFailedAnswer(messageId: String) = store.forgetFailedAnswer(messageId)
+            override suspend fun allow(messageId: String, save: suspend (ChatTarget, String) -> Nadi2Result<Boolean>) = store.allowWithRule(messageId) { card -> save(card.chat, card.runId) }
+        }
+    }
+}
+
+/** "Always allow..." on permissions: drafts a rule from a card, and saves it together with allowing the card. */
 @Stable
-class CardRules(private val api: ApprovalsApi, private val store: ThreadStore, private val scope: CoroutineScope) {
+class CardRules internal constructor(private val api: ApprovalsApi, private val cards: RuleCards, private val scope: CoroutineScope) {
+    constructor(api: ApprovalsApi, store: ThreadStore, scope: CoroutineScope) : this(api, RuleCards.of(store), scope)
+
     /** The message whose rule the server is drafting. */
     var drafting: String? by mutableStateOf(null)
         private set
@@ -88,21 +117,20 @@ class CardRules(private val api: ApprovalsApi, private val store: ThreadStore, p
             val sentence = api.draft(draft).getOrNull().orEmpty()
             drafting = null
             // It may have been answered meanwhile, here or elsewhere.
-            if (store.state.value.let { it.answers[messageId]?.busy == true || !waits(messageId, it) }) return@launch
-            store.forgetFailedAnswer(messageId)
+            if (cards.isBusy(messageId) || !cards.waits(messageId)) return@launch
+            cards.forgetFailedAnswer(messageId)
             open = CardRule(messageId, draft, RuleEditor(null, sentence, api, scope, draft.deviceId), drafted = sentence.isNotBlank())
         }
     }
 
-    internal fun waits(messageId: String, state: ThreadState): Boolean =
-        state.messages.any { m -> m.id == messageId && m.parts.any { it is MessagePart.Ask && !it.answered } }
+    internal fun waits(messageId: String): Boolean = cards.waits(messageId)
 
     fun saveAndAllow() {
         val rule = open?.takeIf { it.editor.canSave } ?: return
         val sentence = rule.editor.sentence
         rule.tried = sentence
         scope.launch {
-            val allowed = store.allowWithRule(rule.messageId) { runId -> api.saveAndAllow(store.target, runId, rule.messageId, sentence, rule.draft.deviceId) }
+            val allowed = cards.allow(rule.messageId) { chat, runId -> api.saveAndAllow(chat, runId, rule.messageId, sentence, rule.draft.deviceId) }
             if (allowed && open === rule) close()
         }
     }
@@ -111,7 +139,7 @@ class CardRules(private val api: ApprovalsApi, private val store: ThreadStore, p
     fun close() {
         val rule = open ?: return
         rule.editor.close()
-        store.forgetFailedAnswer(rule.messageId)
+        cards.forgetFailedAnswer(rule.messageId)
         open = null
     }
 }

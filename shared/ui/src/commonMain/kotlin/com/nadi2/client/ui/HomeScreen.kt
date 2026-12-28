@@ -235,6 +235,15 @@ import com.nadi2.client.ui.pages.rememberPagePreviewRenderer
 import com.nadi2.client.ui.photo.BotPhotos
 import com.nadi2.client.ui.photo.LocalBotPhotos
 import com.nadi2.client.ui.phone.PhoneSystemLinks
+import com.nadi2.client.data.apps.TeamChat
+import com.nadi2.client.data.needsyou.NeedsYouState
+import com.nadi2.client.data.needsyou.WaitingCard
+import com.nadi2.client.ui.needsyou.LocalNeedsYou
+import com.nadi2.client.ui.needsyou.NeedsYou
+import com.nadi2.client.ui.needsyou.NeedsYouButton
+import com.nadi2.client.ui.needsyou.NeedsYouPage
+import com.nadi2.client.ui.needsyou.NeedsYouPane
+import com.nadi2.client.ui.needsyou.NeedsYouTitle
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.boards_title
 import com.nadi2.client.ui.resources.chat_bot_profile
@@ -666,9 +675,14 @@ private fun HomeContent(
     // A chat opens in its own space.
     // The team chat whose questions stand in the chat's place, on a computer.
     var teamChat by remember { mutableStateOf<WaitingTeamChat?>(null) }
+    // Whether the window shows the chat list and the chat side by side, set where that is decided below.
+    var wide by remember { mutableStateOf(true) }
+    // The page of what needs the person stands there too. On a phone a chat opened from it lies over it.
+    var needsYouOpen by remember { mutableStateOf(false) }
     val openRow: (ChatRow) -> Unit = { row ->
         recorder?.close()
         teamChat = null
+        needsYouOpen = false
         showSpace(row.spaceId)
         openChat = row
     }
@@ -873,11 +887,11 @@ private fun HomeContent(
     var routinesOf by remember { mutableStateOf<String?>(null) }
     var routineToOpen by remember { mutableStateOf<String?>(null) }
     // A message to show when its chat opens: the chat's key and the message.
-    var jumpToMessage by remember { mutableStateOf<Pair<Any, String>?>(null) }
+    var jumpToMessage by remember { mutableStateOf<Pair<Any, ChatJump>?>(null) }
     val finder = remember { ChatSearch({ session.appTransport { it } }, organizations::spacesElsewhere, scope) { organizations.state.value.list.organizations.flatMapTo(HashSet()) { it.pausedSpaceIds } } }
     val openFoundRow: (SearchTarget, ChatRow?) -> Unit = { found, row ->
         if (row != null) {
-            found.messageId?.let { jumpToMessage = row.key to it }
+            found.messageId?.let { jumpToMessage = row.key to ChatJump(it) }
             openRow(row)
             destination = Destination.CHATS
             if (found.routineId != null) {
@@ -913,7 +927,7 @@ private fun HomeContent(
     }
     // The open chat as the list now has it, so a rename or new colour shows at once.
     // The same row as before while nothing in it changed: news of another chat must not draw the open one again.
-    val open = openChat?.takeIf { teamChat == null }?.let { o -> state.list.row(o.kind, o.id) ?: o }.let { remember(it) { it } }
+    val open = openChat?.takeIf { teamChat == null && !(needsYouOpen && wide) }?.let { o -> state.list.row(o.kind, o.id) ?: o }.let { remember(it) { it } }
     val unreadElsewhere = remember(state.list, space?.spaceId) {
         val now = Clock.System.now()
         state.list.spaces.filter { it.spaceId != space?.spaceId }.sumOf { it.unread(now) }
@@ -923,6 +937,10 @@ private fun HomeContent(
     LaunchedEffect(pages?.request) { if (pages?.request != null) profileBot = null }
     LaunchedEffect(profileBot) { if (profileBot != null) pages?.close() }
     val routes = store.routes.collectAsState().value
+    val needsYou = if (ServerRoute.WAITING_CARDS in routes) viewModel(key = "needs-you") { NeedsYou({ space, sideChat -> session.appTransport(sideChat) { space } }, store.cardChanges) } else null
+    needsYou?.KeepRead(remember(state.list) { state.list.spaces.map { it.spaceId } })
+    val needsYouState = needsYou?.store?.state?.collectAsState()?.value ?: NeedsYouState()
+    val anySpaceNeedsYou = remember(needsYouState, state.list) { state.list.spaces.any(needsYouState::needsYou) }
     // The bot's computer opens in the same place. On a phone it is a page over the profile.
     val botComputers = LocalBotComputers.current!!
     SideEffect { botComputers.routes = routes }
@@ -957,10 +975,28 @@ private fun HomeContent(
     // Set further down, where all it closes is known.
     val meetingOpener = remember { arrayOf({}) }
     val openMeetingFromChat = remember { { meetingOpener[0]() } }
+    val openCardPlace: (String, CardPlace) -> Unit = { botId, place ->
+        when (place) {
+            CardPlace.Models, CardPlace.Approvals -> {
+                settingsModel.openPage(if (place == CardPlace.Models) SettingsPage.MODELS else SettingsPage.APPROVALS)
+                destination = Destination.SETTINGS
+            }
+            CardPlace.Routines, is CardPlace.Routine -> {
+                routinesOf = botId
+                routineToOpen = (place as? CardPlace.Routine)?.routineId
+                profileBot = botId
+            }
+            is CardPlace.Server -> {
+                destination = Destination.CONNECT
+                apps.state.value.accounts.firstOrNull { it.id == place.serverId }?.let(apps::openAccount)
+            }
+        }
+    }
     val chat: @Composable (ChatRow, Boolean) -> Unit = { row, wide ->
-        askingLinks { CompositionLocalProvider(LocalOpenMeeting provides openMeetingFromChat) { key(cleared) { OpenChat(
+        askingLinks { CompositionLocalProvider(LocalOpenMeeting provides openMeetingFromChat, LocalNeedsYou provides needsYou) { key(cleared) { OpenChat(
             session, signedIn, row, wide,
             unreadElsewhere = unreadElsewhere,
+            needsYouElsewhere = needsYouState.needsYouBeside(row, state.list.spaces),
             canReadPages = canReadPages,
             routes = routes, features = features.chat,
             onPins = { chatPins = it },
@@ -997,23 +1033,7 @@ private fun HomeContent(
                 newRoutine = botId to routine
                 profileBot = botId
             },
-            onOpenPlace = { botId, place ->
-                when (place) {
-                    CardPlace.Models, CardPlace.Approvals -> {
-                        settingsModel.openPage(if (place == CardPlace.Models) SettingsPage.MODELS else SettingsPage.APPROVALS)
-                        destination = Destination.SETTINGS
-                    }
-                    CardPlace.Routines, is CardPlace.Routine -> {
-                        routinesOf = botId
-                        routineToOpen = (place as? CardPlace.Routine)?.routineId
-                        profileBot = botId
-                    }
-                    is CardPlace.Server -> {
-                        destination = Destination.CONNECT
-                        apps.state.value.accounts.firstOrNull { it.id == place.serverId }?.let(apps::openAccount)
-                    }
-                }
-            },
+            onOpenPlace = openCardPlace,
             onBack = { openChat = null },
             onOpenProfile = if (row.kind == ChatRow.Kind.BOT) ({ profileBot = if (wide && profileBot == row.id) null else row.id }) else null,
             bots = botsIn(row.spaceId),
@@ -1062,7 +1082,7 @@ private fun HomeContent(
             onOpenRun = { groupId, messageId ->
                 val row = groupId?.let { state.list.row(ChatRow.Kind.GROUP, it) } ?: state.list.botRow(botId)
                 if (row != null) {
-                    jumpToMessage = row.key to messageId
+                    jumpToMessage = row.key to ChatJump(messageId)
                     openRow(row)
                     destination = Destination.CHATS
                     if (!wide) profileBot = null
@@ -1130,8 +1150,6 @@ private fun HomeContent(
         sidebar.setExpanded(true)
         focusSearch++
     }
-    // Whether the window shows the chat list and the chat side by side, set where that is decided below.
-    var wide by remember { mutableStateOf(true) }
     // What is asked for from outside the app takes the place of what covers the chats.
     val uncover: () -> Unit = {
         phoneArtifact = null
@@ -1175,8 +1193,8 @@ private fun HomeContent(
         val gone = state.loaded && state.list.spaces.any { it.spaceId == of.spaceId } && state.list.botRow(of.botId) == null
         if (open || gone) recorder.show(meeting)
     }
-    ClosesMeetingPage(recorder, openChat?.key, destination, teamChat, archivedOpen, pages?.request, botComputers.beside?.id) { page ->
-        destination == Destination.CHATS && teamChat == null && archivedOpen == null && pages?.request == null && botComputers.beside == null &&
+    ClosesMeetingPage(recorder, openChat?.key, destination, teamChat, needsYouOpen, archivedOpen, pages?.request, botComputers.beside?.id) { page ->
+        destination == Destination.CHATS && teamChat == null && !needsYouOpen && archivedOpen == null && pages?.request == null && botComputers.beside == null &&
             openChat.let { it == null || it.kind == ChatRow.Kind.BOT && it.id == page.chat.botId }
     }
     LaunchedEffect(settingsState.openPage, destination) { recorder?.closeInSettings() }
@@ -1205,11 +1223,50 @@ private fun HomeContent(
     val teamChats = remember(session, artifactsSpace, ServerRoute.TEAM_CHAT_SETTINGS in routes) {
         if (ServerRoute.TEAM_CHAT_SETTINGS in routes) TeamChatsStore(TeamChatsApi(session.appTransport { artifactsSpace })) else null
     }
-    val askInTeamChats = ServerRoute.TEAM_CHAT_ASKS in routes && Nadi2Theme.isDesktop
-    val questions = if (askInTeamChats) viewModel(key = "team-chat-questions") { TeamChatQuestions({ space -> session.appTransport { space } }, store.routineChanges) } else null
-    val listFeatures = listOfNotNull(questions?.let { asked ->
-        ListFeature("team-chat-questions") { spaceId -> WaitingTeamChatsSection(asked, if (spaceId != null) listOf(spaceId) else spaceIds.filterNotNull(), teamChat) { teamChat = it } }
-    }) + features.list + listOfNotNull(pins?.let { kept -> ListFeature("pinned-pages") { spaceId -> if (spaceId != null) PinnedPagesSection(kept, spaceId) { openPinned(it, spaceId) } } })
+    val questions = if (ServerRoute.TEAM_CHAT_ASKS in routes) viewModel(key = "team-chat-questions") { TeamChatQuestions({ space -> session.appTransport { space } }, store.routineChanges) } else null
+    val waitingCount = needsYouState.count(space?.spaceId) ?: 0
+    // Of the shown Space only: "All" has the rows and the dot.
+    val needsYouButton: (@Composable () -> Unit)? = if (waitingCount == 0 || allChats && state.list.origins.isNotEmpty()) null else ({
+        NeedsYouButton(waitingCount, isOpen = needsYouOpen && wide) {
+            recorder?.close()
+            closeArchived()
+            teamChat = null
+            // Pressed again on a computer, it brings back the chat that was open.
+            needsYouOpen = !(needsYouOpen && wide)
+        }
+    })
+    val needsYouPane: @Composable () -> Unit = {
+        val shown = space?.spaceId
+        val rowOf = { card: WaitingCard -> card.groupId?.let { state.list.row(ChatRow.Kind.GROUP, it) } ?: state.list.row(ChatRow.Kind.BOT, card.botId) }
+        if (needsYou != null && shown != null) NeedsYouPane(
+            needsYou, shown, rowOf,
+            onOpen = { card ->
+                val row = rowOf(card)
+                val teamChatId = card.teamChatId
+                if (teamChatId != null) {
+                    if (questions != null) {
+                        teamChat = questions.waiting.value.firstOrNull { it.chat.id == teamChatId } ?: WaitingTeamChat(TeamChat(teamChatId, card.botId), card.spaceId, 1)
+                        if (wide) needsYouOpen = false
+                    }
+                } else if (row != null) {
+                    jumpToMessage = row.key to ChatJump(card.id, toCard = true, card.sideChatId)
+                    openRow(row)
+                    // On a phone Back leads to this page again.
+                    if (!wide) needsYouOpen = true
+                }
+            },
+            onOpenPlace = openCardPlace,
+            canWriteRules = ServerRoute.RULE_FROM_CARD in routes,
+        )
+    }
+    val listFeatures = listOfNotNull(questions?.takeIf { desktop }?.let { asked ->
+        ListFeature("team-chat-questions") { spaceId ->
+            WaitingTeamChatsSection(asked, if (spaceId != null) listOf(spaceId) else spaceIds.filterNotNull(), teamChat) {
+                needsYouOpen = false
+                teamChat = it
+            }
+        }
+    }) + features.list + listOfNotNull(needsYouButton?.takeIf { desktop && wide }?.let { button -> ListFeature("needs-you") { button() } }) + listOfNotNull(pins?.let { kept -> ListFeature("pinned-pages") { spaceId -> if (spaceId != null) PinnedPagesSection(kept, spaceId) { openPinned(it, spaceId) } } })
     // A page someone shared, opened from Artifacts on a phone, where nothing stands beside its list.
     val sharedPage = pages?.desk?.takeIf { !wide && it.reviews }?.shared?.host?.takeIf { it.request != null }
     val linkedPageAlone = !wide && pageToOpen?.chat == null && pageToOpen != null && pages?.request == pageToOpen?.page
@@ -1609,11 +1666,13 @@ private fun HomeContent(
                     if (destination == Destination.CHATS) {
                         if (readingArchived != null) ChatTitle(readingArchived.toChatRow().header(), 24.dp, null)
                         else if (teamChat != null) Text(teamChat!!.chat.title(), Modifier.padding(horizontal = Nadi2Spacing.sm), color = colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        else if (needsYouOpen && needsYou != null) NeedsYouTitle(space?.title.orEmpty())
                         else if (open != null) ChatTitle(open.header(), 24.dp, toggleProfile) else if (chatPaneHeader != null) ChatTitle(chatPaneHeader, 24.dp, null)
                     }
                 }
                 Row(Modifier.weight(1f).fillMaxWidth().padding(end = gap, bottom = gap)) {
                     if (besideFull) Spacer(Modifier.width(gap)) else AppRail(
+                        needsYou = anySpaceNeedsYou,
                         selected = destination,
                         account = account,
                         onSelect = {
@@ -1718,6 +1777,7 @@ private fun HomeContent(
                                         onCleared = onCleared,
                                         onDelete = { deleting = it },
                                         features = listFeatures,
+                                        needsYou = needsYouState,
                                         banner = banner,
                                         bottom = firstSteps,
                                     )
@@ -1743,6 +1803,7 @@ private fun HomeContent(
                                         },
                                     ) } }
                                     questions != null && teamChat != null -> TeamChatQuestionsPane(questions, teamChat!!)
+                                    needsYouOpen && needsYou != null -> needsYouPane()
                                     open != null -> chat(open, true)
                                     chatPane != null -> chatPane()
                                     else -> ChatPane(
@@ -1833,12 +1894,15 @@ private fun HomeContent(
                             onCleared = onCleared,
                             onDelete = { deleting = it },
                             features = listFeatures,
+                            lead = needsYouButton,
+                            needsYou = needsYouState,
                             banner = banner,
                             bottom = firstSteps,
                         )
                     },
                 )
                 if (showArchived) add(page("archived") { ArchivedPane(archived, wide = false, onBack = closeArchived, onRestored = onRestored, spaceId = space?.spaceId) })
+                if (needsYouOpen && needsYou != null) add(page("needs you") { NeedsYouPage(space?.title.orEmpty(), onBack = { needsYouOpen = false }, needsYouPane) })
                 // A chat reaches the end of the screen, behind its message box, and keeps clear of the keyboard by itself.
                 if (open != null) add(PhonePage(open.key) { Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) { chat(open, false) } })
                 if (recorder?.page != null) add(page("meeting") { meetingPage(false) })
@@ -1882,6 +1946,7 @@ private fun HomeContent(
                         teamChat != null -> teamChat = null
                         recorder?.back() == true -> Unit
                         openChat != null -> openChat = null
+                        needsYouOpen -> needsYouOpen = false
                         else -> closeArchived()
                     }
                 },

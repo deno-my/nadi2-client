@@ -58,6 +58,7 @@ import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.SearchField
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.needsyou.needsYou
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.account_status_needs_sign_in
 import com.nadi2.client.ui.resources.account_status_not_working
@@ -361,7 +362,7 @@ private fun PhoneConnected(model: AppsViewModel, state: AppsState, bots: List<Ch
             itemsIndexed(apps, key = { _, app -> "c ${app.entry.key}" }) { index, app ->
                 val entry = app.entry
                 GroupedRow(index, apps.lastIndex) {
-                    AppRow(entry.name, entry.line, entry.logo, entry.appId, entry.mark, lineColor = if (app.needs) colors.warning else null, tag = entry.tag, onClick = entry.open)
+                    AppRow(entry.name, entry.line, entry.logo, entry.appId, entry.mark, lineColor = if (app.needs) colors.needsYou else null, tag = entry.tag, onClick = entry.open)
                 }
             }
         }

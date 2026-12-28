@@ -49,6 +49,7 @@ import com.nadi2.client.data.thread.LiveHelper
 import com.nadi2.client.data.thread.isPeerReceipt
 import com.nadi2.client.data.thread.namedBots
 import com.nadi2.client.data.thread.speech
+import com.nadi2.client.data.thread.waitsForPerson
 import com.nadi2.client.ui.apps.LocalChatBot
 import com.nadi2.client.ui.cards.ChannelMessageRow
 import com.nadi2.client.ui.cards.PointedAtCard
@@ -64,6 +65,7 @@ import com.nadi2.client.ui.components.BotBubble
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.LocalBubbleRing
+import com.nadi2.client.ui.components.LocalCardRing
 import com.nadi2.client.ui.components.LocalMessageActions
 import com.nadi2.client.ui.components.LocalMessageHover
 import com.nadi2.client.ui.components.LocalOnQuote
@@ -79,6 +81,7 @@ import com.nadi2.client.ui.pages.LocalOpenPage
 import com.nadi2.client.ui.pages.LocalPagePreviews
 import com.nadi2.client.ui.pages.PagePreviewCard
 import com.nadi2.client.ui.quotes.LocalQuotePart
+import com.nadi2.client.ui.needsyou.needsYou
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_bot_fallback_name
 import com.nadi2.client.ui.resources.chat_delete
@@ -142,6 +145,9 @@ internal fun BotSteps(steps: List<ToolStep>, durationMillis: Long?, running: Boo
 /** The server has it and it is somebody's words, so the next message can answer it. */
 internal val ChatMessage.takesReply: Boolean get() = delivery == Delivery.SENT && role != MessageRole.SYSTEM && !isPeerReceipt && !LiveHelper.isLive(id)
 
+/** Why a message was jumped to, which is the ring it wears for a moment. */
+internal enum class JumpRing { JUMP, NEEDS_YOU }
+
 /** One message on its side, with its attachments. */
 @Composable
 internal fun MessageRow(
@@ -158,8 +164,8 @@ internal fun MessageRow(
     /** Pins or unpins a message; null where the chat takes no pins. */
     onPin: ((ChatMessage) -> Unit)? = null,
     pinned: Boolean = false,
-    /** Jumped to from the pinned list just now. */
-    ringed: Boolean = false,
+    /** Jumped to just now, from the pinned list or from the notice of what needs the person. */
+    ringed: JumpRing? = null,
     /** The side chats started at this message. */
     sideChats: List<SideChat> = emptyList(),
     onOpenSideChat: (String) -> Unit = {},
@@ -190,8 +196,10 @@ internal fun MessageRow(
         MessageActions(react, item.reactions.filter { it.mine }.mapTo(HashSet()) { it.emoji }, pin, pinned, read, reading, delete, select, more, ofPictures)
     }
     val hover = remember { MutableInteractionSource() }.takeIf { images.isNotEmpty() }
+    val toCard = ringed == JumpRing.NEEDS_YOU && message.parts.any { it.waitsForPerson }
+    val ring = if (ringed == null || toCard) null else if (ringed == JumpRing.NEEDS_YOU) Nadi2Theme.colors.needsYou else Nadi2Theme.colors.ring
     val pull = if (item.tight) Nadi2Theme.dimens.messageGap - 2.dp else 0.dp
-    CompositionLocalProvider(LocalOnQuote provides quote, LocalMessageActions provides actions, LocalPictureActions provides pictureActions, LocalBubbleRing provides ringed, LocalMessageHover provides hover) {
+    CompositionLocalProvider(LocalOnQuote provides quote, LocalMessageActions provides actions, LocalPictureActions provides pictureActions, LocalBubbleRing provides ring, LocalCardRing provides toCard, LocalMessageHover provides hover) {
         Column(Modifier.fillMaxWidth().pulledUp(pull)) {
             val peer = item.peer
             if (peer != null) {

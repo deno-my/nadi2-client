@@ -169,11 +169,14 @@ internal fun UnapprovedRoutineNote(ask: UnapprovedRoutine) {
     }
 }
 
+@Composable
+private fun openCardPlace(): ((botId: String, CardPlace) -> Unit)? = LocalCardTools.current?.onOpenPlace ?: LocalChatCards.current?.onOpenPlace
+
 /** Opens the routine a card is about, where saving it approves it. */
 @Composable
 internal fun ReviewRoutineButton(ask: MessagePart.Ask, enabled: Boolean) {
     val routine = ask.unapprovedRoutine?.routines?.firstOrNull()?.first ?: return
-    val open = LocalChatCards.current?.onOpenPlace ?: return
+    val open = openCardPlace() ?: return
     val botId = LocalChatBot.current ?: return
     CardButton(stringResource(Res.string.card_review_routines), ButtonVariant.OUTLINE, enabled) { open(botId, CardPlace.Routine(routine)) }
 }
@@ -181,7 +184,7 @@ internal fun ReviewRoutineButton(ask: MessagePart.Ask, enabled: Boolean) {
 /** The answers that reach further than this card, and where the rules are, behind a button beside the title. */
 @Composable
 internal fun ApprovalMenu(ask: MessagePart.Ask, enabled: Boolean, onAnswer: (String) -> Unit) {
-    val open = LocalChatCards.current?.onOpenPlace
+    val open = openCardPlace()
     val botId = LocalChatBot.current
     val settings = if (open != null && botId != null) ({ open(botId, CardPlace.Approvals) }) else null
     if (!ask.anySite && settings == null) return

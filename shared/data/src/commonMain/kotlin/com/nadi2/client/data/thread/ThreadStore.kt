@@ -233,6 +233,7 @@ data class ThreadState(
         val run = runs.firstOrNull { it.runId == message.runId } ?: return CardAccess.CLOSED
         return when {
             run.userId != null && userId != null && run.userId != userId -> CardAccess.SOMEONE_ELSE
+            card.isHeld -> CardAccess.HELD
             run.waiting == (card !is MessagePart.ToolQuestion) -> CardAccess.OPEN
             else -> CardAccess.BUSY
         }
@@ -739,7 +740,7 @@ class ThreadStore(
             "thread.message.updated" -> {
                 val id = payload.string("messageId") ?: return
                 val blocks = ChatMessage.blocksOf(payload)
-                val parts = blocks.mapNotNull(ChatMessage::partOf)
+                val parts = ChatMessage.partsOf(blocks)
                 val facts = BlockFacts.of(blocks)
                 mutableState.update { s ->
                     s.copy(messages = s.messages.map { if (it.id == id) it.copy(parts = parts, blocks = facts) else it })

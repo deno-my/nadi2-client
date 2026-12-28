@@ -480,6 +480,9 @@ enum class CardAccess {
     /** Its reply is still getting ready to wait, or is going on after an answer. */
     BUSY,
 
+    /** The card before it in the message is answered first. */
+    HELD,
+
     /** It waits for another person, whose request it was. */
     SOMEONE_ELSE,
 
@@ -494,9 +497,13 @@ enum class CardAccess {
 val MessagePart.Ask.isSettled: Boolean
     get() = answered && approval && draft == null && routine.isEmpty() && receipt == null && !instructionUpdate
 
-/** A card without an answer, on which a reply waits. */
+/** An answer to its message goes to a card before it. */
+val MessagePart.isHeld: Boolean
+    get() = this is MessagePart.Ask && held || this is MessagePart.Secret && held
+
+/** A card without an answer, on which a reply waits. Of several asks in a message only the first does. */
 val MessagePart.waitsForPerson: Boolean
-    get() = this is MessagePart.Ask && !answered || this is MessagePart.Secret && !answered ||
+    get() = this is MessagePart.Ask && !answered && !held || this is MessagePart.Secret && !answered && !held ||
         this is MessagePart.ToolQuestion && status == ToolQuestionStatus.PENDING || this is MessagePart.Computer && request == ComputerRequest.WAITING
 
 /** It ended in a yes: not denied, cancelled or expired. */

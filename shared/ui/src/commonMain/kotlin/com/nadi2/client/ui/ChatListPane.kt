@@ -74,6 +74,7 @@ import com.nadi2.client.data.chats.SearchTarget
 import com.nadi2.client.data.chats.SpaceOrganization
 import com.nadi2.client.data.chats.foundIn
 import com.nadi2.client.data.thread.ChatMember
+import com.nadi2.client.data.needsyou.NeedsYouState
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.ui.components.AvatarMember
 import com.nadi2.client.ui.components.BotAvatar
@@ -279,6 +280,10 @@ fun ChatListPane(
     bottom: @Composable () -> Unit = {},
     /** Under the pinned chats. */
     features: List<ListFeature> = emptyList(),
+    /** First in the list, over the pinned chats; null while there is nothing. */
+    lead: (@Composable () -> Unit)? = null,
+    /** Which chats have a card that waits for the person. */
+    needsYou: NeedsYouState = NeedsYouState(),
 ) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
@@ -388,6 +393,8 @@ fun ChatListPane(
             modifier = modifier,
             selected = wide && selected == row.key,
             working = row.working,
+            // In a search the row shows what was found.
+            needsYou = !searching && needsYou.needsYou(row),
             menuOpen = wide && menus.request?.key == row.key,
             compact = compact,
             origin = if (all && !searching) origins[row.spaceId] else null,
@@ -568,13 +575,14 @@ fun ChatListPane(
             }
             if (spinning) item { Spinner() }
             if (nothingLoaded && !wide) item { ServerUnreachable(state.trying, retry, Modifier.fillParentMaxSize()) }
+            if (lead != null) item(key = "lead", contentType = "lead") { lead() }
             if (layout.pinned.isNotEmpty()) {
                 item(key = "pinned", contentType = "pinned") {
                     PinnedChats(
                         layout.pinned,
                         selected = if (wide) selected else null,
                         onOpenChat = onOpenChat,
-                        modifier = Modifier.padding(top = if (wide) Nadi2Spacing.xs else Nadi2Spacing.md, bottom = Nadi2Spacing.xs),
+                        modifier = Modifier.padding(top = if (wide || lead != null) Nadi2Spacing.xs else Nadi2Spacing.md, bottom = Nadi2Spacing.xs),
                         itemModifier = menuModifier,
                         menuOpen = if (wide) menus.request?.key as? ChatKey else null,
                     )
@@ -626,9 +634,9 @@ fun ChatListPane(
         DraggedRow(drag) { key -> if (key == ChatGroup.UNASSIGNED) unassigned else layout.groups.firstOrNull { it.key == key }?.title }
         if (!wide) {
             // The unread chats scrolled out of view above and below, each pill taking you to the nearest.
-            val lead = listOf(state.error != null, spinning, nothingLoaded && !wide).count { it }
-            val unreadItems = remember(lead, layout, collapsed.toSet(), features.size) {
-                unreadListItems(lead, layout.pinned, layout.groups.map { ListGroupSpan(it.rows, it.title != null && it.key in collapsed) }, features.size)
+            val before = listOf(state.error != null, spinning, nothingLoaded && !wide, lead != null).count { it }
+            val unreadItems = remember(before, layout, collapsed.toSet(), features.size) {
+                unreadListItems(before, layout.pinned, layout.groups.map { ListGroupSpan(it.rows, it.title != null && it.key in collapsed) }, features.size)
             }
             val cover = with(LocalDensity.current) { PhoneBarHeight.roundToPx() }
             val offscreen by remember(listState, unreadItems, cover) { derivedStateOf { offscreenUnreads(unreadItems, listState.layoutInfo, cover) } }

@@ -26,7 +26,7 @@
     <string name="team_chats_remove_title">Remove %1$s?</string>
     <string name="team_chats_remove_text">This deletes the conversation and its chat history from Nadi Bot and can't be undone. Nothing changes in %1$s.</string>
     <string name="team_chats_remove_failed">Could not remove</string>
-    <string name="team_asks_section">Waiting for you</string>
+    <string name="team_asks_section">Team chats that need you</string>
     <string name="team_asks_empty">Nothing is waiting on you here.</string>
     <string name="team_asks_gone">This conversation isn't available.</string>
     <string name="team_asks_failed">Could not load the questions.</string>

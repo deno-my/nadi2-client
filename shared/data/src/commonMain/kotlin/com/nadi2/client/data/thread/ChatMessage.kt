@@ -74,6 +74,8 @@ sealed interface MessagePart {
         /** The site "Always allow" covers, when it covers one. */
         val site: String? = null,
         val answered: Boolean = false,
+        /** Another ask of its message comes first: an answer now would go to that one. */
+        val held: Boolean = false,
         val answer: String? = null,
         /** The answer is a message of its own in the chat. */
         val answeredByMessage: Boolean = false,
@@ -128,6 +130,8 @@ sealed interface MessagePart {
         /** The site stays signed in for everyone in the bot's space. */
         val sharedBrowser: Boolean = false,
         val answered: Boolean = false,
+        /** Another ask of its message comes first: an answer now would go to that one. */
+        val held: Boolean = false,
         val dismissed: Boolean = false,
         /** False when a login was used once instead of saved. */
         val remembered: Boolean = true,
@@ -363,7 +367,7 @@ data class ChatMessage(
             id = id,
             seq = seq,
             role = MessageRole.of(role),
-            parts = blocks.mapNotNull(::partOf).withoutComments(quotes),
+            parts = partsOf(blocks).withoutComments(quotes),
             createdAt = createdAt?.let { runCatching { Instant.parse(it) }.getOrNull() },
             botId = botId,
             authorName = authorName,
@@ -396,6 +400,24 @@ data class ChatMessage(
             if (page || !text.isNullOrBlank() || kind != "image" || artifactId.isNullOrEmpty()) null else MessagePart.Image(artifactId, name.orEmpty(), mimeType.orEmpty())
 
         /** One block as a part, or null for kinds the chat does not show (live progress, internals). */
+        /**
+         * A message's blocks as parts. The server gives an answer to the first ask that is open, also
+         * when this version cannot draw that one, so the asks after it are held until it is answered.
+         */
+        fun partsOf(blocks: List<JsonElement>): List<MessagePart> {
+            var asked = false
+            return blocks.mapNotNull { block ->
+                val held = asked
+                val o = block as? JsonObject
+                if ((o?.get("kind") as? JsonPrimitive)?.contentOrNull == "ask" && (o["status"] as? JsonPrimitive)?.contentOrNull != "answered") asked = true
+                when (val part = partOf(block)) {
+                    is MessagePart.Ask if held && !part.answered -> part.copy(held = true)
+                    is MessagePart.Secret if held && !part.answered -> part.copy(held = true)
+                    else -> part
+                }
+            }
+        }
+
         fun partOf(block: JsonElement): MessagePart? {
             val o = block as? JsonObject ?: return null
             fun str(key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
