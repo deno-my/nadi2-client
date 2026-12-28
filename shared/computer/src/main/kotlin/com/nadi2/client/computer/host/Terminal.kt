@@ -118,7 +118,7 @@ internal class Terminal(
 
     private fun stopWhere(which: (Owned) -> Boolean) = synchronized(owned) {
         val gone = owned.filter(which)
-        gone.forEach { it.command.kill() }
+        OwnedCommand.killAll(gone.map { it.command })
         owned -= gone.toSet()
     }
 
