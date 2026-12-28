@@ -207,6 +207,35 @@ class NeedsYouUiTest {
     }
 
     @Test
+    fun aCloseTheServerRefusesInTheChatSaysSoAndTheQuestionCanStillBeAnswered() {
+        for ((words, block) in questions) for (form in Nadi2FormFactor.entries) {
+            val card = Card("c1", 1, block)
+            val server = home().apply { chat(card, after = 0); list(card); answer("/thread/answer", """{"code":"CONFLICT","status":409,"message":"Conflict"}""", 409) }
+            server.open(form, chat = "a", shown = words) {
+                until("the X of $words") { closes().size == 1 }
+                press("Dismiss")
+                waitFor("This can no longer be answered.")
+                until("it can be pressed again") { closes().size == 1 }
+                waitForIdle()
+                assertTrue(shows(words))
+                assertFalse(shows("Sending") || shows("Dismissed"))
+
+                server.answer("/thread/answer", """{"ok":true}""")
+                if (words == "Which hotel first?") {
+                    onNodeWithText("Seven").performClick()
+                    until("the answer was sent") { server.sentTo("/thread/answer").size == 2 }
+                    assertTrue(""""answer":"y"""" in server.sentTo("/thread/answer").last())
+                } else {
+                    press("Dismiss")
+                    until("the close was sent again") { server.sentTo("/thread/answer").size == 2 }
+                    assertTrue(""""dismiss":true""" in server.sentTo("/thread/answer").last())
+                }
+                waitGone("This can no longer be answered.")
+            }
+        }
+    }
+
+    @Test
     fun noOtherCardHasTheX() {
         val permission = email.dropLast(1)
         val others = listOf(
