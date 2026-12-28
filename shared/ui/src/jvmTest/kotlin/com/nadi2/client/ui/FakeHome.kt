@@ -34,6 +34,7 @@ import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.writeStringUtf8
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -65,6 +66,10 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
     @Volatile
     var up = true
 
+    /** Holds back what the server says it can do, until this is completed. */
+    @Volatile
+    var routesHeld: CompletableDeferred<Unit>? = null
+
     lateinit var session: SessionManager
         private set
 
@@ -91,10 +96,10 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         if (request.method.value == "POST") posted += path to body
         val answer = request.headers["x-nadi2-space-id"]?.let { answers["$it:$path"] } ?: answers[path]
         when {
-            path == "/openapi.json" -> respond(
+            path == "/openapi.json" -> routesHeld?.await().let { respond(
                 (ServerRoute.entries - without).groupBy({ it.path }, { it.method.lowercase() }).entries.joinToString(",", """{"openapi":"3.1.0","paths":{""", "}}") { (route, methods) -> methods.joinToString(",", "\"$route\":{", "}") { "\"$it\":${described(route, it)}" } },
                 HttpStatusCode.OK, json,
-            )
+            ) }
             "/files/" in path -> respond(files[path.substringAfterLast('/')] ?: ByteArray(0), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
             answer != null -> answer(body).let { (status, said) -> respond(said, HttpStatusCode.fromValue(status), json) }
             path == "/notifications/events" -> respond(ByteChannel().also { news = it }, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))

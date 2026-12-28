@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -179,7 +180,7 @@ internal fun OpenChat(
             }
         }
         AppInSight(store::left, store::returned, store::reconnect)
-        val pins = remember { if (ServerRoute.PINS in routes) PinsStore(session.appApi { row.spaceId }, row.target) else null }
+        val pins = remember(ServerRoute.PINS in routes) { if (ServerRoute.PINS in routes) PinsStore(session.appApi { row.spaceId }, row.target) else null }
         DisposableEffect(pins) {
             onPins(pins)
             onDispose { onPins(null) }
@@ -196,7 +197,7 @@ internal fun OpenChat(
         )
         val pages = LocalPageHost.current
         DisposableEffect(pages) { onDispose { pages?.chatLeft(row.key) } }
-        val sideChats = remember {
+        val sideChats = remember(ServerRoute.SIDE_CHATS in routes) {
             row.target.botId?.takeIf { ServerRoute.SIDE_CHATS in routes && readOnlyBanner == null }
                 ?.let { SideChatHost(SideChatsStore(ChatApi(session.appTransport { row.spaceId }), it)) }
         }
@@ -222,6 +223,7 @@ internal fun OpenChat(
             if (readOnlyBanner != null) null
             else ChatCards(ChatApi(session.appTransport { row.spaceId }), store, scope, routes, appCards?.model, { botId, routine -> latestAddRoutine(botId, routine) }, openWeb, { botId, place -> latestOpenPlace(botId, place) }, AppApiApprovals(session.appTransport { row.spaceId }))
         }
+        SideEffect { cards?.routes = routes }
         val readAloud = rememberReadAloud(session, routes, scope, row, sideThreadId = null)
         val dictation = if (readOnlyBanner != null) null else rememberDictation(session, routes, scope, row)
         val botId = row.target.botId
@@ -426,6 +428,7 @@ private fun SideChatPane(
         // No rules from cards: the server looks for the card in the bot's main chat only.
         ChatCards(ChatApi(session.appTransport(open.id) { row.spaceId }), store, scope, routes, appCards?.model, onAddRoutine, appCards?.let { { botId: String -> it.openWeb(botId) } }, onOpenPlace)
     }
+    SideEffect { cards.routes = routes }
     DisposableEffect(store) {
         store.start()
         onDispose { stores.leave(store) }

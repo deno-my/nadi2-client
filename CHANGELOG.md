@@ -278,6 +278,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A chat that opens before the app has heard what the server can do gets its cards, pinned messages and side chats as soon as it has. The card of a bot that needs you at its computer said "Open Nadi Bot on the web to use this" in place of "Take control", until the chat was opened again.
 - On an iPhone, a picture whose name has no ending, such as ".png", is saved to Photos from the photo viewer. It was refused. Sharing and opening it use the name with its ending too.
 - On a phone, the "..." menu of an invitation, a shared model or a person in a Space shows over Settings. It opened behind the sheet, where it could not be seen or pressed.
 - On a computer, a message with a very long row of dashes or other marks, or a very long text in brackets, shows. It could close the app each time its chat was opened.

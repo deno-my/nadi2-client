@@ -70,7 +70,7 @@ class ChatCards(
     private val api: ChatApi,
     private val store: ThreadStore,
     private val scope: CoroutineScope,
-    private val routes: Set<ServerRoute>,
+    routes: Set<ServerRoute>,
     /** App Connect, which signs in to a server. */
     private val apps: AppsViewModel? = null,
     /** Opens a new routine of the bot; null where there are no routines. */
@@ -81,8 +81,13 @@ class ChatCards(
     /** Writes rules from permissions; null where the server cannot in this chat. */
     approvals: ApprovalsApi? = null,
 ) {
+    /** The routes the server has. A chat can open before they are known; its cards and their state stay as they come. */
+    internal var routes: Set<ServerRoute> by mutableStateOf(routes)
+
+    private val cardRules = approvals?.let { CardRules(it, store, scope) }
+
     /** "Always allow..." on the chat's permissions; null where it is not offered. */
-    val rules: CardRules? = approvals?.takeIf { ServerRoute.RULE_FROM_CARD in routes }?.let { CardRules(it, store, scope) }
+    val rules: CardRules? get() = cardRules?.takeIf { ServerRoute.RULE_FROM_CARD in routes }
 
     private val works = HashMap<String, CardWork>()
     private val skills = HashMap<String, SkillForm>()

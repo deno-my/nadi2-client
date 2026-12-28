@@ -74,7 +74,7 @@ class CardRulesUiTest {
 
     private fun saved(more: String) = HttpStatusCode.OK to """{"ok":true,"rule":{"id":"k1","sentence":"x"$more}}"""
 
-    private fun ComposeUiTest.show(desktop: Boolean = true, routes: Set<ServerRoute> = ServerRoute.entries.toSet(), width: Int = if (desktop) 900 else 390) {
+    private fun ComposeUiTest.show(desktop: Boolean = true, routes: Set<ServerRoute> = ServerRoute.entries.toSet(), width: Int = if (desktop) 900 else 390): ChatCards {
         val store = chat.store(scope).also { it.start() }
         val cards = ChatCards(chat.chatApi(), store, scope, routes, approvals = AppApiApprovals(chat.transport))
         setContent {
@@ -85,6 +85,7 @@ class CardRulesUiTest {
             }
         }
         waitUntilExactlyOneExists(hasText("Allow once"), 5_000)
+        return cards
     }
 
     private fun ComposeUiTest.openEditor() {
@@ -221,6 +222,19 @@ class CardRulesUiTest {
         assertEquals(null, rules.open, "an answered card takes no rule")
         rules.start("m2", asked[1])
         waitUntil(timeoutMillis = 5_000) { rules.open?.messageId == "m2" }
+    }
+
+    @Test
+    fun aServerThatSaysLateThatItCanGetsTheButtonAndTheEditorStays() = runComposeUiTest {
+        val cards = show(routes = emptySet())
+        onNodeWithText(BUTTON).assertDoesNotExist()
+        cards.routes = setOf(ServerRoute.RULE_FROM_CARD)
+        waitUntilExactlyOneExists(hasText(BUTTON), 5_000)
+        openEditor()
+        field.performTextReplacement("Mine")
+        cards.routes = ServerRoute.entries.toSet()
+        waitForIdle()
+        field.assertTextContains("Mine")
     }
 
     @Test
