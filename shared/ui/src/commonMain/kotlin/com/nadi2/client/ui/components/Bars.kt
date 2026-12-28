@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +33,8 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 class WindowChrome(
     /** Space to keep clear at the top left for the window's own buttons (the traffic lights). */
     val titleBarInset: Dp = 0.dp,
+    /** Space to keep clear across the top for the system's clock and battery, and a small iPad window's buttons. */
+    val topInsets: @Composable () -> WindowInsets = { WindowInsets.statusBars },
     /** Wraps a bar so the window can be dragged by it. */
     val dragArea: @Composable (modifier: Modifier, content: @Composable () -> Unit) -> Unit = { modifier, content ->
         Box(modifier) { content() }

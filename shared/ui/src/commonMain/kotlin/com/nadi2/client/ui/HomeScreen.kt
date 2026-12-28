@@ -183,6 +183,7 @@ import com.nadi2.client.ui.components.ListOffline
 import com.nadi2.client.ui.components.LocalListOffline
 import com.nadi2.client.ui.components.LocalMenuHost
 import com.nadi2.client.ui.components.LocalTextSelecting
+import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.MenuHost
 import com.nadi2.client.ui.components.MenuLayer
 import com.nadi2.client.ui.components.Nadi2IconButton
@@ -1659,7 +1660,8 @@ private fun HomeContent(
             if (boardItem != null) lastBoardItem = boardItem
             val boardItemShown by animateFloatAsState(if (boardItem != null) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "board item")
             val toggleProfile: (() -> Unit)? = if (readingArchived != null) null else open?.takeIf { it.kind == ChatRow.Kind.BOT }?.let { row -> { profileBot = if (profileBot == row.id) null else row.id } }
-            Column(Modifier.fillMaxSize().background(colors.rail)) {
+            // An iPad's clock and battery have the row over the strip. On a computer there is none.
+            Column(Modifier.fillMaxSize().background(colors.rail).windowInsetsPadding(LocalWindowChrome.current.topInsets())) {
                 WindowStrip(
                     // The chat's name starts over the right pane, and follows the divider as it is dragged.
                     titleStart = RailWidth + rightPaneStart + Nadi2Spacing.md,

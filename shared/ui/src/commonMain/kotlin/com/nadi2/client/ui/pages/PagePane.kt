@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -137,7 +138,9 @@ internal fun PagePanel(host: PageHost, onNotice: (String) -> Unit, modifier: Mod
             if (closes) PageButton(Nadi2Icons.X, stringResource(Res.string.page_close), onClick = host::close)
         }
     }
-    Column(modifier.fillMaxSize().background(colors.background).semantics { paneTitle = title }) {
+    // At full size nothing else keeps it clear of the clock.
+    val clear = if (host.fullSize) Modifier.windowInsetsPadding(chrome.topInsets()) else Modifier
+    Column(modifier.fillMaxSize().background(colors.background).then(clear).semantics { paneTitle = title }) {
         if (host.fullSize) chrome.dragArea(Modifier.fillMaxWidth()) { bar() } else bar()
         HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.paneDivider)
         PageContent(host, Modifier.weight(1f).fillMaxWidth())
