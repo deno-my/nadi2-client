@@ -169,6 +169,22 @@ class ChatListTest {
     }
 
     @Test
+    fun aCardThatMayWaitOrBeAnsweredIsPassedOn() = runTest {
+        val (store, events) = liveStore { spacesWith("idle") }
+        var heard = 0
+        backgroundScope.launch { store.cardChanges.collect { heard++ } }
+        store.start()
+        runCurrent()
+        assertEquals(0, heard, "the first connection is no change")
+        for (type in listOf("runs", "alert", "collections", "somethingNew")) {
+            events.writeStringUtf8("data: {\"type\":\"$type\"}\n\n")
+            runCurrent()
+        }
+        assertEquals(2, heard)
+        store.stop()
+    }
+
+    @Test
     fun storeLoadsAndReloadsOnAChangeSignal() = runTest {
         var spacesCalls = 0
         val sse = headersOf(HttpHeaders.ContentType, "text/event-stream")

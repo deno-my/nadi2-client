@@ -120,12 +120,33 @@ class CardsTest {
     }
 
     @Test
+    fun onlyCardsThatWaitForThePersonNeedThem() = runTest {
+        val (mine, store) = waiting("$question}")
+        assertEquals(emptyList(), store.state.value.needingYou)
+        store.load()
+        assertEquals(listOf("m1"), store.state.value.needingYou.map { it.id })
+        mine.json("/api/app/thread", thread(listOf(card("m1", """$question,"status":"answered","answer":"a"}""")), extra = runs("running")))
+        store.load()
+        assertEquals(emptyList(), store.state.value.needingYou, "answered on another device")
+
+        val (_, theirs) = waiting("$question}", user = "someone")
+        theirs.load()
+        assertEquals(emptyList(), theirs.state.value.needingYou, "it waits for someone else")
+        val (_, going) = waiting("$form\"pending\"}", status = "running")
+        going.load()
+        assertEquals(1, going.state.value.needingYou.size, "a form waits while the reply goes on")
+        val (_, over) = waiting("$question}", status = "running")
+        over.load()
+        assertEquals(emptyList(), over.state.value.needingYou)
+    }
+
+    @Test
     fun answeringSendsTheIdsAndShowsTheNextRead() = runTest {
         val (server, store) = waiting("$approval}")
         store.load()
         assertEquals(CardAccess.OPEN, store.card())
         assertFalse(store.state.value.working) // the composer can send while a card waits
-        assertTrue(store.state.value.waitingForApproval)
+        assertTrue(store.state.value.needingYou.isNotEmpty())
 
         server.json("/api/app/thread", thread(listOf(card("m1", """$approval,"status":"answered","answer":"allow"}""")), extra = runs("queued")))
         store.answer("m1", "allow")

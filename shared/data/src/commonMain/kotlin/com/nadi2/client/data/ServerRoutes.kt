@@ -98,6 +98,9 @@ enum class ServerRoute(
     /** A server with it also pins a page over the chats and takes it off. */
     SIDEBAR_PINS("GET", "/sidebar-pins"),
 
+    /** Every card in a Space that waits for the person. */
+    WAITING_CARDS("GET", "/waiting-cards"),
+
     /** What a team chat's run waits on. A server with it also takes the answer. */
     TEAM_CHAT_ASKS("GET", "/channels/conversations/{conversationId}/asks"),
 

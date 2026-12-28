@@ -29,6 +29,11 @@ class SecretsTest {
         val run = ""","activeRuns":[{"id":"r1","userId":"u1","botId":"b1","threadId":"t1","taskId":"k","status":"waiting_input","trigger":"user","createdAt":"2026-12-09T10:00:00.000Z"}]"""
         server.json("/api/app/thread", thread(listOf(message), extra = run))
         server.json("/api/app/thread/answer", """{"ok":true}""")
+        server.json(
+            "/api/app/me",
+            """{"ticketBoardEnabled":false,"userId":"u1","email":"a@example.test","name":"A","spaceId":"s","needsModel":false,""" +
+                """"canChooseHostComputer":false,"sandboxProvider":"x","avatarStyle":"organic","billingEnabled":false}""",
+        )
         return server to ThreadStore(server.api, ChatTarget(botId = "b1"), backgroundScope)
     }
 
@@ -95,7 +100,7 @@ class SecretsTest {
     fun aValueForCommandsKeepsItsLines() = runTest {
         val (server, store) = waiting("""{"kind":"ask","text":"Deploy key","input":"secret","purpose":"api_key","credential":{"name":"deploy-key","origin":"","auth":{"type":"command"}}}""")
         store.load()
-        assertTrue(store.state.value.waitingForApproval)
+        assertTrue(store.state.value.needingYou.isNotEmpty())
         assertTrue(store.answerSecret("m1", "$typed\nline 2\n"))
         assertEquals("""{"botId":"b1","runId":"r1","messageId":"m1","answer":"$typed\nline 2\n"}""", server.answer())
         assertFalse(typed in store.state.value.toString())
@@ -117,7 +122,7 @@ class SecretsTest {
     fun aKeyGoesOnlyToTheAnswerRoute() = runTest {
         val (server, store) = waiting("$key}")
         store.load()
-        assertTrue(store.state.value.waitingForApproval)
+        assertTrue(store.state.value.needingYou.isNotEmpty())
         assertTrue(store.answerSecret("m1", typed))
         assertEquals("""{"botId":"b1","runId":"r1","messageId":"m1","answer":"$typed"}""", server.answer())
         assertFalse(typed in store.state.value.toString())

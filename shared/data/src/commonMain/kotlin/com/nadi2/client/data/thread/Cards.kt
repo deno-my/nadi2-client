@@ -494,6 +494,11 @@ enum class CardAccess {
 val MessagePart.Ask.isSettled: Boolean
     get() = answered && approval && draft == null && routine.isEmpty() && receipt == null && !instructionUpdate
 
+/** A card without an answer, on which a reply waits. */
+val MessagePart.waitsForPerson: Boolean
+    get() = this is MessagePart.Ask && !answered || this is MessagePart.Secret && !answered ||
+        this is MessagePart.ToolQuestion && status == ToolQuestionStatus.PENDING || this is MessagePart.Computer && request == ComputerRequest.WAITING
+
 /** It ended in a yes: not denied, cancelled or expired. */
 val MessagePart.Ask.accepted: Boolean
     get() = !expired && answer != ANSWER_DENY && actions.firstOrNull { it.id == answer }?.outcome != "cancelled"

@@ -171,6 +171,11 @@ class ChatListStore(
     /** A board, an item or a pin was changed by a bot or on another device, or may have been while the connection was down. */
     val boardChanges: SharedFlow<Unit> = mutableBoardChanges.asSharedFlow()
 
+    private val mutableCardChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** A card may have begun or stopped to wait for the person, here or elsewhere, also while the connection was down. */
+    val cardChanges: SharedFlow<Unit> = mutableCardChanges.asSharedFlow()
+
     private val mutableDeviceRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** A bot asked something of a device of this account, such as its calendar. */
@@ -416,6 +421,7 @@ class ChatListStore(
             api.notificationUpdates(wake = wake).collect { update ->
                 if (update is LiveUpdate.Event && update.value.type in ROUTINE_CHANGES) mutableRoutineChanges.tryEmit(Unit)
                 if (update is LiveUpdate.Event && update.value.type in BOARD_CHANGES || update is LiveUpdate.Connected && connectedBefore) mutableBoardChanges.tryEmit(Unit)
+                if (update is LiveUpdate.Event && update.value.type in CARD_CHANGES || update is LiveUpdate.Connected && connectedBefore) mutableCardChanges.tryEmit(Unit)
                 if (update is LiveUpdate.Event && update.value.type == DEVICE_REQUEST) mutableDeviceRequests.tryEmit(Unit)
                 trying?.cancel()
                 when (update) {
@@ -493,6 +499,9 @@ class ChatListStore(
 
         /** Notification types after which the boards or their items may read differently. */
         val BOARD_CHANGES = setOf("collections", "pins")
+
+        /** Notification types after which other cards may wait for the person. */
+        val CARD_CHANGES = setOf("runs", "alert")
 
         /** The notification type of [deviceRequests]. */
         const val DEVICE_REQUEST = "nativeCalendar"

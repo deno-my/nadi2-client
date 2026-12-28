@@ -217,9 +217,11 @@ data class ThreadState(
     private fun waitsOnForm(message: ChatMessage): Boolean =
         answers[message.id]?.busy != true && message.parts.any { it is MessagePart.ToolQuestion && it.status == ToolQuestionStatus.PENDING }
 
-    /** A request for permission, or for a login, key or code, waits for this person. */
-    val waitingForApproval: Boolean
-        get() = messages.any { m -> m.parts.any { ((it is MessagePart.Ask && it.approval && !it.answered) || (it is MessagePart.Secret && !it.answered) || (it is MessagePart.Computer && it.request == ComputerRequest.WAITING)) && cardAccess(m, it) == CardAccess.OPEN } }
+    /** The loaded messages with a card that waits for this person, oldest first. One whose reader is not known yet is left out. */
+    val needingYou: List<ChatMessage>
+        get() = messages.filter { m ->
+            m.parts.any { it.waitsForPerson && cardAccess(m, it) == CardAccess.OPEN } && runs.none { it.runId == m.runId && it.userId != null && it.userId != userId }
+        }
 
     /**
      * Whether [card], a part of [message] without an answer yet, can take one. A question waits
@@ -1355,7 +1357,7 @@ class ThreadStore(
         val WAITING = setOf("waiting_input", "waiting_takeover")
 
         private val ChatMessage.hasOpenCard: Boolean
-            get() = parts.any { (it is MessagePart.Ask && !it.answered) || (it is MessagePart.Secret && !it.answered) || (it is MessagePart.ToolQuestion && it.status == ToolQuestionStatus.PENDING) || (it is MessagePart.Computer && it.request == ComputerRequest.WAITING) }
+            get() = parts.any { it.waitsForPerson }
 
         /** A card a tool posts while the reply is still written: the reply goes on under it. */
         private val ChatMessage.isMidTurnCard: Boolean get() = blocks.kinds.isNotEmpty() && blocks.kinds.all { it == "products" || it == "feedback_receipt" }
