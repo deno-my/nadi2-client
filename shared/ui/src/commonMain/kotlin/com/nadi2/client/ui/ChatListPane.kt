@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -25,7 +26,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -50,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -286,7 +288,7 @@ fun ChatListPane(
     bottom: @Composable () -> Unit = {},
     /** Under the pinned chats. */
     features: List<ListFeature> = emptyList(),
-    /** First in the list, over the pinned chats; null while there is nothing. */
+    /** Over the list, under the tabs, where it stays while the list scrolls; null while there is nothing. */
     lead: (@Composable () -> Unit)? = null,
     /** Which chats have a card that waits for the person. */
     needsYou: NeedsYouState = NeedsYouState(),
@@ -555,6 +557,7 @@ fun ChatListPane(
             return@Column
         }
 
+        UnderLead(lead, listState) {
         PullToRefreshBox(
             isRefreshing = state.refreshing,
             onRefresh = retry,
@@ -578,19 +581,12 @@ fun ChatListPane(
             )
         }
         val dragging = if (!sectioned) Modifier else Modifier.dragsIntoSections(drag, listState, dragItems) { row, group -> moveTo?.invoke(row, group.takeIf { it != ChatGroup.UNASSIGNED }) }
-        // The list holds on to its first item when one comes in over it. At its top it goes to the new one instead.
-        val led = remember { booleanArrayOf(lead != null) }
-        SideEffect {
-            if (lead != null && !led[0] && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
-            led[0] = lead != null
-        }
         LazyColumn(Modifier.fillMaxSize().then(dragging), listState, verticalArrangement = if (wide) FooterAtBottom(footer) else Arrangement.Top) {
             state.error?.let { error ->
                 item { RetryLine(error.userText(), retry) }
             }
             if (spinning) item { Spinner() }
             if (nothingLoaded && !wide) item { ServerUnreachable(state.trying, retry, Modifier.fillParentMaxSize()) }
-            if (lead != null) item(key = "lead", contentType = "lead") { lead() }
             if (layout.pinned.isNotEmpty()) {
                 item(key = "pinned", contentType = "pinned") {
                     PinnedChats(
@@ -650,7 +646,7 @@ fun ChatListPane(
         DraggedRow(drag) { key -> if (key == ChatGroup.UNASSIGNED) unassigned else layout.groups.firstOrNull { it.key == key }?.title }
         if (!wide) {
             // The unread chats scrolled out of view above and below, each pill taking you to the nearest.
-            val before = listOf(state.error != null, spinning, nothingLoaded && !wide, lead != null).count { it }
+            val before = listOf(state.error != null, spinning, nothingLoaded && !wide).count { it }
             val unreadItems = remember(before, layout, collapsed.toSet(), features.size) {
                 unreadListItems(before, layout.pinned, layout.groups.map { ListGroupSpan(it.rows, it.title != null && it.key in collapsed) }, features.size)
             }
@@ -672,6 +668,7 @@ fun ChatListPane(
             }
         }
         }
+        }
     }
         if (!wide) {
             if (!searching) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = PhoneBarHeight).onSizeChanged { bottomHeight = it.height }) { bottom() }
@@ -682,6 +679,34 @@ fun ChatListPane(
     }
     asking?.let { question ->
         ListQuestionDialog(question, store, space?.spaceId, change, onDone = { asking = null }, onArchived, onCleared, onSpaceMade = onSelectSpace)
+    }
+}
+
+/**
+ * [lead] with the list of [state] under it. The rows on screen stay where they are when [lead]
+ * comes, goes or changes its height; only a list at its top makes room for it.
+ */
+@Composable
+private fun UnderLead(lead: (@Composable () -> Unit)?, state: LazyListState, list: @Composable () -> Unit) {
+    val before = remember { intArrayOf(-1) }
+    Layout({
+        Box { lead?.invoke() }
+        Box { list() }
+    }) { (top, rest), limits ->
+        val over = top.measure(limits.copy(minHeight = 0))
+        val grown = over.height - before[0]
+        // Before the list is measured, so that no frame shows it moved.
+        if (before[0] >= 0 && grown != 0) Snapshot.withoutReadObservation {
+            val index = state.firstVisibleItemIndex
+            val offset = state.firstVisibleItemScrollOffset
+            if (index > 0 || offset > 0) state.requestScrollToItem(index, offset + grown)
+        }
+        before[0] = over.height
+        val under = rest.measure(limits.copy(minHeight = 0, maxHeight = (limits.maxHeight - over.height).coerceAtLeast(0)))
+        layout(limits.maxWidth, limits.maxHeight) {
+            over.place(0, 0)
+            under.place(0, over.height)
+        }
     }
 }
 
