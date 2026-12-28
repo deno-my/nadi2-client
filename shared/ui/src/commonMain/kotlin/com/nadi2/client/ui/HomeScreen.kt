@@ -1266,7 +1266,7 @@ private fun HomeContent(
                 teamChat = it
             }
         }
-    }) + features.list + listOfNotNull(needsYouButton?.takeIf { desktop && wide }?.let { button -> ListFeature("needs-you") { button() } }) + listOfNotNull(pins?.let { kept -> ListFeature("pinned-pages") { spaceId -> if (spaceId != null) PinnedPagesSection(kept, spaceId) { openPinned(it, spaceId) } } })
+    }) + features.list + listOfNotNull(pins?.let { kept -> ListFeature("pinned-pages") { spaceId -> if (spaceId != null) PinnedPagesSection(kept, spaceId) { openPinned(it, spaceId) } } })
     // A page someone shared, opened from Artifacts on a phone, where nothing stands beside its list.
     val sharedPage = pages?.desk?.takeIf { !wide && it.reviews }?.shared?.host?.takeIf { it.request != null }
     val linkedPageAlone = !wide && pageToOpen?.chat == null && pageToOpen != null && pages?.request == pageToOpen?.page
@@ -1777,6 +1777,7 @@ private fun HomeContent(
                                         onCleared = onCleared,
                                         onDelete = { deleting = it },
                                         features = listFeatures,
+                                        lead = needsYouButton,
                                         needsYou = needsYouState,
                                         banner = banner,
                                         bottom = firstSteps,

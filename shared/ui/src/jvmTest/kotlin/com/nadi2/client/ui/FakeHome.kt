@@ -103,8 +103,8 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         }
     }
 
-    /** Opens the app, and the chat of [chat] in it. [shown] is a text to wait for, [offlineDisk] is what the device keeps, [size] is a computer's window, [still] leaves out the motion, and [around] goes around the home. */
-    fun open(form: Nadi2FormFactor, chat: String? = "a", shown: String = if (chat == null) "Writer" else "Here is the plan", destination: Destination = Destination.CHATS, start: HomeStart = HomeStart(chatWithBot = chat), offlineDisk: OfflineDisk? = null, size: DpSize = DpSize(1000.dp, 700.dp), preferences: LocalPreferences = InMemoryLocalPreferences(), commands: AppCommands = AppCommands(), still: Boolean = true, around: @Composable (@Composable () -> Unit) -> Unit = { it() }, test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(maxOf(1024, size.width.value.toInt()), maxOf(768, size.height.value.toInt())) {
+    /** Opens the app, and the chat of [chat] in it. [shown] is a text to wait for, [offlineDisk] is what the device keeps, [size] is a computer's window and [touchSize] the screen of anything else, [still] leaves out the motion, and [around] goes around the home. */
+    fun open(form: Nadi2FormFactor, chat: String? = "a", shown: String = if (chat == null) "Writer" else "Here is the plan", destination: Destination = Destination.CHATS, start: HomeStart = HomeStart(chatWithBot = chat), offlineDisk: OfflineDisk? = null, size: DpSize = DpSize(1000.dp, 700.dp), touchSize: DpSize = DpSize(390.dp, 700.dp), preferences: LocalPreferences = InMemoryLocalPreferences(), commands: AppCommands = AppCommands(), still: Boolean = true, around: @Composable (@Composable () -> Unit) -> Unit = { it() }, test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(maxOf(1024, size.width.value.toInt()), maxOf(768, size.height.value.toInt())) {
         val config = Nadi2Config("https://example.test")
         val tokens = SessionTokenStore(InMemorySecureStore())
         session = SessionManager(tokens, browser = { null }, defaultConfig = config, engine = engine)
@@ -115,7 +115,7 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         }
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = form, reduceMotion = still) {
-                Box(if (form == Nadi2FormFactor.DESKTOP) Modifier.requiredSize(size) else Modifier.requiredSize(390.dp, 700.dp)) {
+                Box(Modifier.requiredSize(if (form == Nadi2FormFactor.DESKTOP) size else touchSize)) {
                     around { HomeScreen(session, signedIn, initialDestination = destination, start = start, offlineDisk = offlineDisk, preferences = preferences, commands = commands) }
                 }
             }

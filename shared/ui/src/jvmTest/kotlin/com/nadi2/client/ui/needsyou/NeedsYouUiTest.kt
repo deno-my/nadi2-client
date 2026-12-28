@@ -7,6 +7,8 @@ import androidx.compose.ui.platform.PlatformInsets
 import androidx.compose.ui.platform.PlatformWindowInsets
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -16,6 +18,8 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.ui.FakeHome
 import com.nadi2.client.ui.shows
@@ -106,6 +110,45 @@ class NeedsYouUiTest {
             onNodeWithText("Seven").performClick()
             waitFor("Needs you, 1 card")
             assertTrue(""""botId":"b"""" in server.sentTo("/thread/answer").last())
+        }
+    }
+
+    private fun ComposeUiTest.buttonIsOver(chat: String, count: String) {
+        val button = onAllNodes(hasContentDescription(count))
+        assertEquals(1, button.fetchSemanticsNodes().size, "it is there once")
+        button.onFirst().assertIsDisplayed()
+        val pinned = onNode(hasText(chat) and SemanticsMatcher.keyIsDefined(SemanticsProperties.StateDescription))
+        assertTrue(button.onFirst().fetchSemanticsNode().boundsInRoot.bottom <= pinned.fetchSemanticsNode().boundsInRoot.top, "it is over the pinned chats")
+    }
+
+    /** A Mac's window, a narrow one, an iPhone and a wide window that is not a computer's. */
+    private val windows = listOf(
+        Nadi2FormFactor.DESKTOP to DpSize(1000.dp, 700.dp), Nadi2FormFactor.DESKTOP to DpSize(480.dp, 700.dp),
+        Nadi2FormFactor.TOUCH to DpSize(390.dp, 700.dp), Nadi2FormFactor.TOUCH to DpSize(1000.dp, 700.dp),
+    )
+
+    @Test
+    fun theButtonIsOverThePinnedChatsAlsoWhenItComesLater() {
+        val card = Card("c1", 1, question)
+        val pinned = FakeHome.bot("a", "Writer").replace("\"pinned\":false", "\"pinned\":true")
+        val researcher = FakeHome.bot("b", "Researcher")
+        for ((form, size) in windows) {
+            val there = home().apply { answer("/spaces", FakeHome.spaces(listOf(pinned.replace("\"idle\"", "\"waiting_input\""), researcher))); list(card) }
+            there.open(form, chat = null, size = size, touchSize = size) {
+                waitFor("Needs you, 1 card")
+                buttonIsOver("Writer", "Needs you, 1 card")
+            }
+            // Longer than the window: such a list keeps its place when something comes in over it.
+            val later = home().apply { answer("/spaces", FakeHome.spaces(listOf(pinned, researcher) + (1..20).map { FakeHome.bot("more$it", "Helper $it") })); list() }
+            later.open(form, chat = null, size = size, touchSize = size) {
+                until("the first read") { "/waiting-cards" in later.asked }
+                waitForIdle()
+                assertFalse(has("Needs you"))
+                later.list(card, Card("c2", 2, question, bot = "b", botName = "Researcher"))
+                later.tell("runs")
+                waitFor("Needs you, 2 cards")
+                buttonIsOver("Writer", "Needs you, 2 cards")
+            }
         }
     }
 

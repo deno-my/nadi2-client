@@ -117,7 +117,7 @@ internal fun Modifier.needsYouRing(): Modifier {
 /** For tests: a ring is only drawn. */
 internal const val NEEDS_YOU_RING_TAG = "needs you ring"
 
-/** Opens the page of what waits in the Space: over Pages on a computer, and first in the list on a phone. */
+/** Opens the page of what waits in the Space: first in the list, over the pinned chats. */
 @Composable
 internal fun NeedsYouButton(count: Int, isOpen: Boolean, onClick: () -> Unit) {
     val colors = Nadi2Theme.colors
