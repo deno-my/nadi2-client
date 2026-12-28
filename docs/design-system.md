@@ -124,7 +124,7 @@ Inside a Space the chats stand under their sections. A menu's actions are only t
 
 ## Needs you
 
-A bot that waits for the person is told with a hand and the words "Needs you" in `destructive`, in every place: the chat's row, the notice under a chat's header, the button over the chats, routines, App Connect, the iPhone's widgets and its share sheet (`NeedsYouLook`). Unread stays blue, and a row can be both. The number on the button counts cards, not chats, in `destructiveFill`. A dot of that colour on Chats, and on Back on a phone, says that something waits in any Space. `warning` is for what may go wrong, not for this.
+A bot that waits for the person is told with a hand and the words "Needs you" in `destructive`, in every place: the chat's row, the notice under a chat's header, the button over the chats, routines, App Connect, the iPhone's widgets and its share sheet (`NeedsYouLook`). Unread stays blue, and a row can be both. The number on the button counts cards, not chats, in `destructiveFill`. The button is first in the list, over the pinned chats, on every device. A dot of that colour on Chats, and on Back on a phone, says that something waits in any Space. The tab of each Space with something waiting has it too, between its name and its unread number, as does "All", and the arrow over tabs out of view. A pinned chat has it at the top right of its picture (`NeedsYouDot`), under the same rule as the words in a row. An account in App Connect that needs a sign-in has the hand and the red on its own page as in the list. `warning` is for what may go wrong, not for this.
 
 ## A phone's pages and Settings
 
