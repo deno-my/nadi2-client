@@ -116,6 +116,121 @@ class NeedsYouUiTest {
         }
     }
 
+    private val typed = """{"kind":"ask","text":"What name is it under?","status":"pending"}"""
+
+    /** Every kind of question there is, by its words. */
+    private val questions = mapOf(
+        "Which hotel first?" to question,
+        "Which days?" to """{"kind":"ask","text":"Which days?","status":"pending","multiSelect":true,"actions":[{"id":"x","label":"Friday"},{"id":"y","label":"Saturday"}]}""",
+        "What name is it under?" to typed,
+    )
+
+    private fun ComposeUiTest.closes() = onAllNodes(hasContentDescription("Dismiss")).fetchSemanticsNodes()
+
+    @Test
+    fun everyOpenQuestionIsClosedInItsChatAndOnThePage() {
+        for ((words, block) in questions) for (form in Nadi2FormFactor.entries) for (onPage in listOf(false, true)) {
+            val card = Card("c1", 1, block)
+            val server = home().apply { chat(card, after = 0); list(card) }
+            server.open(form, chat = if (onPage) null else "a", shown = if (onPage) "Writer" else words) {
+                if (onPage) {
+                    waitFor("Needs you, 1 card")
+                    press("Needs you, 1 card")
+                }
+                until("the X of $words") { closes().size == 1 }
+                val size = if (form == Nadi2FormFactor.DESKTOP) 28f else 44f
+                closes().single().boundsInRoot.let { assertEquals(size to size, it.width to it.height) }
+                if (onPage) assertEquals(block == typed, shows("Open in chat") && shows("You can only answer this in the chat."), "the way to the chat stays")
+                server.list()
+                press("Dismiss")
+                until("it was sent") { server.sentTo("/thread/answer").isNotEmpty() }
+                waitForIdle()
+                val sent = server.sentTo("/thread/answer").single()
+                assertTrue(""""answer":"","dismiss":true""" in sent, sent)
+            }
+        }
+    }
+
+    @Test
+    fun aQuestionClosedOnThePageSaysDismissedAndGoes() {
+        val before = Locale.getDefault()
+        val languages = listOf(
+            listOf("en", "Needs you, 2 cards", "Needs you, 1 card", "Dismiss", "Dismissed", "Answered just now"),
+            listOf("ms", "Perlukan anda, 2 kad", "Perlukan anda, 1 kad", "Tutup", "Ditutup", "Baru sahaja dijawab"),
+        )
+        try {
+            for ((language, two, one, close, closed, answered) in languages.map { Said(it) }) for (block in questions.values) {
+                Locale.setDefault(Locale.forLanguageTag(language))
+                val other = Card("c2", 2, email)
+                val server = home().apply { list(Card("c1", 1, block), other) }
+                server.open(Nadi2FormFactor.DESKTOP, chat = null) {
+                    waitFor(two)
+                    press(two)
+                    until("the X") { onAllNodes(hasContentDescription(close)).fetchSemanticsNodes().size == 1 }
+                    server.list(other)
+                    press(close)
+                    waitFor(one)
+                    // Over the card, and on it.
+                    until("both say so") { onAllNodesWithText(closed).fetchSemanticsNodes().size == 2 }
+                    assertFalse(shows(answered))
+                    waitGone(closed)
+                    assertFalse(questions.keys.any { shows(it) })
+                    assertTrue(shows(one))
+                }
+            }
+        } finally {
+            Locale.setDefault(before)
+        }
+    }
+
+    private data class Said(val language: String, val two: String, val one: String, val close: String, val closed: String, val answered: String) {
+        constructor(words: List<String>) : this(words[0], words[1], words[2], words[3], words[4], words[5])
+    }
+
+    @Test
+    fun aCloseThatFailedLeavesTheCard() {
+        for (block in questions.values) for (offline in listOf(false, true)) {
+            val card = Card("c1", 1, block)
+            val server = home().apply { list(card); answer("/thread/answer", """{"code":"CONFLICT","status":409,"message":"Conflict"}""", 409) }
+            server.open(Nadi2FormFactor.DESKTOP, chat = null) {
+                waitFor("Needs you, 1 card")
+                press("Needs you, 1 card")
+                until("the X") { closes().size == 1 }
+                if (offline) server.up = false
+                press("Dismiss")
+                waitFor(if (offline) "Not sent. Check your connection and try again." else "This can no longer be answered.")
+                until("it can be pressed again") { closes().size == 1 }
+                assertTrue(shows("Needs you, 1 card"))
+                assertFalse(shows("Dismissed"))
+            }
+        }
+    }
+
+    @Test
+    fun noOtherCardHasTheX() {
+        val permission = email.dropLast(1)
+        val others = listOf(
+            "Allow Gmail send email?" to email,
+            "Update instructions" to """$permission,"instructionUpdate":{"botId":"a","before":"Old","after":"New","reason":""}}""",
+            "Hello there" to """$permission,"outgoingDraft":{"source":"Gmail","values":{"kind":"email","to":"t@example.com","subject":"Hi","body":"Hello there"},"keys":{"to":"to","body":"body"}}}""",
+            "Password for the hotel" to secret,
+            "Which repository?" to """{"kind":"tool_question","question":{"source":"GitHub","message":"Which repository?","fields":[{"name":"repo","label":"Repository","type":"text","required":true}]},"status":"pending"}""",
+        )
+        for ((words, block) in others) for (onPage in listOf(false, true)) {
+            // The reply goes on while a tool's form waits.
+            val card = Card("c1", 1, block, status = if ("tool_question" in block) "running" else "waiting_input")
+            home().apply { chat(card, after = 0); list(card) }.open(Nadi2FormFactor.DESKTOP, chat = if (onPage) null else "a", shown = "Writer") {
+                if (onPage) {
+                    waitFor("Needs you, 1 card")
+                    press("Needs you, 1 card")
+                }
+                until("$words shows, on the page: $onPage") { has(words) }
+                waitForIdle()
+                assertEquals(0, closes().size, words)
+            }
+        }
+    }
+
     private fun ComposeUiTest.buttonIsOver(chat: String, count: String) {
         val button = onAllNodes(hasContentDescription(count))
         assertEquals(1, button.fetchSemanticsNodes().size, "it is there once")

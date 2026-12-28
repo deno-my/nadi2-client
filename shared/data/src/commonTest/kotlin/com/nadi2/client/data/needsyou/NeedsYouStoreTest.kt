@@ -177,6 +177,23 @@ class NeedsYouStoreTest {
     }
 
     @Test
+    fun aDismissedQuestionIsNoAnswerAndGoes() = runTest {
+        val typed = """{"kind":"ask","text":"What colour?","status":"pending"}"""
+        val server = FakeThreadServer(this).apply { waiting(mapOf("s" to list(card("m1", 1), card("m2", 2, typed)))) }
+        val store = store(server)
+        store.refresh(listOf("s"))
+        for ((id, left) in listOf("m1" to 1, "m2" to 0)) {
+            server.waiting(mapOf("s" to if (left == 1) list(card("m2", 2, typed)) else list()))
+            assertTrue(store.dismiss(id))
+            assertEquals(Json.parseToJsonElement("""{"botId":"b1","runId":"r-$id","messageId":"$id","answer":"","dismiss":true}"""), Json.parseToJsonElement(server.bodies.last()))
+            assertEquals(left, store.state.value.count("s"))
+            assertTrue((store.state.value.ended.getValue(id).card.card as MessagePart.Ask).dismissed)
+        }
+        advanceTimeBy(3_001)
+        assertEquals(emptyList(), store.state.value.items("s"))
+    }
+
+    @Test
     fun eachKindGoesToItsOwnRoute() = runTest {
         val form = """{"kind":"tool_question","question":{"source":"GitHub","message":"Which repository?","fields":[{"name":"repo","label":"Repository","type":"text","required":true}]},"status":"pending"}"""
         val server = FakeThreadServer(this).apply {

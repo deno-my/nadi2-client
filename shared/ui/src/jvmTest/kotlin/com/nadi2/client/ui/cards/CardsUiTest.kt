@@ -267,16 +267,47 @@ class CardsUiTest {
     }
 
     @Test
-    fun aTextQuestionIsAnsweredInTheComposer() = runComposeUiTest {
-        ask(MessagePart.Ask("What is her name?"))
+    fun aTextQuestionIsAnsweredInTheComposerOrDismissed() = runComposeUiTest {
+        val answers = ask(MessagePart.Ask("What is her name?"))
         onNodeWithText("Answer in the message box below.").assertExists()
-        onNodeWithContentDescription("Dismiss").assertDoesNotExist()
+        onNodeWithContentDescription("Dismiss").performClick()
+        assertEquals(listOf("dismissed"), answers)
     }
 
     @Test
-    fun aQuestionThatStaysOpenCanBeDismissed() = runComposeUiTest {
-        val answers = ask(question.copy(staysOpen = true))
+    fun aQuestionWithOptionsCanBeDismissed() = runComposeUiTest {
+        val answers = ask(question)
         onNodeWithText("Or type your own answer below.").assertExists()
+        onNodeWithContentDescription("Dismiss").performClick()
+        assertEquals(listOf("dismissed"), answers)
+    }
+
+    @Test
+    fun onlyAnOpenQuestionCanBeDismissed() {
+        val typed = MessagePart.Ask("What is her name?")
+        for (ask in listOf(question, typed)) {
+            val closed = listOf(
+                Triple(ask.copy(answered = true, answer = "a1"), CardAccess.OPEN, null),
+                Triple(ask.copy(answered = true, dismissed = true), CardAccess.OPEN, null),
+                Triple(ask.copy(answered = true, expired = true), CardAccess.OPEN, null),
+                Triple(ask, CardAccess.OPEN, CardSend("")),
+            ) + (CardAccess.entries - CardAccess.OPEN).map { Triple(ask, it, null) }
+            for ((card, access, sent) in closed) runComposeUiTest {
+                ask(card, access, sent)
+                onNodeWithText(card.text).assertExists()
+                onNodeWithContentDescription("Dismiss").assertDoesNotExist()
+            }
+        }
+        for (permission in listOf(approval, approval.copy(instructionUpdate = true, newInstructions = "Be brief."))) runComposeUiTest {
+            ask(permission)
+            onNodeWithContentDescription("Dismiss").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aDismissalThatFailedSaysSoAndCanBePressedAgain() = runComposeUiTest {
+        val answers = ask(question, sent = CardSend("", CardError.Offline))
+        onNodeWithText("Not sent. Check your connection and try again.").assertExists()
         onNodeWithContentDescription("Dismiss").performClick()
         assertEquals(listOf("dismissed"), answers)
     }

@@ -160,7 +160,7 @@ class CardsTest {
 
     @Test
     fun dismissingSendsAnEmptyAnswer() = runTest {
-        val (server, store) = waiting("""$question,"staysOpen":true}""")
+        val (server, store) = waiting("$question}")
         store.load()
         store.dismiss("m1")
         assertEquals("""{"botId":"b1","runId":"r1","messageId":"m1","answer":"","dismiss":true}""", server.bodies.first { "answer" in it })
