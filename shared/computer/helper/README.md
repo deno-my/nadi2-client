@@ -31,6 +31,8 @@ A request with a field that is not known is refused. Bounds are `[x, y, width, h
 | `type` | `target`, `text` | |
 | `hotkey` | `target`, `keys` | |
 | `point` | `x`, `y`, `layers`? | `window`, `pid`, `app`, `title`, `bounds`, `elements`, `page` (see Pointing) |
+| `front` | | `remembered`: whether another app was in front, to go back to |
+| `restore` | | `restored` |
 | `cancel` | | Once nothing runs and nothing is held |
 | `close` | | The same, and the target is forgotten |
 
@@ -47,7 +49,7 @@ The target is a window number, a process id and the time that process started. A
 - Press, fill and pick go to a control inside the target's own tree, never to "the app in front". The target may be behind another window.
 - Click and scroll need the target's app in front and the target, or a window that belongs to it, on top at that place.
 - Typing and shortcuts need the keyboard to be in the target or a window that belongs to it.
-- The helper never brings a window to the front.
+- None of these brings a window to the front.
 
 A window belongs to the target when it is of the same process, is in front of it, and one of these holds:
 
@@ -97,6 +99,8 @@ What is refused, without any text of the screen in the answer:
 An app that does not describe what it shows gives its window and no `elements`.
 
 A browser that does not say in a window's title that it is private is not noticed. Neither is a password that is shown as ordinary text and has no known shape.
+
+`front` remembers the app in front and `restore` goes back to it, once. It does so only when the app that started the helper is in front: any other app is one the person went to.
 
 `src/point.rs` has these rules.
 

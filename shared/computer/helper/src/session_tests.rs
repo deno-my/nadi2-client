@@ -1125,4 +1125,50 @@ fn nothing_is_pointed_at_when_locked_or_not_allowed_or_outside() {
     assert_eq!(refused_unread(&mut rig, &[]), Code::NoPermission);
     rig.demo.state().locked = true;
     assert_eq!(refused_unread(&mut rig, &[]), Code::Locked);
+    assert_eq!(rig.refused("front", json!({})), Code::Locked);
+    assert_eq!(rig.refused("restore", json!({})), Code::Locked);
+}
+
+/// As when the app's own window took over.
+fn own_app_in_front(rig: &Rig) {
+    rig.demo.state().focus.pid = OWN_APP;
+}
+
+#[test]
+fn the_app_that_was_in_front_is_brought_back_once() {
+    let mut rig = Rig::new();
+    let restore = |rig: &mut Rig| rig.call("restore", json!({})).unwrap()["restored"].clone();
+    assert_eq!(
+        rig.call("front", json!({})),
+        Ok(json!({"remembered": true}))
+    );
+    own_app_in_front(&rig);
+    assert_eq!(restore(&mut rig), true);
+    assert_eq!(rig.demo.state().focus.pid, APP);
+    own_app_in_front(&rig);
+    assert_eq!(restore(&mut rig), false);
+    assert_eq!(rig.sent(), ["front 100"]);
+}
+
+#[test]
+fn an_app_is_not_brought_back_when_that_is_not_wanted() {
+    let mut rig = Rig::new();
+    let nothing = Ok(json!({"restored": false}));
+    let front = |rig: &mut Rig| rig.call("front", json!({})).unwrap()["remembered"].clone();
+
+    // It never left, as with a panel that does not take over.
+    assert_eq!(front(&mut rig), true);
+    assert_eq!(rig.call("restore", json!({})), nothing);
+    // The person went to another app.
+    assert_eq!(front(&mut rig), true);
+    rig.demo.state().focus.pid = OTHER_APP;
+    assert_eq!(rig.call("restore", json!({})), nothing);
+    // Another process has its number now.
+    assert_eq!(front(&mut rig), true);
+    own_app_in_front(&rig);
+    rig.demo.state().started = vec![(APP, STARTED), (OTHER_APP, STARTED + 1)];
+    assert_eq!(rig.call("restore", json!({})), nothing);
+    // The app itself is nothing to go back to.
+    assert_eq!(front(&mut rig), false);
+    assert_eq!(rig.sent(), Vec::<String>::new());
 }

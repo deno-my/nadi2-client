@@ -144,6 +144,11 @@ pub trait Desktop: Send {
     /// The texts of the thing of the last `find`, and of its parents.
     fn describe(&mut self) -> Answer<Described>;
 
+    /// The app in front, as the system tells it.
+    fn front(&self) -> Answer<i32>;
+
+    fn bring_to_front(&mut self, pid: i32) -> Answer<()>;
+
     /// Lets go of every key and button this program holds.
     fn release(&mut self);
 }

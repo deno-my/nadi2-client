@@ -831,6 +831,15 @@ impl Desktop for Mac {
         Ok(Described { elements, page })
     }
 
+    fn front(&self) -> Answer<i32> {
+        focused_app()?.pid().map_err(|e| ax(&e))
+    }
+
+    fn bring_to_front(&mut self, pid: i32) -> Answer<()> {
+        let done = application(pid).set_frontmost(true);
+        done.map_err(|e| failed("Bringing the app to the front", &e))
+    }
+
     fn release(&mut self) {
         if let Err(e) = self.runtime.block_on(self.backend.release_all_inputs()) {
             eprintln!("{}", failed("Letting go of the keys", &e).message);

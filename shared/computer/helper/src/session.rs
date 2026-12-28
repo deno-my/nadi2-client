@@ -102,6 +102,8 @@ pub struct Session<D> {
     next_target: u64,
     mouse: Mouse,
     explains: bool,
+    /// The app that was in front, with the time it started.
+    front: Option<(i32, u64)>,
 }
 
 impl<D: Desktop> Session<D> {
@@ -112,6 +114,7 @@ impl<D: Desktop> Session<D> {
             next_target: 1,
             mouse: Mouse::default(),
             explains: false,
+            front: None,
         }
     }
 
@@ -149,6 +152,8 @@ impl<D: Desktop> Session<D> {
             Call::Type(ask) => self.type_text(ask, stop),
             Call::Hotkey(ask) => self.hotkey(ask, stop),
             Call::Point(ask) => self.point(ask),
+            Call::Front => self.front(),
+            Call::Restore => self.restore(),
             Call::Cancel => {
                 self.release();
                 Ok(json!({}))
@@ -525,6 +530,35 @@ impl<D: Desktop> Session<D> {
         }
         let message = "There is no window at that place";
         Err(Refusal::new(Code::NotFound, message))
+    }
+
+    /// Remembers the app in front, before the app opens anything over it.
+    fn front(&mut self) -> Answer<Value> {
+        self.front = None;
+        self.need_unlocked()?;
+        self.need_accessibility()?;
+        let pid = self.desktop.front()?;
+        if pid != self.desktop.own_app() {
+            self.front = self.desktop.process_start(pid).map(|at| (pid, at));
+        }
+        Ok(json!({ "remembered": self.front.is_some() }))
+    }
+
+    /// Brings the remembered app back to the front, once, and only from the app itself. When another app is
+    /// in front the person chose that one.
+    fn restore(&mut self) -> Answer<Value> {
+        let remembered = self.front.take();
+        self.need_unlocked()?;
+        self.need_accessibility()?;
+        let mut restored = false;
+        if let Some((pid, started)) = remembered
+            && self.desktop.process_start(pid) == Some(started)
+            && self.desktop.front()? == self.desktop.own_app()
+        {
+            self.desktop.bring_to_front(pid)?;
+            restored = true;
+        }
+        Ok(json!({ "restored": restored }))
     }
 
     fn need_unlocked(&self) -> Answer<()> {

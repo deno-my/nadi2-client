@@ -100,6 +100,8 @@ pub enum Call {
     Type(Type),
     Hotkey(Hotkey),
     Point(Point),
+    Front,
+    Restore,
     Cancel,
     Close,
 }
@@ -121,6 +123,8 @@ impl Call {
             Self::Type(_) => "type",
             Self::Hotkey(_) => "hotkey",
             Self::Point(_) => "point",
+            Self::Front => "front",
+            Self::Restore => "restore",
             Self::Cancel => "cancel",
             Self::Close => "close",
         }
@@ -319,6 +323,8 @@ pub fn parse(line: &[u8]) -> Result<Request, (Option<u64>, Refusal)> {
         "type" => read(params).map(Call::Type),
         "hotkey" => read(params).map(Call::Hotkey),
         "point" => read(params).map(Call::Point),
+        "front" => Ok(Call::Front),
+        "restore" => Ok(Call::Restore),
         "cancel" => Ok(Call::Cancel),
         "close" => Ok(Call::Close),
         _ => return Err((Some(id), bad("There is no such method"))),

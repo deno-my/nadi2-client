@@ -434,6 +434,15 @@ impl Desktop for Demo {
         Ok(Described { elements, page })
     }
 
+    fn front(&self) -> Answer<i32> {
+        Ok(self.state().focus.pid)
+    }
+
+    fn bring_to_front(&mut self, pid: i32) -> Answer<()> {
+        self.state().focus = Focus { pid, window: None };
+        self.sent("front", format!("front {pid}"))
+    }
+
     fn release(&mut self) {
         let _ = self.sent("release", "release".into());
     }
