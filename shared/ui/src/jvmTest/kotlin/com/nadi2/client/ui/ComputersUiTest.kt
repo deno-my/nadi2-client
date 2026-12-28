@@ -80,6 +80,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDate
 
 /** Settings, Computers, with a computer that is not one. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
@@ -699,13 +700,16 @@ class ComputersUiTest {
         EventDraft("Dentist", EventTiming(true, "2027-01-10", "2027-01-12", "Asia/Kuala_Lumpur"), "Klinik Aman", "Bring the card", EventRepeat("weekly", 2, 4)),
     )
 
+    /** [day] in the order this computer writes it, `11 Jan 2027` or `Jan 11, 2027`: [FixedDates] does not reach into a dialog. */
+    private fun written(day: LocalDate) = lastSystemDates().let { JavaDateTimeFormat(formatLocaleTag("en", it.localeTag), it.hour24).date(day, withYear = true) }
+
     @Test
     fun theQuestionShowsAllOfWhatIsAddedOrSent() {
         question(event) {
             for (text in listOf("Add calendar event?", "Dentist", "Work", "iCloud", "All day", "Repeats every 2 weeks, 4 times", "Klinik Aman", "Bring the card", "Add")) onNodeWithText(text).assertExists(text)
             // It ends on its last day, not the day after.
-            onNodeWithText("11 Jan 2027", substring = true).assertExists()
-            onNodeWithText("12 Jan 2027", substring = true).assertDoesNotExist()
+            onNodeWithText(written(LocalDate(2027, 1, 11)), substring = true).assertExists()
+            onNodeWithText(written(LocalDate(2027, 1, 12)), substring = true).assertDoesNotExist()
         }
         question(AppQuestion.DraftMail(listOf("a@example.com"), listOf("b@example.com"), "Hi", "Hello")) {
             for (text in listOf("Create email draft?", "To: a@example.com", "Cc: b@example.com", "Hi", "Hello", "Create")) onNodeWithText(text).assertExists(text)

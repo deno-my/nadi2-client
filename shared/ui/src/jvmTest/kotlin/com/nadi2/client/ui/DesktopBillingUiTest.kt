@@ -75,7 +75,8 @@ import kotlinx.datetime.toInstant
 /** Billing and Usage as a computer shows them, and what a phone's Billing leaves out. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 class DesktopBillingUiTest {
-    private val ends = Instant.parse("2027-01-16T04:00:00Z")
+    /** In the middle of the day where the test runs, so it is that day in every time zone. */
+    private val ends = LocalDateTime(2027, 1, 16, 12, 0).toInstant(TimeZone.currentSystemDefault())
     private val plan = PlanStatus(
         true, "active", canManage = true, subscriptionPrices = PlanPrices(500, 5000), interval = "month", subscriptionStore = "web", hasCustomer = true,
         currentPeriodEndsAt = ends, monthlyCredit = DatedCredit(3.4, ends), purchasedCreditUsd = 15.0, processingFeeBps = 550, storePurchasesEnabled = true,
@@ -224,7 +225,7 @@ class DesktopBillingUiTest {
         onNodeWithText("Resubscribe, $5 / month").assertExists()
     }
 
-    private val soon = Instant.parse("2026-12-31T04:00:00Z")
+    private val soon = LocalDateTime(2026, 12, 31, 12, 0).toInstant(TimeZone.currentSystemDefault())
     private val allSources = plan.copy(bonusCredit = DatedCredit(0.99, soon), allowances = Allowances(computer = AllowanceUsage(1.1, 2.0), endsAt = ends))
     private val topToBottom = "Credit is used from top to bottom."
 
