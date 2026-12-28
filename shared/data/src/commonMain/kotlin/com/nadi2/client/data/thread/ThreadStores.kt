@@ -17,12 +17,14 @@ class ThreadStores(private val scope: CoroutineScope) {
 
     private val open = ArrayList<Held>()
     private val left = ArrayList<Held>()
+    private var front = true
 
     /** The store of the chat [key], as it was left or from [make], which gets the scope it runs in. */
     fun open(key: Any, make: (CoroutineScope) -> ThreadStore): ThreadStore {
         val held = left.firstOrNull { it.key == key }?.also { left -= it }
             ?: CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job])).let { Held(key, make(it), it) }
         open += held
+        held.store.inFront(front)
         return held.store
     }
 
@@ -42,8 +44,11 @@ class ThreadStores(private val scope: CoroutineScope) {
     /** The server was reached: every chat sends what waited for that. */
     fun online() = (open + left).forEach { it.store.online() }
 
-    /** The person looks away from the app: the open chats are read up to here. */
-    fun readNow() = open.forEach { it.store.readNow() }
+    /** Whether the person has the app in front of them: only then are the open chats marked read by themselves. */
+    fun inFront(active: Boolean) {
+        front = active
+        open.forEach { it.store.inFront(active) }
+    }
 
     /** The session is over: nothing more is sent. */
     fun close() {

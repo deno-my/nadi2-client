@@ -97,8 +97,8 @@ class OpenChatUnreadTest {
             counts += list.state.value.list.unread(now)
         }
 
-        /** The chat of [id] takes the place of the open one, as in `OpenChat`. */
-        fun open(id: String?) {
+        /** The chat of [id] takes the place of the open one, as in `OpenChat`. A side chat is not [inList]. */
+        fun open(id: String?, inList: Boolean = true) {
             chat?.let { (row, store) ->
                 stores.leave(store)
                 list.closed(row)
@@ -106,14 +106,14 @@ class OpenChatUnreadTest {
             chat = id?.let(::row)?.let { row ->
                 val store = stores.open(id) { ThreadStore(Nadi2AppApi(transport), ChatTarget(botId = id), it) }
                 list.opened(row)
-                store.markReadInList = { list.read(row) }
+                if (inList) store.markReadInList = { list.read(row) }
                 store.start()
                 row to store
             }
         }
 
         fun inFront(active: Boolean) {
-            if (!active) stores.readNow()
+            stores.inFront(active)
             list.inFront(active)
         }
 
@@ -134,6 +134,9 @@ class OpenChatUnreadTest {
             }
             changed()
         }
+
+        /** The open chat's connection ends, so it connects and loads again. */
+        fun chatConnectsAgain() = chatNews.close()
 
         suspend fun changed() {
             news.writeStringUtf8("data: {\"type\":\"roster\"}\n\n")
@@ -184,6 +187,128 @@ class OpenChatUnreadTest {
         assertEquals(0, count("home"))
         pass(3_000)
         assertEquals(listOf(0, 1, 0), counts)
+    }
+
+    @Test
+    fun aReplyStaysUnreadWhileTheAppIsNotInFront() = home {
+        val before = reads.size
+        inFront(false)
+        repeat(2) {
+            reply()
+            pass(5_000)
+            assertEquals(1, count("home"))
+        }
+        chatConnectsAgain()
+        pass(10_000)
+        assertEquals(before, reads.size)
+        assertEquals(setOf("a"), unread)
+        assertEquals(listOf(0, 1), counts)
+    }
+
+    @Test
+    fun theOpenChatIsReadAfterThePauseOnceTheAppIsInFrontAgain() = home {
+        val before = reads.size
+        inFront(false)
+        reply()
+        pass(5_000)
+        inFront(true)
+        pass(790)
+        assertEquals(before, reads.size)
+        pass(3_000)
+        assertEquals(before + 1, reads.size)
+        assertEquals(emptySet(), unread)
+        assertEquals(listOf(0, 1, 0), counts)
+
+        inFront(false)
+        inFront(true)
+        pass(3_000)
+        assertEquals(before + 1, reads.size, "nothing new came")
+    }
+
+    @Test
+    fun leavingTheAppAgainWithinThePauseReadsWhatWasShown() = home {
+        val before = reads.size
+        inFront(false)
+        reply()
+        pass(5_000)
+        inFront(true)
+        pass(400)
+        inFront(false)
+        pass(3_000)
+        assertEquals(before + 1, reads.size)
+        assertEquals(emptySet(), unread)
+        reply()
+        pass(5_000)
+        assertEquals(before + 1, reads.size)
+        assertEquals(1, count("home"))
+        assertEquals(listOf(0, 1, 0, 1), counts)
+    }
+
+    @Test
+    fun aChatOpenedWhileTheAppIsNotInFrontIsReadOnceItIs() = home(open = null) {
+        inFront(false)
+        unread += "a"
+        changed()
+        pass(500)
+        open("a")
+        pass(5_000)
+        reply()
+        pass(5_000)
+        assertEquals(emptyList(), reads)
+        assertEquals(1, count("home"))
+        inFront(true)
+        pass(3_000)
+        assertEquals(listOf("a"), reads)
+        assertEquals(listOf(0, 1, 0), counts)
+    }
+
+    @Test
+    fun aChatClosedWhileTheAppIsNotInFrontStaysUnread() = home {
+        inFront(false)
+        reply()
+        pass(5_000)
+        open("b")
+        pass(5_000)
+        inFront(true)
+        pass(3_000)
+        assertEquals(setOf("a"), unread)
+        assertEquals(1, count("home"))
+    }
+
+    @Test
+    fun theOpenChatIsMarkedReadOrUnreadByHandWhileTheAppIsNotInFront() = home {
+        inFront(false)
+        reply()
+        pass(5_000)
+        assertIs<Nadi2Result.Success<Unit>>(list.setUnread(row("a"), false))
+        assertEquals(emptySet(), unread)
+        assertEquals(0, count("home"))
+
+        reply()
+        assertIs<Nadi2Result.Success<Unit>>(list.setUnread(row("a"), true))
+        val before = reads.size
+        inFront(true)
+        pass(5_000)
+        assertEquals(before, reads.size)
+        assertEquals(1, count("home"))
+    }
+
+    @Test
+    fun aChatThatIsInNoListFollowsTheSameRules() = home(open = null) {
+        open("a", inList = false)
+        pass(2_000)
+        val before = reads.size
+        reply()
+        pass(400)
+        inFront(false)
+        pass(3_000)
+        assertEquals(before + 1, reads.size, "it was shown before the person left")
+        reply()
+        pass(5_000)
+        assertEquals(before + 1, reads.size)
+        inFront(true)
+        pass(3_000)
+        assertEquals(before + 2, reads.size)
     }
 
     @Test

@@ -548,7 +548,7 @@ private fun HomeContent(
     // What was shown before the person looked away is read; what comes after is not.
     LaunchedEffect(store, notifications) {
         notifications.appActive.collect { active ->
-            if (!active) drafts.stores.readNow()
+            drafts.stores.inFront(active)
             store.inFront(active)
         }
     }

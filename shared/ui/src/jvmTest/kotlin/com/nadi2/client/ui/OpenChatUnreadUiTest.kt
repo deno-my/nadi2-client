@@ -134,6 +134,44 @@ internal class OpenChatUnreadUiTest {
     }
 
     @Test
+    fun aReplyStaysUnreadUntilTheAppIsInFrontAgain() {
+        for (form in Nadi2FormFactor.entries) home(form) {
+            val before = reads
+            front.value = false
+            waitForIdle()
+            reply(count = 2)
+            reading.countDown()
+            mainClock.advanceTimeBy(5_000)
+            waitForIdle()
+            assertEquals(before, reads, "$form: marked read with nobody there")
+            assertEquals(2, badges.last())
+            front.value = true
+            waitForIdle()
+            mainClock.advanceTimeBy(1_000)
+            waitUntil("it is read", 10_000) { "a" !in unread && badges.last() == 1 }
+            assertEquals(before + 1, reads)
+        }
+    }
+
+    @Test
+    fun aChatOpenedWhileTheAppIsNotInFrontIsReadOnceItIs() {
+        unread += "a"
+        front.value = false
+        server.open(Nadi2FormFactor.DESKTOP, notifications = notifications) {
+            waitUntil("the chat is followed", 10_000) { server.followed }
+            mainClock.advanceTimeBy(5_000)
+            waitForIdle()
+            assertEquals(0, reads)
+            waitFor("Home, 1 unread")
+            front.value = true
+            waitForIdle()
+            mainClock.advanceTimeBy(1_000)
+            waitUntil("it is read", 10_000) { "a" !in unread && badges.last() == 0 }
+            assertEquals(1, reads)
+        }
+    }
+
+    @Test
     fun theOpenChatMarkedAsUnreadStaysUnreadUntilItIsOpenedAgain() = home(Nadi2FormFactor.DESKTOP) {
         val before = reads
         onAllNodesWithText("hi Writer").onFirst().performMouseInput { rightClick() }

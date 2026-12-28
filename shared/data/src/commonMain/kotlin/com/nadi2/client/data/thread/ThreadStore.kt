@@ -30,6 +30,7 @@ import com.nadi2.client.core.getOrNull
 import com.nadi2.client.data.meetings.MeetingTranscript
 import com.nadi2.client.core.map
 import com.nadi2.client.core.secureRandomBytes
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
@@ -289,8 +290,11 @@ class ThreadStore(
     private var cursor: Long? = null
     private var job: Job? = null
     private var readJob: Job? = null
-    /** A message was shown and the pause before the chat is marked read is not over. */
+    /** The chat is to be marked read, once the pause is over and the person has the app in front of them. */
+    @Volatile
     private var readWaits = false
+    @Volatile
+    private var front = true
 
     /** Marks the chat read where the chat list does it (`ChatListStore.read`); without it the chat asks the server itself. */
     var markReadInList: (() -> Deferred<ThreadsMarkReadResponse?>)? = null
@@ -366,6 +370,8 @@ class ThreadStore(
 
     fun stop() {
         readNow()
+        // Opened again, the chat is marked read as it loads.
+        readWaits = false
         job?.cancel()
         job = null
         again?.cancel()
@@ -1316,23 +1322,42 @@ class ThreadStore(
     private fun scheduleRead() {
         readJob?.cancel()
         readWaits = true
+        if (!front) return
         readJob = scope.launch {
             delay(READ_DEBOUNCE_MILLIS)
             markRead()
         }
     }
 
+    /**
+     * Whether the person has the app in front of them. What they were shown before they left is
+     * read. While they are away nothing marks the chat read, and once they are back it is, after the pause.
+     */
+    fun inFront(active: Boolean) {
+        if (front == active) return
+        if (!active) readNow()
+        front = active
+        if (active && readWaits) scheduleRead()
+    }
+
     /** The person looks away: what they were shown is marked read without the rest of the pause. */
-    fun readNow() {
-        val read = markReadInList ?: return
-        if (!readWaits) return
+    private fun readNow() {
+        if (!front || !readWaits) return
         readWaits = false
         readJob?.cancel()
-        read()
+        val read = markReadInList
+        if (read != null) read() else scope.launch { sendRead() }
     }
 
     private suspend fun markRead() {
+        // Set before asking, so a person who comes back in between finds it waiting.
+        readWaits = true
+        if (!front) return
         readWaits = false
+        sendRead()
+    }
+
+    private suspend fun sendRead() {
         val inList = markReadInList
         val answer = (if (inList != null) inList().await() else api.threadsMarkRead(ThreadsMarkReadRequest(botId = target.botId, groupId = target.groupId)).getOrNull()) ?: return
         if (readBoundaryKnown) return
