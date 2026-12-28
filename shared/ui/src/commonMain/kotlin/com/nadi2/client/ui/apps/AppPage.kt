@@ -345,7 +345,7 @@ internal fun BrowserWait(name: String, text: String = stringResource(Res.string.
     }
 }
 
-/** How an account stands, in its colour: "✓ Connected, 14 tools", the red hand when it needs the person's sign-in, or a warning. */
+/** How an account stands, in its colour: "✓ Connected, 14 tools", or the red hand when bots cannot use it until the person does something. */
 @Composable
 internal fun AccountStatusLine(status: AccountStatus, tools: Int?, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
@@ -356,7 +356,7 @@ internal fun AccountStatusLine(status: AccountStatus, tools: Int?, modifier: Mod
         )
         AccountStatus.NEEDS_SIGN_IN, AccountStatus.PENDING, AccountStatus.NEEDS_CLIENT -> Triple(stringResource(Res.string.account_status_needs_sign_in), colors.needsYou, Nadi2Icons.Hand)
         AccountStatus.DISABLED -> Triple(stringResource(Res.string.account_status_off), colors.mutedForeground, null)
-        else -> Triple(stringResource(Res.string.account_status_not_working), colors.warning, Nadi2Icons.TriangleAlert)
+        AccountStatus.NOT_WORKING -> Triple(stringResource(Res.string.account_status_not_working), colors.needsYou, Nadi2Icons.Hand)
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (icon != null) Nadi2Icon(icon, 13.dp, color)

@@ -1,6 +1,7 @@
 package com.nadi2.client.ui.apps
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -63,6 +64,7 @@ import kotlinx.coroutines.cancel
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
@@ -208,17 +210,28 @@ class AppsUiTest {
     }
 
     @Test
-    fun anAccountThatNeedsSignInHasTheRedOfTheList() {
+    fun anAccountThatNeedsThePersonHasTheRedOfTheList() {
         for (form in Nadi2FormFactor.entries) for (status in AccountStatus.entries) runComposeUiTest {
             setContent { Nadi2Theme(darkTheme = false, formFactor = form) { Box(Modifier.testTag("line")) { AccountStatusLine(status, null) } } }
             waitForIdle()
             val colors = if (form == Nadi2FormFactor.DESKTOP) DesktopLightColors else LightColors
             val pixels = onNodeWithTag("line").captureToImage().toPixelMap()
             fun has(color: Color) = (0 until pixels.height).any { y -> (0 until pixels.width).any { x -> pixels[x, y] == color } }
-            val needsSignIn = status == AccountStatus.NEEDS_SIGN_IN || status == AccountStatus.PENDING || status == AccountStatus.NEEDS_CLIENT
-            assertEquals(needsSignIn, has(colors.needsYou), "$status $form")
-            assertEquals(status == AccountStatus.NOT_WORKING, has(colors.warning), "$status $form")
+            assertEquals(status != AccountStatus.CONNECTED && status != AccountStatus.DISABLED, has(colors.needsYou), "$status $form")
+            assertFalse(has(colors.warning), "$status $form")
         }
+    }
+
+    @Test
+    fun anAccountThatDoesNotWorkHasTheHandOnItsPage() = runComposeUiTest {
+        // The icon before the words: the same one for both.
+        fun icon(status: AccountStatus) = onNodeWithTag(status.name).captureToImage().toPixelMap().let { p -> (0 until p.height).map { y -> (0 until 13).map { x -> p[x, y] } } }
+        val both = listOf(AccountStatus.NEEDS_SIGN_IN, AccountStatus.NOT_WORKING)
+        setContent { Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) { Column { for (status in both) Box(Modifier.testTag(status.name)) { AccountStatusLine(status, null) } } } }
+        waitForIdle()
+        onNodeWithText("Not working").assertExists()
+        assertTrue(icon(both[0]).flatten().distinct().size > 1, "an icon is there")
+        assertEquals(icon(both[0]), icon(both[1]))
     }
 
     @Test
