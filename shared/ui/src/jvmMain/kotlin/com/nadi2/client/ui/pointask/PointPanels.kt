@@ -52,7 +52,7 @@ import org.jetbrains.skia.Image
  * to that. The windows are made ahead and kept, so an opening is quick.
  */
 @OptIn(ExperimentalComposeUiApi::class)
-internal class PointPanels(private val settings: AppSettingsStore) : PointScreens {
+internal class PointPanels(private val settings: AppSettingsStore, private val keys: KeyGuard) : PointScreens {
     private class Panel(val window: ComposeWindow, val screen: ScreenBox)
 
     private var panels = emptyList<Panel>()
@@ -69,6 +69,7 @@ internal class PointPanels(private val settings: AppSettingsStore) : PointScreen
     override suspend fun open(view: PointView): List<Long> {
         prepare()
         this.view = view
+        keys.keep { it.keptFromApp }
         val first = view.pointer?.let(::panelAt) ?: panels.first()
         for (panel in panels) {
             panel.window.isAutoRequestFocus = panel === first
@@ -90,6 +91,7 @@ internal class PointPanels(private val settings: AppSettingsStore) : PointScreen
     override fun changed() = panels.map { it.screen } != screens().map { it.bounds.toScreenBox() }
 
     override fun close() {
+        keys.keep(null)
         view = null
         keyboard = null
         icons.clear()
@@ -105,7 +107,7 @@ internal class PointPanels(private val settings: AppSettingsStore) : PointScreen
 
     private fun panel(screen: GraphicsConfiguration): Panel {
         val box = screen.bounds.toScreenBox()
-        val window = pointWindow(screen, onKey = { event -> PointKey.of(event)?.let { view?.press(it) } != null }) {
+        val window = pointWindow(screen, onKey = { event -> view?.press(event) == true }) {
             view?.let { Layer(it, box) }
         }
         return Panel(window, box)
@@ -122,8 +124,8 @@ internal class PointPanels(private val settings: AppSettingsStore) : PointScreen
         }
         ProvideAppLanguage(chosen.language.tag) {
             Nadi2Theme(darkTheme = chosen.appearance.isDark(isDeviceInDarkTheme()), formFactor = Nadi2FormFactor.DESKTOP) {
-                Box(Modifier.fillMaxSize().pointerHoverIcon(noCursor).onPick(click)) {
-                    PointLayer(state, screen, pointer = { view.pointer?.takeIf { it in screen }?.let { DpOffset((it.x - screen.x).dp, (it.y - screen.y).dp) } }, here, view.manyBots, ::iconOf)
+                Box(Modifier.fillMaxSize().then(if (view.box.writing.open) Modifier else Modifier.pointerHoverIcon(noCursor).onPick(click))) {
+                    PointLayer(state, screen, pointer = { view.pointer?.takeIf { it in screen }?.let { DpOffset((it.x - screen.x).dp, (it.y - screen.y).dp) } }, here, view.manyBots, ::iconOf, view.box)
                 }
             }
         }

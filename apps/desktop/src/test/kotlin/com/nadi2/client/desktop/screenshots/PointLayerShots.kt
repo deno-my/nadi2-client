@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -27,16 +29,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.point.PointBot
 import com.nadi2.client.data.point.PointHover
 import com.nadi2.client.data.point.PointPick
 import com.nadi2.client.data.point.PointRefusal
 import com.nadi2.client.data.point.PointRole
+import com.nadi2.client.data.point.PointSending
 import com.nadi2.client.data.point.PointSource
 import com.nadi2.client.data.point.PointingState
 import com.nadi2.client.data.point.ScreenBox
+import com.nadi2.client.desktop.fake.FakeBots
+import com.nadi2.client.ui.pointask.PointBox
 import com.nadi2.client.ui.pointask.PointLayer
+import com.nadi2.client.ui.pointask.PointWriting
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlin.time.Clock
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.RRect
 import org.jetbrains.skia.Rect
@@ -56,14 +64,45 @@ internal fun pointLayerShots(shot: (screen: String, malay: Boolean, content: @Co
     fun layer(name: String, state: PointingState, x: Int = 791, y: Int = 350) {
         for (malay in listOf(false, true)) shot("point-layer-$name${if (malay) "-malay" else ""}", malay) {
             Desktop()
-            PointLayer(state, ScreenBox(0, 0, 1280, 800), { DpOffset(x.dp, y.dp) }, here = true, manyBots = true) { NUMBERS_ICON }
+            PointLayer(state, ScreenBox(0, 0, 1280, 800), { DpOffset(x.dp, y.dp) }, here = true, manyBots = true, { NUMBERS_ICON }, box(PointWriting()))
         }
     }
+    fun question(name: String, picks: List<PointPick>, sending: PointSending = PointSending.Writing, words: (malay: Boolean) -> String = { if (it) "Kenapa ini naik begitu banyak?" else "Why did this go up so much?" }) {
+        for (malay in listOf(false, true)) shot("point-ask-$name${if (malay) "-malay" else ""}", malay) {
+            Desktop()
+            val writing = remember { PointWriting().also { it.open = true; it.sending = sending; it.text.setTextAndPlaceCursorAtEnd(words(malay)) } }
+            PointLayer(PointingState(purple, picks = picks), ScreenBox(0, 0, 1280, 800), { DpOffset(500.dp, 360.dp) }, here = true, manyBots = true, { NUMBERS_ICON }, box(writing))
+        }
+    }
+    question("one", listOf(row(3)))
+    question("several", listOf(row(1), row(3)))
+    question("no-pick", emptyList()) { if (it) "Pukul berapa di Tokyo sekarang?" else "What time is it in Tokyo?" }
+    question("empty", listOf(row(3))) { "" }
+    question("long", listOf(row(3))) { if (it) "Kenapa ini naik begitu banyak berbanding November?\nAdakah ia bil dua bulan, atau kadarnya berubah?" else "Why did this go up so much since November?\nIs it a bill for two months, or did the rate change?" }
+    question("sending", listOf(row(3)), PointSending.Sending)
+    question("failed", listOf(row(3)), PointSending.Failed(Nadi2Error.Network(""), mayHaveIt = true))
+    question("refused", listOf(row(3)), PointSending.Failed(Nadi2Error.Http(400, "", "POINT_SOURCE_REFUSED"), mayHaveIt = false))
+    question("refused-shared", listOf(row(3)), PointSending.Failed(Nadi2Error.Http(400, "Things picked on screen can only be sent to your own chat with a bot.", "BAD_REQUEST"), mayHaveIt = false))
+    layer("picked", PointingState(purple, PointHover.Thing(row(3)), listOf(row(1))))
     layer("one", PointingState(purple, PointHover.Thing(row(3))))
     layer("several", PointingState(purple.copy(name = "Accounts", color = "#34C759"), PointHover.Thing(row(5)), listOf(row(1), row(3))), y = 446)
     layer("top", PointingState(purple, PointHover.Thing(PointPick(PointSource("Numbers", PointRole.CONTROL, "Insert"), ScreenBox(170, 2, 52, 24), 1))), x = 200, y = 16)
     layer("too-many", PointingState(purple, PointHover.TooMany, listOf(row(1), row(2), row(4))))
     for (why in PointRefusal.entries - PointRefusal.LOCKED) layer("refused-${why.name.lowercase().replace('_', '-')}", PointingState(purple, PointHover.Refused(why)))
+}
+
+private fun box(writing: PointWriting) = PointBox(writing, { null }, onType = {}, onSend = {})
+
+/** The chat after it: a message about one thing, opened, and about two. */
+internal fun pointedChat(malay: Boolean): String {
+    fun picked(index: Int) = """{"kind":"point_source","app":"Numbers","role":"row","label":"${TABLE[index][0]}","text":"${TABLE[index].joinToString(" ")}","windowTitle":"Shop costs, December"}"""
+    fun say(en: String, ms: String) = if (malay) ms else en
+    val messages = listOf(
+        "user" to listOf(picked(3), said(say("Why did this go up so much?", "Kenapa ini naik begitu banyak?"))),
+        "bot" to listOf(said(say("Electricity went from RM 640 to RM 1,310. That is about double, which is what a bill for two months would look like.", "Elektrik naik dari RM 640 kepada RM 1,310. Itu kira-kira dua kali ganda, seperti bil untuk dua bulan."))),
+        "user" to listOf(picked(1), picked(5), said(say("And these two?", "Dan yang dua ini?"))),
+    ).mapIndexed { i, (role, blocks) -> """{"id":"p$i","threadId":"t","seq":${i + 1},"role":"$role","botId":"${FakeBots.TRAVEL}","createdAt":"${Clock.System.now()}","blocks":[${blocks.joinToString(",")}]}""" }
+    return """{"threadId":"t","botId":"${FakeBots.TRAVEL}","cursor":9,"olderCursor":null,"messages":[${messages.joinToString(",")}],"activeRuns":[]}"""
 }
 
 @Composable

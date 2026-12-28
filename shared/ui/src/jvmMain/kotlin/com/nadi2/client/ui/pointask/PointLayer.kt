@@ -54,6 +54,7 @@ import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.botLook
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.pointask_hint_ask
 import com.nadi2.client.ui.resources.pointask_hint_bot
 import com.nadi2.client.ui.resources.pointask_hint_click
 import com.nadi2.client.ui.resources.pointask_hint_close
@@ -74,6 +75,7 @@ import com.nadi2.client.ui.resources.pointask_no_password
 import com.nadi2.client.ui.resources.pointask_no_permission
 import com.nadi2.client.ui.resources.pointask_no_private
 import com.nadi2.client.ui.resources.pointask_no_secret
+import com.nadi2.client.ui.resources.pointask_no_text
 import com.nadi2.client.ui.resources.pointask_no_unclear
 import com.nadi2.client.ui.resources.pointask_no_unreadable
 import com.nadi2.client.ui.theme.Nadi2Layout
@@ -86,22 +88,28 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * What the clear layer over [screen] shows: outlines, what is under the pointer, the bot's own pointer and the
- * keys. [pointer] is from the corner of [screen], and null while the pointer is on another one; it is read
+ * keys, and then the question [box]. [pointer] is from the corner of [screen], and null while the pointer is on another one; it is read
  * only to place things, so a pointer that moves composes nothing again. Everything here is drawn over other
  * apps, so nothing in it needs more than a glance.
  */
 @Composable
-fun PointLayer(state: PointingState, screen: ScreenBox, pointer: () -> DpOffset?, here: Boolean, manyBots: Boolean, iconOf: suspend (processId: Long) -> ImageBitmap?) {
+fun PointLayer(state: PointingState, screen: ScreenBox, pointer: () -> DpOffset?, here: Boolean, manyBots: Boolean, iconOf: suspend (processId: Long) -> ImageBitmap?, box: PointBox) {
     val color = botLook(state.bot.color, state.bot.id, state.bot.logo).color
     Box(Modifier.fillMaxSize()) {
         for (pick in state.picks) Outline(pick.box, screen, color)
         val hover = state.hover
         if (hover is PointHover.Thing) {
             if (state.picks.none(hover.pick::isSameThing)) Outline(hover.pick.box, screen, color)
-            if (hover.pick.box.within(screen) != null && here) PickLabel(hover.pick, screen, iconOf)
+            if (hover.pick.box.within(screen) != null && here) PickLabel(hover.pick, screen, iconOf, overName = true)
         }
         if (!here) return@Box
-        Hints(manyBots, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp))
+        val about = state.picks.lastOrNull()?.takeIf { it.box.within(screen) != null }
+        QuestionBox(box, state.bot, Modifier.asked(about?.box, screen, pointer))
+        if (box.writing.open) {
+            about?.let { PickLabel(it, screen, iconOf, overName = false) }
+            return@Box
+        }
+        Hints(manyBots, asks = state.picks.isNotEmpty(), Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp))
         when (hover) {
             is PointHover.Refused -> Notice(refusalText(hover.why), pointer)
             PointHover.TooMany -> Notice(stringResource(Res.string.pointask_no_more, Pointing.MOST_PICKS), pointer)
@@ -120,19 +128,20 @@ private fun Outline(box: ScreenBox, screen: ScreenBox, color: Color) {
     )
 }
 
-/** Above its thing. Without room there it is inside a large one, and below a small one and the bot's name, so that it covers neither. */
+/** Where the label of a thing starts: above it. Without room there it is inside a large one, and below a small one and the bot's name ([overName]), so that it covers neither. */
+private fun labelTop(edge: Dp, height: Dp, overName: Boolean): Dp = when {
+    edge >= LABEL_HEIGHT + LABEL_GAP -> edge - LABEL_HEIGHT - LABEL_GAP
+    height >= LABEL_HEIGHT * 3 -> edge + LABEL_GAP
+    else -> edge + height + (if (overName) BADGE_TOP + BADGE_HEIGHT else 0.dp) + LABEL_GAP
+}
+
 @Composable
-private fun PickLabel(pick: PointPick, screen: ScreenBox, iconOf: suspend (Long) -> ImageBitmap?) {
+private fun PickLabel(pick: PointPick, screen: ScreenBox, iconOf: suspend (Long) -> ImageBitmap?, overName: Boolean) {
     val colors = Nadi2Theme.colors
     var icon by remember(pick.processId) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(pick.processId) { icon = iconOf(pick.processId) }
     val left = (pick.box.x - screen.x).dp
-    val edge = (pick.box.y - screen.y).dp
-    val top = when {
-        edge >= LABEL_HEIGHT + LABEL_GAP -> edge - LABEL_HEIGHT - LABEL_GAP
-        pick.box.height.dp >= LABEL_HEIGHT * 3 -> edge + LABEL_GAP
-        else -> edge + pick.box.height.dp + BADGE_TOP + BADGE_HEIGHT + LABEL_GAP
-    }
+    val top = labelTop((pick.box.y - screen.y).dp, pick.box.height.dp, overName)
     val shape = RoundedCornerShape(10.dp)
     Row(
         Modifier.placed { DpOffset(left, top) }.menuShadow(shape).background(colors.popover, shape).border(Nadi2Layout.hairline, colors.glassStroke, shape)
@@ -173,6 +182,7 @@ private fun refusalText(why: PointRefusal): String = stringResource(
         PointRefusal.UNCLEAR -> Res.string.pointask_no_unclear
         PointRefusal.NO_PERMISSION -> Res.string.pointask_no_permission
         PointRefusal.LOCKED, PointRefusal.UNREADABLE -> Res.string.pointask_no_unreadable
+        PointRefusal.NOTHING_TO_READ -> Res.string.pointask_no_text
     },
 )
 
@@ -214,11 +224,12 @@ private fun BotPointer(name: String, color: Color, pointer: () -> DpOffset?) {
 
 /** What the mouse and the keys do. */
 @Composable
-private fun Hints(manyBots: Boolean, modifier: Modifier) {
+private fun Hints(manyBots: Boolean, asks: Boolean, modifier: Modifier) {
     val colors = Nadi2Theme.colors
     val hints = listOfNotNull(
         stringResource(Res.string.pointask_hint_click) to Res.string.pointask_hint_pick,
         "Shift" to Res.string.pointask_hint_more,
+        ("Enter" to Res.string.pointask_hint_ask).takeIf { asks },
         ("Tab" to Res.string.pointask_hint_bot).takeIf { manyBots },
         "Esc" to Res.string.pointask_hint_close,
     )
@@ -247,6 +258,31 @@ private fun Modifier.placed(clamped: Boolean = true, at: () -> DpOffset?): Modif
     }
 }
 
+/** Puts the question under the thing it is [about], above it where there is no room, and otherwise at the pointer. */
+private fun Modifier.asked(about: ScreenBox?, screen: ScreenBox, pointer: () -> DpOffset?): Modifier = layout { measurable, room ->
+    val shown = measurable.measure(Constraints(maxWidth = room.maxWidth, maxHeight = room.maxHeight))
+    layout(room.maxWidth, room.maxHeight) {
+        val height = shown.height.toDp()
+        val left: Dp
+        val top: Dp
+        if (about != null) {
+            val edge = (about.y - screen.y).dp
+            val label = labelTop(edge, about.height.dp, overName = false)
+            val under = maxOf(edge + about.height.dp, label + LABEL_HEIGHT) + BOX_GAP
+            left = (about.x - screen.x).dp
+            top = if (under + height + EDGE <= room.maxHeight.toDp()) under else minOf(edge, label) - BOX_GAP - height
+        } else {
+            val at = pointer() ?: DpOffset.Zero
+            left = at.x
+            top = at.y
+        }
+        // Neither has room beside something as high as the screen, and then it is over its lower end.
+        val lowest = room.maxHeight.toDp() - height - EDGE
+        shown.place(left.coerceIn(EDGE, maxOf(EDGE, room.maxWidth.toDp() - shown.width.toDp() - EDGE)).roundToPx(), (if (top < EDGE) lowest else minOf(top, lowest)).coerceAtLeast(EDGE).roundToPx())
+    }
+}
+
+private val BOX_GAP = 12.dp
 private val LABEL_HEIGHT = 32.dp
 private val LABEL_GAP = 7.dp
 private val BADGE_LEFT = 14.dp

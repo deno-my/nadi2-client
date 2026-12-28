@@ -3,16 +3,21 @@ package com.nadi2.client.ui.pointask
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.point.PointAnswer
 import com.nadi2.client.data.point.PointBot
+import com.nadi2.client.data.point.PointMessage
 import com.nadi2.client.data.point.PointQuestion
 import com.nadi2.client.data.point.PointReader
 import com.nadi2.client.data.point.PointRefusal
+import com.nadi2.client.data.point.PointSending
 import com.nadi2.client.data.point.Pointing
 import com.nadi2.client.data.point.ScreenPlace
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.ui.AppShell
+import com.nadi2.client.ui.BotFace
 import java.awt.MouseInfo
+import java.awt.event.KeyEvent
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -31,14 +36,23 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** One time of pointing, as the layer shows it. */
-internal class PointView(val pointing: Pointing, val manyBots: Boolean, val close: () -> Unit) {
+internal class PointView(val pointing: Pointing, val manyBots: Boolean, val box: PointBox, val close: () -> Unit) {
     /** Where the pointer is; null when the system does not say. */
     var pointer: ScreenPlace? by mutableStateOf(null)
+
+    /** Whether the key did something here. While an input method writes, its keys are its own. */
+    fun press(event: KeyEvent): Boolean {
+        if (box.writing.text.composition != null) return false
+        press(PointKey.of(event, box.writing.open) ?: return false)
+        return true
+    }
 
     fun press(key: PointKey) = when (key) {
         PointKey.Close -> close()
         is PointKey.ChangeBot -> pointing.changeBot(key.step)
-        is PointKey.Finish -> pointing.finish(key.typed)
+        PointKey.Finish -> pointing.finish()
+        PointKey.Send -> box.onSend()
+        PointKey.Nothing -> Unit
     }
 }
 
@@ -60,8 +74,9 @@ internal interface PointScreens {
 }
 
 /**
- * From the shortcut to a question: opens the clear layers, follows the pointer and closes them again. [missing] is
- * told what keeps it from starting, and [openApp] shows the app, to sign in.
+ * From the shortcut to a question on its way: opens the clear layers, follows the pointer, takes the question and
+ * closes them once it is sent. [missing] is told what keeps it from starting, and [openApp] shows the app, to sign in
+ * or, with a bot, at its chat.
  */
 class MacPointing internal constructor(
     private val scope: CoroutineScope,
@@ -70,7 +85,10 @@ class MacPointing internal constructor(
     private val screens: PointScreens,
     private val pointer: () -> ScreenPlace?,
     private val locked: () -> Boolean,
-    private val openApp: () -> Unit,
+    /** Makes the message to a bot, which is null for one that is gone. Null itself where the server takes no question of this kind. */
+    private val messages: () -> ((PointBot) -> PointMessage?)?,
+    private val faceOf: suspend (botId: String) -> BotFace?,
+    private val openApp: (PointBot?) -> Unit,
     private val missing: (PointAskNeed?) -> Unit,
 ) {
     private enum class End {
@@ -80,6 +98,9 @@ class MacPointing internal constructor(
         /** The screen went away under it. */
         LOST,
         NO_PERMISSION,
+
+        /** The app has something to ask before it sends. */
+        APP,
     }
 
     /** Makes the layers ahead once somebody is signed in and [wanted]. */
@@ -111,7 +132,8 @@ class MacPointing internal constructor(
     }
 
     private suspend fun point(end: CompletableDeferred<End>) {
-        val bots = bots.value ?: return openApp()
+        val bots = bots.value ?: return openApp(null)
+        if (messages() == null) return missing(PointAskNeed.SERVER)
         if (bots.isEmpty()) return missing(PointAskNeed.BOT)
         // Before the layer opens, as the app in front is the one to go back to. One that takes too long is only not remembered.
         when (withTimeoutOrNull(BEGIN_MILLIS.milliseconds) { reader.begin() }) {
@@ -120,21 +142,39 @@ class MacPointing internal constructor(
             else -> missing(null)
         }
         if (end.isCompleted) return
-        when (pointUntil(end, bots)) {
+        var asked: PointBot? = null
+        when (pointUntil(end, bots) { asked = it }) {
             End.DONE -> withTimeoutOrNull(BEGIN_MILLIS.milliseconds) { reader.restore() }
             End.LOST -> Unit
             End.NO_PERMISSION -> missing(PointAskNeed.ACCESSIBILITY)
+            End.APP -> openApp(asked)
         }
     }
 
-    private suspend fun pointUntil(end: CompletableDeferred<End>, bots: List<PointBot>): End = coroutineScope {
+    private suspend fun pointUntil(end: CompletableDeferred<End>, bots: List<PointBot>, onAsk: (PointBot) -> Unit): End = coroutineScope {
         var layers = emptyList<Long>()
+        val writing = PointWriting()
+        var question: PointQuestion? = null
+        var message: PointMessage? = null
+        fun send() {
+            val asked = question ?: return
+            val text = writing.text.text.toString().ifBlank { return }
+            val sent = message ?: messages()?.invoke(asked.bot)?.also {
+                message = it
+                launch { follow(it, writing, end) }
+            }
+            if (sent != null) sent.send(text, asked.picks) else writing.sending = PointSending.Failed(Nadi2Error.Http(404, ""), mayHaveIt = false)
+        }
         val pointing = Pointing(
             this, bots,
             look = { place -> reader.at(place, layers).also { if (it == PointAnswer.Refused(PointRefusal.NO_PERMISSION)) end.complete(End.NO_PERMISSION) } },
-            ask = { question -> ask(question, end) },
+            ask = {
+                question = it
+                onAsk(it.bot)
+                writing.open = true
+            },
         )
-        val view = PointView(pointing, manyBots = bots.size > 1) { end.complete(End.DONE) }
+        val view = PointView(pointing, manyBots = bots.size > 1, PointBox(writing, faceOf, onType = pointing::finish, onSend = ::send)) { end.complete(End.DONE) }
         try {
             view.pointer = pointer()
             layers = screens.open(view)
@@ -151,13 +191,15 @@ class MacPointing internal constructor(
         } finally {
             pointing.end()
             screens.close()
+            // Closed by the person, a question that failed is given up. Closed by anything else it stays in the chat.
+            message?.close(gaveUp = end.isCompleted && end.getCompleted() == End.DONE)
             coroutineContext.cancelChildren()
         }
     }
 
     private suspend fun follow(view: PointView) {
         var last: ScreenPlace? = null
-        while (true) {
+        while (!view.box.writing.open) {
             val place = pointer()
             if (place != null && place != last) {
                 view.pointer = place
@@ -169,16 +211,19 @@ class MacPointing internal constructor(
         }
     }
 
-    /** The one place a pick ends. The question box opens here, in the layer's own window; it is not built yet, so pointing ends. */
-    private fun ask(@Suppress("unused") question: PointQuestion, end: CompletableDeferred<End>) {
-        end.complete(End.DONE)
+    /** Shows how far [message] is, and closes the layer once it is sent or the app has something to ask first. */
+    private suspend fun follow(message: PointMessage, writing: PointWriting, end: CompletableDeferred<End>) = message.state.collect {
+        writing.sending = it
+        if (it == PointSending.Sent) end.complete(End.DONE)
+        if (it == PointSending.Asking) end.complete(End.APP)
     }
 
     companion object {
         /** Pointing on this Mac while it is [on], for the bots [shell] knows, in the look and the language of [settings]. */
-        fun create(on: Flow<Boolean>, reader: PointReader, shell: AppShell, settings: AppSettingsStore, locked: () -> Boolean, openApp: () -> Unit, missing: (PointAskNeed?) -> Unit) = MacPointing(
-            CoroutineScope(SupervisorJob() + Dispatchers.Main), reader, shell.pointBots, PointPanels(settings),
-            pointer = { MouseInfo.getPointerInfo()?.location?.let { ScreenPlace(it.x.toDouble(), it.y.toDouble()) } }, locked, openApp, missing,
+        fun create(on: Flow<Boolean>, reader: PointReader, shell: AppShell, settings: AppSettingsStore, locked: () -> Boolean, openApp: (PointBot?) -> Unit, missing: (PointAskNeed?) -> Unit) = MacPointing(
+            CoroutineScope(SupervisorJob() + Dispatchers.Main), reader, shell.pointBots, PointPanels(settings, CarbonKeys),
+            pointer = { MouseInfo.getPointerInfo()?.location?.let { ScreenPlace(it.x.toDouble(), it.y.toDouble()) } }, locked,
+            messages = { shell.pointMessage }, faceOf = { shell.faceOf(it) }, openApp, missing,
         ).also { it.prepare(on) }
 
         private const val BEGIN_MILLIS = 500

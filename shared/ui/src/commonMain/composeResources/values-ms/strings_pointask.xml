@@ -23,9 +23,11 @@
     <string name="pointask_accessibility_detail">Mencari teks dan butang di bawah penuding.</string>
     <string name="pointask_needs_accessibility">Untuk menunjuk sesuatu, benarkan Nadi Bot di bawah %1$s.</string>
     <string name="pointask_needs_bot">Tunjuk dan Tanya memerlukan bot yang chatnya hanya boleh dibaca oleh anda. Jadikan chat satu bot peribadi, atau gunakan bot dalam Ruang anda sendiri.</string>
+    <string name="pointask_needs_server">Tunjuk dan Tanya belum berfungsi dengan pelayan ini.</string>
     <string name="pointask_hint_click">Klik</string>
     <string name="pointask_hint_pick">pilih</string>
     <string name="pointask_hint_more">tambah lagi</string>
+    <string name="pointask_hint_ask">tanya</string>
     <string name="pointask_hint_bot">tukar bot</string>
     <string name="pointask_hint_close">tutup</string>
     <string name="pointask_kind">%1$s, %2$s</string>
@@ -43,6 +45,11 @@
     <string name="pointask_no_own">Tunjuk dan Tanya berfungsi dalam aplikasi lain. Alihkan Nadi Bot ke tepi.</string>
     <string name="pointask_no_unclear">Tidak pasti tetingkap mana yang paling atas di sini.</string>
     <string name="pointask_no_unreadable">Bahagian skrin ini tidak dapat dibaca.</string>
+    <string name="pointask_no_text">Tiada teks untuk dibaca di sini, jadi anda belum boleh bertanya tentangnya.</string>
     <string name="pointask_no_permission">Nadi Bot tidak dibenarkan membaca skrin.</string>
     <string name="pointask_no_more">Anda boleh memilih hingga %1$d perkara.</string>
+    <string name="pointask_not_sent">Tidak dihantar. %1$s</string>
+    <string name="pointask_refused_secret">Sesuatu yang anda pilih kelihatan seperti kata laluan atau kunci. Tutup ini dan pilih yang lain.</string>
+    <string name="pointask_refused_chat">Orang lain boleh membaca chat bot ini, jadi kandungan skrin anda tidak boleh dihantar ke sana.</string>
+    <string name="pointask_refused_other">Pelayan tidak menerima soalan ini.</string>
 </resources>

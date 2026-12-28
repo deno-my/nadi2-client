@@ -23,8 +23,14 @@ internal interface MacKeys {
     fun listen(key: ((KeyChord) -> Unit)?)
 }
 
+/** Keeps keys from the app while something of it, over other apps, has the keyboard. */
+internal interface KeyGuard {
+    /** The keys [kept] says yes to do nothing in this app, until it is null. */
+    fun keep(kept: ((KeyChord) -> Boolean)?)
+}
+
 /** Shortcuts through Carbon's `RegisterEventHotKey`, which needs no permission. All of it runs on AppKit's thread. */
-internal object CarbonKeys : MacKeys {
+internal object CarbonKeys : MacKeys, KeyGuard {
     // Main thread only.
     private var registered: Pointer? = null
     private var monitor: Pointer? = null
@@ -34,6 +40,9 @@ internal object CarbonKeys : MacKeys {
 
     @Volatile
     private var heard: ((KeyChord) -> Unit)? = null
+
+    @Volatile
+    private var kept: ((KeyChord) -> Boolean)? = null
 
     override fun register(chord: KeyChord, pressed: () -> Unit, taken: (Boolean) -> Unit) {
         val queued = MacSharePicker.runOnMain {
@@ -50,10 +59,21 @@ internal object CarbonKeys : MacKeys {
 
     override fun listen(key: ((KeyChord) -> Unit)?) {
         heard = key
+        watch()
+    }
+
+    override fun keep(kept: ((KeyChord) -> Boolean)?) {
+        this.kept = kept
+        watch()
+    }
+
+    /** Sees the keys pressed in this app, before its menus, while somebody wants them. */
+    private fun watch() {
         MacSharePicker.runOnMain {
-            if (heard != null && monitor == null) {
+            val wanted = heard != null || kept != null
+            if (wanted && monitor == null) {
                 monitor = send(send(cls("NSEvent"), "addLocalMonitorForEventsMatchingMask:handler:", Pointer(KEY_DOWN_MASK), block), "retain")
-            } else if (heard == null) monitor?.let {
+            } else if (!wanted) monitor?.let {
                 send(cls("NSEvent"), "removeMonitor:", it)
                 send(it, "release")
                 monitor = null
@@ -96,8 +116,9 @@ internal object CarbonKeys : MacKeys {
 
     private val onKeyDown = object : KeyDown {
         override fun invoke(block: Pointer?, event: Pointer?): Pointer? {
-            val key = heard ?: return event
-            runCatching { key(chord(event)) }
+            val chord = runCatching { chord(event) }.getOrNull() ?: return event
+            val key = heard ?: return event.takeUnless { kept?.invoke(chord) == true }
+            runCatching { key(chord) }
             return null
         }
     }

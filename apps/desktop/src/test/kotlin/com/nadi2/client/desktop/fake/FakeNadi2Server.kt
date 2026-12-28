@@ -867,15 +867,15 @@ data class FakeSpace(val id: String, val name: String, val unread: Int = 0) {
     }
 }
 
-/** What the server's description says of a route: only that it is there, or also the field the app looks for. */
+/** What the server's description says of a route: only that it is there, or also the fields the app looks for. */
 private fun described(path: String, method: String): String {
-    val field = ServerRoute.entries.firstOrNull { it.path == path && it.method.lowercase() == method }?.field ?: return "{}"
-    return """{"requestBody":{"content":{"application/json":{"schema":{"properties":{"$field":{}}}}}}}"""
+    val fields = ServerRoute.entries.filter { it.path == path && it.method.lowercase() == method }.mapNotNull { it.field }.ifEmpty { return "{}" }
+    return """{"requestBody":{"content":{"application/json":{"schema":{"properties":{${fields.joinToString(",") { "\"$it\":{}" }}}}}}}}"""
 }
 
 private fun openApi(routes: List<Pair<String, String>>) =
     routes.groupBy({ it.first }, { it.second }).entries.joinToString(",", """{"openapi":"3.1.0","paths":{""", "}}") { (path, methods) ->
-        "\"$path\":{${methods.joinToString(",") { "\"$it\":${described(path, it)}" }}}"
+        "\"$path\":{${methods.distinct().joinToString(",") { "\"$it\":${described(path, it)}" }}}"
     }
 
 /** The made-up bots: ids and colours, shared with the harness's specimen screens. */

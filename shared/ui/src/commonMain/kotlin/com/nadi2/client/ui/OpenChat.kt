@@ -43,6 +43,7 @@ import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.bots.BotRepository
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.offline.OfflineStore
 import com.nadi2.client.data.offline.offlineKey
 import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.thread.ChatApi
@@ -111,6 +112,27 @@ internal val LocalThreadStores = staticCompositionLocalOf<ThreadStores> { error(
 /** A message to show, in the bot's chat or in its side chat [sideChatId]. With [toCard] it has a card that waits for the person. */
 internal data class ChatJump(val messageId: String, val toCard: Boolean = false, val sideChatId: String? = null)
 
+/** What the store of a chat is kept under in [LocalThreadStores]. */
+internal fun ChatRow.storeKey(readOnly: Boolean = false): Any = key to readOnly
+
+/** The store of [row]'s chat in the scope [life]. One made to send a message is also the one the chat opens with. */
+internal fun chatStore(
+    session: SessionManager,
+    signedIn: SessionState.SignedIn,
+    row: ChatRow,
+    life: CoroutineScope,
+    draft: ChatDraft?,
+    offline: OfflineStore?,
+    readOnly: Boolean = false,
+    canReact: Boolean = false,
+) = ThreadStore(
+    session.appApi { row.spaceId }, row.target, life,
+    onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = draft?.files, readOnly = readOnly,
+    onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
+    reactions = canReact,
+    chat = ChatApi(session.appTransport { row.spaceId }), kept = offline?.chat(row.offlineKey),
+)
+
 /** One open chat: its store follows the chat live while it is shown. */
 @Composable
 internal fun OpenChat(
@@ -168,13 +190,7 @@ internal fun OpenChat(
         val fill = LocalOfflineFill.current.takeIf { readOnlyBanner == null }
         val canReact = ServerRoute.REACT in routes && readOnlyBanner == null
         val store = remember {
-            stores.open(row.key to (readOnlyBanner != null)) { life -> ThreadStore(
-                session.appApi { row.spaceId }, row.target, life,
-                onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = draft?.files, readOnly = readOnlyBanner != null,
-                onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
-                reactions = canReact,
-                chat = ChatApi(session.appTransport { row.spaceId }), kept = offline?.chat(row.offlineKey),
-            ) }
+            stores.open(row.storeKey(readOnly = readOnlyBanner != null)) { life -> chatStore(session, signedIn, row, life, draft, offline, readOnly = readOnlyBanner != null, canReact) }
         }
         SideEffect { store.reactions = canReact }
         DisposableEffect(store) {

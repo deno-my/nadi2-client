@@ -71,6 +71,9 @@ enum class PointAskNeed {
 
     /** Every bot's chat is also read by others. */
     BOT,
+
+    /** The server takes nothing that was picked on a screen. */
+    SERVER,
 }
 
 data class PointAskState(

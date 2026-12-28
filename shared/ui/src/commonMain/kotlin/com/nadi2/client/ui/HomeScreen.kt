@@ -124,6 +124,7 @@ import com.nadi2.client.data.onboarding.checklist
 import com.nadi2.client.data.pages.PinnedPage
 import com.nadi2.client.data.pages.readPage
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.data.point.PointMessage
 import com.nadi2.client.data.point.pointBots
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.serverRoutes
@@ -1154,7 +1155,15 @@ private fun HomeContent(
         onDispose { shell.clear() }
     }
     LaunchedEffect(shell, state.list) { shell.mutableRecentBots.value = recentBots(state.list.spaces.flatMap { space -> space.rows.map { if (it.spaceId == null) it.copy(spaceId = space.spaceId) else it } }, Clock.System.now()) }
-    LaunchedEffect(shell, state.list, openChat) { shell.mutablePointBots.value = if (state.list.spaces.isNotEmpty()) pointBots(state.list, lastChat = preferences.string(LAST_CHAT_KEY)?.substringAfter('/')) else null }
+    // No bots before the server has said what it takes.
+    LaunchedEffect(shell, state.list, openChat, routes) { shell.mutablePointBots.value = if (state.list.spaces.isNotEmpty() && routes.isNotEmpty()) pointBots(state.list, lastChat = preferences.string(LAST_CHAT_KEY)?.substringAfter('/')) else null }
+    SideEffect {
+        shell.pointMessage = if (ServerRoute.POINT_AND_ASK !in routes) null else { bot ->
+            state.list.botRow(bot.id)?.let { row ->
+                PointMessage.to(drafts.stores, row.storeKey(), session.consent.questions.map { it.isNotEmpty() }) { life -> chatStore(session, signedIn, row, life, drafts.of(row), offline) }
+            }
+        }
+    }
     SideEffect { shell.busy = openChat?.let { open -> state.list.spaces.any { space -> space.rows.any { it.key == open.key && it.working } } } == true }
     // Chat news becomes a system notification, but for the chat the person is looking at.
     LaunchedEffect(store, notifications) {
@@ -1573,7 +1582,10 @@ private fun HomeContent(
     val pointAsk = LocalPointAsk.current
     val pairs = ServerRoute.PAIR_COMPUTER in routes
     val appsServed = ServerRoute.DEVICE_REQUESTS in routes
-    val computers = remember(computer, deviceSettings, pairs, appsServed, pointAsk) { if (computer == null && deviceSettings == null) null else ComputersArea(computer, deviceSettings, pairs, appsServed, pointAsk) }
+    val pointAskServed = ServerRoute.POINT_AND_ASK in routes
+    val computers = remember(computer, deviceSettings, pairs, appsServed, pointAsk, pointAskServed) {
+        if (computer == null && deviceSettings == null) null else ComputersArea(computer, deviceSettings, pairs, appsServed, pointAsk, pointAskServed)
+    }
     val desktopSettings = Nadi2Theme.isDesktop
     val settingsAreas = rememberSettingsAreas(
         session, store, preferences, routes, accountModel, computers, features.settings,

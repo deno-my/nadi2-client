@@ -23,9 +23,11 @@
     <string name="pointask_accessibility_detail">Finds the text and buttons under the pointer.</string>
     <string name="pointask_needs_accessibility">To point at things, allow Nadi Bot under %1$s.</string>
     <string name="pointask_needs_bot">Point and Ask needs a bot whose chat only you can read. Make the chats of a bot private, or use one in a Space of your own.</string>
+    <string name="pointask_needs_server">Point and Ask does not work with this server yet.</string>
     <string name="pointask_hint_click">Click</string>
     <string name="pointask_hint_pick">pick</string>
     <string name="pointask_hint_more">add more</string>
+    <string name="pointask_hint_ask">ask</string>
     <string name="pointask_hint_bot">change bot</string>
     <string name="pointask_hint_close">close</string>
     <string name="pointask_kind">%1$s, %2$s</string>
@@ -43,6 +45,11 @@
     <string name="pointask_no_own">Point and Ask works in other apps. Move Nadi Bot out of the way.</string>
     <string name="pointask_no_unclear">Can't tell which window is on top here.</string>
     <string name="pointask_no_unreadable">Can't read this part of the screen.</string>
+    <string name="pointask_no_text">There is no text to read here, so you can't ask about it yet.</string>
     <string name="pointask_no_permission">Nadi Bot is not allowed to read the screen.</string>
     <string name="pointask_no_more">You can pick up to %1$d things.</string>
+    <string name="pointask_not_sent">Not sent. %1$s</string>
+    <string name="pointask_refused_secret">Something you picked looks like a password or key. Close this and pick something else.</string>
+    <string name="pointask_refused_chat">Others can read this bot's chat, so what is on your screen can't go there.</string>
+    <string name="pointask_refused_other">The server did not accept this question.</string>
 </resources>

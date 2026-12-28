@@ -51,6 +51,7 @@ import com.nadi2.client.ui.resources.pointask_listening
 import com.nadi2.client.ui.resources.pointask_menu_bar
 import com.nadi2.client.ui.resources.pointask_needs_accessibility
 import com.nadi2.client.ui.resources.pointask_needs_bot
+import com.nadi2.client.ui.resources.pointask_needs_server
 import com.nadi2.client.ui.resources.pointask_not_set
 import com.nadi2.client.ui.resources.pointask_plain
 import com.nadi2.client.ui.resources.pointask_refused
@@ -107,6 +108,7 @@ internal fun PointAskPage(pointAsk: PointAsk, computer: BotComputer) {
         }
         if (state.on) {
             if (state.needs == PointAskNeed.BOT) Missing(stringResource(Res.string.pointask_needs_bot))
+            if (state.needs == PointAskNeed.SERVER) Missing(stringResource(Res.string.pointask_needs_server))
             Permissions(computer, asked = state.needs == PointAskNeed.ACCESSIBILITY)
         }
     }

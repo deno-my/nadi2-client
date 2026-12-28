@@ -1,14 +1,34 @@
 package com.nadi2.client.ui.pointask
 
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.api.app.Nadi2AppApi
+import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.point.PointAnswer
 import com.nadi2.client.data.point.PointBot
 import com.nadi2.client.data.point.PointHover
+import com.nadi2.client.data.point.PointMessage
 import com.nadi2.client.data.point.PointReader
 import com.nadi2.client.data.point.PointRefusal
+import com.nadi2.client.data.point.PointSending
 import com.nadi2.client.data.point.PointedAt
 import com.nadi2.client.data.point.PointedElement
 import com.nadi2.client.data.point.ScreenBox
 import com.nadi2.client.data.point.ScreenPlace
+import com.nadi2.client.data.thread.ChatTarget
+import com.nadi2.client.data.thread.ThreadStore
+import com.nadi2.client.data.thread.ThreadStores
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.headersOf
+import java.awt.Canvas
+import java.awt.event.InputEvent
+import java.awt.event.KeyEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -80,10 +100,36 @@ class MacPointingTest {
         }
     }
 
+    /** What the server was sent, and what it answers. */
+    private val sent = mutableListOf<String>()
+    private var answer = HttpStatusCode.OK to """{"taskId":"k1","runId":"r1","seq":4}"""
+    private var served = true
+    private var here = true
+    private val asks = MutableStateFlow(false)
+    private lateinit var stores: ThreadStores
+
+    private fun messageOf(test: TestScope, bot: PointBot): PointMessage? {
+        val engine = MockEngine.create {
+            dispatcher = StandardTestDispatcher(test.testScheduler)
+            addHandler { request ->
+                sent += (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+                respond(answer.second, answer.first, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        }
+        val api = Nadi2AppApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine))
+        return if (here) PointMessage.to(stores, bot.id, asks) { ThreadStore(api, ChatTarget(botId = bot.id), it) } else null
+    }
+
     private fun test(check: TestScope.(MacPointing) -> Unit) = runTest {
         val scope = CoroutineScope(StandardTestDispatcher(testScheduler))
+        stores = ThreadStores(scope)
         try {
-            check(MacPointing(scope, reader, bots, screens, { place }, { locked }, openApp = { did += "app" }, missing = needs::add))
+            check(
+                MacPointing(
+                    scope, reader, bots, screens, { place }, { locked }, messages = { if (served) { bot -> messageOf(this, bot) } else null }, faceOf = { null },
+                    openApp = { did += "app" + it?.id.orEmpty() }, missing = needs::add,
+                ),
+            )
         } finally {
             // Following the pointer never ends by itself, and a failed test would wait for it.
             scope.cancel()
@@ -129,15 +175,126 @@ class MacPointingTest {
         assertEquals(listOf("close", "restore"), did.takeLast(2))
     }
 
+    /** Opens the layer, picks what is under the pointer and writes [text] in the question. */
+    private fun TestScope.asked(pointing: MacPointing, text: String = "Why?"): PointView {
+        pointing.toggle()
+        wait()
+        val view = screens.view!!
+        view.pointing.click(place, more = false)
+        wait()
+        view.box.writing.text.setTextAndPlaceCursorAtEnd(text)
+        return view
+    }
+
+    private fun PointView.press(code: Int, held: Int = 0) = press(KeyEvent(Canvas(), KeyEvent.KEY_PRESSED, 0, held, code, KeyEvent.CHAR_UNDEFINED))
+
     @Test
-    fun aPickOrTypingEndsPointing() = test { pointing ->
-        for (end in listOf<(PointView) -> Unit>({ it.pointing.click(place, more = false) }, { it.press(PointKey.Finish("h")) })) {
+    fun aPickOrTypingOpensTheQuestionAndThePointerIsNotFollowedAnyMore() = test { pointing ->
+        for (end in listOf<(PointView) -> Unit>({ it.pointing.click(place, more = false) }, { it.press(KeyEvent.VK_ENTER) }, { it.box.onType() })) {
             pointing.toggle()
             wait()
-            end(screens.view!!)
+            val view = screens.view!!
+            end(view)
             wait()
-            assertNull(screens.view)
+            assertTrue(view.box.writing.open)
+            assertNull(view.pointing.state.value.hover, "nothing is outlined but what was picked")
+            val before = place
+            place = ScreenPlace(before.x + 5, before.y)
+            wait()
+            assertEquals(before, view.pointer)
+            assertNotNull(screens.view, "the layer stays")
+            pointing.toggle()
+            wait()
         }
+        assertTrue(sent.isEmpty(), "nothing left the Mac")
+    }
+
+    @Test
+    fun enterSendsWhatWasPickedOnceAndClosesTheLayer() = test { pointing ->
+        val view = asked(pointing)
+        assertFalse(view.press(KeyEvent.VK_ENTER, InputEvent.SHIFT_DOWN_MASK), "a new line, which is the field's")
+        repeat(3) { view.press(KeyEvent.VK_ENTER) }
+        wait()
+        assertTrue(""""botId":"a"""" in sent.single() && """"pointSources":[{"app":"Notes","role":"text","label":"Milk","text":"Milk"""" in sent.single(), sent.single())
+        assertNull(screens.view)
+        assertEquals(listOf("close", "restore"), did.takeLast(2))
+    }
+
+    @Test
+    fun aQuestionWithoutWordsIsNotSent() = test { pointing ->
+        val view = asked(pointing, " ")
+        view.press(KeyEvent.VK_ENTER)
+        wait()
+        assertTrue(sent.isEmpty())
+        assertNotNull(screens.view)
+    }
+
+    @Test
+    fun aFailedQuestionStaysWithItsWordsAndCanBeSentAgain() = test { pointing ->
+        val good = answer
+        answer = HttpStatusCode.BadRequest to """{"code":"POINT_SOURCE_REFUSED","status":400,"message":"No"}"""
+        val view = asked(pointing)
+        view.press(KeyEvent.VK_ENTER)
+        wait()
+        assertIs<PointSending.Failed>(view.box.writing.sending)
+        assertEquals("Why?", view.box.writing.text.text.toString())
+        assertNotNull(screens.view)
+        answer = good
+        view.press(KeyEvent.VK_ENTER)
+        wait()
+        assertEquals(2, sent.size)
+        assertNull(screens.view)
+    }
+
+    @Test
+    fun escapeAfterAFailureGivesTheQuestionUp() = test { pointing ->
+        answer = HttpStatusCode.BadRequest to """{"code":"POINT_SOURCE_REFUSED","status":400,"message":"No"}"""
+        val view = asked(pointing)
+        view.press(KeyEvent.VK_ENTER)
+        wait()
+        assertTrue(view.press(KeyEvent.VK_ESCAPE))
+        wait()
+        assertEquals(listOf("close", "restore"), did.takeLast(2))
+        assertTrue(stores.open("a") { ThreadStore(Nadi2AppApi(AppApiTransport(Nadi2Config(), { null })), ChatTarget("a"), it) }.state.value.messages.isEmpty())
+    }
+
+    @Test
+    fun aBotThatIsGoneIsSaid() = test { pointing ->
+        here = false
+        val view = asked(pointing)
+        view.press(KeyEvent.VK_ENTER)
+        wait()
+        assertIs<PointSending.Failed>(view.box.writing.sending)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun whatTheAppAsksBeforeSendingIsAnsweredInTheApp() = test { pointing ->
+        asks.value = true
+        val view = asked(pointing)
+        view.press(KeyEvent.VK_ENTER)
+        wait()
+        assertNull(screens.view)
+        assertEquals(listOf("close", "appa"), did.takeLast(2), "at the chat of the bot, and the other app is not brought back")
+    }
+
+    @Test
+    fun whileAnInputMethodWritesItsKeysAreItsOwn() = test { pointing ->
+        val view = asked(pointing, "")
+        view.box.writing.text.compose("ni")
+        for (key in listOf(KeyEvent.VK_ENTER, KeyEvent.VK_ESCAPE, KeyEvent.VK_TAB)) assertFalse(view.press(key))
+        wait()
+        assertTrue(sent.isEmpty())
+        assertNotNull(screens.view)
+    }
+
+    @Test
+    fun aServerThatTakesNoSuchQuestionIsSaidBeforeAnythingOpens() = test { pointing ->
+        served = false
+        pointing.toggle()
+        wait()
+        assertTrue(did.isEmpty())
+        assertEquals(listOf<PointAskNeed?>(PointAskNeed.SERVER), needs)
     }
 
     @Test
@@ -225,4 +382,13 @@ class MacPointingTest {
         assertEquals(listOf("front"), did)
         assertTrue(needs.isEmpty())
     }
+}
+
+/** Writes [letters] as an input method does before the person has chosen what they stand for. Compose keeps that to itself. */
+private fun TextFieldState.compose(letters: String) {
+    val write: (TextFieldBuffer) -> Unit = { buffer ->
+        buffer.append(letters)
+        TextFieldBuffer::class.java.methods.first { it.name.startsWith("setComposition\$") && it.parameterCount == 3 }.invoke(buffer, 0, letters.length, null)
+    }
+    TextFieldState::class.java.methods.first { it.name.startsWith("editWithNoSideEffects\$") }.invoke(this, write)
 }

@@ -5,6 +5,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.point.PointBot
+import com.nadi2.client.data.point.PointMessage
 import kotlin.concurrent.Volatile
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,11 +48,17 @@ class AppShell {
     val pointBots: StateFlow<List<PointBot>?> get() = mutablePointBots
     internal val mutablePointBots = MutableStateFlow<List<PointBot>?>(null)
 
+    /** Makes the message of Point and Ask to a bot; null for a bot that is gone. It is null itself while nobody is signed in and on a server that takes none. */
+    @Volatile
+    var pointMessage: ((PointBot) -> PointMessage?)? = null
+        internal set
+
     internal fun clear() {
         faceOf = NoFace
         busy = false
         mutableRecentBots.value = null
         mutablePointBots.value = null
+        pointMessage = null
     }
 
     private companion object {

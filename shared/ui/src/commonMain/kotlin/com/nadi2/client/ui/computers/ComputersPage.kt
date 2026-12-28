@@ -105,6 +105,8 @@ class ComputersArea internal constructor(
     appsServed: Boolean = false,
     /** Null while it is not there. It needs [computer] for its permissions. */
     pointAsk: PointAsk? = null,
+    /** The server takes its questions. Without that its page only opens to say so. */
+    private val pointAskServed: Boolean = true,
 ) : SettingsArea {
     constructor(computer: BotComputer) : this(computer, null)
 
@@ -142,7 +144,7 @@ class ComputersArea internal constructor(
         SettingsAreaPage(this, stringResource(Res.string.computers_title)) {
             Column(verticalArrangement = Arrangement.spacedBy(if (Nadi2Theme.isDesktop) 28.dp else 20.dp)) {
                 if (computer != null && pairs) ThisComputer(computer)
-                if (pointAsk != null) PointAskRow { points = true }
+                if (pointAsk != null && pointAskServed) PointAskRow { points = true }
                 devices?.Lists()
             }
         },
