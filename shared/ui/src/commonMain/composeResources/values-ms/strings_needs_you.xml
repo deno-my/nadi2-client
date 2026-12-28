@@ -29,5 +29,9 @@
     </plurals>
     <string name="needs_you_back">Kembali, chat lain perlukan anda</string>
     <string name="needs_you_back_unread">Kembali, chat lain perlukan anda, %1$s belum dibaca di Ruang lain</string>
+    <string name="needs_you_pinned">Disemat, perlukan anda</string>
+    <string name="needs_you_pinned_unread">Disemat, perlukan anda, belum dibaca</string>
+    <string name="needs_you_pinned_working">Disemat, perlukan anda, sedang bekerja</string>
+    <string name="needs_you_pinned_unread_working">Disemat, perlukan anda, belum dibaca, sedang bekerja</string>
     <string name="needs_you_gone">Kad ini tiada lagi dalam chat.</string>
 </resources>

@@ -592,6 +592,7 @@ fun ChatListPane(
                         modifier = Modifier.padding(top = if (wide || lead != null) Nadi2Spacing.xs else Nadi2Spacing.md, bottom = Nadi2Spacing.xs),
                         itemModifier = menuModifier,
                         menuOpen = if (wide) menus.request?.key as? ChatKey else null,
+                        needsYou = needsYou::needsYou,
                     )
                 }
             }

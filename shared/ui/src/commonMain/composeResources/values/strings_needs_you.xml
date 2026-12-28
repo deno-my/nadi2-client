@@ -41,5 +41,10 @@
     <!-- The phone's Back button, for screen readers -->
     <string name="needs_you_back">Back, another chat needs you</string>
     <string name="needs_you_back_unread">Back, another chat needs you, %1$s unread in other Spaces</string>
+    <!-- A pinned chat, for screen readers -->
+    <string name="needs_you_pinned">Pinned, needs you</string>
+    <string name="needs_you_pinned_unread">Pinned, needs you, unread</string>
+    <string name="needs_you_pinned_working">Pinned, needs you, working</string>
+    <string name="needs_you_pinned_unread_working">Pinned, needs you, unread, working</string>
     <string name="needs_you_gone">This card is no longer in the chat.</string>
 </resources>
