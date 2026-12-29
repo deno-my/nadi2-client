@@ -8,6 +8,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::person::Person;
+
 pub const VERSION: u64 = 1;
 pub const MAX_LINE: usize = 1 << 20;
 
@@ -18,6 +20,8 @@ pub enum Code {
     BadRequest,
     UnsupportedVersion,
     NoPermission,
+    /// Only from `area`: Screen Recording is what is missing.
+    NoRecording,
     /// No target is open, or the request names an earlier one.
     WrongTarget,
     WindowGone,
@@ -36,6 +40,20 @@ pub enum Code {
     Cancelled,
     /// It was waiting behind an action that found the window changed or the user in control.
     Dropped,
+    /// One of the app's own windows is at that place.
+    OwnWindow,
+    /// A password field.
+    Protected,
+    /// A private browser window, a password manager or a password prompt.
+    Private,
+    /// Its text looks like a password or a key.
+    Secret,
+    /// The screen is locked.
+    Locked,
+    /// A command that would destroy the computer, typed into a terminal.
+    Blocked,
+    /// Not while a live window is open, or not without one.
+    NotAllowed,
     Failed,
 }
 
@@ -49,6 +67,10 @@ impl Code {
                 | Self::NotInFront
                 | Self::Covered
                 | Self::UserTookOver
+                | Self::Protected
+                | Self::Private
+                | Self::Locked
+                | Self::Blocked
         )
     }
 }
@@ -89,6 +111,17 @@ pub enum Call {
     Scroll(Scroll),
     Type(Type),
     Hotkey(Hotkey),
+    Point(Point),
+    Area(Area),
+    WindowAt(Point),
+    FrontWindow,
+    WindowAgain(Chosen),
+    Forward(Forward),
+    Others,
+    Switch(Switch),
+    Layers(Layers),
+    Front,
+    Restore,
     Cancel,
     Close,
 }
@@ -109,6 +142,17 @@ impl Call {
             Self::Scroll(_) => "scroll",
             Self::Type(_) => "type",
             Self::Hotkey(_) => "hotkey",
+            Self::Point(_) => "point",
+            Self::Area(_) => "area",
+            Self::WindowAt(_) => "window_at",
+            Self::FrontWindow => "front_window",
+            Self::WindowAgain(_) => "window_again",
+            Self::Forward(_) => "forward",
+            Self::Others => "others",
+            Self::Switch(_) => "switch",
+            Self::Layers(_) => "layers",
+            Self::Front => "front",
+            Self::Restore => "restore",
             Self::Cancel => "cancel",
             Self::Close => "close",
         }
@@ -125,14 +169,55 @@ impl Call {
                 | Self::Scroll(_)
                 | Self::Type(_)
                 | Self::Hotkey(_)
+                | Self::Forward(_)
+                | Self::Switch(_)
         )
     }
 }
 
-/// The window to work on, exactly as `windows` gave it.
+/// The window to work on, exactly as `windows`, `window_at` or `front_window` gave it.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Open {
+    pub window: u32,
+    pub pid: i32,
+    pub started_ms: u64,
+    /// For Live Assist: this window and nothing else until `close`, under the stricter rules.
+    #[serde(default)]
+    pub live: bool,
+    /// Whether the person also lets it go on in other windows. Nothing changes it until `close`.
+    #[serde(default)]
+    pub switching: bool,
+}
+
+/// Brings the live window to the front.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Forward {
+    pub target: u64,
+}
+
+/// The app's own windows that let clicks through to what is below them, such as the drawn pointer.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Layers {
+    pub layers: Vec<u32>,
+}
+
+/// Goes on in another window. Refused unless `open` had `switching`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Switch {
+    pub target: u64,
+    pub window: u32,
+    pub pid: i32,
+    pub started_ms: u64,
+}
+
+/// A window that `window_at` or `front_window` gave.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Chosen {
     pub window: u32,
     pub pid: i32,
     pub started_ms: u64,
@@ -255,6 +340,31 @@ pub struct Hotkey {
     pub keys: Vec<String>,
 }
 
+/// What a person points at. Needs no open target and changes nothing.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Point {
+    pub x: f64,
+    pub y: f64,
+    /// The app's own clear windows over the screen, to look through. Another app's window is never looked
+    /// through, whatever its number.
+    #[serde(default)]
+    pub layers: Vec<u32>,
+}
+
+/// The area a person dragged over, in screen points.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Area {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    /// As for `point`. They are not in the picture.
+    #[serde(default)]
+    pub layers: Vec<u32>,
+}
+
 #[derive(Deserialize)]
 struct Envelope {
     v: u64,
@@ -294,6 +404,17 @@ pub fn parse(line: &[u8]) -> Result<Request, (Option<u64>, Refusal)> {
         "scroll" => read(params).map(Call::Scroll),
         "type" => read(params).map(Call::Type),
         "hotkey" => read(params).map(Call::Hotkey),
+        "point" => read(params).map(Call::Point),
+        "area" => read(params).map(Call::Area),
+        "window_at" => read(params).map(Call::WindowAt),
+        "front_window" => Ok(Call::FrontWindow),
+        "window_again" => read(params).map(Call::WindowAgain),
+        "forward" => read(params).map(Call::Forward),
+        "others" => Ok(Call::Others),
+        "switch" => read(params).map(Call::Switch),
+        "layers" => read(params).map(Call::Layers),
+        "front" => Ok(Call::Front),
+        "restore" => Ok(Call::Restore),
         "cancel" => Ok(Call::Cancel),
         "close" => Ok(Call::Close),
         _ => return Err((Some(id), bad("There is no such method"))),
@@ -315,9 +436,25 @@ pub fn answer(id: Option<u64>, result: &Result<Value, Refusal>) -> String {
     }
 }
 
+/// Said without being asked, so it has no id.
+pub fn noticed(person: Person) -> String {
+    match person {
+        Person::Press(by) => json!({"v": VERSION, "event": "person", "what": "press", "by": by}),
+        _ => json!({"v": VERSION, "event": "person", "what": person}),
+    }
+    .to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_press_says_who_made_it() {
+        let told: Value = serde_json::from_str(&noticed(Person::Press(77))).unwrap();
+        let press = json!({"v": 1, "event": "person", "what": "press", "by": 77});
+        assert_eq!(told, press);
+    }
 
     fn code(line: &str) -> (Option<u64>, Code) {
         let (id, refusal) = parse(line.as_bytes()).unwrap_err();

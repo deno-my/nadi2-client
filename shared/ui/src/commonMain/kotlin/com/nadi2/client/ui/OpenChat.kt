@@ -52,6 +52,7 @@ import com.nadi2.client.data.thread.ComposerFiles
 import com.nadi2.client.data.thread.HelperStatus
 import com.nadi2.client.data.thread.LiveHelper
 import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.data.thread.PictureApi
 import com.nadi2.client.data.thread.PinsStore
 import com.nadi2.client.data.thread.SideChatsStore
 import com.nadi2.client.data.thread.SlashAction
@@ -527,7 +528,10 @@ private fun rememberReadAloud(session: SessionManager, routes: Set<ServerRoute>,
     return aloud
 }
 
-/** The store of [row]'s chat, or of the side chat [sideChatId] beside it, of which the device keeps nothing. */
+/**
+ * The store of [row]'s chat, or of the side chat [sideChatId] beside it, of which the device keeps nothing. One made
+ * to send a message is also the one the chat opens with.
+ */
 internal fun chatStore(
     session: SessionManager,
     signedIn: SessionState.SignedIn,
@@ -544,4 +548,5 @@ internal fun chatStore(
     onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
     reactions = reactions,
     chat = ChatApi(session.appTransport(sideChatId) { row.spaceId }), kept = if (sideChatId == null) offline?.chat(row.offlineKey) else null,
+    pictures = if (sideChatId == null) PictureApi(session.appTransport { row.spaceId }) else null,
 )

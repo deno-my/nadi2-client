@@ -1,5 +1,6 @@
 //! Sees and controls one window for the Nadi Bot desktop app. See README.md.
 
+mod area;
 mod belonging;
 mod crop;
 #[cfg(any(test, feature = "demo"))]
@@ -7,9 +8,12 @@ mod demo;
 mod desktop;
 #[cfg(target_os = "macos")]
 mod macos;
+mod person;
+mod point;
 mod protocol;
 mod server;
 mod session;
+mod shell;
 
 use std::io::{stdin, stdout};
 use std::process::ExitCode;

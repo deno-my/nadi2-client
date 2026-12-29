@@ -115,7 +115,7 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         val answer = request.headers["x-nadi2-space-id"]?.let { answers["$it:$path"] } ?: answers[path]
         when {
             path == "/openapi.json" -> routesHeld?.await().let { respond(
-                (ServerRoute.entries - without).groupBy({ it.path }, { it.method.lowercase() }).entries.joinToString(",", """{"openapi":"3.1.0","paths":{""", "}}") { (route, methods) -> methods.joinToString(",", "\"$route\":{", "}") { "\"$it\":${described(route, it)}" } },
+                (ServerRoute.entries - without).groupBy({ it.path }, { it.method.lowercase() }).entries.joinToString(",", """{"openapi":"3.1.0","paths":{""", "}}") { (route, methods) -> methods.distinct().joinToString(",", "\"$route\":{", "}") { "\"$it\":${described(route, it, without)}" } },
                 HttpStatusCode.OK, json,
             ) }
             "/files/" in path -> respond(files[path.substringAfterLast('/')] ?: ByteArray(0), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
@@ -178,10 +178,10 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
     }
 }
 
-/** What the server's description says of a route: only that it is there, or also the field the app looks for. */
-internal fun described(path: String, method: String): String {
-    val field = ServerRoute.entries.firstOrNull { it.path == path && it.method.lowercase() == method }?.field ?: return "{}"
-    return """{"requestBody":{"content":{"application/json":{"schema":{"properties":{"$field":{}}}}}}}"""
+/** What the server's description says of a route: only that it is there, or also the fields the app looks for. */
+internal fun described(path: String, method: String, without: Set<ServerRoute> = emptySet()): String {
+    val fields = (ServerRoute.entries - without).filter { it.path == path && it.method.lowercase() == method }.mapNotNull { it.field }.ifEmpty { return "{}" }
+    return """{"requestBody":{"content":{"application/json":{"schema":{"properties":{${fields.joinToString(",") { "\"$it\":{}" }}}}}}}}"""
 }
 
 @OptIn(ExperimentalTestApi::class)

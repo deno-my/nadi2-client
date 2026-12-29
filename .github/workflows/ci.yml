@@ -58,6 +58,9 @@ jobs:
           NADI2_MAC_APPS_DEMO: ${{ github.workspace }}/shared/computer/build/mac-demo/nadi2-mac-apps
         run: ./gradlew :shared:computer:test
 
+      - name: Check the window of Point and Ask, which depends on Java
+        run: ./gradlew :shared:ui:jvmTest --tests '*PointWindowTest' --tests '*PressGuardTest'
+
       - name: Build the macOS desktop app
         run: ./gradlew :apps:desktop:compileKotlin :apps:desktop:createDistributable
 

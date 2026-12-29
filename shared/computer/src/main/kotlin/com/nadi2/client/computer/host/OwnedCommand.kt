@@ -50,6 +50,11 @@ internal class OwnedCommand private constructor(private val pid: Int, private va
 
     fun kill() = killAll(listOf(this))
 
+    /** Has the command and everything in its group stand still, or go on. A [kill] reaches them either way. */
+    fun hold(still: Boolean) {
+        c.kill(-pid, if (still) SIGSTOP else SIGCONT)
+    }
+
     /**
      * Waits up to [millis] for something to happen, and returns what was written meanwhile. Not for more than
      * one thread at a time.
@@ -107,7 +112,10 @@ internal class OwnedCommand private constructor(private val pid: Int, private va
         private const val POLLIN: Short = 1
         private const val WNOHANG = 1
         private const val SIGKILL = 9
+
+        /** As macOS and the BSDs number them, and as Linux does. */
         private val SIGSTOP get() = if (onMac) 17 else 19
+        private val SIGCONT get() = if (onMac) 19 else 18
 
         /** Looks for programs that left a group. Each finds what was started before the last one held its starters. */
         private const val MAX_LOOKS = 8

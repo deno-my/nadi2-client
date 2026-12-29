@@ -142,6 +142,7 @@ import com.nadi2.client.ui.speech.LocalSystemSpeech
 import com.nadi2.client.ui.speech.LocalVoiceRecorder
 import com.nadi2.client.ui.speech.SpeechProblem
 import com.nadi2.client.ui.speech.SystemSpeech
+import com.nadi2.client.ui.pointask.LocalPointAsk
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -645,6 +646,32 @@ fun main(args: Array<String>) {
             }
             if (!phone) computerShots { screen, malay, computer, interact ->
                 shot(screen, ready = inSettings, interact = interact) { WithComputer(computer) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) } }
+            }
+            if (!phone) pointAskShots { screen, malay, computer, pointAsk, interact ->
+                shot(screen, ready = inSettings, interact = interact) {
+                    CompositionLocalProvider(LocalPointAsk provides pointAsk) { WithComputer(computer) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) } }
+                }
+            }
+            if (!phone) pointSetupShots { screen, malay, computer, pointAsk, interact ->
+                add(Shot(screen, device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.spaces = FakeSpace.OWN; server.thread = LIST_CHAT.json() }, interact, window = LAPTOP_WINDOW) {
+                    CompositionLocalProvider(LocalPointAsk provides pointAsk) { WithComputer(computer) { HomeStart(chatWithBot = FakeBots.TRAVEL).let { if (malay) InMalay { Home(it) } else Home(it) } } }
+                })
+            }
+            if (!phone) pointLayerShots { screen, malay, content ->
+                add(Shot(screen, device, dark, { true }, {}, {}, window = 1280 to 800, heightOverride = 800) { if (malay) InMalay(content) else content() })
+            }
+            if (!phone) liveShots { screen, malay, size, content ->
+                add(Shot(screen, device, dark, { true }, {}, {}, window = size, heightOverride = size.second) { if (malay) InMalay(content) else content() })
+            }
+            if (!phone) for (shots in listOf(::pointAnswerShots, ::pointAreaShots)) shots { screen, malay, interact, content ->
+                add(Shot(screen, device, dark, { true }, {}, interact, window = 1280 to 800, heightOverride = 800) { if (malay) InMalay(content) else content() })
+            }
+            for (malay in listOf(false, true)) shot("point-chat${if (malay) "-malay" else ""}", ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = pointedChat(malay) }, interact = {
+                it.settle(millis = 600)
+                it.press("Electricity")
+            }) {
+                val home: @Composable () -> Unit = { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
+                if (malay) InMalay(home) else home()
             }
             if (!phone) macAppsShots { screen, malay, computer, interact ->
                 shot(screen, ready = inSettings, setup = { server.computers.shown = true }, interact = interact) { WithComputer(computer) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) } }

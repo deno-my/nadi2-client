@@ -1,5 +1,7 @@
 package com.nadi2.client.data.thread
 
+import com.nadi2.client.data.point.PointPicture
+import com.nadi2.client.data.point.PointSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -14,6 +16,11 @@ class UnsentMessage internal constructor(
     internal val files: List<OutgoingFile>?,
     internal val mentions: List<JsonObject>?,
     internal val toHelper: Boolean,
+    /** The things picked on the screen it is about, and the files the server has of their pictures. */
+    internal val picks: List<PointSource>?,
+    internal val pictureFiles: Map<PointPicture, String>,
+    /** The server may have it though it did not say so. */
+    internal val maybeThere: Boolean,
 ) {
     /** It will not be sent: the app's copies of its files go. */
     fun discard() = files.orEmpty().forEach { it.discard() }
@@ -24,12 +31,17 @@ class UnsentMessage internal constructor(
  * Such a chat is no longer followed, but its messages still go out once the server is reached, and
  * they are there when it is opened again. Kept in memory only, for one signed-in session.
  *
+ * A chat can be on screen in the app, [beside] it in a window of its own, or both, with one store.
+ *
  * @param waiting What an earlier session of the same account had not sent, by chat, from its [close].
  */
 class ThreadStores(private val scope: CoroutineScope, waiting: Map<Any, List<UnsentMessage>> = emptyMap()) {
     private val waiting = HashMap(waiting)
 
-    private class Held(val key: Any, val store: ThreadStore, val scope: CoroutineScope)
+    private class Held(val key: Any, val store: ThreadStore, val scope: CoroutineScope) {
+        var onScreen = false
+        var beside = false
+    }
 
     private val open = ArrayList<Held>()
     private val left = ArrayList<Held>()
@@ -37,24 +49,49 @@ class ThreadStores(private val scope: CoroutineScope, waiting: Map<Any, List<Uns
 
     /** The store of the chat [key], as it was left or from [make], which gets the scope it runs in. */
     fun open(key: Any, make: (CoroutineScope) -> ThreadStore): ThreadStore {
+        val held = open.firstOrNull { it.key == key && !it.onScreen } ?: hold(key, make)
+        held.onScreen = true
+        held.store.inFront(front)
+        return held.store
+    }
+
+    /** The same for a chat shown beside the app. That alone never marks it read: only the app in front of the person does. */
+    fun beside(key: Any, make: (CoroutineScope) -> ThreadStore): ThreadStore {
+        val held = open.lastOrNull { it.key == key } ?: hold(key, make).also { it.store.inFront(false) }
+        held.beside = true
+        return held.store
+    }
+
+    private fun hold(key: Any, make: (CoroutineScope) -> ThreadStore): Held {
         val held = left.firstOrNull { it.key == key }?.also { left -= it }
             ?: CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job])).let { life ->
                 Held(key, make(life).also { store -> waiting.remove(key)?.let(store::goOnWith) }, life)
             }
         open += held
-        held.store.inFront(front)
-        return held.store
+        return held
     }
 
-    /** The chat is no longer on screen. */
+    /** The chat is no longer on screen in the app. */
     fun leave(store: ThreadStore) {
-        store.stop()
+        val held = open.firstOrNull { it.store === store } ?: return store.stop()
+        held.onScreen = false
+        if (held.beside) store.inFront(false) else letGo(held)
+    }
+
+    /** The chat is no longer shown beside the app. */
+    fun leaveBeside(store: ThreadStore) {
         val held = open.firstOrNull { it.store === store } ?: return
+        held.beside = false
+        if (!held.onScreen) letGo(held)
+    }
+
+    private fun letGo(held: Held) {
+        held.store.stop()
         open -= held
-        if (!store.state.value.unsent) return held.scope.cancel()
+        if (!held.store.state.value.unsent) return held.scope.cancel()
         left += held
         held.scope.launch {
-            store.state.first { !it.unsent }
+            held.store.state.first { !it.unsent }
             if (left.remove(held)) held.scope.cancel()
         }
     }
@@ -73,7 +110,7 @@ class ThreadStores(private val scope: CoroutineScope, waiting: Map<Any, List<Uns
     /** Whether the person has the app in front of them: only then are the open chats marked read by themselves. */
     fun inFront(active: Boolean) {
         front = active
-        open.forEach { it.store.inFront(active) }
+        open.forEach { if (it.onScreen) it.store.inFront(active) }
     }
 
     /** The session is over: nothing more is sent. Returns what was not, by chat. */

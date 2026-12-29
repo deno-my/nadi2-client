@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -254,11 +255,11 @@ private fun MenuRow(chosen: Boolean, name: String, detail: String, onClick: () -
     }
 }
 
-/** A key, or keys pressed together, as a small cap. */
+/** A key, or keys pressed together, as a small cap. Give it a [fill] where the surface has the colour of the usual one. */
 @Composable
-private fun KeyCap(keys: String, modifier: Modifier = Modifier) {
+internal fun KeyCap(keys: String, modifier: Modifier = Modifier, fill: Color = Nadi2Theme.colors.muted) {
     val colors = Nadi2Theme.colors
-    Box(modifier.clip(RoundedCornerShape(5.dp)).background(colors.muted).padding(horizontal = 6.dp, vertical = 2.dp)) {
+    Box(modifier.clip(RoundedCornerShape(5.dp)).background(fill).padding(horizontal = 6.dp, vertical = 2.dp)) {
         Text(keys, color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1)
     }
 }

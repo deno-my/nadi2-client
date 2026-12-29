@@ -33,6 +33,8 @@ val desktopJvmArgs = listOf(
     "-XX:ReservedCodeCacheSize=64m",
     "-XX:TieredStopAtLevel=1",
     "-Xss512k",
+    // Another program of the same user could otherwise load code into the running app and press its buttons.
+    "-XX:+DisableAttachMechanism",
 ) + if (System.getProperty("os.name").startsWith("Mac")) {
     // The trackpad pinch, for the picture viewer; Java keeps it in a package it does not export.
     listOf("--add-exports=java.desktop/com.apple.eawt.event=ALL-UNNAMED")

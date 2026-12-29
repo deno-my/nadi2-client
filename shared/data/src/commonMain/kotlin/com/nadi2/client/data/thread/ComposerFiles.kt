@@ -85,7 +85,7 @@ fun interface FileUploader {
 
 /** A [FileUploader] that sends to `POST /files` with [transport]. */
 fun appApiFileUploader(transport: AppApiTransport): FileUploader = FileUploader { target, file, mimeType, nonce, onProgress ->
-    transport.uploadFile(target.botId, target.groupId, file.name, mimeType, nonce, file.body, onProgress)
+    transport.uploadFile(target.botId, target.groupId, file.name, mimeType, nonce, file.body, onProgress = onProgress)
 }
 
 /**

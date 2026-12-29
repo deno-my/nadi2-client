@@ -25,6 +25,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
@@ -153,6 +155,23 @@ class HelperScreenTest {
     }
 
     @Test
+    fun whileThePersonAnswersNothingIsDoneAndThenItGoesOn() = runBlocking<Unit> {
+        val hold = BotHold()
+        val held = HelperScreen(scope, apps, allowed, { driver }, ownProcess = 1, launchMillis = 500, hold = hold)
+        held.observe("Notes", null)
+        driver.done.clear()
+        val answer = scope.async { held.act("Notes", listOf(ScreenAction.Click(element = 0), ScreenAction.Wait(400), ScreenAction.SetValue(1, "Hello"))) }
+        eventually("the first step is done") { driver.done.isNotEmpty() }
+        val question = hold.take()
+        val other = scope.async { held.observe("Mail", null) }
+        delay(800)
+        assertEquals(listOf("press Save"), driver.done.toList())
+        question.close()
+        assertEquals("3", answer.await().at("completed"))
+        assertEquals("Mail", other.await().at("app"))
+    }
+
+    @Test
     fun aLockedScreenIsLeftAlone() = runBlocking<Unit> {
         allowed.locked = true
         assertContains(assertFailsWith<HostRefusal> { screen.observe("Notes", null) }.message.orEmpty(), "screen is locked")
@@ -228,7 +247,7 @@ class HelperScreenTest {
 private fun window(id: Long, process: Long, app: String, title: String = app) =
     DesktopWindow(id, process, 1_000, app, title, ControlBounds(100, 100, 400, 500), belongsToTarget = false)
 
-private class FakePermissions(var screen: Boolean = true, var accessibility: Boolean = true, var locked: Boolean = false) : MacPermissions {
+internal class FakePermissions(var screen: Boolean = true, var accessibility: Boolean = true, var locked: Boolean = false) : MacPermissions {
     var asked = 0
     override fun screenRecording() = screen
     override fun accessibility() = accessibility

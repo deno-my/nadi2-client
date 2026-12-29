@@ -1,8 +1,10 @@
 package com.nadi2.client.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.awt.ComposeWindow
 import com.nadi2.client.data.prefs.LocalPreferences
 import java.awt.Rectangle
+import java.awt.Window
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -64,3 +66,6 @@ class WindowZoom(private val preferences: LocalPreferences) {
 
 /** What the window's zoom multiplies the density by. Native views laid over the window need it to find their place in points. */
 val LocalWindowZoom = staticCompositionLocalOf { 1f }
+
+/** The app's window while it is shown. The clear layers of Point and Ask are windows too, and are never it. */
+internal fun appWindow(): ComposeWindow? = Window.getWindows().filterIsInstance<ComposeWindow>().firstOrNull { it.isShowing && it.type != Window.Type.POPUP }

@@ -1,5 +1,11 @@
 package com.nadi2.client.computer.host
 
+import com.nadi2.client.computer.ComputerUseException
+import com.nadi2.client.computer.live.LiveCaller
+import com.nadi2.client.computer.live.LiveDevice
+import com.nadi2.client.computer.live.LiveHome
+import com.nadi2.client.computer.live.LiveRefused
+import com.nadi2.client.data.live.LiveRefusal
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -61,6 +67,10 @@ internal class HostRunner(
     private val screen: HostScreen,
     private val shell: String = System.getenv("SHELL")?.takeIf { it.isNotEmpty() } ?: "/bin/sh",
     private val aliveMillis: Long = 30_000,
+    /** Live sessions; null where there are none. */
+    private val live: LiveDevice? = null,
+    /** Whose computer this is to the server now, which a permission has to be for. */
+    private val home: () -> LiveHome? = { null },
 ) : HostAnswers {
     private class Work(val pool: HostPool, val botId: String, val runId: String?, val command: Boolean) {
         val stopped = CompletableDeferred<Unit>()
@@ -244,22 +254,64 @@ internal class HostRunner(
             is HostRequest.AbortUserFile -> onDisk { files.abort(request.path, request.transferId) }.also { give(JsonNull) }
             is HostRequest.FactProbe -> give(facts.read(request.probe)?.let(::JsonPrimitive) ?: JsonNull)
             is HostRequest.ScreenObserve -> {
-                if (request.liveGrant != null) throw HostRefusal(NO_LIVE)
-                give(screen.observe(request.app.trim(), request.query?.trim()))
+                give(if (request.liveGrant != null) observeLive(request) else screen.observe(request.app.trim(), request.query?.trim()))
             }
             is HostRequest.ScreenAct -> {
-                if (request.liveGrant != null || request.snapshot != null || request.actions.any { it is ScreenAction.Fill }) throw HostRefusal(NO_LIVE)
+                if (request.liveGrant != null) return give(actLive(request))
+                if (request.snapshot != null || request.ask != null || request.actions.any { it is ScreenAction.Fill }) throw HostRefusal(NO_LIVE)
                 placeMissing(request.actions)?.let { throw HostRefusal(it) }
                 give(screen.act(request.app.trim(), request.actions))
             }
-            // No app was ever chosen for live control here.
-            is HostRequest.ScreenCheck -> give(JsonPrimitive(false))
-            is HostRequest.ScreenSession -> give(JsonNull)
-            is HostRequest.ScreenWatch -> Unit
+            is HostRequest.ScreenCheck -> give(JsonPrimitive(live?.check(caller(request, request.liveGrant, request.liveCall), home(), request.app, request.cannotSwitchTo) == true))
+            is HostRequest.ScreenSession -> give(sessionLive(request) ?: JsonNull)
+            is HostRequest.ScreenAnswer -> give(JsonPrimitive(live?.answer(caller(request, request.liveGrant, request.liveCall), home(), request.needsYes) == true))
+            is HostRequest.ScreenWatch -> live?.watch(caller(request, request.liveGrant, request.liveCall), home(), request.app, request.snapshot, give)
             is HostRequest.BrowserEgressStatus -> give(JsonNull)
             is HostRequest.BrowserEgress -> throw UnsupportedOperationException()
         }
     }
+
+    private fun caller(request: HostRequest, grant: String?, call: LiveCallRef?) = LiveCaller(grant, call?.callId, request.botId, call?.spaceId)
+
+    private suspend fun observeLive(request: HostRequest.ScreenObserve): JsonElement =
+        liveOrRefusal { live?.observe(caller(request, request.liveGrant, request.liveCall), home(), request.app, request.query?.trim()) }
+
+    /** One action, as the view it was chosen in is gone after it. */
+    private suspend fun actLive(request: HostRequest.ScreenAct): JsonElement {
+        val action = request.actions.singleOrNull() ?: throw HostRefusal("One action at a time in Live Assist.")
+        return liveOrRefusal { live?.act(caller(request, request.liveGrant, request.liveCall), home(), request.app, request.snapshot, action, request.ask) }
+    }
+
+    /** Starts the session, or goes on in another app. The server may also name that by a kind of its own, which is never one of this Mac's windows. */
+    private suspend fun sessionLive(request: HostRequest.ScreenSession): JsonElement? {
+        val caller = caller(request, request.liveGrant, request.liveCall)
+        val to = request.switchTo?.takeIf { it != JsonNull } ?: return live?.session(caller, home())
+        return try {
+            live?.switch(caller, home(), (to as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.length in 1..MAX_SWITCH_NAME })
+        } catch (_: LiveRefused) {
+            null
+        } catch (_: ComputerUseException) {
+            null
+        }
+    }
+
+    /** The server knows some of these words again, and shows the bot the others. */
+    private suspend fun liveOrRefusal(step: suspend () -> JsonElement?): JsonElement = try {
+        step()
+    } catch (refused: LiveRefused) {
+        throw HostRefusal(
+            when (refused.why) {
+                LiveRefusal.Private -> "Private window."
+                LiveRefusal.Person -> "The person paused Live Assist. Wait until they go on, then look again."
+                LiveRefusal.Password -> "Passwords can't be filled in here. The person types it."
+                LiveRefusal.Command -> "This command could destroy the computer, so it is blocked."
+                LiveRefusal.NotAllowed -> "This is not possible in this session, or the person has to answer first."
+                else -> "The window changed."
+            },
+        )
+    } catch (_: ComputerUseException) {
+        null
+    } ?: throw HostRefusal(NO_LIVE)
 
     private suspend fun <T> onDisk(work: () -> T): T = runInterruptible(Terminal.threads, work)
 
@@ -275,6 +327,7 @@ internal class HostRunner(
         const val MAX_WORK = 16
         const val KEPT_FOR_STOPPING = 4
         const val MAX_PROBES = 16
+        const val MAX_SWITCH_NAME = 120
         const val NO_LIVE = "Select the app again to start live control."
 
         fun CommandEvent.toJson(): JsonObject = buildJsonObject {

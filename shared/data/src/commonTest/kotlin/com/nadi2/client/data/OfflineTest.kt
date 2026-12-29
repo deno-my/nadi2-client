@@ -4,6 +4,7 @@ import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.chats.ChatListStore
+import com.nadi2.client.data.thread.PictureApi
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.FakeThreadServer
 import com.nadi2.client.data.thread.ThreadStore
@@ -46,6 +47,8 @@ class FakeNetwork(private val scope: TestScope) {
     /** The bodies of the sends that reached the server. */
     val sent = mutableListOf<String>()
     val routes = mutableMapOf<String, () -> Pair<HttpStatusCode, String>>()
+    /** What each file that reached the server was sent with. */
+    val uploads = mutableListOf<Map<String, String>>()
 
     fun count(path: String) = asked.count { it == path }
 
@@ -70,6 +73,7 @@ class FakeNetwork(private val scope: TestScope) {
                     return@addHandler respond(ByteChannel().also { streams += it }, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
                 }
                 check(up) { "connection refused" }
+                if (path == "/files") uploads += request.url.parameters.entries().associate { it.key to it.value.first() }
                 if (path == "/thread/send") sent += (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
                 val (status, body) = routes[path]?.invoke() ?: (HttpStatusCode.OK to """{"ok":true}""")
                 respond(body, status, FakeThreadServer.JSON)
@@ -80,11 +84,13 @@ class FakeNetwork(private val scope: TestScope) {
 
     init {
         routes["/spaces"] = { HttpStatusCode.OK to """{"current":{"id":"home","name":"Home","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[]}""" }
+        // One file for each nonce.
+        routes["/files"] = { uploads.map { it["clientNonce"] }.distinct().size.let { HttpStatusCode.OK to """{"id":"f$it","name":"p.png","mimeType":"image/png","size":3}""" } }
         routes["/thread"] = { HttpStatusCode.OK to FakeThreadServer.thread(listOf(FakeThreadServer.message("m1", 1, "user", "Hi")), olderCursor = 1) }
     }
 
     fun list() = ChatListStore({ transport }, scope.backgroundScope)
-    fun chat(life: CoroutineScope = scope.backgroundScope) = ThreadStore(api, ChatTarget(botId = "b1"), life)
+    fun chat(life: CoroutineScope = scope.backgroundScope) = ThreadStore(api, ChatTarget(botId = "b1"), life, pictures = PictureApi(transport))
 
     private val seqs = LinkedHashMap<String, Int>()
 

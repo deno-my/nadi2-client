@@ -206,7 +206,7 @@ internal class AskFirst(
     /** As this app answers when nothing was ever made or chosen here, with nothing that runs. */
     private suspend fun answerAtOnce(request: HostRequest, send: suspend (HostFrame) -> Unit) {
         when (request) {
-            is HostRequest.IsRunning, is HostRequest.ScreenCheck -> send(HostFrame.Value(JsonPrimitive(false)))
+            is HostRequest.IsRunning, is HostRequest.ScreenCheck, is HostRequest.ScreenAnswer -> send(HostFrame.Value(JsonPrimitive(false)))
             is HostRequest.FactProbe, is HostRequest.BrowserEgress -> return send(HostFrame.Failed(NOT_ALLOWED))
             is HostRequest.ScreenWatch -> Unit
             else -> send(HostFrame.Value(JsonNull))
@@ -234,7 +234,7 @@ internal class AskFirst(
         fun HostRequest.answeredBeforeChoosing() = when (this) {
             is HostRequest.IsRunning, is HostRequest.Stop, is HostRequest.Destroy, is HostRequest.CancelRunWork -> true
             is HostRequest.FactProbe, is HostRequest.BrowserEgressStatus, is HostRequest.BrowserEgress -> true
-            is HostRequest.ScreenCheck, is HostRequest.ScreenSession, is HostRequest.ScreenWatch -> true
+            is HostRequest.ScreenCheck, is HostRequest.ScreenSession, is HostRequest.ScreenAnswer, is HostRequest.ScreenWatch -> true
             else -> false
         }
     }

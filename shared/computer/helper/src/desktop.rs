@@ -1,8 +1,12 @@
 //! What the helper needs of a desktop. One implementation for each system, and a made-up one for tests.
 
+use std::time::Instant;
+
 use axp_cu::{A11ySnapshot, ClickButton, RawFrame};
 
 use crate::belonging::{OwnWindows, Related};
+use crate::person::Tell;
+use crate::point::{Described, Found, Page};
 use crate::protocol::{Code, Refusal};
 
 pub type Answer<T> = Result<T, Refusal>;
@@ -25,6 +29,18 @@ impl Bounds {
     }
 }
 
+/// How high a window is, for what a person can point at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Height {
+    /// An ordinary or floating window.
+    Ordinary,
+    /// Above those: menus, the Dock, and what other apps draw over the screen. It may show nothing at a
+    /// place inside it, so `Desktop::covers` has to say.
+    Above,
+    /// The picture of the pointer itself.
+    Pointer,
+}
+
 /// A window that is on the screen now.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Window {
@@ -39,6 +55,7 @@ pub struct Window {
     pub invisible: bool,
     /// The system's own layer over the whole screen that lets clicks through, such as the Dock's.
     pub system_overlay: bool,
+    pub height: Height,
 }
 
 /// Where typed keys go.
@@ -47,6 +64,14 @@ pub struct Focus {
     pub pid: i32,
     /// None when it cannot be told apart from another window of the same app.
     pub window: Option<u32>,
+}
+
+/// The field that has the keyboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Field {
+    /// It takes a password.
+    pub secure: bool,
+    pub bounds: Option<Bounds>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,6 +133,65 @@ pub trait Desktop: Send {
     fn type_text(&mut self, text: &str) -> Answer<()>;
 
     fn hotkey(&mut self, keys: &[String]) -> Answer<()>;
+
+    /// The process that started this one: the app whose windows are ours.
+    fn own_app(&self) -> i32;
+
+    /// Also when it cannot be told.
+    fn locked(&self) -> bool;
+
+    /// Everything an app is known by, or nothing when that is not known. See `point::is_private_app`.
+    fn names(&self, pid: i32) -> Vec<String>;
+
+    /// Whether a window shows something at a place. Asked of its app and not of the system, and yes when
+    /// the app does not say.
+    fn covers(&self, window: &Window, x: i32, y: i32) -> bool;
+
+    /// The thing at a place in this window, whatever is in front of the window. Asks the window's own app:
+    /// the system would answer with our layer. None when the app does not describe what it shows there.
+    /// Remembers the thing for `describe` and reads no text but the window's title.
+    fn find(&mut self, window: &Window, x: i32, y: i32) -> Answer<Option<Found>>;
+
+    /// The texts of the thing of the last `find`, and of its parents.
+    fn describe(&mut self) -> Answer<Described>;
+
+    /// The web page around the thing of the last `find`.
+    fn page(&mut self) -> Option<Page>;
+
+    /// Whether an app has a password field in an area, in any of its windows. A refusal when that is not
+    /// known by `until`.
+    fn has_password_field(&self, pid: i32, area: Bounds, until: Instant) -> Answer<bool>;
+
+    /// The screen at an area with only these windows on it, front to back, over the wallpaper. Every point
+    /// is the same whole number of pixels wide and high.
+    fn capture_area(&mut self, area: Bounds, windows: &[u32]) -> Answer<RawFrame>;
+
+    /// The app in front, as the system tells it.
+    fn front(&self) -> Answer<i32>;
+
+    fn bring_to_front(&mut self, pid: i32) -> Answer<()>;
+
+    /// The title Accessibility gives this window, in the composed form, or a refusal when it is not certain
+    /// which one it is.
+    fn title(&self, window: &Window) -> Answer<String>;
+
+    /// The field of an app that keys go to, without its text, or a refusal when the app does not say.
+    fn field(&self, pid: i32) -> Answer<Field>;
+
+    /// Whether a control of the last `read` of this window takes a password.
+    fn is_password(&self, window: u32, node: &str) -> Answer<bool>;
+
+    /// A window that is not on the screen, because it is minimized or its app is hidden.
+    fn hidden_window(&self, id: u32) -> Answer<Option<Window>>;
+
+    /// Puts this window in front of all others and gives it the keyboard, also when it is hidden.
+    fn raise(&mut self, window: &Window) -> Answer<()>;
+
+    /// Tells what the person does with mouse and keyboard until `unwatch`. Leaves out what this program does.
+    /// A refusal when the system does not let it.
+    fn watch(&mut self, tell: Tell) -> Answer<()>;
+
+    fn unwatch(&mut self);
 
     /// Lets go of every key and button this program holds.
     fn release(&mut self);

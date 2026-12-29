@@ -1,6 +1,7 @@
 package com.nadi2.client.data.chats
 
 import com.nadi2.client.api.app.SpacesListResponse
+import com.nadi2.client.data.bots.BotSettings
 import com.nadi2.client.data.bots.isLogoAvatarSet
 import kotlin.time.Instant
 
@@ -36,6 +37,8 @@ data class ChatRow(
     val sectionId: String? = null,
     /** The bot waits for the person: it asked something, or for a computer to be taken over. Always false for groups. */
     val waiting: Boolean = false,
+    /** Each person has a chat of their own with this bot, which nobody else reads. */
+    val privateChat: Boolean = false,
 ) {
     enum class Kind { BOT, GROUP }
 
@@ -142,6 +145,7 @@ data class ChatList(val spaces: List<ChatSpace>) {
                         logoAvatar = isLogoAvatarSet(bot.avatarSet),
                         sectionId = bot.sectionId,
                         waiting = bot.status in WAITING_STATUSES,
+                        privateChat = bot.conversationMode == BotSettings.PRIVATE,
                     )
                 }
                 val groups = space.groups.map { group ->

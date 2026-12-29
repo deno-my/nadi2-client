@@ -13,6 +13,9 @@ data class UploadedFile(val id: String, val name: String, val mimeType: String, 
  * Uploads one file for a bot's chat ([botId]) or a group's ([groupId]) with `POST /files`. The
  * generated client skips this route because its body is raw bytes, not JSON. A repeat with the
  * same [clientNonce] stores nothing new and answers the same file, so a retry never makes two.
+ *
+ * With [pointSource] it is a picture of the person's screen. The server takes it only as a PNG, for a chat nobody
+ * else reads, and only while that chat is still [expectedThreadId].
  */
 suspend fun AppApiTransport.uploadFile(
     botId: String?,
@@ -21,10 +24,12 @@ suspend fun AppApiTransport.uploadFile(
     mimeType: String,
     clientNonce: String?,
     body: UploadBody,
+    expectedThreadId: String? = null,
+    pointSource: Boolean = false,
     onProgress: (Long) -> Unit = {},
 ): Nadi2Result<UploadedFile> = upload(
     path = FILES_PATH,
-    query = listOf("botId" to botId, "groupId" to groupId, "mimeType" to mimeType, "clientNonce" to clientNonce),
+    query = listOf("botId" to botId, "groupId" to groupId, "mimeType" to mimeType, "clientNonce" to clientNonce, "expectedThreadId" to expectedThreadId, "pointSource" to "1".takeIf { pointSource }),
     headers = listOf(FILE_NAME_HEADER to encodeUriComponent(name)),
     body = body,
     deserializer = UploadedFile.serializer(),

@@ -1,9 +1,9 @@
 package com.nadi2.client.ui.pages
 
-import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.nadi2.client.ui.appWindow
 import com.nadi2.client.ui.artifacts.htmlPreviewAllows
 import com.nadi2.client.ui.computers.SCREEN_BRIDGE
 import com.nadi2.client.ui.files.MacSharePicker
@@ -17,7 +17,6 @@ import com.sun.jna.Native
 import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import java.awt.Desktop
-import java.awt.Window
 import java.io.File
 import java.net.URI
 import kotlinx.coroutines.CompletableDeferred
@@ -231,7 +230,7 @@ internal class MacWebView(
 
         /** The app's window; main thread only. */
         internal fun window(): Pointer? =
-            Window.getWindows().filterIsInstance<ComposeWindow>().firstOrNull { it.isShowing }?.windowHandle?.takeIf { it != 0L }?.let(::Pointer)
+            appWindow()?.windowHandle?.takeIf { it != 0L }?.let(::Pointer)
 
         /** What [work] answers from the main thread; null when it fails or WebKit stays silent. */
         private suspend fun <T> answer(wait: Long = ANSWER_MS, work: (done: (T?) -> Unit) -> Unit): T? = withTimeoutOrNull(wait) {

@@ -124,6 +124,8 @@ import com.nadi2.client.data.onboarding.checklist
 import com.nadi2.client.data.pages.PinnedPage
 import com.nadi2.client.data.pages.readPage
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.data.point.PointChat
+import com.nadi2.client.data.point.pointBots
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.serverRoutes
 import com.nadi2.client.data.settings.AppSettingsStore
@@ -182,6 +184,7 @@ import com.nadi2.client.ui.chat.WaitingTeamChatsSection
 import com.nadi2.client.ui.components.ListOffline
 import com.nadi2.client.ui.components.LocalListOffline
 import com.nadi2.client.ui.components.LocalMenuHost
+import com.nadi2.client.ui.components.LocalServerHost
 import com.nadi2.client.ui.components.LocalTextSelecting
 import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.MenuHost
@@ -248,6 +251,8 @@ import com.nadi2.client.ui.needsyou.NeedsYouButton
 import com.nadi2.client.ui.needsyou.NeedsYouPage
 import com.nadi2.client.ui.needsyou.NeedsYouPane
 import com.nadi2.client.ui.needsyou.NeedsYouTitle
+import com.nadi2.client.ui.pointask.LocalPointAsk
+import com.nadi2.client.ui.pointask.PointAskOffer
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.boards_title
 import com.nadi2.client.ui.resources.chat_bot_profile
@@ -568,6 +573,8 @@ private fun HomeContent(
     }
     // What opens the bot that draws the others, once the rest of the home is there to open it in.
     val openDesigner = remember(signedIn) { arrayOfNulls<suspend (String) -> Boolean>(1) }
+    // The same for the settings of Point and Ask.
+    val openPointAsk = remember(signedIn) { arrayOf({}) }
     val shownSpaceId = { preferences.string(SPACE_KEY) }
     val recorder = LocalMeetings.current
     val settingsModel = viewModel {
@@ -1164,6 +1171,30 @@ private fun HomeContent(
         onDispose { shell.clear() }
     }
     LaunchedEffect(shell, state.list) { shell.mutableRecentBots.value = recentBots(state.list.spaces.flatMap { space -> space.rows.map { if (it.spaceId == null) it.copy(spaceId = space.spaceId) else it } }, Clock.System.now()) }
+    // No bots before the server has said what it takes.
+    LaunchedEffect(shell, state.list, openChat, routes) { shell.mutablePointBots.value = if (state.list.spaces.isNotEmpty() && routes.isNotEmpty()) pointBots(state.list, lastChat = preferences.string(LAST_CHAT_KEY)?.substringAfter('/')) else null }
+    SideEffect {
+        shell.pointChat = if (ServerRoute.POINT_AND_ASK !in routes) null else { bot ->
+            state.list.botRow(bot.id)?.let { row ->
+                PointChat.of(drafts.stores, ChatDrafts.storeKey(row), session.consent.questions.map { it.isNotEmpty() }) { life -> chatStore(session, signedIn, row, sideChatId = null, life, drafts.of(row).files, offline) }
+            }
+        }
+    }
+    val files = LocalChatFiles.current
+    val logos = LocalAppLogos.current
+    val drawings = LocalMessageDrawings.current
+    val choices = LocalChatChoices.current
+    val host = LocalServerHost.current
+    LaunchedEffect(shell, store, photos, files, logos, drawings, choices, host, links) {
+        // An invitation in a link is taken in the app's own window, so there it opens in the browser.
+        val outside = ChatLinks(links.server, links.trusted, links.openAll)
+        shell.aroundMessages = { content ->
+            CompositionLocalProvider(
+                LocalBotPhotos provides photos, LocalChatFiles provides files, LocalAppLogos provides logos, LocalMessageDrawings provides drawings,
+                LocalChatChoices provides choices, LocalServerHost provides host, LocalChatLinks provides outside,
+            ) { LinkPrompt(content) }
+        }
+    }
     SideEffect { shell.busy = openChat?.let { open -> state.list.spaces.any { space -> space.rows.any { it.key == open.key && it.working } } } == true }
     // Chat news becomes a system notification, but for the chat the person is looking at.
     LaunchedEffect(store, notifications) {
@@ -1410,6 +1441,7 @@ private fun HomeContent(
                     sidebar.setExpanded(true)
                 }
                 AppCommand.Settings -> destination = Destination.SETTINGS
+                AppCommand.PointAskSettings -> openPointAsk[0]()
                 AppCommand.CommandMenu -> {
                     shortcutsOpen = false
                     commandMenu.open = !commandMenu.open
@@ -1526,6 +1558,7 @@ private fun HomeContent(
                 FirstStep.SECOND_BOT -> openNewBot()
             }
         }, modifier = Modifier.padding(horizontal = if (Nadi2Theme.isDesktop) 9.dp else Nadi2Spacing.lg, vertical = Nadi2Spacing.sm))
+        if (ServerRoute.POINT_AND_ASK in routes) PointAskOffer(Modifier.padding(horizontal = 9.dp, vertical = Nadi2Spacing.sm))
     }
     SideEffect {
         openOwnModel[0] = { own ->
@@ -1578,9 +1611,13 @@ private fun HomeContent(
     val computer = LocalBotComputer.current
     // Also where the server has no Computers page: a bot that reaches this Mac can still ask.
     val deviceSettings = rememberDeviceSettings(session, routes) { spaceNow()?.spaceId }
+    val pointAsk = LocalPointAsk.current
     val pairs = ServerRoute.PAIR_COMPUTER in routes
     val appsServed = ServerRoute.DEVICE_REQUESTS in routes
-    val computers = remember(computer, deviceSettings, pairs, appsServed) { if (computer == null && deviceSettings == null) null else ComputersArea(computer, deviceSettings, pairs, appsServed) }
+    val pointAskServed = ServerRoute.POINT_AND_ASK in routes
+    val computers = remember(computer, deviceSettings, pairs, appsServed, pointAsk, pointAskServed) {
+        if (computer == null && deviceSettings == null) null else ComputersArea(computer, deviceSettings, pairs, appsServed, pointAsk, pointAskServed)
+    }
     val desktopSettings = Nadi2Theme.isDesktop
     val settingsAreas = rememberSettingsAreas(
         session, store, preferences, routes, accountModel, computers, features.settings,
@@ -1605,6 +1642,13 @@ private fun HomeContent(
         onArtifacts = { if (desktopSettings) destination = Destination.ARTIFACTS else settingsModel.openPage(SettingsPage.ARTIFACTS) },
     )
     LaunchedEffect(settingsAreas) { settingsModel.serve(settingsAreas.keys) }
+    SideEffect {
+        openPointAsk[0] = {
+            settingsModel.openPage(SettingsPage.COMPUTERS)
+            computers?.openPointAsk()
+            destination = Destination.SETTINGS
+        }
+    }
     val settingsPage: @Composable () -> Unit = {
         val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = {
             usage.turnTo(UsagePage.CREDIT)

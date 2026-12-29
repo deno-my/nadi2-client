@@ -31,6 +31,7 @@ import com.nadi2.client.ui.Nadi2App
 import com.nadi2.client.ui.Nadi2Environment
 import com.nadi2.client.ui.PlanSale
 import com.nadi2.client.ui.meetings.MeetingHost
+import com.nadi2.client.ui.pointask.LocalPointAsk
 import com.nadi2.client.ui.signin.DesktopSocialSignIn
 import com.nadi2.client.ui.speech.LocalSystemSpeech
 import java.awt.Desktop
@@ -95,14 +96,18 @@ fun main() {
     window.listen()
     val icon = menuBarIcon()
     val speech = macSpeech()
+    // Not finished, so it is hidden (`POINT_AND_ASK`).
+    val pointAsk = macPointAsk(preferences, environment.settings, shell, commands, window) { computer }
+    // Hidden as well (`LIVE_ASSIST`).
+    val liveAssist = computer?.let { macLiveAssist(it, environment.settings, shell, window) }
     application {
         window.onQuit = ::exitApplication
         window.Content(AppInfo.NAME) {
-            CompositionLocalProvider(LocalSystemSpeech provides speech) {
+            CompositionLocalProvider(LocalSystemSpeech provides speech, LocalPointAsk provides pointAsk) {
                 Nadi2App(environment, menu = {
                     AppMenuBar(commands, window, updates)
                     val count by unreadCount.collectAsState()
-                    MacMenuBarIcon(icon, shell, count, commands, window)
+                    MacMenuBarIcon(icon, shell, count, commands, window, pointAsk, liveAssist?.let { live -> { live.start() } })
                 })
             }
         }
