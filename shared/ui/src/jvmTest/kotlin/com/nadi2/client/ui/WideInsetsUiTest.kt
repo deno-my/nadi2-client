@@ -32,11 +32,22 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.ui.computers.BotComputerTest
 import com.nadi2.client.ui.pages.LocalPageWeb
+import com.nadi2.client.ui.speech.HeardSpeech
+import com.nadi2.client.ui.speech.LocalSystemSpeech
+import com.nadi2.client.ui.speech.SystemSpeech
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Deferred
+
+/** Has the message box show its Dictate button on Linux too, where the app does not record. */
+private object NoSpeech : SystemSpeech {
+    override val settings: String? = null
+
+    override suspend fun listen(language: String, stop: Deferred<Unit>, onLevel: (Float) -> Unit) = HeardSpeech("")
+}
 
 /** The wide layout under an iPad's clock and battery, and over its keyboard. */
 internal class WideInsetsUiTest : BotComputerTest() {
@@ -54,7 +65,7 @@ internal class WideInsetsUiTest : BotComputerTest() {
         form, shown = shown, size = size, touchSize = size,
         preferences = InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)),
         around = { home ->
-            CompositionLocalProvider(LocalPlatformWindowInsets provides insets, LocalPageWeb provides { _, modifier, _, _ -> Text("the page", modifier) }, content = home)
+            CompositionLocalProvider(LocalPlatformWindowInsets provides insets, LocalPageWeb provides { _, modifier, _, _ -> Text("the page", modifier) }, LocalSystemSpeech provides NoSpeech, content = home)
         },
     ) {
         waitFor("Dictate")

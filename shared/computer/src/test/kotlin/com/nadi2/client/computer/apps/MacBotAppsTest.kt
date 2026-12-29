@@ -21,12 +21,17 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.testTimeSource
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -53,7 +58,9 @@ class MacBotAppsTest {
     private var lost = 0
     private var whenClaimed: () -> Unit = {}
 
-    private val apps = MacBotApps(helper, { on }, { messages }, { access }, clock = Clock.fixed(Instant.parse("2027-01-10T04:00:20Z"), ZoneOffset.UTC))
+    private val apps = appsOn(TimeSource.Monotonic)
+
+    private fun appsOn(time: TimeSource) = MacBotApps(helper, { on }, { messages }, { access }, time, clock = Clock.fixed(Instant.parse("2027-01-10T04:00:20Z"), ZoneOffset.UTC))
 
     private val engine = MockEngine { request ->
         val body = String(request.body.toByteArray())
@@ -88,7 +95,7 @@ class MacBotAppsTest {
 
     private fun request(action: String, input: String, left: Long = 90_000) = """{"id":"r1","runId":"run","threadId":"t1","remainingMs":$left,"operation":{"action":"$action","input":$input}}"""
 
-    private suspend fun serve(accessServed: Boolean = true) = apps.serve(transport, "bot", accessServed, { true }) { question ->
+    private suspend fun serve(accessServed: Boolean = true, apps: MacBotApps = this.apps) = apps.serve(transport, "bot", accessServed, { true }) { question ->
         asked += question
         says(question)
     }
@@ -393,12 +400,15 @@ class MacBotAppsTest {
         assertEquals(json("""{"status":"unavailable"}"""), ask("search_contacts", """{"query":"Aina"}"""))
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun aQuestionNobodyAnswersGoesAway() = runBlocking {
+    fun aQuestionNobodyAnswersGoesAway() = runTest {
         waiting = "[${request("search_contacts", """{"query":"Aina"}""", left = 200)}]"
         says = { awaitCancellation() }
-        serve()
+        // On the test's clock, so that a slow machine does not use the time up before the question.
+        serve(apps = appsOn(testTimeSource))
         assertEquals(1, asked.size)
+        assertEquals(200, currentTime)
         assertTrue(posted.isEmpty())
     }
 
