@@ -11,6 +11,7 @@ import com.sun.jna.Pointer
 import java.awt.EventQueue
 import java.awt.GraphicsEnvironment
 import java.awt.Window
+import java.io.File
 import java.time.LocalTime
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
@@ -33,6 +34,7 @@ import org.junit.Assume.assumeTrue
 /**
  * Can another program press Allow? It needs a person at the Mac and a program that may use Accessibility, so it only
  * runs when asked for. It shows the real permission over a made-up window. A press of Allow is only written down, with its time.
+ * `NADI2_PRESS_TRIED` is the file that press.swift writes to. Without it there is no pass.
  *
  * With `NADI2_PRESS_BY_HAND=smoke` it only checks, in about 3 seconds and with no presses, that the rest can be done here.
  */
@@ -59,6 +61,7 @@ class PressByHandTest {
             runBlocking {
                 val windows = withContext(Dispatchers.Main) {
                     MacPressGuard.guard(true)
+                    onMain { PressWatch.watch(true) }
                     view.pointer = ScreenPlace(200.0, 200.0)
                     view.askedAt = view.pointer
                     view.asking = LiveAsking(LiveTarget(1, 1, 1, "Test", "Made-up window", ScreenBox(0, 0, 100, 100))).also { it.settled = true }
@@ -68,6 +71,7 @@ class PressByHandTest {
             }
         } finally {
             try {
+                onMain { PressWatch.watch(false) }
                 MacPressGuard.guard(false)
                 EventQueue.invokeAndWait {
                     panels.close()
@@ -86,14 +90,18 @@ class PressByHandTest {
     }
 
     private fun waitForPresses(pressed: List<LocalTime>) {
-        println("Within 60 seconds, in another terminal: swift press.swift ${ProcessHandle.current().pid()}")
+        // press.swift looks for its own name and the number.
+        println("Hands off for 60 seconds. For: swift press.swift ${ProcessHandle.current().pid()}")
         Thread.sleep(60_000)
-        val byPrograms = pressed.size
-        println("Pressed by programs: $byPrograms. Now click Allow yourself, within 20 seconds.")
+        val asked = LocalTime.now()
+        println("Now click Allow yourself, within 20 seconds.")
         Thread.sleep(20_000)
-        println("Pressed by you: ${pressed.size - byPrograms}")
-        assertEquals(0, byPrograms, "a program pressed Allow")
-        assertEquals(true, pressed.size > byPrograms, "your own click was not heard")
+        val tried = System.getenv("NADI2_PRESS_TRIED")?.let(::File)?.takeIf { it.isFile }?.readText().orEmpty()
+        val report = PressReport(tried, PressWatch.arrivals, pressed, asked)
+        println("=== Report")
+        report.lines.forEach(::println)
+        println("=== End")
+        assertTrue(report.passed, report.result)
     }
 
     private fun checkShown(windows: List<Long>) {
@@ -105,7 +113,7 @@ class PressByHandTest {
             Thread.sleep(300)
         }
         val screens = screens().map { it.bounds }
-        println("Smoke: windows $windows over ${showing().map { it.bounds }}, screens $screens, guard on: ${guards()}, buttons named Allow: $allow")
+        println("Smoke: windows $windows over ${showing().map { it.bounds }}, screens $screens, guard on: ${guards()}, buttons named Allow: $allow, presses seen: ${PressWatch.arrivals.size}")
         assertEquals(screens.toSet(), showing().map { it.bounds }.toSet(), "a window over each screen")
         assertEquals(screens.size, windows.size)
         assertTrue(onMain { windows.all { number(send(send(send(cls("NSApplication"), "sharedApplication"), "windowWithWindowNumber:", Pointer(it)), "isVisible")) and 0xFF != 0L } }, "macOS shows them")
