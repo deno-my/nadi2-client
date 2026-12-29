@@ -58,8 +58,25 @@ enum class PointRefusal {
     /** The app did not answer in time, or what it said is of no use. */
     UNREADABLE,
 
-    /** It has no text. A bot would need a picture of it, which cannot be sent yet. */
-    NOTHING_TO_READ,
+    /** The system does not let this app take pictures of the screen. */
+    NO_RECORDING,
+}
+
+/** A picture of a part of the screen, as PNG. It is only ever in memory, and never in a log. */
+class PointPicture(val png: ByteArray, val width: Int, val height: Int)
+
+sealed interface PointTaken {
+    /** The [picture] of an area, and whose it is. [app] and [processId] are null over several apps, and the rest is over several windows. */
+    class Picture(
+        val picture: PointPicture,
+        val app: String?,
+        val processId: Long?,
+        val windowTitle: String? = null,
+        val pageTitle: String? = null,
+        val pageUrl: String? = null,
+    ) : PointTaken
+
+    data class Refused(val why: PointRefusal) : PointTaken
 }
 
 sealed interface PointAnswer {
@@ -78,6 +95,9 @@ interface PointReader {
 
     /** What is at [place], below this app's own windows with the numbers in [layers]. */
     suspend fun at(place: ScreenPlace, layers: List<Long>): PointAnswer
+
+    /** The picture of [area] without this app's own windows with the numbers in [layers]. One thing in it that may not be seen refuses all of it. */
+    suspend fun take(area: ScreenBox, layers: List<Long>): PointTaken
 
     /** Goes back to the app that was in front, unless it still is or the person went to another. */
     suspend fun restore()

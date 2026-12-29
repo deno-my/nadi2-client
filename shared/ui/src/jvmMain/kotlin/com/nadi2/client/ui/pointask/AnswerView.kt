@@ -311,7 +311,7 @@ private fun AskMore(panel: AnswerPanel) {
             )
             Send(writing, panel::send)
         }
-        (writing.sending as? PointSending.Failed)?.let { NotSent(it.error) }
+        (writing.sending as? PointSending.Failed)?.let { NotSent(it) }
     }
 }
 

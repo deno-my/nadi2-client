@@ -1,5 +1,6 @@
 //! Sees and controls one window for the Nadi Bot desktop app. See README.md.
 
+mod area;
 mod belonging;
 mod crop;
 #[cfg(any(test, feature = "demo"))]

@@ -3,6 +3,7 @@ package com.nadi2.client.ui.pointask
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -22,6 +23,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.AppInfo
+import com.nadi2.client.data.point.PointWords
 import com.nadi2.client.data.point.ScreenBox
 import com.nadi2.client.data.point.ScreenPlace
 import com.nadi2.client.data.settings.AppSettingsStore
@@ -29,6 +31,9 @@ import com.nadi2.client.ui.ProvideAppLanguage
 import com.nadi2.client.ui.files.MacSharePicker
 import com.nadi2.client.ui.files.NSRect
 import com.nadi2.client.ui.files.isDeviceInDarkTheme
+import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.pointask_area
+import com.nadi2.client.ui.resources.pointask_screen
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.sun.jna.Pointer
@@ -45,6 +50,7 @@ import java.awt.event.WindowEvent
 import java.awt.image.BufferedImage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
+import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.skia.Image
 
 /**
@@ -117,13 +123,18 @@ internal class PointPanels(private val settings: AppSettingsStore, private val k
         val state by view.pointing.state.collectAsState()
         val here by remember(view) { derivedStateOf { view.pointer?.let { it in screen } == true } }
         val density = LocalDensity.current
-        val click = remember(view, density) {
-            { at: Offset, more: Boolean -> view.pointing.click(ScreenPlace(screen.x + (at.x / density.density).toDouble(), screen.y + (at.y / density.density).toDouble()), more) }
+        val mouse = remember(view, density) {
+            fun placeOf(at: Offset) = ScreenPlace(screen.x + (at.x / density.density).toDouble(), screen.y + (at.y / density.density).toDouble())
+            val pointing = view.pointing
+            PointMouse({ at, more -> pointing.click(placeOf(at), more) }, { from, to -> pointing.drag(placeOf(from), placeOf(to)) }, { at, more -> pointing.drop(placeOf(at), more) }, pointing::stopMarking)
         }
+        val need = remember(view) { PictureNeed(systemVersion, view.openSettings, view.pointing::leaveNote) }
         ProvideAppLanguage(chosen.language.tag) {
+            val words = PointWords(stringResource(Res.string.pointask_area), stringResource(Res.string.pointask_screen))
+            SideEffect { view.words = words }
             Nadi2Theme(darkTheme = chosen.appearance.isDark(isDeviceInDarkTheme()), formFactor = Nadi2FormFactor.DESKTOP) {
-                Box(Modifier.fillMaxSize().then(if (view.box.writing.open) Modifier else Modifier.pointerHoverIcon(noCursor).onPick(click))) {
-                    PointLayer(state, screen, pointer = { view.pointer?.takeIf { it in screen }?.let { DpOffset((it.x - screen.x).dp, (it.y - screen.y).dp) } }, here, view.manyBots, ::iconOf, view.box)
+                Box(Modifier.fillMaxSize().then(if (view.box.writing.open) Modifier else Modifier.pointerHoverIcon(noCursor).onPick(mouse))) {
+                    PointLayer(state, screen, pointer = { view.pointer?.takeIf { it in screen }?.let { DpOffset((it.x - screen.x).dp, (it.y - screen.y).dp) } }, here, view.manyBots, ::iconOf, view.box, need)
                 }
             }
         }
@@ -148,6 +159,8 @@ internal class PointPanels(private val settings: AppSettingsStore, private val k
 
     private companion object {
         const val MAIN_MILLIS = 1_000L
+
+        val systemVersion = System.getProperty("os.version").substringBefore('.').toIntOrNull() ?: 0
 
         val noCursor by lazy { PointerIcon(Toolkit.getDefaultToolkit().createCustomCursor(BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB), Point(0, 0), "none")) }
     }

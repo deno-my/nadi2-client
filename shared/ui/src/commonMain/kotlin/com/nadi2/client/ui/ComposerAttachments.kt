@@ -133,7 +133,7 @@ fun ComposerFileChips(
 
 /** The badge's size, and how far it stands out of the chip's corner. */
 private val BADGE = 20.dp
-private val BADGE_OUT = 7.dp
+internal val BADGE_OUT = 7.dp
 
 /**
  * The button over a picture's chip that opens it. It is the part under the remove badge, so that the
@@ -265,7 +265,7 @@ private fun ProgressRing(status: UploadStatus.Uploading, size: Long, ink: Color,
 
 /** The small dark circle with an X at a chip's corner. */
 @Composable
-private fun RemoveBadge(name: String, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+internal fun RemoveBadge(name: String, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     val label = stringResource(Res.string.chat_remove_attachment, name)
     Box(

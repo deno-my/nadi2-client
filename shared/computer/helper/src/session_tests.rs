@@ -1210,3 +1210,227 @@ fn an_app_is_not_brought_back_when_that_is_not_wanted() {
     assert_eq!(front(&mut rig), false);
     assert_eq!(rig.sent(), Vec::<String>::new());
 }
+
+/// In the target, over its button and below the app's own layer.
+fn an_area() -> Value {
+    json!({"x": 110, "y": 115, "width": 60, "height": 40, "layers": [LAYER]})
+}
+
+fn pixels(answer: &Value) -> image::RgbImage {
+    let png = answer["png"].as_str().unwrap();
+    let png = base64::engine::general_purpose::STANDARD
+        .decode(png)
+        .unwrap();
+    image::load_from_memory(&png).unwrap().to_rgb8()
+}
+
+/// Refused, without a picture and with nothing of the screen in the answer.
+fn no_picture(rig: &mut Rig) -> Code {
+    let refusal = rig.call("area", an_area()).unwrap_err();
+    assert_eq!(rig.sent(), Vec::<String>::new());
+    for text in ["Window", "App", "Bank", "Press me"] {
+        assert!(!refusal.message.contains(text), "{}", refusal.message);
+    }
+    refusal.code
+}
+
+#[test]
+fn the_picture_of_an_area_is_exactly_that_area() {
+    for scale in [1, 2] {
+        let mut rig = Rig::new();
+        open_layer(&mut rig.demo.state());
+        rig.demo.state().scale = scale;
+        let answer = rig.call("area", an_area()).unwrap();
+        assert_eq!(answer["width"], 60 * scale);
+        assert_eq!(answer["height"], 40 * scale);
+        let picture = pixels(&answer);
+        assert_eq!(picture.dimensions(), (60 * scale, 40 * scale));
+        for (x, y, pixel) in picture.enumerate_pixels() {
+            // The target's own colour everywhere, and never that of our layer.
+            let place = [110 + (x / scale) as u8, 115 + (y / scale) as u8];
+            assert_eq!(pixel.0, [TARGET as u8, place[0], place[1]]);
+        }
+    }
+}
+
+#[test]
+fn an_area_in_one_window_says_which() {
+    let mut rig = Rig::new();
+    rig.demo.state().titles = vec![(TARGET, "Orders, December".into())];
+    rig.demo.state().page = Some(Page {
+        title: "Orders".into(),
+        url: "https://example.com/orders?token=1#top".into(),
+    });
+    let answer = rig.call("area", an_area()).unwrap();
+    assert_eq!(answer["app"], "App 100");
+    assert_eq!(answer["pid"], APP);
+    assert_eq!(answer["title"], "Orders, December");
+    let page = json!({"title": "Orders", "url": "https://example.com/orders"});
+    assert_eq!(answer["page"], page);
+    // What the window behind it is called is not said, and none of the texts in the area.
+    let mut answer = answer;
+    answer["png"].take();
+    assert!(!answer.to_string().contains("22") && !answer.to_string().contains("Press me"));
+}
+
+#[test]
+fn an_area_over_several_windows_does_not_say_which() {
+    let mut rig = Rig::new();
+    rig.demo.state().page = Some(Page {
+        title: "Orders".into(),
+        url: "https://example.com/orders".into(),
+    });
+    let second = window(33, APP, [150, 100, 100, 100]);
+    rig.demo.state().windows.insert(0, second);
+    let answer = rig.call("area", an_area()).unwrap();
+    assert_eq!(answer["app"], "App 100");
+    assert_eq!(answer["title"], Value::Null);
+    assert_eq!(answer["page"], Value::Null);
+
+    // Nor which app, when there are several.
+    rig.demo.state().windows[0].pid = OTHER_APP;
+    let answer = rig.call("area", an_area()).unwrap();
+    assert_eq!(answer["app"], Value::Null);
+    assert_eq!(answer["pid"], Value::Null);
+    assert_eq!(answer["title"], Value::Null);
+}
+
+#[test]
+fn an_area_refuses_without_screen_recording() {
+    let mut rig = Rig::new();
+    rig.demo.state().permissions.screen_recording = false;
+    assert_eq!(no_picture(&mut rig), Code::NoRecording);
+    rig.demo.state().permissions.screen_recording = true;
+    rig.demo.state().permissions.accessibility = false;
+    assert_eq!(no_picture(&mut rig), Code::NoPermission);
+    rig.demo.state().locked = true;
+    assert_eq!(no_picture(&mut rig), Code::Locked);
+}
+
+/// A second window beside the target, a small part of which is in the area.
+fn beside(rig: &Rig) {
+    let mut state = rig.demo.state();
+    state
+        .windows
+        .insert(0, window(33, OTHER_APP, [165, 100, 90, 90]));
+}
+
+#[test]
+fn one_private_window_refuses_the_whole_area() {
+    let mut rig = Rig::new();
+    beside(&rig);
+    assert!(rig.call("area", an_area()).is_ok());
+    rig.demo.state().sent.clear();
+
+    let private = "Bank - Google Chrome (Incognito)";
+    rig.demo.state().windows[0].title = private.into();
+    assert_eq!(no_picture(&mut rig), Code::Private);
+    // Only Accessibility says it.
+    rig.demo.state().windows[0].title = "Bank".into();
+    rig.demo.state().titles = vec![(33, "Bank, Private Browsing".into())];
+    assert_eq!(no_picture(&mut rig), Code::Private);
+
+    rig.demo.state().titles.clear();
+    rig.demo.state().names[1].1 = vec!["com.1password.1password".into()];
+    assert_eq!(no_picture(&mut rig), Code::Private);
+    // A browser that does not say what the window is.
+    rig.demo.state().names[1].1 = vec!["com.apple.Safari".into()];
+    rig.demo.state().silent = vec![OTHER_APP];
+    assert_eq!(no_picture(&mut rig), Code::Failed);
+}
+
+#[test]
+fn a_password_field_in_the_area_refuses_it() {
+    let mut rig = Rig::new();
+    let mut field = node("AXSecureTextField", "Pass phrase", [160, 150, 80, 30]);
+    rig.demo.state().nodes.push((TARGET, field.clone()));
+    assert_eq!(no_picture(&mut rig), Code::Protected);
+
+    // Beside the area it does not matter.
+    field.x = 171;
+    rig.demo.state().nodes.pop();
+    rig.demo.state().nodes.push((TARGET, field));
+    assert!(rig.call("area", an_area()).is_ok());
+}
+
+#[test]
+fn an_own_window_in_the_area_refuses_it() {
+    let mut rig = Rig::new();
+    beside(&rig);
+    rig.demo.state().windows[0].pid = OWN_APP;
+    assert_eq!(no_picture(&mut rig), Code::OwnWindow);
+}
+
+#[test]
+fn a_window_that_cannot_be_seen_does_not_matter_and_is_not_in_the_picture() {
+    let mut rig = Rig::new();
+    // Behind the target, in the same place.
+    rig.demo.state().windows[1].title = "Bank (Incognito)".into();
+    assert!(rig.call("area", an_area()).is_ok());
+    assert_eq!(rig.sent(), ["capture [11]"]);
+    // It shows below the target.
+    rig.demo.state().windows[1].bounds.y = 400;
+    let below = json!({"x": 110, "y": 390, "width": 60, "height": 40});
+    assert_eq!(rig.refused("area", below), Code::Private);
+}
+
+#[test]
+fn what_is_above_the_windows_refuses_the_area_only_where_it_shows() {
+    let mut rig = Rig::new();
+    let mut over = window(41, OTHER_APP, [0, 0, 1920, 1080]);
+    over.height = Height::Above;
+    rig.demo.state().windows.insert(0, over);
+    assert_eq!(no_picture(&mut rig), Code::Ambiguous);
+    // It is not in the picture even when it draws something between the places that were asked about.
+    rig.demo.state().clear = vec![41];
+    assert!(rig.call("area", an_area()).is_ok());
+    assert_eq!(rig.sent(), ["capture [11]"]);
+}
+
+#[test]
+fn a_window_that_moves_during_the_capture_gives_no_picture() {
+    type Change = fn(&mut State);
+    let changes: [Change; 5] = [
+        |state| state.windows[0].bounds.x += 1,
+        |state| state.windows[0].title = "Another".into(),
+        |state| state.windows.swap(0, 1),
+        |state| {
+            let new = window(33, OTHER_APP, [165, 100, 90, 90]);
+            state.windows.insert(0, new);
+        },
+        |state| state.locked = true,
+    ];
+    for (at, change) in changes.into_iter().enumerate() {
+        let mut rig = Rig::new();
+        rig.demo.after("capture_area", change);
+        let code = rig.refused("area", an_area());
+        let wanted = if at == 4 { Code::Locked } else { Code::Stale };
+        assert_eq!(code, wanted, "change {at}");
+    }
+}
+
+#[test]
+fn an_area_that_is_empty_or_not_usable_is_refused() {
+    let mut rig = Rig::new();
+    let area = |x: i32, width: i32| json!({"x": x, "y": 115, "width": width, "height": 40});
+    assert_eq!(rig.refused("area", area(110, 0)), Code::BadRequest);
+    assert_eq!(rig.refused("area", area(110, -5)), Code::BadRequest);
+    assert_eq!(rig.refused("area", area(i32::MIN, 40)), Code::BadRequest);
+    assert_eq!(rig.refused("area", area(900, 40)), Code::NotFound);
+}
+
+/// The layers, and the panel with the answer, which stays above every other window.
+#[test]
+fn a_bot_reads_the_whole_window_behind_our_own() {
+    let mut rig = Rig::new();
+    open_layer(&mut rig.demo.state());
+    let mut panel = window(77, OWN_APP, [90, 90, 480, 420]);
+    panel.height = Height::Above;
+    rig.demo.state().windows.insert(0, panel);
+    let read = rig.call("controls", json!({"target": 1})).unwrap();
+    for outside in ["Name", "Colour"] {
+        assert!(read["controls"].to_string().contains(outside), "{read}");
+    }
+    assert!(!read.to_string().contains("Our own"), "{read}");
+    assert!(rig.picture()["jpeg"].is_string());
+}

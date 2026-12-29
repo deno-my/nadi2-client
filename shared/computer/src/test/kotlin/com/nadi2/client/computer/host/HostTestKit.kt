@@ -16,13 +16,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /** A computer of temporary folders: a home of a person, and the app's own folder for bots. */
-internal class TestComputer(scope: CoroutineScope = CoroutineScope(Dispatchers.Default), val screen: FakeScreen = FakeScreen()) {
+internal class TestComputer(scope: CoroutineScope = CoroutineScope(Dispatchers.Default), val screen: FakeScreen = FakeScreen(), used: HostScreen = screen) {
     private val base: Path = Files.createTempDirectory("nadi2-host").toRealPath()
     val home: Path = Files.createDirectory(base.resolve("home"))
     val root: Path = base.resolve("computers")
     val environment = mapOf("PATH" to "/usr/bin:/bin:/usr/sbin:/sbin", "HOME" to home.toString(), "SECRET_OF_THE_APP" to "hidden")
     val shellPath = ShellPath(scope, home, "/bin/sh", environment)
-    val runner = HostRunner(root, home, Terminal(home, shellPath, environment), UserFiles(home), FolderFacts(home) { environment }, screen, "/bin/zsh")
+    val runner = HostRunner(root, home, Terminal(home, shellPath, environment), UserFiles(home), FolderFacts(home) { environment }, used, "/bin/zsh")
 
     /** The folder of the bot the tests ask for. */
     val botHome: Path get() = Files.list(root.resolve("desktop-computers")).use { all -> all.filter(Files::isDirectory).findFirst().get() }

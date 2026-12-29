@@ -228,7 +228,7 @@ class HelperScreenTest {
 private fun window(id: Long, process: Long, app: String, title: String = app) =
     DesktopWindow(id, process, 1_000, app, title, ControlBounds(100, 100, 400, 500), belongsToTarget = false)
 
-private class FakePermissions(var screen: Boolean = true, var accessibility: Boolean = true, var locked: Boolean = false) : MacPermissions {
+internal class FakePermissions(var screen: Boolean = true, var accessibility: Boolean = true, var locked: Boolean = false) : MacPermissions {
     var asked = 0
     override fun screenRecording() = screen
     override fun accessibility() = accessibility

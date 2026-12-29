@@ -33,6 +33,9 @@ internal class PointSender(private val scope: CoroutineScope, private val onSent
         if (sent != null) sent.send(text, picks) else writing.sending = PointSending.Failed(Nadi2Error.Http(404, ""), mayHaveIt = false)
     }
 
+    /** Whether the pictures can change, which has what failed not sent any more. */
+    fun takeBack(): Boolean = writing.canTakeBack && message?.takeBack() != false
+
     private suspend fun follow(sent: PointMessage) {
         sent.state.first {
             writing.sending = it

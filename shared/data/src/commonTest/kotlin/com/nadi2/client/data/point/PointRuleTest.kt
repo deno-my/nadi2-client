@@ -53,6 +53,23 @@ class PointRuleTest {
     }
 
     @Test
+    fun aPictureSaysWhichWindowItIsOf() {
+        val wanted = PointPick(PointSource("Numbers", PointRole.REGION, "Shelf"), ScreenBox(0, 0, 90, 60), 7)
+        val picture = PointPicture(ByteArray(3), 180, 120)
+        fun of(taken: PointTaken.Picture, marked: Boolean = true) = picturePick(wanted.copy(marked = marked), taken, PointWords("Kawasan", "Skrin"))
+        val one = of(PointTaken.Picture(picture, "Safari", 9, "Shop costs", "Costs", "https://example.com/costs"))
+        assertEquals(PointSource("Safari", PointRole.REGION, "Kawasan", windowTitle = "Shop costs", pageTitle = "Costs", pageUrl = "https://example.com/costs", picture = picture), one.source.copy(windowTitle = "Shop costs"))
+        assertEquals(Triple(wanted.box, 9L, true), Triple(one.box, one.processId, one.marked))
+        assertEquals("December", of(PointTaken.Picture(picture, "Numbers", 7, "December")).source.windowTitle)
+        val several = of(PointTaken.Picture(picture, null, null))
+        assertEquals(PointSource("Skrin", PointRole.REGION, "Kawasan", picture = picture) to null, several.source to several.processId)
+        assertEquals("Shelf", of(PointTaken.Picture(picture, "Numbers", 7, ""), marked = false).source.label)
+        assertEquals("Kawasan", of(PointTaken.Picture(picture, "Numbers", 7), marked = false).source.label, "with another window in it")
+        val long = of(PointTaken.Picture(picture, "N".repeat(100), 7, "t".repeat(300), "p".repeat(300), "https://example.com/" + "u".repeat(2_048))).source
+        assertEquals(listOf(80, 200, 200, null), listOf(long.app.length, long.windowTitle?.length, long.pageTitle?.length, long.pageUrl?.length), "within the server's limits")
+    }
+
+    @Test
     fun whatIsOutsideTheWindowIsCutOff() {
         val pick = pick(PointedElement("AXCell", "Rent", box = ScreenBox(50, 190, 200, 30)))
         assertEquals(ScreenBox(100, 190, 150, 30), pick.box)

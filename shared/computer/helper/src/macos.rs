@@ -16,7 +16,10 @@ use axp_cu::macos::a11y_native::{
     NativeA11yCache, a11y_invoke_native, a11y_set_value_native, new_native_a11y_cache,
     read_a11y_for_window,
 };
-use axp_cu::{A11ySnapshot, ClickButton, InputInjector, RawFrame, Rect, ScreenCapture};
+use axp_cu::{
+    A11ySnapshot, ClickButton, InputInjector, PixelFormat, RawFrame, Rect, ScreenCapture,
+};
+use core_foundation::array::CFArray;
 use core_foundation::base::{CFType, TCFType};
 use core_foundation::boolean::CFBoolean;
 use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
@@ -30,15 +33,18 @@ use core_foundation_09::boolean::CFBoolean as CFBoolean09;
 use core_foundation_09::string::CFString as CFString09;
 use core_foundation_09::url::CFURL as CFURL09;
 use core_graphics::access::ScreenCaptureAccess;
-use core_graphics::geometry::CGRect;
+use core_graphics::geometry::{CGPoint as CGPlace, CGRect, CGSize as CGExtent};
+use core_graphics::image::CGImage;
 use core_graphics::window::{
-    copy_window_info, kCGNullWindowID, kCGWindowListExcludeDesktopElements,
+    CGWindowListOption, copy_window_info, create_image_from_array, kCGNullWindowID,
+    kCGWindowImageBestResolution, kCGWindowListExcludeDesktopElements,
     kCGWindowListOptionOnScreenOnly,
 };
 use core_graphics_types_01::geometry::{CGPoint, CGSize};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use tokio::runtime::Runtime;
 
+use crate::area::common;
 use crate::belonging::{
     self, Fit, Listed, Middle, Order, Own, OwnWindows, Shown, fit, not_on_screen, of_the_process,
 };
@@ -51,6 +57,8 @@ const MENU_LAYER: i32 = 101;
 /// `kCGFloatingWindowLevel` and `kCGCursorWindowLevel`.
 const FLOATING_LAYER: i32 = 3;
 const POINTER_LAYER: i32 = 2_147_483_630;
+/// `kCGDesktopIconWindowLevel`. The wallpaper is just below it.
+const DESKTOP_LAYER: i32 = -2_147_483_603;
 const TIMEOUT_SECONDS: f32 = 1.0;
 /// Pointing follows the mouse, so it gives up early: on one question, and on all of them.
 const POINT_TIMEOUT_SECONDS: f32 = 0.25;
@@ -295,12 +303,17 @@ fn text_of(element: &AXUIElement, attribute: &str) -> String {
     text.map(|text| text.to_string()).unwrap_or_default()
 }
 
+/// Not a failure: the element has no such thing.
+fn is_nothing(error: &accessibility_ng::Error) -> bool {
+    let none = [kAXErrorNoValue, kAXErrorAttributeUnsupported];
+    matches!(error, accessibility_ng::Error::Ax(e) if none.contains(e))
+}
+
 /// Whether it is a password field. An app that does not say so is not read.
 fn secure(element: &AXUIElement, role: &str) -> Answer<bool> {
-    let none = [kAXErrorNoValue, kAXErrorAttributeUnsupported];
     match element.subrole() {
         Ok(subrole) => Ok(is_secure(role, &subrole.to_string())),
-        Err(accessibility_ng::Error::Ax(e)) if none.contains(&e) => Ok(is_secure(role, "")),
+        Err(e) if is_nothing(&e) => Ok(is_secure(role, "")),
         Err(e) => Err(ax(&e)),
     }
 }
@@ -471,8 +484,8 @@ fn window_of(info: &Info) -> Option<(Window, i32)> {
 
 /// One question to the window server, so that all windows are of the same moment.
 #[allow(unsafe_code)]
-fn windows_and_layers() -> Answer<Vec<(Window, i32)>> {
-    let which = kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements;
+fn on_screen(which: CGWindowListOption) -> Answer<Vec<(Window, i32)>> {
+    let which = kCGWindowListOptionOnScreenOnly | which;
     let list = copy_window_info(which, kCGNullWindowID)
         .ok_or_else(|| Refusal::new(Code::Failed, "The system gave no list of windows"))?;
     list.iter()
@@ -489,6 +502,32 @@ fn windows_and_layers() -> Answer<Vec<(Window, i32)>> {
             })
         })
         .collect()
+}
+
+fn windows_and_layers() -> Answer<Vec<(Window, i32)>> {
+    on_screen(kCGWindowListExcludeDesktopElements)
+}
+
+/// Every pixel of a picture the system made, or nothing when it is of a kind the system does not make.
+fn pixels(image: &CGImage) -> Option<RawFrame> {
+    let row = image.width() * 4;
+    let whole = image.bytes_per_row();
+    if image.bits_per_pixel() != 32 || row == 0 || whole < row {
+        return None;
+    }
+    // A row can be longer than its pixels.
+    let data = image.data();
+    let rows = data.bytes().chunks(whole).take(image.height());
+    let rows = rows
+        .map(|line| line.get(..row))
+        .collect::<Option<Vec<_>>>()?;
+    Some(RawFrame {
+        width: u32::try_from(image.width()).ok()?,
+        height: u32::try_from(image.height()).ok()?,
+        format: PixelFormat::Bgra8,
+        bytes: rows.concat(),
+        display: None,
+    })
 }
 
 fn of_process<'a>(pid: i32, windows: impl IntoIterator<Item = &'a Window>) -> Vec<&'a Window> {
@@ -833,6 +872,63 @@ impl Desktop for Mac {
         Ok(Described { elements, page })
     }
 
+    fn page(&mut self) -> Option<Page> {
+        self.pointed.as_ref()?.page.as_ref().map(page)
+    }
+
+    /// Only what is not in the area is passed over. An answer that is missing counts as not known.
+    fn has_password_field(&self, pid: i32, area: Bounds, until: Instant) -> Answer<bool> {
+        let mut rest = match pointed_app(pid).windows() {
+            Ok(windows) => windows.iter().map(|w| (*w).clone()).collect(),
+            Err(e) if is_nothing(&e) => Vec::new(),
+            Err(e) => return Err(ax(&e)),
+        };
+        while let Some(element) = rest.pop() {
+            if Instant::now() > until {
+                let message = "The app took too long to say what is in that area";
+                return Err(Refusal::new(Code::Failed, message));
+            }
+            let _ = element.set_messaging_timeout(POINT_TIMEOUT_SECONDS);
+            if frame(&element).is_some_and(|frame| common(frame, area).is_none()) {
+                continue;
+            }
+            let role = element.role().map_err(|e| ax(&e))?.to_string();
+            if secure(&element, &role)? {
+                return Ok(true);
+            }
+            match element.children() {
+                Ok(children) => rest.extend(children.iter().map(|child| (*child).clone())),
+                Err(e) if is_nothing(&e) => {}
+                Err(e) => return Err(ax(&e)),
+            }
+        }
+        Ok(false)
+    }
+
+    /// From the list of windows and not from the screen: what came up meanwhile is not in it.
+    fn capture_area(&mut self, area: Bounds, windows: &[u32]) -> Answer<RawFrame> {
+        let desktop = on_screen(0)?
+            .into_iter()
+            .filter(|(_, layer)| *layer <= DESKTOP_LAYER)
+            .map(|(window, _)| window.id);
+        // The list holds the numbers themselves where others hold an address.
+        let ids: Vec<*const c_void> = windows
+            .iter()
+            .copied()
+            .chain(desktop)
+            .map(|id| id as usize as *const c_void)
+            .collect();
+        let place = CGPlace::new(f64::from(area.x), f64::from(area.y));
+        let extent = CGExtent::new(f64::from(area.width), f64::from(area.height));
+        create_image_from_array(
+            CGRect::new(&place, &extent),
+            CFArray::from_copyable(&ids),
+            kCGWindowImageBestResolution,
+        )
+        .and_then(|image| pixels(&image))
+        .ok_or_else(|| Refusal::new(Code::Failed, "The area could not be captured"))
+    }
+
     fn front(&self) -> Answer<i32> {
         focused_app()?.pid().map_err(|e| ax(&e))
     }
@@ -851,6 +947,12 @@ impl Desktop for Mac {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use core_graphics::base::{kCGBitmapByteOrder32Little, kCGImageAlphaNoneSkipFirst};
+    use core_graphics::color_space::CGColorSpace;
+    use core_graphics::data_provider::CGDataProvider;
+
     use super::*;
 
     // Nothing here may read, capture or control the real desktop.
@@ -897,6 +999,27 @@ mod tests {
         let title = "Banque \u{2014} Navigation prive\u{301}e";
         assert!(!crate::point::is_private_title(title));
         assert!(crate::point::is_private_title(&composed(title)));
+    }
+
+    #[test]
+    fn a_picture_with_longer_rows_loses_only_what_is_after_them() {
+        let image = CGImage::new(
+            2,
+            2,
+            8,
+            32,
+            12,
+            &CGColorSpace::create_device_rgb(),
+            kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little,
+            &CGDataProvider::from_buffer(Arc::new((0..24).collect::<Vec<u8>>())),
+            false,
+            0,
+        );
+        let frame = pixels(&image).unwrap();
+        assert_eq!((frame.width, frame.height), (2, 2));
+        assert_eq!(frame.format, PixelFormat::Bgra8);
+        let wanted = [0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15, 16, 17, 18, 19];
+        assert_eq!(frame.bytes, wanted);
     }
 
     #[test]

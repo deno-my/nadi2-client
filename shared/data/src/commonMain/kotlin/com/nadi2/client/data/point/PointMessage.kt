@@ -22,8 +22,11 @@ sealed interface PointSending {
 
     data object Sent : PointSending
 
-    /** The server [mayHaveIt]: then only the same message can go again, or the chat could get it twice. */
-    data class Failed(val error: Nadi2Error, val mayHaveIt: Boolean) : PointSending
+    /**
+     * The server [mayHaveIt]: then only the same message can go again, or the chat could get it twice. With
+     * [ofPicture] it did not get a picture, and so nothing at all.
+     */
+    data class Failed(val error: Nadi2Error, val mayHaveIt: Boolean, val ofPicture: Boolean = false) : PointSending
 }
 
 /**
@@ -39,16 +42,29 @@ class PointMessage internal constructor(private val store: ThreadStore, asks: Fl
 
     /** Sends it, or sends it again after it failed. */
     fun send(text: String, picks: List<PointPick>) {
-        when (val now = sending()) {
-            PointSending.Writing -> Unit
+        val refused = when (val now = sending()) {
+            PointSending.Writing -> null
             is PointSending.Failed -> {
                 val id = message()?.id ?: return
                 if (now.mayHaveIt) return store.resend(id)
-                store.discard(id)
+                id
             }
             else -> return
         }
         nonce.value = store.ask(text, picks.map { it.source }).also(onSend)
+        // Only now, as the new one may have its pictures.
+        refused?.let(store::discard)
+    }
+
+    /** Has what failed not sent any more, so it can be asked anew. False for one that is on its way or that the server may have. */
+    fun takeBack(): Boolean {
+        val now = sending()
+        if (now == PointSending.Writing) return true
+        if (now !is PointSending.Failed || now.mayHaveIt && !now.ofPicture) return false
+        val id = message()?.id ?: return false
+        nonce.value = null
+        store.discard(id)
+        return true
     }
 
     /** The person is done with it. One on its way still goes out; one that failed does not. */
@@ -62,19 +78,21 @@ class PointMessage internal constructor(private val store: ThreadStore, asks: Fl
         if (nonce.value == null) return PointSending.Writing
         // The server's copy took its place.
         val message = message() ?: return PointSending.Sent
+        val ofPicture = message.failedFile != null
         return when {
             message.delivery == Delivery.SENT || message.acceptedSeq != null -> PointSending.Sent
             message.delivery == Delivery.SENDING -> PointSending.Sending
-            message.unreached -> PointSending.Failed(Nadi2Error.Network(AppMessages.NOT_REACHED), mayHaveIt = true)
-            else -> (message.sendError ?: Nadi2Error.Unexpected("")).let { PointSending.Failed(it, mayHaveIt = !it.refused) }
+            message.unreached -> PointSending.Failed(Nadi2Error.Network(AppMessages.NOT_REACHED), mayHaveIt = true, ofPicture)
+            else -> (message.sendError ?: Nadi2Error.Unexpected("")).let { PointSending.Failed(it, mayHaveIt = !it.refused, ofPicture) }
         }
     }
 }
 
 /** The server said no, so it has nothing of it. After a time-out nobody knows. */
-private val Nadi2Error.refused: Boolean get() = this is Nadi2Error.Unauthorized || this is Nadi2Error.Http && status in 400..499 && status != 408
+internal val Nadi2Error.refused: Boolean get() = this is Nadi2Error.Unauthorized || this is Nadi2Error.Http && status in 400..499 && status != 408
 
 /** What the chat's card of it shows, in the order the server's copy has it. */
 internal val PointSource.details: List<String> get() = listOfNotNull(text, context, windowTitle, pageTitle, pageUrl)
 
-internal fun PointSource.toRequest() = ThreadsSendRequest.PointSourcesItem(app = app, role = role.name.lowercase(), label = label, text = text, context = context, windowTitle = windowTitle, pageTitle = pageTitle, pageUrl = pageUrl)
+/** [picture] is the file of its picture on the server. */
+internal fun PointSource.toRequest(picture: String?) = ThreadsSendRequest.PointSourcesItem(app = app, role = role.name.lowercase(), label = label, text = text, context = context, windowTitle = windowTitle, pageTitle = pageTitle, pageUrl = pageUrl, imageArtifactId = picture)

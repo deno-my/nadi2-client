@@ -2,7 +2,7 @@
 <resources>
     <string name="pointask_title">Tunjuk dan Tanya</string>
     <string name="pointask_detail">Tanya bot tentang sesuatu pada skrin anda.</string>
-    <string name="pointask_footer">Tunjuk sesuatu pada skrin anda dan tanya bot tentangnya. Apabila anda menghantar, bot menerima teksnya. Bot menerima gambar hanya bagi kawasan yang anda seret, atau sesuatu yang tiada teks untuk dibaca.</string>
+    <string name="pointask_footer">Tunjuk sesuatu pada skrin anda dan tanya bot tentangnya. Apabila anda menghantar, bot menerima teksnya, tajuk tetingkap dan alamat halamannya. Bot menerima gambar hanya bagi kawasan yang anda seret, atau sesuatu yang tiada teks untuk dibaca.</string>
     <string name="pointask_shortcut">Pintasan</string>
     <string name="pointask_shortcut_detail">Berfungsi dalam semua aplikasi. Tekan di sini untuk mengujinya.</string>
     <string name="pointask_shortcut_none">Tetapkan satu untuk menggunakannya dari semua aplikasi.</string>
@@ -26,11 +26,17 @@
     <string name="pointask_needs_server">Tunjuk dan Tanya belum berfungsi dengan pelayan ini.</string>
     <string name="pointask_hint_click">Klik</string>
     <string name="pointask_hint_pick">pilih</string>
+    <string name="pointask_hint_drag">Seret</string>
+    <string name="pointask_hint_mark">tandakan kawasan</string>
     <string name="pointask_hint_more">tambah lagi</string>
     <string name="pointask_hint_ask">tanya</string>
     <string name="pointask_hint_bot">tukar bot</string>
     <string name="pointask_hint_close">tutup</string>
     <string name="pointask_kind">%1$s, %2$s</string>
+    <string name="pointask_sends_area">Gambar kawasan ini akan dihantar</string>
+    <string name="pointask_sends_this">Gambar ini akan dihantar</string>
+    <string name="pointask_area">Kawasan</string>
+    <string name="pointask_screen">Skrin</string>
     <string name="pointask_kind_message">Mesej</string>
     <string name="pointask_kind_cell">Sel</string>
     <string name="pointask_kind_row">Baris</string>
@@ -45,12 +51,18 @@
     <string name="pointask_no_own">Tunjuk dan Tanya berfungsi dalam aplikasi lain. Alihkan Nadi Bot ke tepi.</string>
     <string name="pointask_no_unclear">Tidak pasti tetingkap mana yang paling atas di sini.</string>
     <string name="pointask_no_unreadable">Bahagian skrin ini tidak dapat dibaca.</string>
-    <string name="pointask_no_text">Tiada teks untuk dibaca di sini, jadi anda belum boleh bertanya tentangnya.</string>
+    <string name="pointask_area_no_password">Ada medan kata laluan dalam kawasan ini, jadi tiada gambar diambil.</string>
+    <string name="pointask_area_no_private">Ada tetingkap peribadi dalam kawasan ini, jadi tiada gambar diambil.</string>
+    <string name="pointask_area_failed">Gambar tidak dapat diambil. Cuba lagi.</string>
+    <string name="pointask_area_needs">Untuk menghantar gambar kawasan, benarkan Nadi Bot di bawah %1$s. Anda mungkin perlu membuka semula Nadi Bot selepas membenarkannya.</string>
+    <string name="pointask_area_without">Anda masih boleh menunjuk teks tanpanya.</string>
+    <string name="pointask_open_settings">Buka Tetapan Sistem</string>
     <string name="pointask_no_permission">Nadi Bot tidak dibenarkan membaca skrin.</string>
     <string name="pointask_no_more">Anda boleh memilih hingga %1$d perkara.</string>
     <string name="pointask_not_sent">Tidak dihantar. %1$s</string>
     <string name="pointask_refused_secret">Sesuatu yang anda pilih kelihatan seperti kata laluan atau kunci. Tutup ini dan pilih yang lain.</string>
     <string name="pointask_refused_chat">Orang lain boleh membaca chat bot ini, jadi kandungan skrin anda tidak boleh dihantar ke sana.</string>
+    <string name="pointask_refused_picture">Pelayan tidak menerima gambar itu. Buang gambar itu untuk menghantar kata-kata anda sahaja.</string>
     <string name="pointask_refused_other">Pelayan tidak menerima soalan ini.</string>
     <string name="pointask_ask_more">Tanya lagi</string>
     <string name="pointask_change_bot">Tukar bot</string>

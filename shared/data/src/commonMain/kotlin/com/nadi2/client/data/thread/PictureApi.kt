@@ -1,10 +1,13 @@
 package com.nadi2.client.data.thread
 
 import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.api.BytesUploadBody
+import com.nadi2.client.api.uploadFile
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import com.nadi2.client.core.secureRandomBytes
+import com.nadi2.client.data.point.PointPicture
 import io.ktor.http.encodeURLPathPart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -41,6 +44,12 @@ class PictureApi(private val transport: AppApiTransport) {
         JsonObject.serializer(), JsonElement.serializer(),
     ).map { }
 
+    /** Keeps a picture of the person's screen for a message of the chat [threadId]. Answers its id, the same one each time for the same [nonce]. */
+    suspend fun addPicked(target: ChatTarget, threadId: String, picture: PointPicture, nonce: String): Nadi2Result<String> = transport.uploadFile(
+        target.botId, target.groupId, PICKED_NAME, PICKED_TYPE, "point:$threadId:$nonce", BytesUploadBody(picture.png), expectedThreadId = threadId, pointSource = true,
+    ).map { it.id }
+
+    /** Takes a file away that no message has. */
     suspend fun remove(artifactId: String): Nadi2Result<Unit> = send("/artifacts/${artifactId.encodeURLPathPart()}/remove", emptyMap())
 
     private suspend fun send(path: String, body: Map<String, JsonElement>): Nadi2Result<Unit> =
@@ -48,6 +57,10 @@ class PictureApi(private val transport: AppApiTransport) {
 
     private fun ChatTarget.named(): Map<String, JsonElement> = listOfNotNull(botId?.let { "botId" to JsonPrimitive(it) }, groupId?.let { "groupId" to JsonPrimitive(it) }).toMap()
 }
+
+/** What a picture of the screen is called on the server. */
+internal const val PICKED_NAME = "screen-region.png"
+internal const val PICKED_TYPE = "image/png"
 
 @Serializable
 private data class MadeArtifact(val id: String)

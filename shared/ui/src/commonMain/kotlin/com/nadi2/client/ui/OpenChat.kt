@@ -51,6 +51,7 @@ import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.HelperStatus
 import com.nadi2.client.data.thread.LiveHelper
 import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.data.thread.PictureApi
 import com.nadi2.client.data.thread.PinsStore
 import com.nadi2.client.data.thread.SideChatsStore
 import com.nadi2.client.data.thread.SlashAction
@@ -131,6 +132,7 @@ internal fun chatStore(
     onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
     reactions = canReact,
     chat = ChatApi(session.appTransport { row.spaceId }), kept = offline?.chat(row.offlineKey),
+    pictures = PictureApi(session.appTransport { row.spaceId }),
 )
 
 /** One open chat: its store follows the chat live while it is shown. */

@@ -18,6 +18,8 @@ pub enum Code {
     BadRequest,
     UnsupportedVersion,
     NoPermission,
+    /// Only from `area`: Screen Recording is what is missing.
+    NoRecording,
     /// No target is open, or the request names an earlier one.
     WrongTarget,
     WindowGone,
@@ -100,6 +102,7 @@ pub enum Call {
     Type(Type),
     Hotkey(Hotkey),
     Point(Point),
+    Area(Area),
     Front,
     Restore,
     Cancel,
@@ -123,6 +126,7 @@ impl Call {
             Self::Type(_) => "type",
             Self::Hotkey(_) => "hotkey",
             Self::Point(_) => "point",
+            Self::Area(_) => "area",
             Self::Front => "front",
             Self::Restore => "restore",
             Self::Cancel => "cancel",
@@ -283,6 +287,19 @@ pub struct Point {
     pub layers: Vec<u32>,
 }
 
+/// The area a person dragged over, in screen points.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Area {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    /// As for `point`. They are not in the picture.
+    #[serde(default)]
+    pub layers: Vec<u32>,
+}
+
 #[derive(Deserialize)]
 struct Envelope {
     v: u64,
@@ -323,6 +340,7 @@ pub fn parse(line: &[u8]) -> Result<Request, (Option<u64>, Refusal)> {
         "type" => read(params).map(Call::Type),
         "hotkey" => read(params).map(Call::Hotkey),
         "point" => read(params).map(Call::Point),
+        "area" => read(params).map(Call::Area),
         "front" => Ok(Call::Front),
         "restore" => Ok(Call::Restore),
         "cancel" => Ok(Call::Cancel),

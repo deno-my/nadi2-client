@@ -16,6 +16,7 @@ import com.nadi2.client.api.app.ThreadsSendRequest
 import com.nadi2.client.api.app.ThreadsStopRequest
 import com.nadi2.client.api.app.ThreadsSubscribeEvent
 import com.nadi2.client.api.threadUpdates
+import com.nadi2.client.core.AppMessages
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.OfflineNotice
 import com.nadi2.client.data.answered
@@ -24,8 +25,10 @@ import com.nadi2.client.data.bots.isLogoAvatarSet
 import com.nadi2.client.data.offline.KeptChat
 import com.nadi2.client.data.offline.KeptLook
 import com.nadi2.client.data.onboarding.OnboardingApi
+import com.nadi2.client.data.point.PointPicture
 import com.nadi2.client.data.point.PointSource
 import com.nadi2.client.data.point.details
+import com.nadi2.client.data.point.refused
 import com.nadi2.client.data.point.toRequest
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.api.Nadi2Json
@@ -35,8 +38,10 @@ import com.nadi2.client.core.map
 import com.nadi2.client.core.secureRandomBytes
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -48,6 +53,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
@@ -270,6 +276,8 @@ class ThreadStore(
     /** Takes the answers to a helper at work; without it they go to the bot. */
     private val chat: ChatApi? = null,
     private val kept: KeptChat? = null,
+    /** Takes the pictures of things picked on the screen. */
+    private val pictures: PictureApi? = null,
 ) {
     private val mutableState = MutableStateFlow(ThreadState(opening = kept != null))
     private val loadLock = Mutex()
@@ -314,6 +322,10 @@ class ThreadStore(
     private val outgoingMentions = HashMap<String, List<JsonObject>>()
     /** The things picked on the screen that messages being sent are about, by message id, until the server has the message. */
     private val outgoingPicks = HashMap<String, List<PointSource>>()
+    /** The files on the server of picked pictures that no message has yet. */
+    private val pictureFiles = HashMap<PointPicture, String>()
+    /** Messages the server may have though it did not say so: what they have with them has to stay. */
+    private val maybeThere = HashSet<String>()
     /** The messages being sent that are for a helper at work, by id. They never go to the bot instead. */
     private val toHelpers = HashSet<String>()
     /** The messages to send again, by id, in the order they were written. One goes out after the other. */
@@ -954,7 +966,7 @@ class ThreadStore(
             role = MessageRole.USER,
             parts = attached.map { file ->
                 if (file.image) MessagePart.Image("", file.name, file.mimeType) else MessagePart.File("", file.name, file.mimeType, file.size)
-            } + picked.map { MessagePart.PointedAt(it.app, it.label, it.details) } + listOfNotNull(body.takeIf { it.isNotEmpty() }?.let { MessagePart.Text(it) }),
+            } + picked.map { MessagePart.PointedAt(it.app, it.label, it.details) } + picked.mapNotNull { it.picture }.map { MessagePart.Image("", PICKED_NAME, PICKED_TYPE) } + listOfNotNull(body.takeIf { it.isNotEmpty() }?.let { MessagePart.Text(it) }),
             createdAt = Clock.System.now(),
             delivery = Delivery.SENDING,
             clientNonce = nonce,
@@ -1047,10 +1059,29 @@ class ThreadStore(
         if (state.value.messages.any { it.id == messageId && it.delivery == Delivery.FAILED }) {
             outgoingFiles.remove(messageId)?.forEach { it.discard() }
             outgoingMentions.remove(messageId)
-            outgoingPicks.remove(messageId)
+            val picked = outgoingPicks.remove(messageId).orEmpty()
+            if (!maybeThere.remove(messageId)) removePictures(picked)
             toHelpers -= messageId
         }
         mutableState.update { s -> s.copy(messages = s.messages.filterNot { it.id == messageId && it.delivery == Delivery.FAILED }) }
+    }
+
+    /** Takes the pictures of [picked] off the server, but for those another message still wants. */
+    private fun removePictures(picked: List<PointSource>) {
+        val wanted = outgoingPicks.values.flatten().mapNotNull { it.picture }
+        val files = (picked.mapNotNull { it.picture } - wanted).mapNotNull(pictureFiles::remove).ifEmpty { return }
+        // The person may be leaving the chat, which ends its scope.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { files.forEach { pictures?.remove(it) } } }
+    }
+
+    /** The file of [picture] on the server, which gets it only once. */
+    private suspend fun pictureFile(picture: PointPicture, nonce: String): Nadi2Result<String> {
+        pictureFiles[picture]?.let { return Nadi2Result.Success(it) }
+        // The server takes it only for the chat as it is now.
+        if (threadId == null) load()
+        val thread = threadId ?: return Nadi2Result.Failure(state.value.error ?: Nadi2Error.Network(AppMessages.NOT_REACHED))
+        val api = pictures ?: return Nadi2Result.Failure(Nadi2Error.Unexpected(""))
+        return api.addPicked(target, thread, picture, nonce).also { if (it is Nadi2Result.Success) pictureFiles[picture] = it.value }
     }
 
     private enum class Sent { ACCEPTED, REFUSED, UNREACHED }
@@ -1064,6 +1095,13 @@ class ThreadStore(
                 is Nadi2Result.Failure -> return notSent(message, uploaded.error, file.name)
             }
         }
+        val picked = outgoingPicks[message.id]
+        for ((index, picture) in picked.orEmpty().mapNotNull { it.picture }.withIndex()) {
+            when (val file = pictureFile(picture, "${message.clientNonce}:$index")) {
+                is Nadi2Result.Success -> fileIds += file.value
+                is Nadi2Result.Failure -> return notSent(message, file.error, PICKED_NAME)
+            }
+        }
         val request = ThreadsSendRequest(
             botId = target.botId,
             groupId = target.groupId,
@@ -1073,16 +1111,19 @@ class ThreadStore(
             replyToMessageId = message.reply?.messageId,
             replyQuote = message.reply?.sent,
             replyQuotes = message.quotes.mapNotNull { q -> q.sent?.let { ThreadsSendRequest.ReplyQuotesItem(q.messageId, it, q.comment?.ifBlank { null }) } }.ifEmpty { null },
-            pointSources = outgoingPicks[message.id]?.map { it.toRequest() },
+            pointSources = picked?.map { it.toRequest(pictureFiles[it.picture]) },
+            expectedThreadId = threadId.takeIf { picked.orEmpty().any { it.picture != null } },
             clientNonce = message.clientNonce,
         )
         val toHelper = message.id in toHelpers
+        maybeThere += message.id
         when (val result = if (toHelper) chat!!.sendToHelper(request) else api.threadsSend(request)) {
             is Nadi2Result.Success -> {
                 missed = 0
                 outgoingFiles.remove(message.id)?.forEach { it.discard() }
                 outgoingMentions.remove(message.id)
-                outgoingPicks.remove(message.id)
+                outgoingPicks.remove(message.id)?.forEach { pictureFiles.remove(it.picture) }
+                maybeThere -= message.id
                 if (toHelper) {
                     // The helper works on, and the bot has nothing to do for it. The server's copy comes with the events.
                     toHelpers -= message.id
@@ -1103,7 +1144,10 @@ class ThreadStore(
                     )
                 }
             }
-            is Nadi2Result.Failure -> return notSent(message, result.error, file = null)
+            is Nadi2Result.Failure -> {
+                if (result.error.refused) maybeThere -= message.id
+                return notSent(message, result.error, file = null)
+            }
         }
         return Sent.ACCEPTED
     }

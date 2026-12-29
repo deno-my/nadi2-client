@@ -97,7 +97,7 @@ fun main() {
     val icon = menuBarIcon()
     val speech = macSpeech()
     // Not finished, so it is hidden (`POINT_AND_ASK`).
-    val pointAsk = macPointAsk(preferences, environment.settings, shell, commands, window)
+    val pointAsk = macPointAsk(preferences, environment.settings, shell, commands, window) { computer }
     application {
         window.onQuit = ::exitApplication
         window.Content(AppInfo.NAME) {

@@ -2,12 +2,14 @@ package com.nadi2.client.computer.helper
 
 import com.nadi2.client.data.point.PointAnswer
 import com.nadi2.client.data.point.PointRefusal
+import com.nadi2.client.data.point.PointTaken
 import com.nadi2.client.data.point.ScreenBox
 import com.nadi2.client.data.point.ScreenPlace
 import java.nio.file.Path
 import java.util.Collections
 import kotlin.io.path.readLines
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -52,6 +54,30 @@ class PointHelperTest {
         for ((x, why) in expected.withIndex()) assertEquals(why?.let(PointAnswer::Refused) ?: PointAnswer.Nothing, helper.at(x), FakeHelperMain.POINT_CODES[x])
         assertEquals(PointAnswer.Refused(PointRefusal.UNREADABLE), helper.at(-2), "an answer that is not understood")
         assertEquals(1, started.size)
+    }
+
+    private suspend fun PointHelper.take(x: Int, layers: List<Long> = emptyList()) = take(ScreenBox(x, 2, 30, 40), layers)
+
+    @Test
+    fun aPictureComesWithWhoseItIs() = test { helper, log ->
+        val one = assertIs<PointTaken.Picture>(helper.take(-1, layers = listOf(41, 42)))
+        assertEquals(listOf("Safari", "Costs", "Shop", "https://example.com"), listOf(one.app, one.windowTitle, one.pageTitle, one.pageUrl))
+        assertEquals(Triple(100L, 2, 1), Triple(one.processId, one.picture.width, one.picture.height))
+        assertContentEquals(byteArrayOf(1, 2, 3), one.picture.png)
+        assertTrue(""""x":-1,"y":2,"width":30,"height":40,"layers":[41,42]""" in log.readLines().single(), "our own windows are named")
+        val several = assertIs<PointTaken.Picture>(helper.take(-2))
+        assertEquals(listOf(null, null, null, null, null), listOf(several.app, several.processId, several.windowTitle, several.pageTitle, several.pageUrl))
+        assertEquals(PointTaken.Refused(PointRefusal.UNREADABLE), helper.take(-3), "an answer that is not understood")
+    }
+
+    @Test
+    fun everyRefusalOfAPictureHasItsReason() = test { helper, _ ->
+        val expected = listOf(
+            PointRefusal.PASSWORD, PointRefusal.PRIVATE, PointRefusal.OWN_WINDOW, PointRefusal.LOCKED, PointRefusal.NO_PERMISSION, PointRefusal.NO_RECORDING, PointRefusal.UNCLEAR,
+            PointRefusal.UNREADABLE, PointRefusal.UNREADABLE, PointRefusal.UNREADABLE,
+        )
+        assertEquals(FakeHelperMain.AREA_CODES.size, expected.size)
+        for ((x, why) in expected.withIndex()) assertEquals(PointTaken.Refused(why), helper.take(x), FakeHelperMain.AREA_CODES[x])
     }
 
     @Test

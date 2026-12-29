@@ -1,5 +1,6 @@
 package com.nadi2.client.ui.pointask
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -31,13 +33,16 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.point.PointBot
 import com.nadi2.client.data.point.PointHover
+import com.nadi2.client.data.point.PointNote
 import com.nadi2.client.data.point.PointPick
+import com.nadi2.client.data.point.PointPicture
 import com.nadi2.client.data.point.PointRefusal
 import com.nadi2.client.data.point.PointRole
 import com.nadi2.client.data.point.PointSending
 import com.nadi2.client.data.point.PointSource
 import com.nadi2.client.data.point.PointingState
 import com.nadi2.client.data.point.ScreenBox
+import com.nadi2.client.data.point.ScreenPlace
 import com.nadi2.client.ui.ProvideAppLanguage
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -61,7 +66,10 @@ class PointLayerUiTest {
     private val writing = PointWriting()
     private var typed = 0
     private var sends = 0
-    private val box = PointBox(writing, { null }, onType = { typed++ }, onSend = { sends++ })
+    private val removed = mutableListOf<PointPick>()
+    private val box = PointBox(writing, { null }, onType = { typed++ }, onRemove = { removed += it }, onSend = { sends++ })
+    private val did = mutableListOf<String>()
+    private val need = PictureNeed(systemVersion = 27, openSettings = { did += "settings" }, later = { did += "later" })
     private var pointer: DpOffset? by mutableStateOf(DpOffset(300.dp, 200.dp))
 
     @AfterTest
@@ -74,7 +82,7 @@ class PointLayerUiTest {
         setContent {
             ProvideAppLanguage(language) {
                 Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
-                    Box(Modifier.size(900.dp, 600.dp)) { PointLayer(state, ScreenBox(1_000, 0, 900, 600), { pointer }, here = pointer != null, manyBots, { null }, box) }
+                    Box(Modifier.size(900.dp, 600.dp)) { PointLayer(state, ScreenBox(1_000, 0, 900, 600), { pointer }, here = pointer != null, manyBots, { null }, box, need) }
                 }
             }
         }
@@ -123,7 +131,7 @@ class PointLayerUiTest {
             PointRefusal.UNCLEAR to "Can't tell which window is on top here.",
             PointRefusal.UNREADABLE to "Can't read this part of the screen.",
             PointRefusal.LOCKED to "Can't read this part of the screen.",
-            PointRefusal.NOTHING_TO_READ to "There is no text to read here, so you can't ask about it yet.",
+            PointRefusal.NO_RECORDING to "Can't read this part of the screen.",
             PointRefusal.NO_PERMISSION to "Nadi Bot is not allowed to read the screen.",
         )
         assertEquals(PointRefusal.entries.toSet(), texts.keys)
@@ -133,6 +141,92 @@ class PointLayerUiTest {
         }
         state = state.copy(hover = PointHover.TooMany)
         sees("You can pick up to 8 things.")
+    }
+
+    private fun area(y: Int = 100, height: Int = 90, png: ByteArray = pngOf(400, 90)) =
+        PointPick(PointSource("Numbers", PointRole.REGION, "Area", windowTitle = "December", picture = PointPicture(png, 400, height)), ScreenBox(1_100, y, 400, height), 7, marked = true)
+
+    @Test
+    fun itSaysThatAPictureWillBeSentBeforeItIsTaken() = layer {
+        sees("Drag")
+        sees("mark an area")
+        state = state.copy(taking = area())
+        sees("Numbers")
+        sees("Sends a picture of this area")
+        state = state.copy(taking = area().let { it.copy(source = it.source.copy(app = "")) })
+        sees("Sends a picture of this area")
+        missing("Numbers")
+        state = state.copy(taking = null, hover = PointHover.Thing(area().copy(marked = false)))
+        sees("Sends a picture of this")
+        missing("Area")
+    }
+
+    @Test
+    fun whyThereIsNoPictureIsSaidWhereItWasAskedFor() = layer {
+        val texts = mapOf(
+            PointRefusal.PASSWORD to "There is a password field in this area, so no picture was taken.",
+            PointRefusal.PRIVATE to "There is a private window in this area, so no picture was taken.",
+            PointRefusal.UNREADABLE to "The picture could not be taken. Try again.",
+            PointRefusal.UNCLEAR to "Can't tell which window is on top here.",
+            PointRefusal.OWN_WINDOW to "Point and Ask works in other apps. Move Nadi Bot out of the way.",
+        )
+        for ((why, text) in texts) {
+            state = state.copy(note = PointNote(why, area().box, ScreenPlace(1_200.0, 150.0)))
+            sees(text)
+            missing("Not now")
+        }
+        val place = placeOf(texts.getValue(PointRefusal.OWN_WINDOW))
+        pointer = DpOffset(700.dp, 400.dp)
+        assertEquals(place, placeOf(texts.getValue(PointRefusal.OWN_WINDOW)), "it does not follow the pointer")
+        state = state.copy(note = PointNote(PointRefusal.PRIVATE, area().box, ScreenPlace(900.0, 150.0)))
+        missing(texts.getValue(PointRefusal.PRIVATE))
+    }
+
+    @Test
+    fun whatToAllowForAPictureIsSaidWithAWayThere() = layer {
+        state = state.copy(note = PointNote(PointRefusal.NO_RECORDING, area().box, ScreenPlace(1_200.0, 150.0)))
+        sees("To send a picture of an area, allow Nadi Bot under Screen & System Audio Recording. You may need to reopen Nadi Bot after you allow it.")
+        sees("You can still point at text without it.")
+        onNodeWithText("Open System Settings").performClick()
+        onNodeWithText("Not now").performClick()
+        assertEquals(listOf("settings", "later"), did)
+        field().assertIsFocused()
+    }
+
+    @Test
+    fun theQuestionShowsAllOfEachPictureWithAWayToRemoveIt() = layer {
+        writing.open = true
+        writing.about = area().box
+        state = state.copy(picks = listOf(area()))
+        fun shown() = onAllNodesWithContentDescription("Area", useUnmergedTree = true)
+        val one = shown().fetchSemanticsNodes().single().boundsInRoot
+        assertEquals(400f / 90, one.width / one.height, 0.1f)
+        sees("Sends a picture of this area")
+        val place = onNodeWithContentDescription("Send").getUnclippedBoundsInRoot().left
+        onNodeWithContentDescription("Remove Area").performClick()
+        assertEquals(listOf(area().box), removed.map { it.box })
+        field().assertIsFocused()
+        state = state.copy(picks = listOf(area(), area(300).copy(marked = false), thing(PointRole.ROW, "Rent", 20)))
+        assertEquals(2, shown().fetchSemanticsNodes().size)
+        state = state.copy(picks = emptyList())
+        assertEquals(0, shown().fetchSemanticsNodes().size)
+        assertEquals(place, onNodeWithContentDescription("Send").getUnclippedBoundsInRoot().left, "the box stays where it was")
+    }
+
+    @Test
+    fun aPictureCanBeRemovedOnlyWhileTheServerDoesNotHaveIt() = layer {
+        writing.open = true
+        state = state.copy(picks = listOf(area()))
+        val offline = Nadi2Error.Network("")
+        val removable = mapOf(
+            PointSending.Writing to true, PointSending.Sending to false,
+            PointSending.Failed(offline, mayHaveIt = true) to false, PointSending.Failed(offline, mayHaveIt = true, ofPicture = true) to true,
+            PointSending.Failed(Nadi2Error.Http(400, "No"), mayHaveIt = false) to true,
+        )
+        for ((sending, can) in removable) {
+            writing.sending = sending
+            onNodeWithContentDescription("Remove Area").run { if (can) assertExists() else assertDoesNotExist() }
+        }
     }
 
     @Test
@@ -196,6 +290,18 @@ class PointLayerUiTest {
             sees(text)
             onNodeWithContentDescription("Try again").assertExists()
         }
+        val pictures = mapOf(
+            refused(400, "BAD_REQUEST", "No") to "Not sent. The server did not accept the picture. Remove it to send only your words.",
+            refused(413, null, "Too large") to "Not sent. The server did not accept the picture. Remove it to send only your words.",
+            refused(400, "BAD_REQUEST", "Things picked on screen can only be sent to your own chat with a bot.") to "Not sent. Others can read this bot's chat, so what is on your screen can't go there.",
+            Nadi2Error.Network("") to "Not sent. Could not reach the server. Check your connection.",
+        )
+        for ((error, text) in pictures) {
+            writing.sending = PointSending.Failed(error, mayHaveIt = false, ofPicture = true)
+            sees(text)
+        }
+        writing.sending = PointSending.Failed(refused(400, "BAD_REQUEST", "The picked image is missing."), mayHaveIt = false)
+        sees("Not sent. The server did not accept the picture. Remove it to send only your words.")
         field().performTextInput("!")
         assertEquals("Why?!", writing.text.text.toString())
         for (locked in listOf(PointSending.Failed(Nadi2Error.Network(""), mayHaveIt = true), PointSending.Sending)) {
@@ -214,24 +320,38 @@ class PointLayerUiTest {
     }
 
     @Test
-    fun onlyAClickOfTheMainButtonPicks() = runComposeUiTest {
+    fun aClickPicksAndADragMarks() = runComposeUiTest {
         val picks = mutableListOf<Pair<Offset, Boolean>>()
-        val add = { at: Offset, more: Boolean -> picks.add(at to more).let { } }
-        setContent { Box(Modifier.size(300.dp).testTag("layer").onPick(add)) }
+        val drags = mutableListOf<Any>()
+        val mouse = PointMouse({ at, more -> picks += at to more }, { from, to -> drags += from to to }, { at, more -> drags += at to more }, { drags += "stop" })
+        var there by mutableStateOf(true)
+        setContent { if (there) Box(Modifier.size(300.dp).testTag("layer").onPick(mouse)) { Box(Modifier.size(300.dp, 10.dp).testTag("button").clickable { }) } }
         onNodeWithTag("layer").performMouseInput { click(Offset(20f, 30f)) }
         onNodeWithTag("layer").performMouseInput {
             rightClick(Offset(50f, 50f))
             moveTo(Offset(60f, 60f))
             press(MouseButton.Primary)
+            moveTo(Offset(61f, 62f))
             moveTo(Offset(90f, 90f))
             moveTo(Offset(60f, 60f))
             release(MouseButton.Primary)
         }
         assertEquals(listOf(Offset(20f, 30f) to false), picks, "neither the other button nor a drag")
+        val from = Offset(60f, 60f)
+        assertEquals(listOf<Any>(from to Offset(90f, 90f), from to from, from to false), drags, "a small move is not a drag yet, and a drag that comes back still is one")
+        onNodeWithTag("button").performClick()
+        assertEquals(1, picks.size, "a press on a button is not for the screen behind it")
         onNodeWithTag("layer").performKeyInput { keyDown(Key.ShiftLeft) }
         onNodeWithTag("layer").performMouseInput { click(Offset(70f, 80f)) }
         onNodeWithTag("layer").performKeyInput { keyUp(Key.ShiftLeft) }
         assertEquals(Offset(70f, 80f) to true, picks.last())
+        onNodeWithTag("layer").performMouseInput {
+            press(MouseButton.Primary)
+            moveTo(Offset(150f, 150f))
+        }
+        there = false
+        waitForIdle()
+        assertEquals("stop", drags.last())
     }
 
     @Test

@@ -6,6 +6,8 @@ import com.nadi2.client.computer.host.MacBotComputerFiles
 import com.nadi2.client.computer.host.MacSystem
 import com.nadi2.client.data.auth.SecureStore
 import com.nadi2.client.data.auth.SessionManager
+import com.nadi2.client.data.computer.BotComputer
+import com.nadi2.client.data.computer.ComputerPermission
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.update.MacUpdateSource
@@ -59,7 +61,7 @@ internal fun macSpeech(): SystemSpeech? = MacUpdateSource.runningBundle()?.let {
  * Point and Ask; null while it is hidden, and in an app without the helper, as above. What it needs of the person,
  * a sign-in or a permission, is in the app's [window].
  */
-internal fun macPointAsk(preferences: LocalPreferences, settings: AppSettingsStore, shell: AppShell, commands: AppCommands, window: MainWindow): PointAsk? {
+internal fun macPointAsk(preferences: LocalPreferences, settings: AppSettingsStore, shell: AppShell, commands: AppCommands, window: MainWindow, computer: () -> BotComputer?): PointAsk? {
     val helper = MacUpdateSource.runningBundle()?.let { helperIn(it.toPath(), "nadi2-computer-helper") } ?: return null
     // Its helper starts with the first time of pointing.
     var pointing: MacPointing? = null
@@ -67,7 +69,7 @@ internal fun macPointAsk(preferences: LocalPreferences, settings: AppSettingsSto
     pointing = MacPointing.create(pointAsk.state.map { it.on }, PointHelper(helper), shell, settings, preferences, MacSystem::screenLocked, openApp = { bot ->
         window.show()
         if (bot != null) commands.send(AppCommand.OpenChat(bot.id, null, bot.spaceId))
-    }) { need ->
+    }, openSettings = { computer()?.openSettings(ComputerPermission.SCREEN_RECORDING) }) { need ->
         pointAsk.needs(need)
         if (need != null) {
             window.show()

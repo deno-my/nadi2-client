@@ -54,20 +54,42 @@ internal val KeyChord.keptFromApp: Boolean
 /** Command W, which closes the panel it is pressed in. The app's own menu would close its window. */
 internal val KeyChord.closesPanel: Boolean get() = command && !control && !option && !shift && name == "W"
 
-/** A press that moves this far is a drag, which picks nothing. */
+/** A press that moves this far marks an area. */
 private val DRAG = 6.dp
 
-/** Tells [onClick] where the main button was clicked, and whether Shift was down. */
-internal fun Modifier.onPick(onClick: (Offset, more: Boolean) -> Unit): Modifier = pointerInput(onClick) {
+/** What the mouse does on the layer. Places are in pixels, and `more` is whether Shift was down at the press. */
+internal class PointMouse(
+    val click: (at: Offset, more: Boolean) -> Unit,
+    /** The button is still down. */
+    val drag: (from: Offset, to: Offset) -> Unit,
+    /** The button was let go at the end of a drag. */
+    val drop: (at: Offset, more: Boolean) -> Unit,
+    /** A drag that ended in any other way. */
+    val stop: () -> Unit,
+)
+
+/** Tells [mouse] what the main button does here. What something in front took, such as a button, is not for it. */
+internal fun Modifier.onPick(mouse: PointMouse): Modifier = pointerInput(mouse) {
     awaitEachGesture {
-        val down = awaitPointerEvent().takeIf { it.type == PointerEventType.Press && it.buttons.isPrimaryPressed } ?: return@awaitEachGesture
+        val down = awaitPointerEvent().takeIf { it.type == PointerEventType.Press && it.buttons.isPrimaryPressed && !it.changes.first().isConsumed } ?: return@awaitEachGesture
         val from = down.changes.first().position
         val more = down.keyboardModifiers.isShiftPressed
-        var moved = false
-        do {
-            val event = awaitPointerEvent()
-            moved = moved || (event.changes.first().position - from).getDistance() >= DRAG.toPx()
-        } while (event.changes.any { it.pressed })
-        if (!moved) onClick(from, more)
+        var at = from
+        var drags = false
+        try {
+            do {
+                val event = awaitPointerEvent()
+                // Compose lets go of the button itself when the layer goes away under it, and takes that at once.
+                if (event.changes.first().isConsumed) return@awaitEachGesture
+                at = event.changes.first().position
+                drags = drags || (at - from).getDistance() >= DRAG.toPx()
+                val held = event.changes.any { it.pressed }
+                if (drags && held) mouse.drag(from, at)
+            } while (held)
+            if (drags) mouse.drop(at, more) else mouse.click(from, more)
+            drags = false
+        } finally {
+            if (drags) mouse.stop()
+        }
     }
 }

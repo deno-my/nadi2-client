@@ -94,7 +94,7 @@ internal fun pointAnswerShots(shot: (screen: String, malay: Boolean, interact: (
 }
 
 /** A made-up server with one chat. A message after the first is refused, unless there is [then] to answer it. */
-private class Talk(scope: CoroutineScope, private val malay: Boolean, comes: Talk.() -> Unit, then: (Talk.() -> Unit)?) {
+internal class Talk(scope: CoroutineScope, private val malay: Boolean, comes: Talk.() -> Unit, then: (Talk.() -> Unit)?) {
     private val events = StringBuilder()
     private val stream = ByteChannel()
     private var seq = 10
@@ -126,7 +126,7 @@ private class Talk(scope: CoroutineScope, private val malay: Boolean, comes: Tal
     private val answers = ArrayDeque(listOfNotNull(comes, then))
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
 
-    val api = Nadi2AppApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = MockEngine { request ->
+    val transport = AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = MockEngine { request ->
         when (request.url.encodedPath) {
             "/api/app/thread" -> respond("""{"threadId":"t","botId":"shop","cursor":1,"olderCursor":null,"messages":[],"activeRuns":[]}""", HttpStatusCode.OK, json)
             "/api/app/thread/events" -> respond(stream, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
@@ -136,7 +136,8 @@ private class Talk(scope: CoroutineScope, private val malay: Boolean, comes: Tal
                 run++
                 val at = seq + 1
                 val picks = sent["pointSources"]?.jsonArray.orEmpty().map { JsonObject(it.jsonObject + ("kind" to JsonPrimitive("point_source"))) }
-                event("thread.message.created", """{"messageId":"m$at","seq":$at,"role":"user","blocks":${JsonArray(picks + JsonObject(mapOf("kind" to JsonPrimitive("text"), "text" to sent.getValue("text"))))}}""")
+                val pictures = sent["artifactIds"]?.jsonArray.orEmpty().map { JsonObject(mapOf("kind" to JsonPrimitive("image"), "artifactId" to it, "name" to JsonPrimitive("screen-region.png"), "mimeType" to JsonPrimitive("image/png"))) }
+                event("thread.message.created", """{"messageId":"m$at","seq":$at,"role":"user","blocks":${JsonArray(picks + pictures + JsonObject(mapOf("kind" to JsonPrimitive("text"), "text" to sent.getValue("text"))))}}""")
                 answer()
                 val news = events.toString()
                 events.clear()
@@ -147,7 +148,9 @@ private class Talk(scope: CoroutineScope, private val malay: Boolean, comes: Tal
                 }
                 respond("""{"taskId":"t$run","runId":"r$run","seq":$at}""", HttpStatusCode.OK, json)
             }
+            "/api/app/files" -> respond("""{"id":"art_1","name":"screen-region.png","mimeType":"image/png","size":3}""", HttpStatusCode.OK, json)
             else -> respond("""{"ok":true}""", HttpStatusCode.OK, json)
         }
-    }))
+    })
+    val api = Nadi2AppApi(transport)
 }

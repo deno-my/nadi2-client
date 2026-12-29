@@ -91,3 +91,22 @@ fn what_was_pointed_at_is_answered_and_not_logged() {
         "{log}"
     );
 }
+
+#[test]
+fn a_picture_is_answered_and_not_logged() {
+    let mut child = start();
+    let mut input = child.stdin.take().unwrap();
+    let ask = r#"{"v":1,"id":4,"method":"area","params":{"x":110,"y":110,"width":60,"height":40}}"#;
+    writeln!(input, "{ask}").unwrap();
+    writeln!(input, "{}", ask.replace("110", "900")).unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    output.read_line(&mut line).unwrap();
+    assert!(line.contains(r#""png":"iVBOR"#), "{line}");
+    output.read_line(&mut line).unwrap();
+    drop(input);
+    let log = child.wait_with_output().unwrap().stderr;
+    let log = String::from_utf8_lossy(&log);
+    assert!(log.contains("area: NotFound"), "{log}");
+    assert!(!log.contains("iVBOR") && !log.contains("Window"), "{log}");
+}

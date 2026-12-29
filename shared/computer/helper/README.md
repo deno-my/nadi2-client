@@ -1,6 +1,6 @@
 # nadi2-computer-helper
 
-Sees and controls one window of the desktop for the app that started it, and says what a person points at. It uses the unmodified [axp-cu](https://crates.io/crates/axp-cu) 0.20.0 library. macOS only for now. The Mac app ships it in `Contents/Helpers`, signed with the app, and the licences of its crates in `Contents/Resources/computer-helper-notices.txt`.
+Sees and controls one window of the desktop for the app that started it, says what a person points at, and takes the picture of an area they drag over. It uses the unmodified [axp-cu](https://crates.io/crates/axp-cu) 0.20.0 library. macOS only for now. The Mac app ships it in `Contents/Helpers`, signed with the app, and the licences of its crates in `Contents/Resources/computer-helper-notices.txt`.
 
 It talks over its own stdin and stdout and nothing else: no port, no socket, no file. It ends when stdin closes, and lets go of what it holds first. It starts no other program. Its log on stderr has method names, error codes and times only.
 
@@ -31,6 +31,7 @@ A request with a field that is not known is refused. Bounds are `[x, y, width, h
 | `type` | `target`, `text` | |
 | `hotkey` | `target`, `keys` | |
 | `point` | `x`, `y`, `layers`? | `window`, `pid`, `app`, `title`, `bounds`, `elements`, `page` (see Pointing) |
+| `area` | `x`, `y`, `width`, `height`, `layers`? | `app`, `pid`, `title`, `page`, `width`, `height`, `png` in base64 (see The picture of an area) |
 | `front` | | `remembered`: whether another app was in front, to go back to |
 | `restore` | | `restored` |
 | `cancel` | | Once nothing runs and nothing is held |
@@ -38,7 +39,7 @@ A request with a field that is not known is refused. Bounds are `[x, y, width, h
 
 `control` is `id`, `role`, `name` and `bounds` as `controls` gave them. With `image` (`[width, height]`), `x` and `y` are pixels of a picture of that size; without it, screen points.
 
-Codes: `bad_request`, `unsupported_version`, `no_permission`, `wrong_target`, `window_gone`, `window_changed`, `not_in_front`, `covered`, `outside_window`, `stale`, `not_found`, `ambiguous`, `user_took_over`, `cancelled`, `dropped`, `own_window`, `protected`, `private`, `secret`, `locked`, `failed`.
+Codes: `bad_request`, `unsupported_version`, `no_permission`, `no_recording`, `wrong_target`, `window_gone`, `window_changed`, `not_in_front`, `covered`, `outside_window`, `stale`, `not_found`, `ambiguous`, `user_took_over`, `cancelled`, `dropped`, `own_window`, `protected`, `private`, `secret`, `locked`, `failed`.
 
 Started with `--explain`, the helper also answers `explain` with a `target`: for each window of the target's process its layer, order, bounds, its frame without a clear margin, what Accessibility lists it as, and why it was counted or not. It gives no titles. Only the pilot does this, with its own test windows.
 
@@ -105,6 +106,18 @@ A browser that does not say in a window's title that it is private is not notice
 `front` remembers the app in front and `restore` goes back to it, once. It does so only when the app that started the helper is in front: any other app is one the person went to.
 
 `src/point.rs` has these rules.
+
+## The picture of an area
+
+`area` takes a picture of a part of the screen, in whole screen points, for the app to show and to send when the person does. It needs Screen Recording (`no_recording` without it) and Accessibility. The picture is a PNG of at most 1,600 pixels on its longest side. It is not kept, and never written to a file.
+
+Every window that shows in the area is checked, and one that may not be read refuses all of it: `private` and `own_window` as for `point`, and `protected` when an app has a password field there. A window that is wholly behind others does not count. Something above the ordinary windows is `ambiguous` where it shows, asked at nine places. When an app does not say what is in the area within 4 seconds, that is `failed`.
+
+The picture is made from the list of the windows that were checked, over the wallpaper, and only of the area. So the rest of the screen, our own `layers`, the pointer and a window that came up meanwhile are not in it. Afterwards the windows are compared: when one moved, opened, closed or has another title, the picture is dropped (`stale`).
+
+`title` and `page` are given only when the area is over a single window, by the rules of `point`, and `app` and `pid` only when it is over a single app. The page is the one in the middle of the area. Passwords written as ordinary text inside a picture are not looked for.
+
+`src/area.rs` cuts and packs, `Session::area` has the rules.
 
 ## Out of date
 

@@ -49,6 +49,7 @@ internal object FakeHelperMain {
                 "press" -> error(id, request.name())
                 "front" -> if (denied) error(id, "no_permission") else ok(id, """{"remembered":true}""")
                 "point" -> point(id, request.getValue("params").jsonObject)
+                "area" -> area(id, request.getValue("params").jsonObject)
                 else -> ok(id, if (method == "controls") """{"revision":"secret"}""" else "{}")
             }
         }
@@ -64,6 +65,14 @@ internal object FakeHelperMain {
         else -> error(id, POINT_CODES[x])
     }
 
+    /** As [point] says it: a picture of one window, one of several apps, one that is not understood, or a code. */
+    private fun area(id: Long, params: JsonObject) = when (val x = params.getValue("x").jsonPrimitive.double.toInt()) {
+        -1 -> ok(id, """{"app":"Safari","pid":100,"title":"Costs","page":{"title":"Shop","url":"https://example.com"},"width":2,"height":1,"png":"AQID"}""")
+        -2 -> ok(id, """{"app":null,"pid":null,"title":null,"page":null,"width":2,"height":1,"png":"AQID"}""")
+        -3 -> ok(id, """{"app":"Safari","width":2,"height":1,"png":"not a picture"}""")
+        else -> error(id, AREA_CODES[x])
+    }
+
     /** The control's name is the code to answer with. */
     private fun JsonObject.name() = getValue("params").jsonObject.getValue("control").jsonObject.getValue("name").jsonPrimitive.content
 
@@ -72,6 +81,8 @@ internal object FakeHelperMain {
     private fun error(id: Long, code: String) = println("""{"v":1,"id":$id,"error":{"code":"$code","message":"why"}}""")
 
     val POINT_CODES = listOf("protected", "private", "secret", "own_window", "locked", "no_permission", "ambiguous", "failed", "not_found", "bad_request")
+
+    val AREA_CODES = listOf("protected", "private", "own_window", "locked", "no_permission", "no_recording", "ambiguous", "stale", "failed", "not_found")
 
     private const val ROW = """{"window":1,"pid":100,"app":"Safari","title":"Costs","bounds":[0,0,900,700],"elements":[""" +
         """{"role":"AXStaticText","name":"Rent","value":"","description":"","bounds":null},{"role":"AXRow","name":"","value":"RM 3,500","description":"d","bounds":[-5,2,3,4]}],""" +

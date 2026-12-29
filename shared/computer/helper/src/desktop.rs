@@ -1,9 +1,11 @@
 //! What the helper needs of a desktop. One implementation for each system, and a made-up one for tests.
 
+use std::time::Instant;
+
 use axp_cu::{A11ySnapshot, ClickButton, RawFrame};
 
 use crate::belonging::{OwnWindows, Related};
-use crate::point::{Described, Found};
+use crate::point::{Described, Found, Page};
 use crate::protocol::{Code, Refusal};
 
 pub type Answer<T> = Result<T, Refusal>;
@@ -143,6 +145,17 @@ pub trait Desktop: Send {
 
     /// The texts of the thing of the last `find`, and of its parents.
     fn describe(&mut self) -> Answer<Described>;
+
+    /// The web page around the thing of the last `find`.
+    fn page(&mut self) -> Option<Page>;
+
+    /// Whether an app has a password field in an area, in any of its windows. A refusal when that is not
+    /// known by `until`.
+    fn has_password_field(&self, pid: i32, area: Bounds, until: Instant) -> Answer<bool>;
+
+    /// The screen at an area with only these windows on it, front to back, over the wallpaper. Every point
+    /// is the same whole number of pixels wide and high.
+    fn capture_area(&mut self, area: Bounds, windows: &[u32]) -> Answer<RawFrame>;
 
     /// The app in front, as the system tells it.
     fn front(&self) -> Answer<i32>;

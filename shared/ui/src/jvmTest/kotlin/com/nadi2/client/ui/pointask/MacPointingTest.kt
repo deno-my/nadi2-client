@@ -9,6 +9,8 @@ import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.point.PointAnswer
 import com.nadi2.client.data.point.PointBot
 import com.nadi2.client.data.point.PointHover
+import com.nadi2.client.data.point.PointPicture
+import com.nadi2.client.data.point.PointTaken
 import com.nadi2.client.data.point.PointChat
 import com.nadi2.client.data.point.PointReader
 import com.nadi2.client.data.point.PointRefusal
@@ -18,6 +20,7 @@ import com.nadi2.client.data.point.PointedElement
 import com.nadi2.client.data.point.ScreenBox
 import com.nadi2.client.data.point.ScreenPlace
 import com.nadi2.client.data.thread.ChatTarget
+import com.nadi2.client.data.thread.PictureApi
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.ThreadStores
 import io.ktor.client.engine.mock.MockEngine
@@ -30,6 +33,9 @@ import io.ktor.utils.io.ByteChannel
 import java.awt.Canvas
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -47,6 +53,9 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+
+/** A picture in one colour. */
+internal fun pngOf(width: Int, height: Int): ByteArray = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "png", it) }.toByteArray()
 
 /** From the shortcut to the end of pointing, without a window. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -123,6 +132,14 @@ class MacPointingTest {
                 ?: PointAnswer.Seen(PointedAt(1, "Notes", "Plan", ScreenBox(0, 0, 100, 100), listOf(PointedElement("AXStaticText", "Milk", box = ScreenBox(0, 0, 50, 20)))))
         }
 
+        var taken: PointTaken = PointTaken.Picture(PointPicture(pngOf(200, 100), 200, 100), "Notes", 1, "Plan", null, null)
+        val areas = mutableListOf<Pair<ScreenBox, List<Long>>>()
+
+        override suspend fun take(area: ScreenBox, layers: List<Long>): PointTaken {
+            areas += area to layers
+            return taken
+        }
+
         override suspend fun restore() {
             did += "restore"
         }
@@ -138,6 +155,7 @@ class MacPointingTest {
 
     /** Every way the server was asked. */
     private val asked = mutableListOf<String>()
+    private var stored = HttpStatusCode.OK
 
     private fun chatOf(test: TestScope, bot: PointBot): PointChat? {
         val engine = MockEngine.create {
@@ -151,14 +169,16 @@ class MacPointingTest {
                         sent += (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
                         respond(answer.second, answer.first, json)
                     }
+                    "/files" -> respond(if (stored == HttpStatusCode.OK) """{"id":"f1","name":"p.png","mimeType":"image/png","size":3}""" else """{"code":"BAD_REQUEST","status":400,"message":"No"}""", stored, json)
                     "/thread/events" -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
                     "/thread" -> respond("""{"threadId":"t","botId":"${bot.id}","cursor":1,"olderCursor":null,"messages":[],"activeRuns":[]}""", HttpStatusCode.OK, json)
                     else -> respond("""{"ok":true}""", HttpStatusCode.OK, json)
                 }
             }
         }
-        val api = Nadi2AppApi(AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine))
-        return if (here) PointChat.of(stores, bot.id, asks) { ThreadStore(api, ChatTarget(botId = bot.id), it) } else null
+        val transport = AppApiTransport(Nadi2Config("https://example.test"), { "t" }, engine = engine)
+        val api = Nadi2AppApi(transport)
+        return if (here) PointChat.of(stores, bot.id, asks) { ThreadStore(api, ChatTarget(botId = bot.id), it, pictures = PictureApi(transport)) } else null
     }
 
     private fun test(check: TestScope.(MacPointing) -> Unit) = runTest {
@@ -168,7 +188,7 @@ class MacPointingTest {
             check(
                 MacPointing(
                     scope, reader, bots, screens, answers, { place }, { locked }, chats = { if (served) { bot -> chatOf(this, bot) } else null }, faceOf = { null },
-                    openApp = { did += "app" + it?.id.orEmpty() }, missing = needs::add,
+                    openApp = { did += "app" + it?.id.orEmpty() }, openSettings = { did += "settings" }, missing = needs::add,
                 ),
             )
         } finally {
@@ -260,6 +280,92 @@ class MacPointingTest {
         assertNull(screens.view)
         assertEquals(listOf("close", "answer"), did.takeLast(2), "the answer comes beside it, and the other app is not needed for that")
         assertEquals(ScreenBox(0, 0, 50, 20), answers.about)
+    }
+
+    /** Marks an area and writes [text] about it. */
+    private fun TestScope.askedAboutAnArea(pointing: MacPointing, text: String = "Why?"): PointView {
+        pointing.toggle()
+        wait()
+        val view = screens.view!!
+        view.pointing.drag(ScreenPlace(10.0, 10.0), ScreenPlace(110.0, 60.0))
+        view.pointing.drop(ScreenPlace(110.0, 60.0), more = false)
+        wait()
+        view.box.writing.text.setTextAndPlaceCursorAtEnd(text)
+        return view
+    }
+
+    @Test
+    fun anAreaGoesOutAsAPictureOnlyOnceItIsSent() = test { pointing ->
+        val view = askedAboutAnArea(pointing)
+        assertEquals(listOf(ScreenBox(10, 10, 100, 50) to listOf(41L, 42L)), reader.areas, "without our own windows")
+        assertTrue("/files" !in asked, "nothing left the Mac")
+        repeat(2) { view.press(KeyEvent.VK_ENTER) }
+        wait()
+        assertTrue(""""role":"region","label":"Area","windowTitle":"Plan","imageArtifactId":"f1"""" in sent.single(), sent.single())
+        assertEquals(1, asked.count { it == "/files" })
+        assertEquals(ScreenBox(10, 10, 100, 50), answers.about)
+    }
+
+    @Test
+    fun aRemovedPictureIsNotSentAndTheWordsStay() = test { pointing ->
+        for (refused in listOf(false, true)) {
+            sent.clear()
+            stored = if (refused) HttpStatusCode.BadRequest else HttpStatusCode.OK
+            val view = askedAboutAnArea(pointing)
+            if (refused) {
+                view.press(KeyEvent.VK_ENTER)
+                wait()
+                assertTrue(assertIs<PointSending.Failed>(view.box.writing.sending).ofPicture)
+            }
+            view.box.onRemove(view.pointing.state.value.picks.single())
+            wait()
+            assertTrue(view.pointing.state.value.picks.isEmpty())
+            assertEquals("Why?" to PointSending.Writing, view.box.writing.text.text.toString() to view.box.writing.sending)
+            assertTrue(sent.isEmpty())
+            view.press(KeyEvent.VK_ENTER)
+            wait()
+            assertTrue(""""text":"Why?"""" in sent.single() && "pointSources" !in sent.single() && "artifactIds" !in sent.single(), sent.single())
+            assertEquals(ScreenBox(10, 10, 100, 50), answers.about, "beside what it was about")
+            pointing.close()
+            wait()
+        }
+    }
+
+    @Test
+    fun aPictureTheServerMayHaveStays() = test { pointing ->
+        answer = HttpStatusCode.BadGateway to "{}"
+        val view = askedAboutAnArea(pointing)
+        view.press(KeyEvent.VK_ENTER)
+        wait(1)
+        view.box.onRemove(view.pointing.state.value.picks.single())
+        assertEquals(1, view.pointing.state.value.picks.size)
+    }
+
+    @Test
+    fun escapeDuringADragClosesWithoutAPicture() = test { pointing ->
+        pointing.toggle()
+        wait()
+        val view = screens.view!!
+        view.pointing.drag(place, ScreenPlace(200.0, 200.0))
+        view.press(PointKey.Close)
+        wait()
+        view.pointing.drop(ScreenPlace(200.0, 200.0), more = false)
+        wait()
+        assertTrue(reader.areas.isEmpty())
+        assertEquals(listOf("close", "restore"), did.takeLast(2))
+    }
+
+    @Test
+    fun theSettingsOpenOnlyOnceTheLayerIsGone() = test { pointing ->
+        reader.taken = PointTaken.Refused(PointRefusal.NO_RECORDING)
+        val view = askedAboutAnArea(pointing, "")
+        assertEquals(PointRefusal.NO_RECORDING, view.pointing.state.value.note?.why)
+        assertNotNull(screens.view, "it stays, as text can still be picked")
+        assertFalse("settings" in did, "never by itself")
+        view.openSettings()
+        wait()
+        assertEquals(listOf("close", "settings"), did.takeLast(2))
+        assertEquals(listOf<PointAskNeed?>(null), needs)
     }
 
     @Test

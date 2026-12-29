@@ -3,6 +3,7 @@ package com.nadi2.client.desktop.screenshots
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -88,7 +89,7 @@ internal fun pointLayerShots(shot: (screen: String, malay: Boolean, content: @Co
     layer("several", PointingState(purple.copy(name = "Accounts", color = "#34C759"), PointHover.Thing(row(5)), listOf(row(1), row(3))), y = 446)
     layer("top", PointingState(purple, PointHover.Thing(PointPick(PointSource("Numbers", PointRole.CONTROL, "Insert"), ScreenBox(170, 2, 52, 24), 1))), x = 200, y = 16)
     layer("too-many", PointingState(purple, PointHover.TooMany, listOf(row(1), row(2), row(4))))
-    for (why in PointRefusal.entries - PointRefusal.LOCKED) layer("refused-${why.name.lowercase().replace('_', '-')}", PointingState(purple, PointHover.Refused(why)))
+    for (why in PointRefusal.entries - PointRefusal.LOCKED - PointRefusal.NO_RECORDING) layer("refused-${why.name.lowercase().replace('_', '-')}", PointingState(purple, PointHover.Refused(why)))
 }
 
 private fun box(writing: PointWriting) = PointBox(writing, { null }, onType = {}, onSend = {})
@@ -105,8 +106,9 @@ internal fun pointedChat(malay: Boolean): String {
     return """{"threadId":"t","botId":"${FakeBots.TRAVEL}","cursor":9,"olderCursor":null,"messages":[${messages.joinToString(",")}],"activeRuns":[]}"""
 }
 
+/** A made-up app over all of the screen, with the table of [row] unless it has another [page]. */
 @Composable
-internal fun Desktop() {
+internal fun Desktop(app: String = "Numbers", title: String = "Shop costs, December", menus: List<String> = listOf("File", "Edit", "Insert", "Table", "View"), page: (@Composable BoxScope.() -> Unit)? = null) {
     val dark = Nadi2Theme.colors.isDark
     val paper = if (dark) Color(0xFF1E1E20) else Color.White
     val bar = if (dark) Color(0xFF2B2B2E) else Color(0xFFF0F0F2)
@@ -120,9 +122,10 @@ internal fun Desktop() {
         Text(text, modifier, color = color, style = Nadi2Theme.type.control.copy(fontSize = size.sp, lineHeight = (size + 5).sp, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal))
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(wall))) {
         Row(Modifier.fillMaxWidth().height(28.dp).background(paper.copy(alpha = 0.6f)).padding(horizontal = 16.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
-            Words("Numbers", bold = true)
-            for (menu in listOf("File", "Edit", "Insert", "Table", "View")) Words(menu)
+            Words(app, bold = true)
+            for (menu in menus) Words(menu)
         }
+        if (page != null) return@Box Window(ScreenBox(110, 64, 1060, 676), title, page = page)
         Column(Modifier.offset(110.dp, 64.dp).size(1060.dp, 676.dp).background(paper, RoundedCornerShape(12.dp))) {
             Box(Modifier.fillMaxWidth().height(44.dp).background(bar, RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))) {
                 Row(Modifier.padding(14.dp), Arrangement.spacedBy(8.dp)) { for (light in listOf(0xFFFF5F57, 0xFFFEBC2E, 0xFF28C840)) Box(Modifier.size(12.dp).background(Color(light), CircleShape)) }
@@ -141,7 +144,7 @@ internal fun Desktop() {
     }
 }
 
-private val NUMBERS_ICON: ImageBitmap by lazy {
+internal val NUMBERS_ICON: ImageBitmap by lazy {
     val surface = Surface.makeRasterN32Premul(36, 36)
     surface.canvas.drawRRect(RRect.makeLTRB(0f, 0f, 36f, 36f, 8f), Paint().apply { color = 0xFF2FA35B.toInt() })
     for ((index, high) in listOf(8f, 16f, 12f).withIndex()) surface.canvas.drawRect(Rect.makeXYWH(9f + index * 7, 27f - high, 4f, high), Paint().apply { color = 0xFFFFFFFF.toInt() })

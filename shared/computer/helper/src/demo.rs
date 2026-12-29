@@ -2,12 +2,14 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Instant;
 
 use axp_cu::{
     A11yNode, A11ySnapshot, ClickButton, CompactA11ySnapshot, DisplayGeometry, InputCoordSpace,
     PixelFormat, RawFrame,
 };
 
+use crate::area::common;
 use crate::belonging::{
     self, Fit, Listed, Middle, Own, OwnWindows, Shown, fit, not_on_screen, of_the_process,
 };
@@ -44,6 +46,8 @@ pub struct State {
     pub cursor: (i32, i32),
     pub nodes: Vec<(u32, A11yNode)>,
     pub colour: u8,
+    /// How many pixels a point is wide and high.
+    pub scale: u32,
     pub locked: bool,
     pub names: Vec<(i32, Vec<String>)>,
     /// The windows above others that show nothing where the pointer is.
@@ -139,6 +143,7 @@ impl Default for Demo {
                 (DECOY, node("AXButton", "Press me", button)),
             ],
             colour: 200,
+            scale: 1,
             locked: false,
             names: vec![
                 (APP, vec!["com.example.app".into()]),
@@ -437,6 +442,51 @@ impl Desktop for Demo {
         };
         self.sent("describe", "describe".into())?;
         Ok(Described { elements, page })
+    }
+
+    fn page(&mut self) -> Option<Page> {
+        self.state().page.clone()
+    }
+
+    fn has_password_field(&self, pid: i32, area: Bounds, _until: Instant) -> Answer<bool> {
+        let state = self.state();
+        let of_app = |id: &u32| state.windows.iter().any(|w| w.id == *id && w.pid == pid);
+        Ok(state.nodes.iter().any(|(id, n)| {
+            let place = Bounds {
+                x: n.x,
+                y: n.y,
+                width: n.w,
+                height: n.h,
+            };
+            of_app(id) && is_secure(&n.role, "") && common(place, area).is_some()
+        }))
+    }
+
+    /// Each window in a colour of its own, its number, and the place of the pixel in the other two.
+    fn capture_area(&mut self, area: Bounds, windows: &[u32]) -> Answer<RawFrame> {
+        let (width, height, bytes) = {
+            let state = self.state();
+            let scale = state.scale as i32;
+            let (width, height) = (area.width * scale, area.height * scale);
+            let mut bytes = Vec::new();
+            for (across, down) in (0..height).flat_map(|y| (0..width).map(move |x| (x, y))) {
+                let (x, y) = (area.x + across / scale, area.y + down / scale);
+                let seen = windows.iter().find(|id| {
+                    let mut all = state.windows.iter();
+                    all.any(|w| w.id == **id && w.bounds.contains(x, y))
+                });
+                bytes.extend([seen.map_or(0, |id| *id as u8), x as u8, y as u8]);
+            }
+            (width as u32, height as u32, bytes)
+        };
+        self.sent("capture_area", format!("capture {windows:?}"))?;
+        Ok(RawFrame {
+            width,
+            height,
+            format: PixelFormat::Rgb8,
+            bytes,
+            display: None,
+        })
     }
 
     fn front(&self) -> Answer<i32> {

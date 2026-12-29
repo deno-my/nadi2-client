@@ -6,9 +6,10 @@ import androidx.compose.runtime.setValue
 import com.nadi2.client.data.point.PointAnswer
 import com.nadi2.client.data.point.PointBot
 import com.nadi2.client.data.point.PointChat
-import com.nadi2.client.data.point.PointQuestion
 import com.nadi2.client.data.point.PointReader
 import com.nadi2.client.data.point.PointRefusal
+import com.nadi2.client.data.point.PointTaken
+import com.nadi2.client.data.point.PointWords
 import com.nadi2.client.data.point.Pointing
 import com.nadi2.client.data.point.ScreenBox
 import com.nadi2.client.data.point.ScreenPlace
@@ -36,7 +37,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** One time of pointing, as the layer shows it. */
-internal class PointView(val pointing: Pointing, val manyBots: Boolean, val box: PointBox, val close: () -> Unit) {
+internal class PointView(val pointing: Pointing, val manyBots: Boolean, val box: PointBox, /** Closes it and shows where pictures of the screen are allowed. */ val openSettings: () -> Unit = {}, val close: () -> Unit) {
+    /** In the app's language, which the layer knows. */
+    var words = PointWords()
+
     /** Where the pointer is; null when the system does not say. */
     var pointer: ScreenPlace? by mutableStateOf(null)
 
@@ -90,6 +94,8 @@ class MacPointing internal constructor(
     private val chats: () -> ((PointBot) -> PointChat?)?,
     private val faceOf: suspend (botId: String) -> BotFace?,
     private val openApp: (PointBot?) -> Unit,
+    /** Shows where the system lets this app take pictures of the screen. */
+    private val openSettings: () -> Unit,
     private val missing: (PointAskNeed?) -> Unit,
 ) {
     private enum class End {
@@ -103,12 +109,15 @@ class MacPointing internal constructor(
         LOST,
         NO_PERMISSION,
 
+        /** They go on in the system's settings, which the layer would cover. */
+        SETTINGS,
+
         /** The app has something to ask before it sends. */
         APP,
     }
 
-    /** What was asked, once it was. */
-    private class Asked(val question: PointQuestion, val chat: PointChat)
+    /** Who was asked, once it was, and [about] what. */
+    private class Asked(val bot: PointBot, val about: ScreenBox?, val chat: PointChat)
 
     /** Makes the windows ahead once somebody is signed in and it is [on]. Turned off, it closes. */
     internal fun follow(on: Flow<Boolean>) {
@@ -169,7 +178,8 @@ class MacPointing internal constructor(
             End.SENT -> if (open == null) asked?.let(::openPanel)
             End.LOST -> Unit
             End.NO_PERMISSION -> missing(PointAskNeed.ACCESSIBILITY)
-            End.APP -> openChat(asked?.question?.bot)
+            End.SETTINGS -> openSettings()
+            End.APP -> openChat(asked?.bot)
         }
     }
 
@@ -180,28 +190,34 @@ class MacPointing internal constructor(
     /** Points and takes the question, for [bots] with their chats from [chatOf]. */
     private suspend fun pointUntil(end: CompletableDeferred<End>, bots: List<PointBot>, chatOf: (PointBot) -> PointChat?, onAsk: (Asked) -> Unit): End = coroutineScope {
         var layers = emptyList<Long>()
-        var question: PointQuestion? = null
+        var bot: PointBot? = null
+        var view: PointView? = null
         var chat: PointChat? = null
         val sender = PointSender(this, onSent = { end.complete(End.SENT) }, onAsking = { end.complete(End.APP) })
         val writing = sender.writing
         fun send() {
-            val asked = question ?: return
-            if (chat == null) chat = chatOf(asked.bot)?.also { onAsk(Asked(asked, it)) }
-            sender.send(chat, asked.picks)
+            val asked = bot ?: return
+            if (chat == null) chat = chatOf(asked)?.also { onAsk(Asked(asked, writing.about, it)) }
+            sender.send(chat, view?.pointing?.state?.value?.picks.orEmpty())
         }
         val pointing = Pointing(
             this, bots,
             look = { place -> reader.at(place, layers).also { if (it == PointAnswer.Refused(PointRefusal.NO_PERMISSION)) end.complete(End.NO_PERMISSION) } },
+            take = { area -> reader.take(area, layers).also { if (it == PointTaken.Refused(PointRefusal.NO_PERMISSION)) end.complete(End.NO_PERMISSION) } },
+            words = { view?.words ?: PointWords() },
             ask = {
-                question = it
+                bot = it.bot
+                writing.about = it.picks.lastOrNull()?.box
                 writing.open = true
             },
         )
-        val view = PointView(pointing, manyBots = bots.size > 1, PointBox(writing, faceOf, onType = pointing::finish, onSend = ::send)) { end.complete(End.DONE) }
+        val box = PointBox(writing, faceOf, onType = pointing::finish, onRemove = { if (sender.takeBack()) pointing.remove(it) }, onSend = ::send)
+        val shown = PointView(pointing, manyBots = bots.size > 1, box, openSettings = { end.complete(End.SETTINGS) }) { end.complete(End.DONE) }
+        view = shown
         try {
-            view.pointer = pointer()
-            layers = screens.open(view)
-            launch { follow(view) }
+            shown.pointer = pointer()
+            layers = screens.open(shown)
+            launch { follow(shown) }
             launch {
                 while (!isLocked()) {
                     if (screens.changed()) end.complete(End.LOST)
@@ -243,13 +259,13 @@ class MacPointing internal constructor(
     private fun openPanel(asked: Asked) {
         val life = Job(scope.coroutineContext[Job])
         val scope = CoroutineScope(scope.coroutineContext + life)
-        val panel = AnswerPanel(scope, asked.question.bot, asked.chat, bots, chatOf = { chats()?.invoke(it) }, faceOf, onOpenChat = ::openChat, onClose = {
+        val panel = AnswerPanel(scope, asked.bot, asked.chat, bots, chatOf = { chats()?.invoke(it) }, faceOf, onOpenChat = ::openChat, onClose = {
             closePanel(gaveUp = true)
             this.scope.launch { goBack() }
         })
         this.panel = panel
         panelLife = life
-        val about = asked.question.picks.lastOrNull()?.box ?: pointer().let { ScreenBox(it?.x?.toInt() ?: 0, it?.y?.toInt() ?: 0, 1, 1) }
+        val about = asked.about ?: pointer().let { ScreenBox(it?.x?.toInt() ?: 0, it?.y?.toInt() ?: 0, 1, 1) }
         answers.open(panel, about)
         scope.launch { watch(panel) }
     }
@@ -287,10 +303,10 @@ class MacPointing internal constructor(
 
     companion object {
         /** Pointing on this Mac while it is [on], for the bots [shell] knows, in the look and the language of [settings]. */
-        fun create(on: Flow<Boolean>, reader: PointReader, shell: AppShell, settings: AppSettingsStore, preferences: LocalPreferences, locked: () -> Boolean, openApp: (PointBot?) -> Unit, missing: (PointAskNeed?) -> Unit) = MacPointing(
+        fun create(on: Flow<Boolean>, reader: PointReader, shell: AppShell, settings: AppSettingsStore, preferences: LocalPreferences, locked: () -> Boolean, openApp: (PointBot?) -> Unit, openSettings: () -> Unit, missing: (PointAskNeed?) -> Unit) = MacPointing(
             CoroutineScope(SupervisorJob() + Dispatchers.Main), reader, shell.pointBots, PointPanels(settings, CarbonKeys), AnswerWindow(settings, shell, preferences, CarbonKeys),
             pointer = { MouseInfo.getPointerInfo()?.location?.let { ScreenPlace(it.x.toDouble(), it.y.toDouble()) } }, locked,
-            chats = { shell.pointChat }, faceOf = { shell.faceOf(it) }, openApp, missing,
+            chats = { shell.pointChat }, faceOf = { shell.faceOf(it) }, openApp, openSettings, missing,
         ).also { it.follow(on) }
 
         private const val BEGIN_MILLIS = 500

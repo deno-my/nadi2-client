@@ -2,13 +2,16 @@ package com.nadi2.client.computer.helper
 
 import com.nadi2.client.computer.ComputerUseException
 import com.nadi2.client.data.point.PointAnswer
+import com.nadi2.client.data.point.PointPicture
 import com.nadi2.client.data.point.PointReader
 import com.nadi2.client.data.point.PointRefusal
+import com.nadi2.client.data.point.PointTaken
 import com.nadi2.client.data.point.PointedAt
 import com.nadi2.client.data.point.PointedElement
 import com.nadi2.client.data.point.ScreenBox
 import com.nadi2.client.data.point.ScreenPlace
 import java.nio.file.Path
+import kotlin.io.encoding.Base64
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -70,6 +73,22 @@ class PointHelper internal constructor(
         }
     }
 
+    override suspend fun take(area: ScreenBox, layers: List<Long>): PointTaken = withContext(Dispatchers.Default) {
+        val answer = ask("area", buildJsonObject {
+            put("x", area.x)
+            put("y", area.y)
+            put("width", area.width)
+            put("height", area.height)
+            putJsonArray("layers") { layers.forEach { add(JsonPrimitive(it)) } }
+        })
+        val taken = answer?.ok ?: return@withContext PointTaken.Refused(refusalIn(answer))
+        try {
+            helperJson.decodeFromJsonElement<WireArea>(taken).toTaken()
+        } catch (_: IllegalArgumentException) {
+            PointTaken.Refused(PointRefusal.UNREADABLE)
+        }
+    }
+
     override suspend fun restore() {
         ask("restore", JsonObject(emptyMap()))
     }
@@ -104,6 +123,7 @@ private fun refusalIn(answer: HelperAnswer?): PointRefusal = when (answer?.error
     "own_window" -> PointRefusal.OWN_WINDOW
     "locked" -> PointRefusal.LOCKED
     "no_permission" -> PointRefusal.NO_PERMISSION
+    "no_recording" -> PointRefusal.NO_RECORDING
     "ambiguous" -> PointRefusal.UNCLEAR
     else -> PointRefusal.UNREADABLE
 }
@@ -112,6 +132,14 @@ private fun refusalIn(answer: HelperAnswer?): PointRefusal = when (answer?.error
 private class WirePoint(val pid: Long, val app: String, val title: String, val bounds: List<Int>, val elements: List<WireElement>, val page: WirePage? = null) {
     fun toPointedAt() = PointedAt(
         pid, app, title, bounds.toBox(), elements.map { PointedElement(it.role, it.name, it.value, it.description, it.bounds?.toBox()) },
+        pageTitle = page?.title?.ifEmpty { null }, pageUrl = page?.url?.ifEmpty { null },
+    )
+}
+
+@Serializable
+private class WireArea(val png: String, val width: Int, val height: Int, val app: String? = null, val pid: Long? = null, val title: String? = null, val page: WirePage? = null) {
+    fun toTaken() = PointTaken.Picture(
+        PointPicture(Base64.decode(png), width, height), app, pid, title,
         pageTitle = page?.title?.ifEmpty { null }, pageUrl = page?.url?.ifEmpty { null },
     )
 }

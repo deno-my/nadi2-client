@@ -16,12 +16,13 @@ use axp_cu::{
 use base64::Engine;
 use serde_json::{Value, json};
 
+use crate::area::{self, Shown};
 use crate::belonging::{Kind, Related};
 use crate::crop::cut;
 use crate::desktop::{Answer, Bounds, Desktop, Height, Window, failed};
-use crate::point;
+use crate::point::{self, Described};
 use crate::protocol::{
-    Call, Click, Code, Controls, Explain, Fill, Hotkey, Open, Pick, Point, Press, Refusal,
+    Area, Call, Click, Code, Controls, Explain, Fill, Hotkey, Open, Pick, Point, Press, Refusal,
     Screenshot, Scroll, Seen, Type, VERSION,
 };
 
@@ -40,6 +41,8 @@ const MAX_TEXT: usize = 100_000;
 const MAX_SCROLL: i32 = 100;
 /// No screen is this far away, in points.
 const FARTHEST: f64 = 1_000_000.0;
+/// The app gives up after 5 seconds.
+const AREA_TIME: Duration = Duration::from_secs(4);
 
 /// Tells a running action to stop: the number has moved on since the action was asked for.
 #[derive(Clone)]
@@ -152,6 +155,7 @@ impl<D: Desktop> Session<D> {
             Call::Type(ask) => self.type_text(ask, stop),
             Call::Hotkey(ask) => self.hotkey(ask, stop),
             Call::Point(ask) => self.point(ask),
+            Call::Area(ask) => self.area(ask),
             Call::Front => self.front(),
             Call::Restore => self.restore(),
             Call::Cancel => {
@@ -470,9 +474,7 @@ impl<D: Desktop> Session<D> {
         }
         let (x, y) = (ask.x.floor() as i32, ask.y.floor() as i32);
         let window = self.under_layers(x, y, &ask.layers)?;
-        let names = self.desktop.names(window.pid);
-        point::refuse_private_app(&names)?;
-        point::refuse_private_title(&window.title)?;
+        let names = self.refuse_private(&window)?;
 
         let found = self.desktop.find(&window, x, y)?;
         point::refuse_unknown_title(&names, found.as_ref())?;
@@ -503,6 +505,142 @@ impl<D: Desktop> Session<D> {
             "elements": described.elements,
             "page": described.page,
         }))
+    }
+
+    /// What is known without reading the window. Gives the names of its app.
+    fn refuse_private(&self, window: &Window) -> Answer<Vec<String>> {
+        let names = self.desktop.names(window.pid);
+        point::refuse_private_app(&names)?;
+        point::refuse_private_title(&window.title)?;
+        Ok(names)
+    }
+
+    /// The picture of an area. One window that may not be read refuses all of it, and the picture has only
+    /// windows that were checked.
+    fn area(&mut self, ask: &Area) -> Answer<Value> {
+        self.need_unlocked()?;
+        if let Err(refusal) = self.need_screen_recording() {
+            return Err(Refusal::new(Code::NoRecording, refusal.message));
+        }
+        self.need_accessibility()?;
+        let usable = |at: i32| f64::from(at).abs() < FARTHEST;
+        let all = [ask.x, ask.y, ask.width, ask.height];
+        if !all.into_iter().all(usable) || ask.width < 1 || ask.height < 1 {
+            let message = "The area is not usable";
+            return Err(Refusal::new(Code::BadRequest, message));
+        }
+        let area = Bounds {
+            x: ask.x,
+            y: ask.y,
+            width: ask.width,
+            height: ask.height,
+        };
+        let until = Instant::now() + AREA_TIME;
+        let shown = self.shown_in(area, &ask.layers)?;
+        let Some(first) = shown.first() else {
+            let message = "There is no window in that area";
+            return Err(Refusal::new(Code::NotFound, message));
+        };
+        let names = shown
+            .iter()
+            .map(|one| self.refuse_private(&one.window))
+            .collect::<Answer<Vec<_>>>()?;
+        let mut about = None;
+        for (one, names) in shown.iter().zip(&names) {
+            about = Some(self.about(one, names)?);
+        }
+        let mut apps: Vec<i32> = shown.iter().map(|one| one.window.pid).collect();
+        apps.sort_unstable();
+        apps.dedup();
+        for pid in &apps {
+            if self.desktop.has_password_field(*pid, area, until)? {
+                let message = "There is a password field in that area";
+                return Err(Refusal::new(Code::Protected, message));
+            }
+        }
+
+        let ids: Vec<u32> = shown.iter().map(|one| one.window.id).collect();
+        let raw = self.desktop.capture_area(area, &ids)?;
+        self.need_unlocked()?;
+        if self.shown_in(area, &ask.layers)? != shown {
+            let message = "The windows changed during the capture";
+            return Err(Refusal::new(Code::Stale, message));
+        }
+        let (width, height, png) = area::pack(&raw, area)?;
+        // Which window it is can only be said of one.
+        let about = about.filter(|_| shown.len() == 1);
+        let (title, page) = about.unzip();
+        let app = (apps.len() == 1).then(|| point::title(&first.window.app));
+        Ok(json!({
+            "app": app.transpose()?,
+            "pid": (apps.len() == 1).then_some(first.window.pid),
+            "title": title,
+            "page": page.flatten(),
+            "width": width,
+            "height": height,
+            "png": base64::engine::general_purpose::STANDARD.encode(&png),
+        }))
+    }
+
+    /// The title of a window and its web page, or a refusal when the window is private.
+    fn about(&mut self, shown: &Shown, names: &[String]) -> Answer<(String, Option<point::Page>)> {
+        let (x, y) = shown.middle();
+        let found = self.desktop.find(&shown.window, x, y)?;
+        point::refuse_unknown_title(names, found.as_ref())?;
+        let Some(found) = found else {
+            return Ok((point::title(&shown.window.title)?, None));
+        };
+        point::refuse_private_title(&found.title)?;
+        point::refuse_secure(&found)?;
+        let described = Described {
+            page: self.desktop.page(),
+            ..Described::default()
+        };
+        let title = if found.title.is_empty() {
+            &shown.window.title
+        } else {
+            &found.title
+        };
+        Ok((point::title(title)?, point::allowed(described)?.page))
+    }
+
+    /// The windows a person sees in an area, below the app's own `layers`, front to back. One that is wholly
+    /// behind others is not seen.
+    fn shown_in(&self, area: Bounds, layers: &[u32]) -> Answer<Vec<Shown>> {
+        let own = self.desktop.own_app();
+        let mut free = vec![area];
+        let mut shown = Vec::new();
+        for window in self.desktop.windows()? {
+            let is_layer = window.pid == own && layers.contains(&window.id);
+            if is_layer || window.invisible || window.height == Height::Pointer {
+                continue;
+            }
+            let parts: Vec<Bounds> = free
+                .iter()
+                .filter_map(|part| area::common(*part, window.bounds))
+                .collect();
+            if parts.is_empty() {
+                continue;
+            }
+            if window.pid == own {
+                let message = "One of the app's own windows is there";
+                return Err(Refusal::new(Code::OwnWindow, message));
+            }
+            if window.height == Height::Above {
+                let mut places = parts.iter().copied().flat_map(area::places);
+                if places.any(|(x, y)| self.desktop.covers(&window, x, y)) {
+                    let message = "Something is over the windows in that area";
+                    return Err(Refusal::new(Code::Ambiguous, message));
+                }
+                continue;
+            }
+            free = free
+                .into_iter()
+                .flat_map(|part| area::without(part, window.bounds))
+                .collect();
+            shown.push(Shown { window, parts });
+        }
+        Ok(shown)
     }
 
     /// The window a person sees at a place, below the app's own `layers`.

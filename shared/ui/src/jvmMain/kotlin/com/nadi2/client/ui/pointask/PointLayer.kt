@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -41,7 +43,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.computer.ComputerPermission
 import com.nadi2.client.data.point.PointHover
+import com.nadi2.client.data.point.PointNote
 import com.nadi2.client.data.point.PointPick
 import com.nadi2.client.data.point.PointRefusal
 import com.nadi2.client.data.point.PointRole
@@ -50,14 +54,25 @@ import com.nadi2.client.data.point.PointingState
 import com.nadi2.client.data.point.ScreenBox
 import com.nadi2.client.data.point.shownLabel
 import com.nadi2.client.ui.KeyCap
+import com.nadi2.client.ui.components.ButtonSize
+import com.nadi2.client.ui.components.ButtonVariant
+import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.botLook
+import com.nadi2.client.ui.computers.permissionName
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.pointask_area_failed
+import com.nadi2.client.ui.resources.pointask_area_needs
+import com.nadi2.client.ui.resources.pointask_area_no_password
+import com.nadi2.client.ui.resources.pointask_area_no_private
+import com.nadi2.client.ui.resources.pointask_area_without
 import com.nadi2.client.ui.resources.pointask_hint_ask
 import com.nadi2.client.ui.resources.pointask_hint_bot
 import com.nadi2.client.ui.resources.pointask_hint_click
 import com.nadi2.client.ui.resources.pointask_hint_close
+import com.nadi2.client.ui.resources.pointask_hint_drag
+import com.nadi2.client.ui.resources.pointask_hint_mark
 import com.nadi2.client.ui.resources.pointask_hint_more
 import com.nadi2.client.ui.resources.pointask_hint_pick
 import com.nadi2.client.ui.resources.pointask_kind
@@ -75,9 +90,12 @@ import com.nadi2.client.ui.resources.pointask_no_password
 import com.nadi2.client.ui.resources.pointask_no_permission
 import com.nadi2.client.ui.resources.pointask_no_private
 import com.nadi2.client.ui.resources.pointask_no_secret
-import com.nadi2.client.ui.resources.pointask_no_text
 import com.nadi2.client.ui.resources.pointask_no_unclear
 import com.nadi2.client.ui.resources.pointask_no_unreadable
+import com.nadi2.client.ui.resources.pointask_open_settings
+import com.nadi2.client.ui.resources.pointask_sends_area
+import com.nadi2.client.ui.resources.pointask_sends_this
+import com.nadi2.client.ui.resources.sharing_not_now
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -86,6 +104,9 @@ import com.nadi2.client.ui.theme.menuShadow
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 
+/** What the person can do about a picture that Nadi Bot is not allowed to take. */
+class PictureNeed(val systemVersion: Int, val openSettings: () -> Unit, val later: () -> Unit)
+
 /**
  * What the clear layer over [screen] shows: outlines, what is under the pointer, the bot's own pointer and the
  * keys, and then the question [box]. [pointer] is from the corner of [screen], and null while the pointer is on another one; it is read
@@ -93,7 +114,7 @@ import org.jetbrains.compose.resources.stringResource
  * apps, so nothing in it needs more than a glance.
  */
 @Composable
-fun PointLayer(state: PointingState, screen: ScreenBox, pointer: () -> DpOffset?, here: Boolean, manyBots: Boolean, iconOf: suspend (processId: Long) -> ImageBitmap?, box: PointBox) {
+fun PointLayer(state: PointingState, screen: ScreenBox, pointer: () -> DpOffset?, here: Boolean, manyBots: Boolean, iconOf: suspend (processId: Long) -> ImageBitmap?, box: PointBox, need: PictureNeed? = null) {
     val color = botLook(state.bot.color, state.bot.id, state.bot.logo).color
     Box(Modifier.fillMaxSize()) {
         for (pick in state.picks) Outline(pick.box, screen, color)
@@ -102,9 +123,17 @@ fun PointLayer(state: PointingState, screen: ScreenBox, pointer: () -> DpOffset?
             if (state.picks.none(hover.pick::isSameThing)) Outline(hover.pick.box, screen, color)
             if (hover.pick.box.within(screen) != null && here) PickLabel(hover.pick, screen, iconOf, overName = true)
         }
+        state.taking?.let {
+            Outline(it.box, screen, color)
+            if (it.box.within(screen) != null && here) PickLabel(it, screen, iconOf, overName = true)
+        }
+        state.note?.let {
+            Outline(it.box, screen, color)
+            if (it.at in screen) NoPicture(it, DpOffset((it.at.x - screen.x).dp, (it.at.y - screen.y).dp), need)
+        }
         if (!here) return@Box
         val about = state.picks.lastOrNull()?.takeIf { it.box.within(screen) != null }
-        QuestionBox(box, state.bot, Modifier.asked(about?.box, screen, pointer))
+        QuestionBox(box, state.bot, state.picks, Modifier.asked(about?.box ?: box.writing.about?.takeIf { it.within(screen) != null }, screen, pointer))
         if (box.writing.open) {
             about?.let { PickLabel(it, screen, iconOf, overName = false) }
             return@Box
@@ -139,7 +168,7 @@ private fun labelTop(edge: Dp, height: Dp, overName: Boolean): Dp = when {
 private fun PickLabel(pick: PointPick, screen: ScreenBox, iconOf: suspend (Long) -> ImageBitmap?, overName: Boolean) {
     val colors = Nadi2Theme.colors
     var icon by remember(pick.processId) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(pick.processId) { icon = iconOf(pick.processId) }
+    LaunchedEffect(pick.processId) { icon = pick.processId?.let { iconOf(it) } }
     val left = (pick.box.x - screen.x).dp
     val top = labelTop((pick.box.y - screen.y).dp, pick.box.height.dp, overName)
     val shape = RoundedCornerShape(10.dp)
@@ -150,7 +179,12 @@ private fun PickLabel(pick: PointPick, screen: ScreenBox, iconOf: suspend (Long)
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         icon?.let { Image(it, null, Modifier.size(18.dp)) }
-        Text(pick.source.app, Modifier.widthIn(max = 180.dp), color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Not known yet for an area that began between things.
+        if (pick.source.app.isNotEmpty()) Text(pick.source.app, Modifier.widthIn(max = 180.dp), color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (pick.source.text == null) {
+            Text(stringResource(if (pick.marked) Res.string.pointask_sends_area else Res.string.pointask_sends_this), color = colors.mutedForeground, style = Nadi2Theme.type.control, maxLines = 1)
+            return@Row
+        }
         val label = pick.source.shownLabel
         if (label != pick.source.app) {
             Text(kindName(pick.source.role)?.let { stringResource(Res.string.pointask_kind, it, label) } ?: label, color = colors.mutedForeground, style = Nadi2Theme.type.control, maxLines = 1)
@@ -181,14 +215,38 @@ private fun refusalText(why: PointRefusal): String = stringResource(
         PointRefusal.OWN_WINDOW -> Res.string.pointask_no_own
         PointRefusal.UNCLEAR -> Res.string.pointask_no_unclear
         PointRefusal.NO_PERMISSION -> Res.string.pointask_no_permission
-        PointRefusal.LOCKED, PointRefusal.UNREADABLE -> Res.string.pointask_no_unreadable
-        PointRefusal.NOTHING_TO_READ -> Res.string.pointask_no_text
+        PointRefusal.LOCKED, PointRefusal.UNREADABLE, PointRefusal.NO_RECORDING -> Res.string.pointask_no_unreadable
     },
 )
 
+/** Why there is no picture of an area, where the person let go of it. */
+@Composable
+private fun NoPicture(note: PointNote, at: DpOffset, need: PictureNeed?) {
+    if (note.why != PointRefusal.NO_RECORDING) {
+        return Notice(
+            when (note.why) {
+                PointRefusal.PASSWORD -> stringResource(Res.string.pointask_area_no_password)
+                PointRefusal.PRIVATE -> stringResource(Res.string.pointask_area_no_private)
+                PointRefusal.UNREADABLE -> stringResource(Res.string.pointask_area_failed)
+                else -> refusalText(note.why)
+            },
+            pointer = { at },
+        )
+    }
+    need ?: return
+    // The keyboard stays where the question is written.
+    Notice(stringResource(Res.string.pointask_area_needs, permissionName(ComputerPermission.SCREEN_RECORDING, need.systemVersion)), pointer = { at }) {
+        Text(stringResource(Res.string.pointask_area_without), Modifier.padding(top = Nadi2Spacing.xs), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.control)
+        Row(Modifier.padding(top = 10.dp, bottom = Nadi2Spacing.xs).focusProperties { canFocus = false }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Nadi2Button(stringResource(Res.string.pointask_open_settings), need.openSettings, size = ButtonSize.SMALL)
+            Nadi2Button(stringResource(Res.string.sharing_not_now), need.later, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
+        }
+    }
+}
+
 /** Why the thing under the pointer cannot be picked, below the pointer. */
 @Composable
-private fun Notice(text: String, pointer: () -> DpOffset?) {
+private fun Notice(text: String, pointer: () -> DpOffset?, more: @Composable () -> Unit = {}) {
     val colors = Nadi2Theme.colors
     val shape = RoundedCornerShape(10.dp)
     Row(
@@ -198,7 +256,10 @@ private fun Notice(text: String, pointer: () -> DpOffset?) {
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
     ) {
         Nadi2Icon(Nadi2Icons.TriangleAlert, 15.dp, colors.warning, Modifier.padding(top = 1.dp))
-        Text(text, color = colors.foreground, style = Nadi2Theme.type.control)
+        Column {
+            Text(text, color = colors.foreground, style = Nadi2Theme.type.control)
+            more()
+        }
     }
 }
 
@@ -228,6 +289,7 @@ private fun Hints(manyBots: Boolean, asks: Boolean, modifier: Modifier) {
     val colors = Nadi2Theme.colors
     val hints = listOfNotNull(
         stringResource(Res.string.pointask_hint_click) to Res.string.pointask_hint_pick,
+        stringResource(Res.string.pointask_hint_drag) to Res.string.pointask_hint_mark,
         "Shift" to Res.string.pointask_hint_more,
         ("Enter" to Res.string.pointask_hint_ask).takeIf { asks },
         ("Tab" to Res.string.pointask_hint_bot).takeIf { manyBots },
