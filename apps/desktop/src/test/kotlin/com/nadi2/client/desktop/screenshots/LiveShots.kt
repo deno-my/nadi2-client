@@ -3,6 +3,7 @@ package com.nadi2.client.desktop.screenshots
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -62,10 +63,18 @@ internal fun liveShots(shot: (screen: String, malay: Boolean, size: Pair<Int, In
     permission("-hidden", WINDOW.copy(hidden = true))
     permission("-small", size = SMALL)
     permission("-small-large-text", size = SMALL, text = 2f) { switching = true }
-    for (malay in listOf(false, true)) shot("live-not-started${if (malay) "-malay" else ""}", malay, LARGE) {
-        Desktop()
-        Box(Modifier.fillMaxSize().padding(64.dp), Alignment.TopCenter) { LiveNotStarted(LiveRefusal.Closed) }
+    fun notice(name: String, why: LiveRefusal, size: Pair<Int, Int> = LARGE, text: Float = 1f) {
+        for (malay in listOf(false, true)) shot("live-$name${if (malay) "-malay" else ""}", malay, size) {
+            Desktop()
+            // As large as its window.
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, text)) {
+                Box(Modifier.fillMaxSize().padding(top = 40.dp), Alignment.TopCenter) { Box(Modifier.size(480.dp, 320.dp).padding(24.dp), Alignment.TopCenter) { LiveNotStarted(why) } }
+            }
+        }
     }
+    notice("not-started", LiveRefusal.Closed)
+    notice("ended-silent", LiveRefusal.Silent)
+    notice("ended-silent-small-large-text", LiveRefusal.Silent, SMALL, 2f)
     sessionShots(shot)
 }
 
@@ -86,7 +95,7 @@ private fun sessionShots(shot: (screen: String, malay: Boolean, size: Pair<Int, 
             }
         }
     }
-    fun now(doing: LiveDoing, note: LiveNote? = null, place: LiveTarget? = SHOP_PAGE, question: LiveQuestion? = null, switching: Boolean = false) = LiveNow(LiveYes(SHOP_PAGE, "shop", "s", switching), place, doing, note, question)
+    fun now(doing: LiveDoing, note: LiveNote? = null, place: LiveTarget? = SHOP_PAGE, question: LiveQuestion? = null, switching: Boolean = false, endsSoon: Boolean = false) = LiveNow(LiveYes(SHOP_PAGE, "shop", "s", switching), place, doing, note, question, endsSoon)
     val changed = LiveNote.Changed("Milk, 1 litre", "4", "12")
     fun LiveBarView.pointAt(x: Double, y: Double) = ScreenPlace(x, y).also { hand.place = it }
     bar("bar-working", now(LiveDoing.Working, changed)) {
@@ -111,4 +120,10 @@ private fun sessionShots(shot: (screen: String, malay: Boolean, size: Pair<Int, 
     bar("paused-small-large-text", now(LiveDoing.Paused, LiveNote.TookOver(byMouse = true)), SMALL, 2f)
     bar("cannot-switch-small-large-text", now(LiveDoing.Listening, LiveNote.CannotSwitch("Numbers")), SMALL, 2f)
     bar("buying-small-large-text", asking, SMALL, 2f)
+    bar("ends-soon", now(LiveDoing.Listening, endsSoon = true))
+    bar("ends-soon-paused", now(LiveDoing.Paused, LiveNote.TookOver(byMouse = true), endsSoon = true))
+    bar("ends-soon-password", now(LiveDoing.NeedsYou, LiveNote.Password, SHOP_PAGE.copy(title = "Sign in"), endsSoon = true))
+    bar("ends-soon-buying", asking.copy(endsSoon = true)) { pointAt(970.0, 661.0) }
+    bar("ends-soon-small-large-text", now(LiveDoing.Listening, endsSoon = true), SMALL, 2f)
+    bar("ends-soon-paused-small-large-text", now(LiveDoing.Paused, LiveNote.TookOver(byMouse = true), endsSoon = true), SMALL, 2f)
 }
