@@ -485,6 +485,9 @@ class LiveWorkTest {
             val answer = act("""{"kind":"click","element":5}""", look(), ""","ask":$odd""")
             assertTrue(answer.error != null || answer.completed == 0, odd)
         }
+        // What the app leaves to the person is not made possible by a question.
+        shows(button("Next"), """{%,"role":"AXSheet"}""", """{%,"role":"AXStaticText","text":"RM 20.00"}""")
+        assertEquals("A payment dialog is open, or the window can't be read. The person has to do this step.", act("""{"kind":"click","element":0}""", look(), ""","ask":"buying"""").fields["error"]?.jsonPrimitive?.content)
         assertNull(now?.question)
         assertEquals(emptyList(), acts())
         assertEquals("Select the app again to start live control.", computer.ask("""{"method":"screenAct","botId":"b","app":"Notes","ask":"buying","actions":[{"kind":"menu","path":["File"]}]}""").error)
