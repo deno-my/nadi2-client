@@ -12,7 +12,8 @@ import kotlinx.serialization.json.jsonPrimitive
 /**
  * A stand-in for the helper that checks nothing itself, as a process of its own. The first argument is the list of
  * windows it gives, the second where it notes its requests. Without a window none comes to the front. What is in the
- * file beside the notes with `.<method>` at its end is its whole answer to that method, as long as it is there.
+ * file beside the notes with `.<method>` at its end is its whole answer to that method, as long as it is there. With
+ * `.<method>.waits` it answers nothing until that file is gone.
  */
 internal object LiveFakeHelperMain {
     @JvmStatic
@@ -25,6 +26,7 @@ internal object LiveFakeHelperMain {
             val id = request.getValue("id").jsonPrimitive.content
             fun ok(result: String) = println("""{"v":1,"id":$id,"ok":$result}""")
             val method = request.getValue("method").jsonPrimitive.content
+            while (Path.of("${args[1]}.$method.waits").exists()) Thread.sleep(5)
             val told = Path.of("${args[1]}.$method")
             if (told.exists()) {
                 println("""{"v":1,"id":$id,${told.readText()}}""")
@@ -36,6 +38,8 @@ internal object LiveFakeHelperMain {
                 "front_window" -> ok("""{"window":12,"pid":${args[2]},"started_ms":5,"app":"Notes","title":"In front","bounds":[100,100,400,300],"spot":null}""")
                 "window_again" -> ok("""{"title":"Plan","bounds":[100,100,400,300],"hidden":false}""")
                 "open" -> ok("""{"target":7}""")
+                "others" -> ok("""{"windows":[{"window":21,"pid":300,"started_ms":9,"app":"Mail","title":"Inbox","bounds":[0,0,500,400]},{"window":22,"pid":300,"started_ms":9,"app":"Mail","title":"Draft","bounds":[0,0,500,400]},{"window":23,"pid":${ProcessHandle.current().parent().get().pid()},"started_ms":9,"app":"Nadi Bot","title":"Nadi Bot","bounds":[0,0,500,400]}]}""")
+                "switch" -> ok("""{"target":8}""")
                 "windows" -> ok("""{"windows":[${args[0]}]}""")
                 "forward" if args[0].isEmpty() -> println("""{"v":1,"id":$id,"error":{"code":"not_in_front","message":"why"}}""")
                 "forward" -> {

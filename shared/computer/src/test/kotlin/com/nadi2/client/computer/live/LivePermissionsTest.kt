@@ -1,6 +1,7 @@
 package com.nadi2.client.computer.live
 
 import com.nadi2.client.computer.helper.HelperBackend
+import com.nadi2.client.computer.host.BotHold
 import com.nadi2.client.computer.host.HostFrame
 import com.nadi2.client.computer.host.TestComputer
 import com.nadi2.client.computer.host.error
@@ -59,10 +60,12 @@ class LivePermissionsTest {
 
     @Volatile private var from: LiveHome? = home
     private val listed = """{"window":11,"pid":100,"started_ms":5,"app":"Notes","title":"Plan","bounds":[100,100,400,300],"belongs_as":null}"""
-    private val live = LivePermissions(scope, { LiveWindows(liveFake(log, listed).also { helpers += it }) }, { locked }, time, watchMillis = 20).also { it.home = home }
+    private val live = LivePermissions(scope, { LiveWindows(liveFake(log, listed).also { helpers += it }) }, { locked }, BotHold(), time, watchMillis = 20).also { it.home = home }
     private val computer = TestComputer(scope, live = live, liveHome = { from })
 
     init {
+        // Without the hand of a person, which would pause it.
+        tell("forward", "\"ok\":{}")
         scope.launch(Dispatchers.Unconfined) { live.ended.collect { ends += it } }
     }
 
@@ -251,7 +254,7 @@ class LivePermissionsTest {
             refuse(method, code)
             assertFalse(starts(grant))
             assertEquals(LiveEnd(why, began = false), ends.single())
-            tell(method, null)
+            tell(method, if (method == "forward") "\"ok\":{}" else null)
             assertEmpty(grant)
         }
     }
@@ -323,17 +326,5 @@ class LivePermissionsTest {
         live.end()
         watching.join()
         assertEquals(listOf<HostFrame>(HostFrame.Done), frames.toList())
-    }
-
-    /** They come with the bar, the switching and the buying check. */
-    @Test
-    fun actingAndSwitchingAreStillRefused() = runBlocking<Unit> {
-        val grant = allowed(switching = true)
-        assertEquals(JsonNull, ask("screenSession", grant, more = ""","switchTo":"Mail"""").value)
-        assertTrue(starts(grant))
-        assertEquals(JsonNull, ask("screenSession", grant, more = ""","switchTo":"Mail"""").value)
-        val act = computer.ask("""{"method":"screenAct","botId":"bot","app":"Notes","liveGrant":"${grant.secret}","snapshot":"s","actions":[{"kind":"click","element":0}]}""")
-        assertEquals("Select the app again to start live control.", act.error)
-        assertEquals(emptyList(), computer.screen.asked.toList())
     }
 }

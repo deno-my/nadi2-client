@@ -138,12 +138,23 @@ class HelperBackend internal constructor(
     }
 
     /** Opens a window as the live one: the helper keeps to it, under its stricter rules, until this driver is closed. */
-    internal suspend fun openLive(window: Long, process: Long, startedMillis: Long) = acting.withLock {
+    internal suspend fun openLive(window: Long, process: Long, startedMillis: Long, switching: Boolean = false) = acting.withLock {
         target = call<WireTarget>("open", ::LiveRefused) {
             put("window", window)
             put("pid", process)
             put("started_ms", startedMillis)
             put("live", true)
+            if (switching) put("switching", true)
+        }.target
+    }
+
+    /** Goes on in another window, for a live session that was opened with switching. */
+    internal suspend fun switchLive(window: Long, process: Long, startedMillis: Long) = acting.withLock {
+        target = call<WireTarget>("switch", ::LiveRefused) {
+            put("target", target)
+            put("window", window)
+            put("pid", process)
+            put("started_ms", startedMillis)
         }.target
     }
 

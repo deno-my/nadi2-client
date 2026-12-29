@@ -225,6 +225,7 @@ internal sealed interface HostRequest {
         val liveGrant: String? = null,
         val snapshot: String? = null,
         val actions: List<ScreenAction>,
+        val liveCall: LiveCallRef? = null,
     ) : HostRequest {
         override val deadlineMillis get() = SCREEN_MILLIS
         override fun fits() = app.isApp() && actions.size in 1..24 && actions.all { it.fits() }
@@ -254,6 +255,20 @@ internal sealed interface HostRequest {
         val liveCall: LiveCallRef? = null,
     ) : HostRequest {
         override fun fits() = liveGrant.isGrant()
+    }
+
+    /** Waits for the person's answer to the question [needsYes], which an action was refused with. */
+    @Serializable
+    @SerialName("screenAnswer")
+    data class ScreenAnswer(
+        override val botId: String,
+        override val runId: String? = null,
+        val liveGrant: String? = null,
+        val needsYes: String,
+        val liveCall: LiveCallRef? = null,
+    ) : HostRequest {
+        override val deadlineMillis get() = SCREEN_MILLIS
+        override fun fits() = liveGrant.isGrant() && needsYes.length in 1..64
     }
 
     /** Pictures while the server looks at the view [snapshot]. */

@@ -123,11 +123,11 @@ class LiveWindows internal constructor(
             ChosenWindow(it.window, it.pid, it.startedMillis, it.app, it.title, it.bounds.toBounds(), it.spot?.toPoint()).also(::refuseOwn)
         }
 
-    /** Holds the helper to [window] until [close], and brings it to the front. */
-    suspend fun open(window: ChosenWindow): LiveWindow {
+    /** Holds the helper to [window] until [close], and brings it to the front. [switching] is what the person allowed, and stays so. */
+    suspend fun open(window: ChosenWindow, switching: Boolean = false): LiveWindow {
         refuseOwn(window)
-        backend.openLive(window.id, window.processId, window.processStartedMillis)
-        val opened = LiveWindow(backend, window)
+        backend.openLive(window.id, window.processId, window.processStartedMillis, switching)
+        val opened = LiveWindow(backend, window, switching, ownProcess)
         try {
             opened.toFront()
         } catch (failed: Exception) {
@@ -155,11 +155,11 @@ class LiveWindows internal constructor(
  * The one window of a live session, with its own menus, sheets and dialogs. The helper checks each step right before
  * it. This checks the same window by its own list first, so that neither alone can act outside of it.
  *
- * There is no way to another window here. A click, a scroll and keys bring the window to the front first.
+ * Only [goTo] leaves it, and not without [switching]. A click, a scroll and keys bring the window to the front first.
  */
-class LiveWindow internal constructor(private val backend: HelperBackend, val window: ChosenWindow) {
-    /** What was read, and the control of each number in [rows]. */
-    class Reading internal constructor(val rows: LiveRows, val controls: List<UiControl>)
+class LiveWindow internal constructor(private val backend: HelperBackend, window: ChosenWindow, private val switching: Boolean, private val ownProcess: Long) {
+    /** What was read, and the control of each number in [rows]. [dialogs] are the numbers of those windows that are one. */
+    class Reading internal constructor(val rows: LiveRows, val controls: List<UiControl>, internal val dialogs: Set<Long>)
 
     /** A picture of the window, or of its dialog when one is open. */
     class Picture internal constructor(internal val of: Long, internal val frame: Long, val width: Int, val height: Int, val jpeg: ByteArray)
@@ -167,16 +167,50 @@ class LiveWindow internal constructor(private val backend: HelperBackend, val wi
     /** One step at a time, with its checks. */
     private val using = Mutex()
 
+    /** The window it is in now. */
+    @Volatile var window: ChosenWindow = window
+        private set
+
+    /** Takes the title and place of [now], when that is still the window. */
+    @Synchronized internal fun keep(now: ChosenWindow) {
+        if (now.id == window.id && now.processId == window.processId && now.processStartedMillis == window.processStartedMillis) window = now
+    }
+
     /** What the person does at the mouse and keyboard, from the start of the session. For one listener. */
     val person: Flow<PersonInput> = backend.noticed.receiveAsFlow().mapNotNull { what -> PersonInput.entries.firstOrNull { it.name.equals(what, ignoreCase = true) } }
 
     suspend fun toFront() = using.withLock { bringForward() }
 
+    /** The windows it may go to, front to back. */
+    suspend fun others(): List<ChosenWindow> = using.withLock {
+        mayLeave()
+        backend.live<WireWindows>("others").windows.filter { it.pid != ownProcess }
+            .map { ChosenWindow(it.window, it.pid, it.startedMillis, it.app, it.title, it.bounds.toBounds(), spot = null) }
+    }
+
+    /** Goes on in [other], also after its window closed. When that is refused it stays where it was. */
+    suspend fun goTo(other: ChosenWindow) = using.withLock {
+        mayLeave()
+        if (other.processId == ownProcess) throw LiveRefused(LiveRefusal.OwnWindow, "It is a window of this app")
+        backend.switchLive(other.id, other.processId, other.processStartedMillis)
+        synchronized(this) { window = other }
+    }
+
+    private fun mayLeave() {
+        if (!switching) throw LiveRefused(LiveRefusal.NotAllowed, "This session stays in its window")
+    }
+
+    /** Clicks and scrolls go past these windows of this app, which have to let them through themselves. */
+    suspend fun lookThrough(layers: List<Long>) = using.withLock {
+        backend.live<JsonObject>("layers", ofTarget = false) { putJsonArray("layers") { layers.forEach { add(JsonPrimitive(it)) } } }
+        Unit
+    }
+
     suspend fun read(): Reading = using.withLock {
         val ours = ours()
         val tree = backend.live<WireControls>("controls").toTree() as? UiTree.Full ?: throw LiveRefused(LiveRefusal.Failed, "The controls were not all given")
         tree.controls.forEach { inside(it, ours) }
-        Reading(LiveRows.of(tree), tree.controls)
+        Reading(LiveRows.of(tree), tree.controls, ours.filter { it.dialog }.map { it.id }.toSet())
     }
 
     suspend fun picture(quality: Int = 75): Picture = using.withLock {

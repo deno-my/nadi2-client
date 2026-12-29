@@ -22,6 +22,7 @@ import com.nadi2.client.data.computer.ComputerProblem
 import com.nadi2.client.data.computer.ComputerQuestion
 import com.nadi2.client.data.computers.BotAccessMode
 import com.nadi2.client.data.computers.PairedDevicesApi
+import com.nadi2.client.data.live.LiveSession
 import com.nadi2.client.data.live.LiveStart
 import com.nadi2.client.data.prefs.LocalPreferences
 import java.io.IOException
@@ -126,10 +127,13 @@ class MacBotComputer internal constructor(
     /** Keeps the bots off this Mac while the person answers what only they may. */
     val hold = BotHold()
 
-    private val livePermissions = LivePermissions(scope, startLive, permissions::screenLocked)
+    private val livePermissions = LivePermissions(scope, startLive, permissions::screenLocked, hold)
 
     /** Live Assist, which works while bots can use this computer and there is a line to the server. */
     val live: LiveStart get() = livePermissions
+
+    /** The session that came of it, for its bar. */
+    val liveSession: LiveSession get() = livePermissions
 
     private val account = MutableStateFlow<Account?>(null)
 

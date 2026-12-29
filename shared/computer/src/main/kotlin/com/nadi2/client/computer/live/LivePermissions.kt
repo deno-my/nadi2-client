@@ -3,11 +3,17 @@ package com.nadi2.client.computer.live
 import com.nadi2.client.computer.ComputerUseException
 import com.nadi2.client.computer.ControlBounds
 import com.nadi2.client.computer.ScreenPoint
+import com.nadi2.client.computer.host.BotHold
+import com.nadi2.client.computer.host.ScreenAction
 import com.nadi2.client.data.live.LiveAnswer
 import com.nadi2.client.data.live.LiveEnd
 import com.nadi2.client.data.live.LiveGrant
 import com.nadi2.client.data.live.LiveLook
+import com.nadi2.client.data.live.LiveNow
+import com.nadi2.client.data.live.LiveOnce
 import com.nadi2.client.data.live.LiveRefusal
+import com.nadi2.client.data.live.LiveScreen
+import com.nadi2.client.data.live.LiveSession
 import com.nadi2.client.data.live.LiveStart
 import com.nadi2.client.data.live.LiveTarget
 import com.nadi2.client.data.live.LiveYes
@@ -25,6 +31,8 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
@@ -42,6 +50,15 @@ internal class LiveCaller(val secret: String?, val callId: String?, val botId: S
 internal interface LiveDevice {
     /** Starts the session: once for each permission. Null when it does not start. */
     suspend fun session(caller: LiveCaller, home: LiveHome?): JsonObject?
+
+    /** Goes on in the window of another app, when the person allowed that. Null when it did not. */
+    suspend fun switch(caller: LiveCaller, home: LiveHome?, to: String?): JsonObject?
+
+    /** One action, chosen in the view [snapshot]. Throws [LiveRefused]; null without a permission. */
+    suspend fun act(caller: LiveCaller, home: LiveHome?, app: String, snapshot: String?, action: ScreenAction): JsonObject?
+
+    /** Whether the person said yes to the question [needsYes], once they answered or it went away. */
+    suspend fun answer(caller: LiveCaller, home: LiveHome?, needsYes: String): Boolean
 
     /** Whether the permission still holds. It does not wait for the window. */
     fun check(caller: LiveCaller, home: LiveHome?, app: String?): Boolean
@@ -62,21 +79,19 @@ internal class LivePermissions(
     private val scope: CoroutineScope,
     private val start: suspend () -> LiveWindows,
     private val locked: () -> Boolean,
+    private val hold: BotHold,
     private val time: TimeSource = TimeSource.Monotonic,
     private val watchMillis: Long = 500,
+    private val times: LiveTimes = LiveTimes(),
 ) : LiveStart,
+    LiveSession,
     LiveDevice {
     private class Grant(val windows: LiveWindows, val window: ChosenWindow, val yes: LiveYes, val home: LiveHome, val secret: String, val callId: String) {
         /** The server was let start with it, whatever came of that. */
         @Volatile var used = false
 
-        @Volatile var live: LiveWindow? = null
-
-        /** Names the last reading. */
-        @Volatile var snapshot: String? = null
-
-        /** The window's app, as both sides name it. */
-        val app = window.app.take(MOST_APP).ifBlank { "App" }
+        /** Its session, once that began. */
+        @Volatile var work: LiveWork? = null
     }
 
     private val lock = Any()
@@ -84,6 +99,10 @@ internal class LivePermissions(
     private var grant: Grant? = null
     private val mutableEnded = MutableSharedFlow<LiveEnd>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val ended: Flow<LiveEnd> = mutableEnded
+    private val mutableNow = MutableStateFlow<LiveNow?>(null)
+    override val now: StateFlow<LiveNow?> = mutableNow
+
+    @Volatile override var screen: LiveScreen? = null
 
     /** Null while bots cannot use this computer, or without a line to the server. Any change of it ends what was allowed. */
     internal var home: LiveHome? = null
@@ -135,15 +154,16 @@ internal class LivePermissions(
         if (seen.title != yes.target.title) return LiveAnswer.Changed(seen)
         val secret = ByteArray(SECRET_BYTES).also(SecureRandom()::nextBytes).let(Base64.getUrlEncoder().withoutPadding()::encodeToString)
         val callId = UUID.randomUUID().toString()
+        var before: Grant? = null
         val made = synchronized(lock) {
             // Closed, or signed out, while the window was looked at.
             if (windows == null || picking !== windows || this.home != home) return LiveAnswer.Refused(LiveRefusal.Stopped)
-            val before = grant
+            before = grant
             grant = Grant(windows, seen.toWindow(), yes, home, secret, callId)
             picking = null
-            before?.windows?.let(::letGo)
             checkNotNull(grant)
         }
+        before?.let(::finish)
         scope.launch { follow(made) }
         return LiveAnswer.Given(LiveGrant(secret, sha256(secret), callId))
     }
@@ -156,14 +176,31 @@ internal class LivePermissions(
         take { true }
     }
 
+    override fun stop() = end()
+
+    override fun resume() = current()?.resume() ?: Unit
+
+    override fun allow(yes: LiveOnce) = current()?.allow(yes) ?: Unit
+
+    override fun deny() = current()?.deny() ?: Unit
+
+    override suspend fun letThrough(layers: List<Long>) {
+        val work = current() ?: return
+        refusalOf { work.letThrough(layers) }
+    }
+
+    private fun current(): LiveWork? = synchronized(lock) { grant?.work }
+
     /** Ends it with the screen's lock, with its window, and when no session came of it in time. */
     private suspend fun follow(made: Grant) {
         val since = time.markNow()
         while (synchronized(lock) { grant === made }) {
             if (locked()) return over(LiveRefusal.Locked) { it === made }
             if (!made.used && since.elapsedNow() >= WAIT_MILLIS.milliseconds) return over(LiveRefusal.Failed) { it === made }
-            val refusal = refusalOf { made.windows.again(made.window) }
-            if (refusal in GONE) return over(checkNotNull(refusal)) { it === made }
+            val work = made.work
+            val window = work?.window ?: made.window
+            val refusal = refusalOf { made.windows.again(window).let { work?.seen(it.window) } }
+            if (refusal in GONE) if (work != null && made.yes.switching) work.windowClosed(window) else return over(checkNotNull(refusal)) { it === made }
             delay(watchMillis.milliseconds)
         }
     }
@@ -171,12 +208,18 @@ internal class LivePermissions(
     /** Takes the permission away for good, when it is the one meant, and then lets go of its window. */
     private fun take(which: (Grant) -> Boolean): Grant? {
         val old = synchronized(lock) { grant?.takeIf(which)?.also { grant = null } } ?: return null
-        letGo(old.windows)
+        finish(old)
         return old
     }
 
+    private fun finish(old: Grant) {
+        old.work?.end()
+        synchronized(lock) { if (grant?.work == null) mutableNow.value = null }
+        letGo(old.windows)
+    }
+
     private fun over(why: LiveRefusal, which: (Grant) -> Boolean) {
-        take(which)?.let { mutableEnded.tryEmit(LiveEnd(why, began = it.live != null)) }
+        take(which)?.let { mutableEnded.tryEmit(LiveEnd(why, began = it.work != null)) }
     }
 
     /** Its helper ends by itself, which nobody waits for. */
@@ -189,10 +232,9 @@ internal class LivePermissions(
             caller.callId == callId && caller.botId == yes.botId && caller.spaceId == yes.spaceId && from == home
 
     /** The session [caller] has the permission for, once it began. */
-    private fun running(caller: LiveCaller, home: LiveHome?, app: String?): Pair<Grant, LiveWindow>? = synchronized(lock) {
-        val grant = grant?.takeIf { it.isFor(caller, home) && it.app == app } ?: return null
-        grant.live?.let { grant to it }
-    }
+    private fun running(caller: LiveCaller, home: LiveHome?): LiveWork? = synchronized(lock) { grant?.takeIf { it.isFor(caller, home) }?.work }
+
+    private fun running(caller: LiveCaller, home: LiveHome?, app: String?): LiveWork? = running(caller, home)?.takeIf { it.app == app }
 
     override suspend fun session(caller: LiveCaller, home: LiveHome?): JsonObject? {
         val grant = synchronized(lock) {
@@ -201,8 +243,8 @@ internal class LivePermissions(
         } ?: return null
         try {
             if (locked()) throw LiveRefused(LiveRefusal.Locked, "The screen is locked")
-            val live = grant.windows.open(grant.window)
-            synchronized(lock) { if (this.grant === grant) grant.live = live }
+            val live = grant.windows.open(grant.window, grant.yes.switching)
+            synchronized(lock) { if (this.grant === grant) begin(grant, live) }
         } catch (refused: LiveRefused) {
             over(refused.why) { it === grant }
         } catch (_: ComputerUseException) {
@@ -212,26 +254,53 @@ internal class LivePermissions(
             over(LiveRefusal.Failed) { it === grant }
             throw gone
         }
-        if (running(caller, home, grant.app) == null) return null
-        return buildJsonObject {
-            put("app", grant.app)
-            put("name", grant.app)
-            put("permission", "session")
-            put("switching", grant.yes.switching)
-        }
+        return running(caller, home)?.let { answer(it, grant.yes) }
     }
+
+    private fun begin(grant: Grant, live: LiveWindow) {
+        val work = LiveWork(live, grant.yes, scope, time, times, hold, ::screen) { now -> synchronized(lock) { if (this.grant === grant) mutableNow.value = now } }
+        grant.work = work
+        scope.launch { work.listen() }
+    }
+
+    private fun answer(work: LiveWork, yes: LiveYes) = buildJsonObject {
+        put("app", work.app)
+        put("name", work.app)
+        put("permission", "session")
+        put("switching", yes.switching)
+    }
+
+    override suspend fun switch(caller: LiveCaller, home: LiveHome?, to: String?): JsonObject? {
+        val (work, yes) = synchronized(lock) { grant?.takeIf { it.isFor(caller, home) }?.let { it.work to it.yes } } ?: return null
+        val went = work?.switchTo(to) == true
+        return if (went && running(caller, home) === work) answer(work, yes) else null
+    }
+
+    override suspend fun act(caller: LiveCaller, home: LiveHome?, app: String, snapshot: String?, action: ScreenAction): JsonObject? {
+        val work = running(caller, home, app) ?: return null
+        val done = try {
+            work.act(snapshot, action)
+        } catch (refused: LiveRefused) {
+            if (running(caller, home) !== work) return null
+            throw refused
+        }
+        return done.takeIf { running(caller, home) === work }
+    }
+
+    override suspend fun answer(caller: LiveCaller, home: LiveHome?, needsYes: String): Boolean = running(caller, home)?.let { work ->
+        // Ended while it was open.
+        work.answer(needsYes) && running(caller, home) === work
+    } == true
 
     override fun check(caller: LiveCaller, home: LiveHome?, app: String?): Boolean = running(caller, home, app) != null
 
     override suspend fun observe(caller: LiveCaller, home: LiveHome?, app: String, query: String?): JsonObject? {
-        val (grant, live) = running(caller, home, app) ?: return null
-        val rows = live.read().rows
-        val snapshot = UUID.randomUUID().toString()
-        grant.snapshot = snapshot
+        val work = running(caller, home, app) ?: return null
+        val (snapshot, rows) = work.observe()
         // Ended while it was read.
         if (running(caller, home, app) == null) return null
         return buildJsonObject {
-            put("app", grant.app)
+            put("app", app)
             put("tree", if (query == null) rows.text else rows.text.lines().filter { it.contains(query, ignoreCase = true) }.joinToString("\n"))
             put("treeComplete", rows.complete && query == null)
             put("snapshot", snapshot)
@@ -243,11 +312,11 @@ internal class LivePermissions(
         var last = ""
         withTimeoutOrNull(WATCHED_MILLIS) {
             while (true) {
-                val (grant, live) = running(caller, home, app) ?: return@withTimeoutOrNull
-                if (grant.snapshot != snapshot) return@withTimeoutOrNull
-                val picture = picture(live)
-                // Ended while it was taken.
-                if (picture != null && picture != last && running(caller, home, app) != null) {
+                val work = running(caller, home, app) ?: return@withTimeoutOrNull
+                if (snapshot == null || work.snapshot != snapshot) return@withTimeoutOrNull
+                val picture = picture(work)
+                // Ended, or in another window, since it was taken.
+                if (picture != null && picture != last && running(caller, home, app)?.snapshot == snapshot) {
                     last = picture
                     give(JsonPrimitive(picture))
                 }
@@ -257,8 +326,8 @@ internal class LivePermissions(
     }
 
     /** Null where none may be taken now, such as while the window shows a password field. */
-    private suspend fun picture(live: LiveWindow): String? = try {
-        QUALITIES.firstNotNullOfOrNull { quality -> Base64.getEncoder().encodeToString(live.picture(quality).jpeg).takeIf { it.length <= MOST_PICTURE } }
+    private suspend fun picture(work: LiveWork): String? = try {
+        QUALITIES.firstNotNullOfOrNull { quality -> Base64.getEncoder().encodeToString(work.picture(quality)).takeIf { it.length <= MOST_PICTURE } }
     } catch (_: LiveRefused) {
         null
     }
@@ -281,7 +350,6 @@ internal class LivePermissions(
         /** As long as the server watches one view. */
         const val WATCHED_MILLIS = 10_000L
         const val FRAME_MILLIS = 500
-        const val MOST_APP = 200
 
         /** The largest picture the server takes, in letters. */
         const val MOST_PICTURE = 700_000
@@ -291,9 +359,9 @@ internal class LivePermissions(
         val GONE = setOf(LiveRefusal.Closed, LiveRefusal.Restarted)
 
         fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
-
-        fun ChosenWindow.toTarget(hidden: Boolean = false) = LiveTarget(id, processId, processStartedMillis, app, title, bounds.run { ScreenBox(x, y, width, height) }, spot?.let { ScreenPlace(it.x, it.y) }, hidden)
-
-        fun LiveTarget.toWindow() = ChosenWindow(window, processId, processStartedMillis, app, title, box.run { ControlBounds(x, y, width, height) }, spot?.let { ScreenPoint(it.x, it.y) })
     }
 }
+
+internal fun ChosenWindow.toTarget(hidden: Boolean = false) = LiveTarget(id, processId, processStartedMillis, app, title, bounds.run { ScreenBox(x, y, width, height) }, spot?.let { ScreenPlace(it.x, it.y) }, hidden)
+
+private fun LiveTarget.toWindow() = ChosenWindow(window, processId, processStartedMillis, app, title, box.run { ControlBounds(x, y, width, height) }, spot?.let { ScreenPoint(it.x, it.y) })

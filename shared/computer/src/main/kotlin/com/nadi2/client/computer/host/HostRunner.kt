@@ -257,13 +257,14 @@ internal class HostRunner(
                 give(if (request.liveGrant != null) observeLive(request) else screen.observe(request.app.trim(), request.query?.trim()))
             }
             is HostRequest.ScreenAct -> {
-                if (request.liveGrant != null || request.snapshot != null || request.actions.any { it is ScreenAction.Fill }) throw HostRefusal(NO_LIVE)
+                if (request.liveGrant != null) return give(actLive(request))
+                if (request.snapshot != null || request.actions.any { it is ScreenAction.Fill }) throw HostRefusal(NO_LIVE)
                 placeMissing(request.actions)?.let { throw HostRefusal(it) }
                 give(screen.act(request.app.trim(), request.actions))
             }
             is HostRequest.ScreenCheck -> give(JsonPrimitive(live?.check(caller(request, request.liveGrant, request.liveCall), home(), request.app) == true))
-            // Going on in another app comes with the rest of the session.
-            is HostRequest.ScreenSession -> give(live?.takeIf { request.switchTo == null }?.session(caller(request, request.liveGrant, request.liveCall), home()) ?: JsonNull)
+            is HostRequest.ScreenSession -> give(sessionLive(request) ?: JsonNull)
+            is HostRequest.ScreenAnswer -> give(JsonPrimitive(live?.answer(caller(request, request.liveGrant, request.liveCall), home(), request.needsYes) == true))
             is HostRequest.ScreenWatch -> live?.watch(caller(request, request.liveGrant, request.liveCall), home(), request.app, request.snapshot, give)
             is HostRequest.BrowserEgressStatus -> give(JsonNull)
             is HostRequest.BrowserEgress -> throw UnsupportedOperationException()
@@ -272,11 +273,42 @@ internal class HostRunner(
 
     private fun caller(request: HostRequest, grant: String?, call: LiveCallRef?) = LiveCaller(grant, call?.callId, request.botId, call?.spaceId)
 
-    private suspend fun observeLive(request: HostRequest.ScreenObserve): JsonElement = try {
-        live?.observe(caller(request, request.liveGrant, request.liveCall), home(), request.app, request.query?.trim())
+    private suspend fun observeLive(request: HostRequest.ScreenObserve): JsonElement =
+        liveOrRefusal { live?.observe(caller(request, request.liveGrant, request.liveCall), home(), request.app, request.query?.trim()) }
+
+    /** One action, as the view it was chosen in is gone after it. */
+    private suspend fun actLive(request: HostRequest.ScreenAct): JsonElement {
+        val action = request.actions.singleOrNull() ?: throw HostRefusal("One action at a time in Live Assist.")
+        return liveOrRefusal { live?.act(caller(request, request.liveGrant, request.liveCall), home(), request.app, request.snapshot, action) }
+    }
+
+    /** Starts the session, or goes on in another app. The server may also name that by a kind of its own, which is never one of this Mac's windows. */
+    private suspend fun sessionLive(request: HostRequest.ScreenSession): JsonElement? {
+        val caller = caller(request, request.liveGrant, request.liveCall)
+        val to = request.switchTo?.takeIf { it != JsonNull } ?: return live?.session(caller, home())
+        return try {
+            live?.switch(caller, home(), (to as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.length in 1..MAX_SWITCH_NAME })
+        } catch (_: LiveRefused) {
+            null
+        } catch (_: ComputerUseException) {
+            null
+        }
+    }
+
+    /** The server knows some of these words again, and shows the bot the others. */
+    private suspend fun liveOrRefusal(step: suspend () -> JsonElement?): JsonElement = try {
+        step()
     } catch (refused: LiveRefused) {
-        // The server's own words, which it knows again.
-        throw HostRefusal(if (refused.why == LiveRefusal.Private) "Private window." else "The window changed.")
+        throw HostRefusal(
+            when (refused.why) {
+                LiveRefusal.Private -> "Private window."
+                LiveRefusal.Person -> "The person paused Live Assist. Wait until they go on, then look again."
+                LiveRefusal.Password -> "Passwords can't be filled in here. The person types it."
+                LiveRefusal.Command -> "This command could destroy the computer, so it is blocked."
+                LiveRefusal.NotAllowed -> "This is not possible in this session, or the person has to answer first."
+                else -> "The window changed."
+            },
+        )
     } catch (_: ComputerUseException) {
         null
     } ?: throw HostRefusal(NO_LIVE)
@@ -295,6 +327,7 @@ internal class HostRunner(
         const val MAX_WORK = 16
         const val KEPT_FOR_STOPPING = 4
         const val MAX_PROBES = 16
+        const val MAX_SWITCH_NAME = 120
         const val NO_LIVE = "Select the app again to start live control."
 
         fun CommandEvent.toJson(): JsonObject = buildJsonObject {
