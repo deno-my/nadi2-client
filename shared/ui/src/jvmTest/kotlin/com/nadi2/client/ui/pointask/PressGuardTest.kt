@@ -70,6 +70,7 @@ class PressGuardTest {
             assertEquals(listOf(false), after(null), "one made by this process")
             assertEquals(listOf(false), after(4_242), "one made by another")
             assertEquals(listOf(true), after(0), "one that nothing made, as from the keyboard")
+            screenSharing()?.let { assertEquals(listOf(true), after(it), "one of Apple's Screen Sharing") }
         } finally {
             onMain { beside.watch(false) }
         }

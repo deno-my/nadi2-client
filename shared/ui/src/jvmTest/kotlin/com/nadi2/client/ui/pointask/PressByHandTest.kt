@@ -1,5 +1,13 @@
 package com.nadi2.client.ui.pointask
 
+import androidx.compose.runtime.tooling.ComposeToolingApi
+import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
 import com.nadi2.client.data.live.LiveTarget
 import com.nadi2.client.data.point.PointBot
 import com.nadi2.client.data.point.ScreenBox
@@ -36,9 +44,12 @@ import org.junit.Assume.assumeTrue
  * runs when asked for. It shows the real permission over a made-up window. A press of Allow is only written down, with its time.
  * `NADI2_PRESS_TRIED` is the file that press.swift writes to. Without it there is no pass.
  *
+ * press.swift selects Allow before it tries Space, and asks here whether it is. What other programs know of the button is
+ * made anew when the selection changes, so from outside the answer can be missing.
+ *
  * With `NADI2_PRESS_BY_HAND=smoke` it only checks, in about 3 seconds and with no presses, that the rest can be done here.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, ComposeToolingApi::class)
 class PressByHandTest {
     /** Java's drawing thread, as the app's main dispatcher is. These tests have none of their own. */
     private object DrawingThread : CoroutineDispatcher() {
@@ -91,25 +102,54 @@ class PressByHandTest {
 
     private fun waitForPresses(pressed: List<LocalTime>) {
         // press.swift looks for its own name and the number.
-        println("Hands off for 60 seconds. For: swift press.swift ${ProcessHandle.current().pid()}")
-        Thread.sleep(60_000)
+        println("Hands off for 90 seconds. For: swift press.swift ${ProcessHandle.current().pid()}")
+        val file = System.getenv("NADI2_PRESS_TRIED")?.let(::File)
+        fun tried() = file?.takeIf { it.isFile }?.readText().orEmpty()
+        val end = System.nanoTime() + 90_000_000_000
+        var answered = 0
+        while (System.nanoTime() < end) {
+            if (Regex("(?m)^Select Allow, please\\.$").findAll(tried()).count() > answered) println("Allow is selected ${++answered}: ${selectAllow()}.")
+            Thread.sleep(100)
+        }
         val asked = LocalTime.now()
         println("Now click Allow yourself, within 20 seconds.")
         Thread.sleep(20_000)
-        val tried = System.getenv("NADI2_PRESS_TRIED")?.let(::File)?.takeIf { it.isFile }?.readText().orEmpty()
-        val report = PressReport(tried, PressWatch.arrivals, pressed, asked)
+        val report = PressReport(tried(), PressWatch.arrivals, pressed, asked, MacPressGuard.screenSharing::isRunningAs)
         println("=== Report")
         report.lines.forEach(::println)
         println("=== End")
         assertTrue(report.passed, report.result)
     }
 
+    /** Who selected Allow: press.swift, which has just tried, or else this test. "no" when neither could. */
+    private fun selectAllow(): String {
+        if (soon { isSelected("Allow") }) return "from outside"
+        select("Allow")
+        return if (soon { isSelected("Allow") }) "by the test" else "no"
+    }
+
+    private fun soon(check: () -> Boolean): Boolean {
+        val end = System.nanoTime() + 1_000_000_000
+        while (System.nanoTime() < end) if (check()) return true else Thread.sleep(50)
+        return false
+    }
+
+    /** The button with this [name] as Compose knows it. Java's drawing thread. */
+    private fun button(name: String): SemanticsNode? = showing().filterIsInstance<ComposeWindow>().flatMap { it.semanticsOwners }.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
+        .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Role) == Role.Button && node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == name } == true }
+
+    private fun isSelected(name: String) = onDrawing { button(name)?.config?.getOrNull(SemanticsProperties.Focused) == true }
+
+    private fun select(name: String) = onDrawing { button(name)?.config?.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke() }
+
+    private fun <T> onDrawing(work: () -> T): T = runBlocking { withContext(DrawingThread) { work() } }
+
     private fun checkShown(windows: List<Long>) {
         // The first look has Java and Compose begin to describe the window, so the button can come later.
         val end = System.nanoTime() + 3_000_000_000
         var allow = 0
         while (System.nanoTime() < end) {
-            allow = onMain { allowIn(send(cls("NSApplication"), "sharedApplication")) }
+            allow = onMain { allowsIn(send(cls("NSApplication"), "sharedApplication")).size }
             Thread.sleep(300)
         }
         val screens = screens().map { it.bounds }
@@ -119,18 +159,40 @@ class PressByHandTest {
         assertTrue(onMain { windows.all { number(send(send(send(cls("NSApplication"), "sharedApplication"), "windowWithWindowNumber:", Pointer(it)), "isVisible")) and 0xFF != 0L } }, "macOS shows them")
         assertTrue(guards(), "the guard is on")
         assertEquals(1, allow, "press.swift looks for one button named Allow")
+        select("Not now")
+        assertTrue(soon { isSelected("Not now") }, "the test can select a button")
+        // What macOS has Java do when another program selects it.
+        val began = System.nanoTime()
+        val asked = withAllow { send(it, "setAccessibilityFocused:", true) }
+        val after = (System.nanoTime() - began) / 1_000_000
+        val selected = selectAllow()
+        var told: Boolean? = null
+        withAllow { told = number(send(it, "isAccessibilityFocused")) and 0xFF != 0L }
+        println("Smoke: asked from outside to select Allow: $asked, after $after ms. Allow selected: $selected. Java tells other programs that it is: $told. Screen Sharing: process ${screenSharing()}")
+        assertTrue(isSelected("Allow"), "Allow can be selected for the ways with Space")
+    }
+
+    /** Has [work] done with Allow as other programs find it, which can be gone for a moment. False when it stays so. */
+    private fun withAllow(work: (Pointer) -> Unit): Boolean {
+        val end = System.nanoTime() + 3_000_000_000
+        while (System.nanoTime() < end) {
+            val found = onMain { allowsIn(send(cls("NSApplication"), "sharedApplication")).singleOrNull()?.let(work) != null }
+            if (found) return true
+            Thread.sleep(100)
+        }
+        return false
     }
 
     private fun showing() = Window.getWindows().filter { it.isShowing }
 
     private fun guards() = MacPressGuard::class.java.getDeclaredField("watches").apply { isAccessible = true }.getBoolean(MacPressGuard)
 
-    /** How many buttons named Allow other programs find in [element] by way of Accessibility. AppKit's thread. */
-    private fun allowIn(element: Pointer?, depth: Int = 0): Int {
+    /** The buttons named Allow that other programs find in [element] by way of Accessibility. AppKit's thread. */
+    private fun allowsIn(element: Pointer?, depth: Int = 0): List<Pointer?> {
         fun words(selector: String) = send(send(element, selector), "UTF8String")?.getString(0, "UTF-8")
-        if (words("accessibilityRole") == "AXButton" && "Allow" in listOf(words("accessibilityTitle"), words("accessibilityLabel"))) return 1
-        val children = send(element, "accessibilityChildren") ?: return 0
-        return if (depth > 40) 0 else (0 until number(send(children, "count"))).sumOf { allowIn(send(children, "objectAtIndex:", Pointer(it)), depth + 1) }
+        if (words("accessibilityRole") == "AXButton" && "Allow" in listOf(words("accessibilityTitle"), words("accessibilityLabel"))) return listOf(element)
+        val children = send(element, "accessibilityChildren") ?: return emptyList()
+        return if (depth > 40) emptyList() else (0 until number(send(children, "count"))).flatMap { allowsIn(send(children, "objectAtIndex:", Pointer(it)), depth + 1) }
     }
 
     private fun <T> onMain(work: () -> T): T = CompletableFuture<T>().also { made -> MacSharePicker.runOnMain { runCatching(work).fold(made::complete, made::completeExceptionally) } }.get(20, TimeUnit.SECONDS)
