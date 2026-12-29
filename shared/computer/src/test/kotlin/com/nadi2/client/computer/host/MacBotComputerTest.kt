@@ -3,6 +3,8 @@ package com.nadi2.client.computer.host
 import com.nadi2.client.computer.apps.AppReply
 import com.nadi2.client.computer.helper.HelperBackend
 import com.nadi2.client.computer.helper.fakeHelper
+import com.nadi2.client.computer.live.LiveWindows
+import com.nadi2.client.computer.live.liveFake
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.auth.InMemorySecureStore
 import com.nadi2.client.data.auth.SecureStore
@@ -12,6 +14,12 @@ import com.nadi2.client.data.auth.SessionTokenStore
 import com.nadi2.client.data.computer.ComputerPermission
 import com.nadi2.client.data.computer.ComputerProblem
 import com.nadi2.client.data.computer.ComputerQuestion
+import com.nadi2.client.data.live.LiveAnswer
+import com.nadi2.client.data.live.LiveGrant
+import com.nadi2.client.data.live.LiveLook
+import com.nadi2.client.data.live.LiveRefusal
+import com.nadi2.client.data.live.LiveYes
+import com.nadi2.client.data.point.ScreenPlace
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
 import io.ktor.client.engine.mock.MockEngine
@@ -39,7 +47,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -73,6 +84,7 @@ class MacBotComputerTest {
             then()
         }
     }
+    private val liveLog: Path = Files.createFile(base.resolve("live.log"))
     private val permissions = Permissions()
     private val helpers = CopyOnWriteArrayList<HelperBackend>()
     private val toldApps = CopyOnWriteArrayList<String>()
@@ -156,6 +168,7 @@ class MacBotComputerTest {
                 toldApps += "$app $command"
                 AppReply.Ok(json("[]"))
             },
+            startLive = { LiveWindows(liveFake(liveLog, """{"window":11,"pid":100,"started_ms":5,"app":"Notes","title":"Plan","bounds":[100,100,400,300]}""").also { helpers += it }) },
         ).also { computers += it }
     }
 
@@ -222,6 +235,68 @@ class MacBotComputerTest {
         // The terminal needs neither the permissions nor the helper.
         assertTrue(helpers.isEmpty())
         assertNull(computer.state.value.problem)
+    }
+
+    private suspend fun liveAllowed(computer: MacBotComputer): LiveGrant {
+        assertNull(computer.live.begin())
+        val target = (computer.live.at(ScreenPlace(103.0, 104.0), emptyList()) as LiveLook.Seen).target
+        return (computer.live.allow(LiveYes(target, "bot", "space", switching = false)) as LiveAnswer.Given).grant
+    }
+
+    private suspend fun askLive(id: String, method: String, grant: LiveGrant): JsonElement {
+        server.ask(id, """{"method":"$method","botId":"bot","app":"Notes","liveGrant":"${grant.secret}","liveCall":{"callId":"${grant.callId}","spaceId":"space"}}""")
+        eventually("$id is answered") { server.ended(id) }
+        return server.answers(id).first().getValue("value")
+    }
+
+    @Test
+    fun aLiveSessionEndsWithTheLineTheSwitchAndTheSignIn() = runBlocking<Unit> {
+        val computer = signedIn()
+        assertEquals(LiveRefusal.NotConnected, computer.live.begin(), "off")
+        computer.turnOn()
+        eventually("bots can reach it") { computer.state.value.connected }
+        val ways = mapOf<String, suspend () -> Unit>(
+            "line" to {
+                val before = server.lines.size
+                server.drop()
+                eventually("there is another line") { server.lines.size > before && computer.state.value.connected }
+            },
+            "switch" to {
+                computer.turnOff()
+                assertEquals(LiveRefusal.NotConnected, computer.live.begin())
+                computer.turnOn()
+                eventually("bots can reach it again") { computer.state.value.connected }
+            },
+        )
+        for ((way, end) in ways) {
+            val grant = liveAllowed(computer)
+            assertEquals("session", askLive("$way-start", "screenSession", grant).jsonObject.getValue("permission").jsonPrimitive.content)
+            assertEquals(JsonPrimitive(true), askLive("$way-check", "screenCheck", grant))
+            end()
+            assertEquals(JsonPrimitive(false), askLive("$way-after", "screenCheck", grant), way)
+            assertEquals(JsonNull, askLive("$way-again", "screenSession", grant), way)
+        }
+        val grant = liveAllowed(computer)
+        val saved = preferences.toString() + Files.walk(base).use { all -> all.filter { Files.isRegularFile(it) && it != liveLog }.map { Files.readString(it) }.toList() }
+        assertFalse(grant.secret in saved || grant.hash in saved, "nothing of it is on disk")
+        session.signOut()
+        eventually("signed out") { computer.state.value.on == null }
+        assertEquals(LiveRefusal.NotConnected, computer.live.begin())
+        assertEquals(LiveRefusal.Stopped, (computer.live.inFront() as LiveLook.Refused).why)
+    }
+
+    @Test
+    fun whileThePersonAnswersTheBotsCommandsWait() = runBlocking<Unit> {
+        val computer = turnedOn()
+        server.ask("ready", """{"method":"provision","botId":"bot"}""")
+        eventually("the folder is ready") { server.ended("ready") }
+        val question = computer.hold.take()
+        server.ask("held", execute("echo hello"))
+        delay(400)
+        assertTrue(server.answers("held").isEmpty())
+        question.close()
+        eventually("it ran") { server.ended("held") }
+        assertEquals("hello\n", server.answers("held").first().getValue("value").jsonObject.getValue("data").jsonPrimitive.content)
     }
 
     @Test

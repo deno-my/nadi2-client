@@ -1,5 +1,7 @@
 package com.nadi2.client.computer.host
 
+import com.nadi2.client.computer.live.LiveDevice
+import com.nadi2.client.computer.live.LiveHome
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Base64
@@ -16,13 +18,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /** A computer of temporary folders: a home of a person, and the app's own folder for bots. */
-internal class TestComputer(scope: CoroutineScope = CoroutineScope(Dispatchers.Default), val screen: FakeScreen = FakeScreen(), used: HostScreen = screen, hold: BotHold = BotHold()) {
+internal class TestComputer(scope: CoroutineScope = CoroutineScope(Dispatchers.Default), val screen: FakeScreen = FakeScreen(), used: HostScreen = screen, hold: BotHold = BotHold(), live: LiveDevice? = null, liveHome: () -> LiveHome? = { null }) {
     private val base: Path = Files.createTempDirectory("nadi2-host").toRealPath()
     val home: Path = Files.createDirectory(base.resolve("home"))
     val root: Path = base.resolve("computers")
     val environment = mapOf("PATH" to "/usr/bin:/bin:/usr/sbin:/sbin", "HOME" to home.toString(), "SECRET_OF_THE_APP" to "hidden")
     val shellPath = ShellPath(scope, home, "/bin/sh", environment)
-    val runner = HostRunner(root, home, Terminal(home, shellPath, environment, hold), UserFiles(home), FolderFacts(home) { environment }, used, "/bin/zsh")
+    val runner = HostRunner(root, home, Terminal(home, shellPath, environment, hold), UserFiles(home), FolderFacts(home) { environment }, used, "/bin/zsh", live = live, home = liveHome)
 
     /** The folder of the bot the tests ask for. */
     val botHome: Path get() = Files.list(root.resolve("desktop-computers")).use { all -> all.filter(Files::isDirectory).findFirst().get() }
