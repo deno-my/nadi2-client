@@ -183,6 +183,7 @@ import com.nadi2.client.ui.components.ListOffline
 import com.nadi2.client.ui.components.LocalListOffline
 import com.nadi2.client.ui.components.LocalMenuHost
 import com.nadi2.client.ui.components.LocalTextSelecting
+import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.MenuHost
 import com.nadi2.client.ui.components.MenuLayer
 import com.nadi2.client.ui.components.Nadi2IconButton
@@ -240,6 +241,7 @@ import com.nadi2.client.ui.phone.PhoneSystemLinks
 import com.nadi2.client.data.apps.TeamChat
 import com.nadi2.client.data.needsyou.NeedsYouState
 import com.nadi2.client.data.needsyou.WaitingCard
+import com.nadi2.client.ui.components.overKeyboard
 import com.nadi2.client.ui.needsyou.LocalNeedsYou
 import com.nadi2.client.ui.needsyou.NeedsYou
 import com.nadi2.client.ui.needsyou.NeedsYouButton
@@ -1671,7 +1673,8 @@ private fun HomeContent(
             if (boardItem != null) lastBoardItem = boardItem
             val boardItemShown by animateFloatAsState(if (boardItem != null) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "board item")
             val toggleProfile: (() -> Unit)? = if (readingArchived != null) null else open?.takeIf { it.kind == ChatRow.Kind.BOT }?.let { row -> { profileBot = if (profileBot == row.id) null else row.id } }
-            Column(Modifier.fillMaxSize().background(colors.rail)) {
+            // An iPad's clock and battery have the row over the strip. On a computer there is none.
+            Column(Modifier.fillMaxSize().background(colors.rail).windowInsetsPadding(LocalWindowChrome.current.topInsets())) {
                 WindowStrip(
                     // The chat's name starts over the right pane, and follows the divider as it is dragged.
                     titleStart = RailWidth + rightPaneStart + Nadi2Spacing.md,
@@ -1697,7 +1700,8 @@ private fun HomeContent(
                         else if (open != null) ChatTitle(open.header(), 24.dp, toggleProfile) else if (chatPaneHeader != null) ChatTitle(chatPaneHeader, 24.dp, null)
                     }
                 }
-                Row(Modifier.weight(1f).fillMaxWidth().padding(end = gap, bottom = gap)) {
+                // All under the strip ends over the keyboard, and the strip stays.
+                Row(Modifier.weight(1f).fillMaxWidth().overKeyboard().padding(end = gap, bottom = gap)) {
                     if (besideFull) Spacer(Modifier.width(gap)) else AppRail(
                         needsYou = anySpaceNeedsYou,
                         selected = destination,
