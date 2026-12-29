@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+
 plugins {
     id("nadi2.kmp.library")
     id("nadi2.compose")
@@ -71,6 +73,8 @@ tasks.named<Test>("jvmTest") {
             exclude("**/build/**")
         },
     ).withPropertyName("brandSources").withPathSensitivity(PathSensitivity.RELATIVE)
+    // The build server keeps only the log, which by default has the line of a failure but not its message.
+    testLogging { exceptionFormat = TestExceptionFormat.FULL }
     // The tests keep chat files apart from the person's own app, and from an earlier run: the same ids come back in every one.
     // Relative to the tests' working folder, this module's, so the task's inputs are the same in every checkout.
     val files = "build/tmp/jvmTest-files"

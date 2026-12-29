@@ -14,6 +14,7 @@ import java.awt.EventQueue
 import java.awt.GraphicsEnvironment
 import java.awt.event.InputEvent
 import java.awt.event.MouseEvent
+import java.time.LocalTime
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -90,22 +91,29 @@ class PressGuardTest {
 
     @Test
     fun theByHandCheckSeesAlsoWhatTheGuardDrops() {
+        val own = ProcessHandle.current().pid()
+        val expected = listOf(Triple("key", own, false), Triple("key", 4_242L, false), Triple("key", 0L, true), Triple("mouse down", 4_242L, false))
+        fun posted() = PressWatch.arrivals.filter { it.source in listOf(own, 4_242L, 0L) }.map { Triple(it.type, it.source, it.through) }
         for (first in listOf(true, false)) {
             // Whichever began first.
             if (first) onMain { PressWatch.watch(true) }
             MacPressGuard.guard(true)
             if (!first) onMain { PressWatch.watch(true) }
-            try {
+            val began = LocalTime.now()
+            val looked: LocalTime
+            val posted = try {
                 listOf(null, 4_242L, 0L).forEach(::post)
                 click(4_242)
                 Thread.sleep(500)
+                onMain { }
+                looked = LocalTime.now()
+                // One that comes later still fails, but the message then tells late from never.
+                posted().also { if (it != expected) Thread.sleep(3_000) }
             } finally {
                 onMain { PressWatch.watch(false) }
                 MacPressGuard.guard(false)
             }
-            val own = ProcessHandle.current().pid()
-            val posted = PressWatch.arrivals.filter { it.source in listOf(own, 4_242L, 0L) }.map { Triple(it.type, it.source, it.through) }
-            assertEquals(listOf(Triple("key", own, false), Triple("key", 4_242L, false), Triple("key", 0L, true), Triple("mouse down", 4_242L, false)), posted)
+            assertEquals(expected, posted, "This test is process $own, the watch began ${if (first) "before" else "after"} the guard, posting began at $began, looked at $looked. All that came, also later: ${PressWatch.arrivals}.")
         }
         val before = PressWatch.arrivals.size
         post(0)
