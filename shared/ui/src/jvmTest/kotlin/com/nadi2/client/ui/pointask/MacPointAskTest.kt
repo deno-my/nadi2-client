@@ -2,6 +2,7 @@ package com.nadi2.client.ui.pointask
 
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.ui.menu.pointAskLine
+import com.nadi2.client.ui.onMac
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -41,8 +42,10 @@ class MacPointAskTest {
 
     @Test
     fun hiddenThereIsNothingEvenForSomeoneWhoHadItOn() {
+        // Asked before it is turned on, as the real shortcut would be registered then.
+        assertEquals(onMac, MacPointAsk.orNull(preferences) {} != null, "this test build shows it on a Mac")
         make().turn(true)
-        assertNull(MacPointAsk.orNull(preferences) {}, "it is shown before it is all built")
+        assertNull(MacPointAsk.orNull(preferences, shown = false) {}, "it is shown where it is hidden")
     }
 
     @Test
