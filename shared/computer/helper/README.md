@@ -40,6 +40,7 @@ A request with a field that is not known is refused. Bounds are `[x, y, width, h
 | `area` | `x`, `y`, `width`, `height`, `layers`? | `app`, `pid`, `title`, `page`, `width`, `height`, `png` in base64 (see The picture of an area) |
 | `window_at` | `x`, `y`, `layers`? | `window`, `pid`, `started_ms`, `app`, `title`, `bounds`, `spot` (`[x, y]` from the window's corner, or null) |
 | `front_window` | | The same, with no `spot` |
+| `window_again` | `window`, `pid`, `started_ms` | `title`, `bounds`, `hidden` |
 | `forward` | `target` | Once the live window has the keyboard |
 | `switch` | `target`, `window`, `pid`, `started_ms` | `target`. Always `not_allowed` for now |
 | `front` | | `remembered`: whether another app was in front, to go back to |
@@ -93,9 +94,9 @@ When a window cannot be matched to one Accessibility window for certain, the act
 
 `open` with `live` is for Live Assist: a person chose one window, and nothing else may be read, pictured or used until `close`. All the rules above hold, and these come on top. For other targets nothing changes.
 
-**Choosing it.** `window_at` gives the window at a place, below the app's `layers`, and `front_window` the one that has the keyboard. Both read its title and nothing else of it, and take no picture. A sheet or dialog stands for its window when there is exactly one it can belong to. When the window is not certain, they refuse (`ambiguous`). The number, process and start time are compared again at the end.
+**Choosing it.** `window_at` gives the window at a place, below the app's `layers`, and `front_window` the one that has the keyboard. Both read its title and nothing else of it, and take no picture. A sheet or dialog stands for its window when there is exactly one it can belong to. When the window is not certain, they refuse (`ambiguous`). The number, process and start time are compared again at the end. `window_again` looks at a chosen window once more, by its three numbers and nothing else, and says its title now and whether it is hidden. A window its app closed but kept looks hidden to the system; Accessibility does not list it, so it is refused as `ambiguous`, as is one on another desktop that the app does not list.
 
-**Only that window.** While it is open, `open`, `point`, `area`, `window_at`, `front_window`, `front` and `restore` are `not_allowed`, and `windows` lists only the window and what belongs to it. A dialog of the app belongs to it only when the app has no other window, on the screen or hidden. Otherwise nobody can tell whose dialog it is: it is left out of the controls, what it covers is `covered`, and typing into it is `not_in_front`.
+**Only that window.** While it is open, `open`, `point`, `area`, `window_at`, `front_window`, `front` and `restore` are `not_allowed`, `window_again` answers only about that window, and `windows` lists only the window and what belongs to it. A dialog of the app belongs to it only when the app has no other window, on the screen or hidden. Otherwise nobody can tell whose dialog it is: it is left out of the controls, what it covers is `covered`, and typing into it is `not_in_front`.
 
 **Checked before and after each reading and picture, and before each input:**
 

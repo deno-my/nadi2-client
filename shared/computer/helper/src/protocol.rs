@@ -115,6 +115,7 @@ pub enum Call {
     Area(Area),
     WindowAt(Point),
     FrontWindow,
+    WindowAgain(Chosen),
     Forward(Forward),
     Switch(Switch),
     Front,
@@ -143,6 +144,7 @@ impl Call {
             Self::Area(_) => "area",
             Self::WindowAt(_) => "window_at",
             Self::FrontWindow => "front_window",
+            Self::WindowAgain(_) => "window_again",
             Self::Forward(_) => "forward",
             Self::Switch(_) => "switch",
             Self::Front => "front",
@@ -193,6 +195,15 @@ pub struct Forward {
 #[serde(deny_unknown_fields)]
 pub struct Switch {
     pub target: u64,
+    pub window: u32,
+    pub pid: i32,
+    pub started_ms: u64,
+}
+
+/// A window that `window_at` or `front_window` gave.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Chosen {
     pub window: u32,
     pub pid: i32,
     pub started_ms: u64,
@@ -383,6 +394,7 @@ pub fn parse(line: &[u8]) -> Result<Request, (Option<u64>, Refusal)> {
         "area" => read(params).map(Call::Area),
         "window_at" => read(params).map(Call::WindowAt),
         "front_window" => Ok(Call::FrontWindow),
+        "window_again" => read(params).map(Call::WindowAgain),
         "forward" => read(params).map(Call::Forward),
         "switch" => read(params).map(Call::Switch),
         "front" => Ok(Call::Front),

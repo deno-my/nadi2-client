@@ -323,6 +323,94 @@ fn a_window_that_changes_while_it_is_chosen_is_refused() {
     );
 }
 
+// Looking at the chosen window again
+
+fn again(window: u32, pid: i32) -> Value {
+    json!({"window": window, "pid": pid, "started_ms": STARTED})
+}
+
+fn hide(state: &mut State) {
+    let window = state.windows.remove(0);
+    state.hidden.push(window);
+}
+
+#[test]
+fn the_chosen_window_is_looked_at_again_with_its_title_now() {
+    let mut rig = Rig::new();
+    let seen = rig.call("window_again", again(TARGET, APP)).unwrap();
+    let expected = json!({"title": "Window 11", "bounds": [100, 100, 400, 300], "hidden": false});
+    assert_eq!(seen, expected);
+    rig.change(|state| {
+        state.windows[0].title = "Another page".into();
+        state.windows[0].bounds.x = 300;
+    });
+    let seen = rig.call("window_again", again(TARGET, APP)).unwrap();
+    assert_eq!(
+        (&seen["title"], &seen["bounds"][0]),
+        (&json!("Another page"), &json!(300))
+    );
+    rig.change(hide);
+    let seen = rig.call("window_again", again(TARGET, APP)).unwrap();
+    assert_eq!(seen["hidden"], true);
+    assert_eq!(rig.sent(), Vec::<String>::new(), "it stays hidden, unread");
+}
+
+#[test]
+fn a_chosen_window_that_closed_or_changed_is_never_replaced() {
+    type Change = fn(&mut State);
+    let changes: [(Change, Code); 7] = [
+        // One with the same title comes in its place.
+        (
+            |s| {
+                s.windows[0].id = SECOND;
+                s.nodes[0].0 = SECOND;
+            },
+            Code::WindowGone,
+        ),
+        (|s| s.started[0].1 += 1, Code::WindowChanged),
+        (|s| s.windows[0].pid = OTHER_APP, Code::WindowChanged),
+        (
+            |s| {
+                hide(s);
+                s.started[0].1 += 1;
+            },
+            Code::WindowChanged,
+        ),
+        (
+            |s| s.windows[0].title = "Bank (Incognito)".into(),
+            Code::Private,
+        ),
+        (|s| s.locked = true, Code::Locked),
+        (|s| s.permissions.accessibility = false, Code::NoPermission),
+    ];
+    for (at, (change, code)) in changes.into_iter().enumerate() {
+        let mut rig = Rig::new();
+        rig.change(change);
+        assert_eq!(
+            rig.refused("window_again", again(TARGET, APP)),
+            code,
+            "{at}"
+        );
+    }
+    let mut rig = Rig::new();
+    rig.demo
+        .after("title", |state| state.started[0].1 = STARTED + 1);
+    assert_eq!(
+        rig.refused("window_again", again(TARGET, APP)),
+        Code::WindowChanged
+    );
+}
+
+#[test]
+fn during_a_session_only_its_own_window_is_looked_at_again() {
+    let mut rig = Rig::live();
+    rig.call("window_again", again(TARGET, APP)).unwrap();
+    assert_eq!(
+        rig.refused("window_again", again(DECOY, OTHER_APP)),
+        Code::NotAllowed
+    );
+}
+
 // Staying in the window
 
 #[test]

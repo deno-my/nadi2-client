@@ -23,8 +23,8 @@ use crate::desktop::{Answer, Bounds, Desktop, Height, Window, failed};
 use crate::person::{DRIFT, Tell};
 use crate::point::{self, Described, Found};
 use crate::protocol::{
-    Area, Call, Click, Code, Controls, Explain, Fill, Forward, Hotkey, Open, Pick, Point, Press,
-    Refusal, Screenshot, Scroll, Seen, Switch, Type, VERSION,
+    Area, Call, Chosen, Click, Code, Controls, Explain, Fill, Forward, Hotkey, Open, Pick, Point,
+    Press, Refusal, Screenshot, Scroll, Seen, Switch, Type, VERSION,
 };
 use crate::shell::{self, Typed};
 
@@ -188,6 +188,7 @@ impl<D: Desktop> Session<D> {
             Call::Area(ask) => self.area(ask),
             Call::WindowAt(ask) => self.window_there(ask),
             Call::FrontWindow => self.front_window(),
+            Call::WindowAgain(ask) => self.window_again(ask),
             Call::Forward(ask) => self.forward(ask, stop),
             Call::Switch(ask) => self.switch(ask, stop),
             Call::Front => self.front(),
@@ -557,6 +558,53 @@ impl<D: Desktop> Session<D> {
             Refusal::new(Code::Ambiguous, message)
         })?;
         self.chosen(window, None)
+    }
+
+    /// The same window once more, while the person reads what they are about to allow and during the session.
+    /// It is found by its numbers alone. Changes nothing on the screen.
+    fn window_again(&self, ask: &Chosen) -> Answer<Value> {
+        self.need_unlocked()?;
+        self.need_accessibility()?;
+        let live = self.target.as_ref().filter(|target| target.live);
+        if live
+            .is_some_and(|t| (t.id, t.pid, t.started_ms) != (ask.window, ask.pid, ask.started_ms))
+        {
+            let message = "Only the live window is used until it is closed";
+            return Err(Refusal::new(Code::NotAllowed, message));
+        }
+        let shown = self
+            .desktop
+            .windows()?
+            .into_iter()
+            .find(|w| w.id == ask.window);
+        let hidden = shown.is_none();
+        let found = match shown {
+            Some(window) => Some(window),
+            None => self.desktop.hidden_window(ask.window)?,
+        };
+        let window = found
+            .ok_or_else(|| Refusal::new(Code::WindowGone, "The window is not there any more"))?;
+        self.same_process(&window, ask.pid, ask.started_ms)?;
+        let title = self.need_readable(&window)?;
+        // An app that quit meanwhile has its number given away.
+        self.same_process(&window, ask.pid, ask.started_ms)?;
+        let bounds = match self.desktop.frame(&window) {
+            Err(e) if hidden || e.code == Code::Ambiguous => window.bounds,
+            frame => frame?,
+        };
+        Ok(json!({
+            "title": point::title(&title)?,
+            "bounds": bounds.as_array(),
+            "hidden": hidden,
+        }))
+    }
+
+    fn same_process(&self, window: &Window, pid: i32, started_ms: u64) -> Answer<()> {
+        if window.pid != pid || self.desktop.process_start(window.pid) != Some(started_ms) {
+            let message = "The window now belongs to another process";
+            return Err(Refusal::new(Code::WindowChanged, message));
+        }
+        Ok(())
     }
 
     /// What `open` needs of a window, read at one moment, and what the person is shown of it.
@@ -1039,11 +1087,7 @@ impl<D: Desktop> Session<D> {
             let message = "The window is not on the screen any more";
             return Err(Refusal::new(Code::WindowGone, message));
         };
-        let started = self.desktop.process_start(window.pid);
-        if window.pid != target.pid || started != Some(target.started_ms) {
-            let message = "The window now belongs to another process";
-            return Err(Refusal::new(Code::WindowChanged, message));
-        }
+        self.same_process(window, target.pid, target.started_ms)?;
         Ok(window)
     }
 
