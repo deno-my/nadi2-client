@@ -207,10 +207,9 @@ internal class LivePermissions(
 
     /** Ends it with the screen's lock, with its window, and when no session came of it in time. */
     private suspend fun follow(made: Grant) {
-        val since = time.markNow()
         while (synchronized(lock) { grant === made }) {
             if (locked()) return over(LiveRefusal.Locked) { it === made }
-            if (!made.used && since.elapsedNow() >= WAIT_MILLIS.milliseconds) return over(LiveRefusal.Failed) { it === made }
+            if (!made.used && made.since.elapsedNow() >= WAIT_MILLIS.milliseconds) return over(LiveRefusal.Failed) { it === made }
             val work = made.work
             val window = work?.window ?: made.window
             val refusal = refusalOf { made.windows.again(window).let { work?.seen(it.window) } }
