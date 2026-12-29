@@ -286,6 +286,37 @@ class PointMessageTest {
         assertEquals(listOf("m4"), chat.state.value.messages.map(ChatMessage::id))
     }
 
+    /** A new password ends the session, and the same person goes on with another. */
+    @Test
+    fun theNextSessionSendsAQuestionWithAllThatWasPicked() = runTest {
+        val asked = asked()
+        val answers = asked.net.routes.getValue("/thread/send")
+        asked.net.routes["/thread/send"] = { error("no connection") }
+        asked.message.send("Which month?", listOf(area, row))
+        pass(10)
+        val next = ThreadStores(backgroundScope, asked.stores.close())
+        asked.net.routes["/thread/send"] = answers
+        next.sendWaiting("b1") { asked.net.chat(it) }
+        pass()
+        assertEquals(1 to 2, asked.net.uploads.size to asked.net.sent.size)
+        assertEquals(asked.bodies[0], asked.bodies[1], "with the picks, the file of the picture and the thread")
+        assertEquals(emptyMap(), next.close())
+    }
+
+    @Test
+    fun inTheNextSessionAPictureGoesOnlyWhenTheServerCannotHaveTheQuestion() = runTest {
+        for ((status, removed) in listOf(HttpStatusCode.BadRequest to 1, HttpStatusCode.BadGateway to 0)) {
+            val asked = asked()
+            asked.refuses(status, "NO", "")
+            asked.message.send("Why?", listOf(area))
+            pass(10)
+            val store = ThreadStores(backgroundScope, asked.stores.close()).open("b1") { asked.net.chat(it) }
+            store.discard(store.state.value.messages.single().id)
+            pass()
+            assertEquals(removed, asked.removed().size, "$status")
+        }
+    }
+
     @Test
     fun aPictureIsNotInWhatIsPrinted() {
         assertFalse("December" in area.toString() || "example.com" in area.toString() || "[1, 2, 3]" in area.toString(), area.toString())
