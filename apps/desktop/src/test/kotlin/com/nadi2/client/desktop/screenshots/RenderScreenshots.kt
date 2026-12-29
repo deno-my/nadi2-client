@@ -660,6 +660,9 @@ fun main(args: Array<String>) {
             if (!phone) pointLayerShots { screen, malay, content ->
                 add(Shot(screen, device, dark, { true }, {}, {}, window = 1280 to 800, heightOverride = 800) { if (malay) InMalay(content) else content() })
             }
+            if (!phone) liveShots { screen, malay, size, content ->
+                add(Shot(screen, device, dark, { true }, {}, {}, window = size, heightOverride = size.second) { if (malay) InMalay(content) else content() })
+            }
             if (!phone) for (shots in listOf(::pointAnswerShots, ::pointAreaShots)) shots { screen, malay, interact, content ->
                 add(Shot(screen, device, dark, { true }, {}, interact, window = 1280 to 800, heightOverride = 800) { if (malay) InMalay(content) else content() })
             }

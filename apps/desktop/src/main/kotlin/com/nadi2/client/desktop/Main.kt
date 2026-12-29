@@ -98,6 +98,8 @@ fun main() {
     val speech = macSpeech()
     // Not finished, so it is hidden (`POINT_AND_ASK`).
     val pointAsk = macPointAsk(preferences, environment.settings, shell, commands, window) { computer }
+    // Hidden as well (`LIVE_ASSIST`).
+    val liveAssist = computer?.let { macLiveAssist(it, environment.settings, shell, window) }
     application {
         window.onQuit = ::exitApplication
         window.Content(AppInfo.NAME) {
@@ -105,7 +107,7 @@ fun main() {
                 Nadi2App(environment, menu = {
                     AppMenuBar(commands, window, updates)
                     val count by unreadCount.collectAsState()
-                    MacMenuBarIcon(icon, shell, count, commands, window, pointAsk)
+                    MacMenuBarIcon(icon, shell, count, commands, window, pointAsk, liveAssist?.let { live -> { live.start() } })
                 })
             }
         }
