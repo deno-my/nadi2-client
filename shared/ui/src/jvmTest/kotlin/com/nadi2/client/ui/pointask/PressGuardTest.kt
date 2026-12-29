@@ -2,6 +2,7 @@ package com.nadi2.client.ui.pointask
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.awt.ComposeWindow
 import com.nadi2.client.data.point.PointBot
 import com.nadi2.client.data.point.ScreenPlace
 import com.nadi2.client.ui.files.MacSharePicker
@@ -9,9 +10,13 @@ import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.Structure
+import java.awt.AWTEvent
 import java.awt.Canvas
+import java.awt.Dimension
 import java.awt.EventQueue
 import java.awt.GraphicsEnvironment
+import java.awt.Toolkit
+import java.awt.event.AWTEventListener
 import java.awt.event.InputEvent
 import java.awt.event.MouseEvent
 import java.time.LocalTime
@@ -27,7 +32,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.Assume.assumeTrue
 
-/** Presses that a program makes, within this process and with a window of its own that is never shown. */
+/** Presses that a program makes, within this process. Those of the mouse are on a small window of its own. */
 class PressGuardTest {
     @BeforeTest
     fun onAMacWithADesktop() {
@@ -45,14 +50,57 @@ class PressGuardTest {
     /** Has AppKit handle an event of F19 made here, with this in place of the note of who made it. */
     private fun post(maker: Long?) = handle(maker) { events.CGEventCreateKeyboardEvent(null, F19, true) }
 
-    /** The same with a press of the mouse, far from any screen. */
-    private fun click(maker: Long) = handle(maker) { events.CGEventCreateMouseEvent(null, LEFT_DOWN, Place(-90_000.0, -90_000.0), 0) }
+    /**
+     * The same with a press of the mouse on this [window] of the test. It goes into this process's own queue and never
+     * to macOS, so no other program can get it.
+     */
+    private fun click(maker: Long, window: Long) = handle(maker) {
+        val at = Place(WINDOW_SIZE / 2.0, WINDOW_SIZE / 2.0)
+        val event = clicks.objc_msgSend(cls("NSEvent"), clicks.sel_registerName("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:"), LEFT_DOWN.toLong(), at, 0, 0.0, window, null, 0, 1, 1f)
+        checkNotNull(send(event, "CGEvent"))
+    }
 
     private fun handle(maker: Long?, make: () -> Pointer) = onMain {
         val made = make()
         maker?.let { events.CGEventSetIntegerValueField(made, SOURCE_PROCESS, it) }
         val event = send(cls("NSEvent"), "eventWithCGEvent:", made)
         send(send(cls("NSApplication"), "sharedApplication"), "postEvent:atStart:", event, null)
+    }
+
+    /** Whether [check] comes true within [seconds]. */
+    private fun soon(seconds: Long, check: () -> Boolean): Boolean {
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
+        while (!check()) if (System.nanoTime() < end) Thread.sleep(20) else return false
+        return true
+    }
+
+    /** Has [work] done with the number that macOS gave to a small window on the screen, of the kind that Point and Ask uses. */
+    private fun withWindow(work: (window: Long) -> Unit) {
+        lateinit var window: ComposeWindow
+        SwingUtilities.invokeAndWait {
+            val screen = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
+            window = pointWindow(screen, Dimension(WINDOW_SIZE, WINDOW_SIZE)) {}
+            window.focusableWindowState = false
+            window.setLocation(screen.bounds.x + 200, screen.bounds.y + 200)
+            window.isVisible = true
+        }
+        try {
+            assertTrue(soon(10) { onMain { number(send(window.native, "isVisible")) and 0xFF != 0L } }, "macOS shows no window of the test on this machine, so this says nothing about the guard")
+            work(onMain { number(send(window.native, "windowNumber")) })
+        } finally {
+            SwingUtilities.invokeAndWait { window.dispose() }
+        }
+    }
+
+    /**
+     * TEMPORARY, remove once a log of the build server has the line: says whether macOS hands out a click far from any
+     * screen and in no window. This test used one, and on macOS 26 it never came. The build script puts the line in the log.
+     */
+    private fun tellOfFarClick() {
+        val maker = 4_243L
+        handle(maker) { events.CGEventCreateMouseEvent(null, LEFT_DOWN, Place(-90_000.0, -90_000.0), 0) }
+        val came = soon(3) { PressWatch.arrivals.any { it.source == maker } }
+        println("TEMPORARY far click: a click at (-90000, -90000) ${if (came) "arrived" else "did not arrive within 3 seconds"} on macOS ${System.getProperty("os.version")}")
     }
 
     @Test
@@ -90,11 +138,15 @@ class PressGuardTest {
     }
 
     @Test
-    fun theByHandCheckSeesAlsoWhatTheGuardDrops() {
+    fun theByHandCheckSeesAlsoWhatTheGuardDrops() = withWindow { window ->
         val own = ProcessHandle.current().pid()
-        val expected = listOf(Triple("key", own, false), Triple("key", 4_242L, false), Triple("key", 0L, true), Triple("mouse down", 4_242L, false))
+        val expected = listOf(Triple("key", own, false), Triple("key", 4_242L, false), Triple("key", 0L, true), Triple("mouse down", 4_242L, false), Triple("mouse down", 0L, true))
         fun posted() = PressWatch.arrivals.filter { it.source in listOf(own, 4_242L, 0L) }.map { Triple(it.type, it.source, it.through) }
+        val heard = CopyOnWriteArrayList<AWTEvent>()
+        val listener = AWTEventListener { if (it.id == MouseEvent.MOUSE_PRESSED) heard += it }
         for (first in listOf(true, false)) {
+            heard.clear()
+            Toolkit.getDefaultToolkit().addAWTEventListener(listener, AWTEvent.MOUSE_EVENT_MASK)
             // Whichever began first.
             if (first) onMain { PressWatch.watch(true) }
             MacPressGuard.guard(true)
@@ -103,17 +155,23 @@ class PressGuardTest {
             val looked: LocalTime
             val posted = try {
                 listOf(null, 4_242L, 0L).forEach(::post)
-                click(4_242)
-                Thread.sleep(500)
-                onMain { }
+                click(4_242, window)
+                // The same one from the mouse itself. Without it, a click that never came would look like one that was dropped.
+                click(0, window)
+                soon(10) { posted() == expected && heard.isNotEmpty() }
+                // Java hears of a click on its own thread, a moment after AppKit.
+                EventQueue.invokeAndWait { }
                 looked = LocalTime.now()
-                // One that comes later still fails, but the message then tells late from never.
-                posted().also { if (it != expected) Thread.sleep(3_000) }
+                posted().also { if (first) tellOfFarClick() }
             } finally {
                 onMain { PressWatch.watch(false) }
                 MacPressGuard.guard(false)
+                Toolkit.getDefaultToolkit().removeAWTEventListener(listener)
             }
-            assertEquals(expected, posted, "This test is process $own, the watch began ${if (first) "before" else "after"} the guard, posting began at $began, looked at $looked. All that came, also later: ${PressWatch.arrivals}.")
+            val all = "This test is process $own, the watch began ${if (first) "before" else "after"} the guard, posting began at $began, looked at $looked. All that came, also later: ${PressWatch.arrivals}."
+            assertTrue(posted.any { (type, source) -> type == "mouse down" && source == 0L }, "Clicks are not delivered on this machine: not even one as from the mouse itself came to the test's window $window. This does not say that the guard failed. $all")
+            assertEquals(expected, posted, all)
+            assertEquals(1, heard.size, "Java hears only the click as from the mouse itself, but heard $heard. $all")
         }
         val before = PressWatch.arrivals.size
         post(0)
@@ -137,7 +195,7 @@ class PressGuardTest {
         val heard = CopyOnWriteArrayList<Any?>()
         val view = LiveView(PointBot("a", "Rexi", "s"), "Google Gemini", { null }, isPerson = { heard.add(EventQueue.getCurrentEvent()) }, onClick = { place: ScreenPlace -> heard += place }, onAllow = {}, onClose = {})
         val screen = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
-        lateinit var window: androidx.compose.ui.awt.ComposeWindow
+        lateinit var window: ComposeWindow
         SwingUtilities.invokeAndWait {
             window = pointWindow(screen) { Box(androidx.compose.ui.Modifier.fillMaxSize().onPick(PointMouse({ at, _ -> view.click(ScreenPlace(at.x.toDouble(), at.y.toDouble())) }, { _, _ -> }, { _, _ -> }, {}))) }
         }
@@ -146,7 +204,7 @@ class PressGuardTest {
             val target = SwingUtilities.getDeepestComponentAt(window.contentPane, 200, 200)
             for ((kind, held) in listOf(MouseEvent.MOUSE_PRESSED to InputEvent.BUTTON1_DOWN_MASK, MouseEvent.MOUSE_RELEASED to 0)) {
                 EventQueue.invokeAndWait { }
-                java.awt.Toolkit.getDefaultToolkit().systemEventQueue.postEvent(MouseEvent(target, kind, System.currentTimeMillis(), held, 200, 200, 1, false, MouseEvent.BUTTON1))
+                Toolkit.getDefaultToolkit().systemEventQueue.postEvent(MouseEvent(target, kind, System.currentTimeMillis(), held, 200, 200, 1, false, MouseEvent.BUTTON1))
             }
             Thread.sleep(500)
             assertEquals(2, heard.size, "$heard")
@@ -167,8 +225,16 @@ class PressGuardTest {
         fun CGEventSetIntegerValueField(event: Pointer, field: Int, value: Long)
     }
 
+    @Suppress("FunctionName")
+    private interface Clicks : Library {
+        fun sel_registerName(name: String): Pointer
+        fun objc_msgSend(receiver: Pointer?, selector: Pointer, type: Long, at: Place, modifiers: Long, time: Double, window: Long, context: Pointer?, number: Long, clicks: Long, pressure: Float): Pointer?
+    }
+
     private companion object {
         val events by lazy { Native.load("CoreGraphics", Events::class.java) }
+        val clicks by lazy { Native.load("objc", Clicks::class.java) }
+        const val WINDOW_SIZE = 60
         const val LEFT_DOWN = 1
         const val F19: Short = 80
         const val SOURCE_PROCESS = 41
