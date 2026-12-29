@@ -2,6 +2,7 @@ package com.nadi2.client.data.thread
 
 import com.nadi2.client.api.Nadi2Json
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -245,5 +246,170 @@ class ToolStepsTest {
         store.apply(completed(10, call = 8, "web_fetch", "error"))
         store.apply(completed(10, call = 8, "web_fetch", "error"))
         assertEquals(listOf(ToolStep("Web search", 1), ToolStep("Web fetch", 2, failed = 1)), store.liveSteps)
+    }
+
+    /** What the server holds of the reply at [cursor], with [steps] and [more] blocks after them. */
+    private fun FakeThreadServer.holds(cursor: Long, steps: String, more: String = "") =
+        json("/api/app/thread", FakeThreadServer.thread(listOf(liveRow("""[{"kind":"steps","steps":[$steps]}$more]""")), cursor = cursor, extra = run()))
+
+    private fun FakeThreadServer.holdsNothingYet() = json("/api/app/thread", FakeThreadServer.thread(emptyList(), cursor = 0, extra = run()))
+
+    @Test
+    fun openingAChatMidReplyShowsHowEachStepEnded() = runTest {
+        val server = FakeThreadServer(this)
+        server.holds(
+            cursor = 9,
+            """{"label":"Web search","count":1,"outcomes":{"succeeded":1}},{"label":"Web fetch","count":3,"outcomes":{"succeeded":2,"failed":1}},{"label":"Shell","count":2,"outcomes":{"failed":1}}""",
+        )
+        val store = store(server)
+        store.load()
+        assertEquals(
+            listOf(ToolStep("Web search", 1, succeeded = 1), ToolStep("Web fetch", 3, succeeded = 2, failed = 1), ToolStep("Shell", 2, failed = 1, running = 1)),
+            store.liveSteps,
+        )
+    }
+
+    @Test
+    fun theNewestStepIsNotRunningWhenTheLoadSaysItEnded() = runTest {
+        val server = FakeThreadServer(this)
+        server.holds(cursor = 9, """{"label":"Web search","count":1,"outcomes":{"succeeded":1}}""")
+        val store = store(server)
+        store.load()
+        assertEquals(listOf(ToolStep("Web search", 1, succeeded = 1)), store.liveSteps)
+    }
+
+    @Test
+    fun aResultTheLoadCountedIsNotCountedAgainWhenTheStreamCatchesUp() = runTest {
+        val server = FakeThreadServer(this)
+        server.holds(cursor = 9, """{"label":"Web fetch","count":3,"outcomes":{"succeeded":1}}""")
+        val store = store(server)
+        store.load()
+        store.apply(completed(8, call = 2, "web_fetch"))
+        assertEquals(listOf(ToolStep("Web fetch", 3, succeeded = 1, running = 1)), store.liveSteps)
+
+        store.apply(completed(10, call = 3, "web_fetch", "error"))
+        store.apply(completed(11, call = 4, "web_fetch"))
+        assertEquals(listOf(ToolStep("Web fetch", 3, succeeded = 2, failed = 1)), store.liveSteps)
+    }
+
+    @Test
+    fun aChatOpenedAgainShowsTheResultsThatCameWhileItWasAway() = runTest {
+        val server = FakeThreadServer(this)
+        server.holdsNothingYet()
+        val store = store(server)
+        store.start()
+        runCurrent()
+        server.send(FakeThreadServer.event(1, "agent.tool.called", """{"name":"web_search","executionId":"x1"}"""))
+        server.send(FakeThreadServer.event(2, "agent.tool.called", """{"name":"web_fetch","executionId":"x2"}"""))
+        runCurrent()
+        assertEquals(listOf(ToolStep("Web search", 1, running = 1), ToolStep("Web fetch", 1, running = 1)), store.liveSteps)
+        store.stop()
+
+        server.holds(cursor = 7, """{"label":"Web search","count":1,"outcomes":{"succeeded":1}},{"label":"Web fetch","count":2,"outcomes":{"failed":1}},{"label":"Shell","count":1}""")
+        store.start()
+        runCurrent()
+        assertEquals(
+            listOf(ToolStep("Web search", 1, succeeded = 1), ToolStep("Web fetch", 2, failed = 1), ToolStep("Shell", 1, running = 1)),
+            store.liveSteps,
+        )
+        store.stop()
+    }
+
+    @Test
+    fun aReconnectCountsEachMissedResultOnceWhicheverComesFirst() = runTest {
+        val row = """{"label":"Web search","count":1,"outcomes":{"succeeded":1}},{"label":"Web fetch","count":2,"outcomes":{"failed":1}}"""
+        val missed = listOf(completed(4, call = 1, "web_search"), completed(5, call = 3, "web_fetch", "error"))
+        val expected = listOf(ToolStep("Web search", 1, succeeded = 1), ToolStep("Web fetch", 2, failed = 1, running = 1))
+        // The load answers after this many of the missed events.
+        for (first in 0..missed.size) {
+            val server = FakeThreadServer(this)
+            server.holdsNothingYet()
+            val store = store(server)
+            store.load()
+            listOf(called(1, "web_search"), called(2, "web_fetch"), called(3, "web_fetch")).forEach { store.apply(it) }
+            missed.take(first).forEach { store.apply(it) }
+            server.holds(cursor = 5, row)
+            store.load()
+            assertEquals(expected, store.liveSteps, "loaded after $first")
+            missed.drop(first).forEach { store.apply(it) }
+            assertEquals(expected, store.liveSteps, "caught up after $first")
+            store.apply(completed(6, call = 2, "web_fetch"))
+            assertEquals(ToolStep("Web fetch", 2, succeeded = 1, failed = 1), store.liveSteps.last(), "went on after $first")
+        }
+    }
+
+    @Test
+    fun aCallThatGoesOnAfterALoadIsStillOneCall() = runTest {
+        val server = FakeThreadServer(this)
+        server.holdsNothingYet()
+        val store = store(server)
+        store.load()
+        store.apply(called(1, "web_fetch"))
+        store.apply(called(2, "web_fetch"))
+        // One of the two ended, and the load does not say which.
+        server.holds(cursor = 5, """{"label":"Web fetch","count":2,"outcomes":{"succeeded":1}}""")
+        store.load()
+        store.apply(FakeThreadServer.decode(FakeThreadServer.event(6, "agent.tool.called", """{"name":"web_fetch","executionId":"x1"}""")))
+        assertEquals(listOf(ToolStep("Web fetch", 2, succeeded = 1, running = 1)), store.liveSteps)
+        store.apply(completed(7, call = 1, "web_fetch", "error"))
+        assertEquals(listOf(ToolStep("Web fetch", 2, succeeded = 1, failed = 1)), store.liveSteps)
+    }
+
+    @Test
+    fun aResultPutOnTheWrongStepMovesWithTheNextLoad() = runTest {
+        val server = FakeThreadServer(this)
+        server.holds(cursor = 5, """{"label":"Web fetch","count":1},{"label":"Web search","count":1,"outcomes":{"succeeded":1}},{"label":"Web fetch","count":1}""")
+        val store = store(server)
+        store.load()
+        // It is the first fetch that failed, which only the server can tell from the second.
+        store.apply(completed(6, call = 1, "web_fetch", "error"))
+        assertEquals(1, store.liveSteps.sumOf { it.failed })
+
+        server.holds(cursor = 6, """{"label":"Web fetch","count":1,"outcomes":{"failed":1}},{"label":"Web search","count":1,"outcomes":{"succeeded":1}},{"label":"Web fetch","count":1}""")
+        store.load()
+        assertEquals(
+            listOf(ToolStep("Web fetch", 1, failed = 1), ToolStep("Web search", 1, succeeded = 1), ToolStep("Web fetch", 1, running = 1)),
+            store.liveSteps,
+        )
+    }
+
+    @Test
+    fun anAnswerOlderThanTheStreamTakesNoResultBack() = runTest {
+        val server = FakeThreadServer(this)
+        server.holds(cursor = 5, """{"label":"Web search","count":1,"outcomes":{"succeeded":1}},{"label":"Web fetch","count":1}""")
+        val store = store(server)
+        store.load()
+        store.apply(completed(6, call = 4, "web_fetch", "error"))
+        store.load()
+        assertEquals(listOf(ToolStep("Web search", 1, succeeded = 1), ToolStep("Web fetch", 1, failed = 1)), store.liveSteps)
+    }
+
+    @Test
+    fun aToolCalledInTheMiddleOfASentenceTakesTheResultTheLoadCouldNotSay() = runTest {
+        val server = FakeThreadServer(this)
+        server.holdsNothingYet()
+        val store = store(server)
+        store.load()
+        store.apply(called(1, "web_search"))
+        store.apply(completed(2, call = 1, "web_search"))
+        store.apply(progress(3, """{"delta":"Looking at"}"""))
+        store.apply(called(4, "web_fetch"))
+        val sentence = """,{"kind":"progress","text":"Looking at","pendingToolNames":["web_fetch"]}"""
+        server.holds(cursor = 5, """{"label":"Web search","count":1,"outcomes":{"succeeded":1}}""", sentence)
+        store.load()
+        store.apply(completed(5, call = 4, "web_fetch", "error"))
+        assertEquals(listOf(ToolStep("Web search", 1, succeeded = 1), ToolStep("Web fetch", 1, failed = 1)), store.liveSteps)
+    }
+
+    @Test
+    fun aResultFromBeforeALoadIsKeptForItsCallAfterIt() = runTest {
+        val server = FakeThreadServer(this)
+        server.holds(cursor = 5, """{"label":"Web search","count":1,"outcomes":{"succeeded":1}},{"label":"Web fetch","count":1}""")
+        val store = store(server)
+        store.load()
+        store.apply(completed(5, call = 6, "web_fetch", "error"))
+        assertEquals(ToolStep("Web fetch", 1, running = 1), store.liveSteps.last())
+        store.apply(called(6, "web_fetch"))
+        assertEquals(ToolStep("Web fetch", 2, failed = 1), store.liveSteps.last())
     }
 }
