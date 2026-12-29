@@ -16,6 +16,7 @@ import com.nadi2.client.ui.AppCommands
 import com.nadi2.client.ui.AppShell
 import com.nadi2.client.ui.pointask.LIVE_ASSIST
 import com.nadi2.client.ui.pointask.MacLiveAssist
+import com.nadi2.client.ui.pointask.MacLiveBar
 import com.nadi2.client.ui.pointask.MacPointAsk
 import com.nadi2.client.ui.pointask.MacPointing
 import com.nadi2.client.ui.pointask.PointAsk
@@ -82,7 +83,7 @@ internal fun macPointAsk(preferences: LocalPreferences, settings: AppSettingsSto
     return pointAsk
 }
 
-/** Live Assist, whose permission is in [computer]; null while it is hidden. */
+/** Live Assist, whose permission is in [computer], with the bar of its session; null while it is hidden. */
 internal fun macLiveAssist(computer: MacBotComputer, settings: AppSettingsStore, shell: AppShell, window: MainWindow, shown: Boolean = LIVE_ASSIST): MacLiveAssist? {
     if (!shown) return null
     val liveAssist = MacLiveAssist.create(
@@ -90,9 +91,10 @@ internal fun macLiveAssist(computer: MacBotComputer, settings: AppSettingsStore,
         // The server does not say it yet, and without it nothing opens.
         provider = { null },
         faceOf = { shell.faceOf(it) }, openApp = window::show,
-        // Until there is a line to speak over, nothing comes of it.
-        onAllowed = { computer.live.end() },
+        // The permission stays for the session. The line that starts one comes next, and without it the permission ends after a minute.
+        onAllowed = {},
     )
+    MacLiveBar.create(computer.liveSession, shell.pointBots, settings, faceOf = { shell.faceOf(it) })
     onSleep(liveAssist::close)
     return liveAssist
 }
