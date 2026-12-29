@@ -219,6 +219,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- On a Mac, Settings, Computers helps when a permission you allowed is still not seen: after Open, once you are back in Nadi Bot, a line under Accessibility says to turn on both when Nadi Bot is in the list twice, or to quit it and open it again. macOS 27 calls this permission Device Control and Data Access.
 - Every open question from a bot has an X that closes it without an answer, in its chat and in "Needs you". The bot goes on, and "Needs you" says Dismissed. Only some questions had it before.
 - The account menu, Settings on a phone and the Usage page say how much of a linked subscription is left, not how much is used. Their bars get shorter as it is used, in the colours of the rings.
 - A small picture shows at its own size, in the chat and in the viewer, instead of being enlarged. In the viewer 100% is the size of the picture itself.

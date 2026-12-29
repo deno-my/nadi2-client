@@ -376,10 +376,10 @@ class MacBotComputer internal constructor(
         }
     }
 
-    override suspend fun watchPermissions() {
+    override suspend fun watchPermissions(screen: Boolean) {
         var look = 0
         while (true) {
-            val allowed = withContext(Dispatchers.IO) { allowed(askHelper = look++ % LOOKS_PER_HELPER == 0) }
+            val allowed = withContext(Dispatchers.IO) { allowed(askHelper = screen && look++ % LOOKS_PER_HELPER == 0) }
             mutableState.update { it.copy(allowed = allowed) }
             delay(LOOK_MILLIS.milliseconds)
         }
@@ -387,12 +387,12 @@ class MacBotComputer internal constructor(
 
     /**
      * macOS tells an app that runs that it may record the screen only once it was opened again. A program that
-     * starts now is told at once, so a new helper is asked, while this is on.
+     * starts now is told at once, so a new helper is asked. Point and Ask needs it too, so also while this is off.
      */
     private suspend fun allowed(askHelper: Boolean): Set<ComputerPermission> {
         val accessibility = permissions.accessibility()
         var screen = permissions.screenRecording() || state.value.allowed.orEmpty().contains(ComputerPermission.SCREEN_RECORDING)
-        if (!screen && askHelper && state.value.on == true) {
+        if (!screen && askHelper) {
             screen = try {
                 val helper = startHelper()
                 try {

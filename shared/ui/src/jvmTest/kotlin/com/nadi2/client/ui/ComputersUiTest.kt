@@ -126,7 +126,7 @@ class ComputersUiTest {
             state.update { it.copy(messages = on) }
         }
 
-        override suspend fun watchPermissions() {
+        override suspend fun watchPermissions(screen: Boolean) {
             watching++
             try {
                 awaitCancellation()
@@ -152,6 +152,7 @@ class ComputersUiTest {
     fun setMain() = Dispatchers.setMain(Dispatchers.Unconfined)
 
     private val language = Locale.getDefault()
+    private val focus = FakeFocus()
 
     @AfterTest
     fun resetMain() {
@@ -177,7 +178,7 @@ class ComputersUiTest {
         setContent {
             ProvideAppLanguage(language) {
                 Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
-                    Column { area.pages().last().content() }
+                    focus.Window { Column { area.pages().last().content() } }
                     area.Questions()
                 }
             }
@@ -278,6 +279,26 @@ class ComputersUiTest {
             waitForIdle()
             assertEquals(0, computer.watching, "it watches while it is off")
         }
+    }
+
+    private val hint = "Is Nadi Bot in the list twice? Turn both on. If it is on already, quit Nadi Bot and open it again."
+
+    @Test
+    fun aPermissionStillNotSeenAfterOpenHasAHint() = page(FakeComputer(on = true)) {
+        focus.leave(this)
+        focus.comeBack(this)
+        missing(hint)
+        // The other permission has a line of its own about opening the app again.
+        onAllNodesWithText("Open")[0].performClick()
+        focus.leave(this)
+        focus.comeBack(this)
+        missing(hint)
+        onAllNodesWithText("Open")[1].performClick()
+        missing(hint)
+        focus.leave(this)
+        missing(hint)
+        focus.comeBack(this)
+        onNodeWithText(hint).assertExists()
     }
 
     private val appsLine = "Bots can use Calendar, Reminders, Notes, Contacts, Mail and your location. You are asked each time."

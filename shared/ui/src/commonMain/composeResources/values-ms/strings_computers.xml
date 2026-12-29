@@ -27,6 +27,14 @@
     <string name="computers_allowed">Dibenarkan</string>
     <string name="computers_needs_permissions">Bot boleh menggunakan terminal dan fail sekarang. Untuk menggunakan skrin, bot memerlukan kedua-dua kebenaran.</string>
     <string name="computers_ready">Sedia. Bot boleh menggunakan terminal, fail dan skrin pada komputer ini.</string>
+    <string name="computers_screen_uses">Bot menggunakannya untuk melihat skrin. Tunjuk dan Tanya menggunakannya untuk menghantar gambar kawasan.</string>
+    <string name="computers_screen_uses_reopen">Bot menggunakannya untuk melihat skrin. Tunjuk dan Tanya menggunakannya untuk menghantar gambar kawasan. Anda mungkin perlu membuka semula Nadi Bot selepas membenarkannya.</string>
+    <string name="computers_control_uses">Bot menggunakannya untuk mengawal tetikus dan papan kekunci. Tunjuk dan Tanya menggunakannya untuk mencari teks di bawah penuding.</string>
+    <string name="computers_point_ready">Sedia untuk Tunjuk dan Tanya.</string>
+    <string name="computers_point_ready_off">Sedia untuk Tunjuk dan Tanya. Bot tidak boleh menggunakan komputer ini semasa suis di atas dimatikan.</string>
+    <string name="computers_point_needs">Tunjuk dan Tanya memerlukan %1$s.</string>
+    <string name="computers_point_needs_off">Tunjuk dan Tanya memerlukan %1$s. Bot tidak boleh menggunakan komputer ini semasa suis di atas dimatikan.</string>
+    <string name="computers_permission_hint">Nadi Bot ada dua kali dalam senarai? Hidupkan kedua-duanya. Jika sudah dihidupkan, keluar daripada Nadi Bot dan buka semula.</string>
     <string name="computers_offline">Tidak dapat menyambungkan komputer ini sekarang. Mencuba lagi…</string>
     <string name="computers_verify_email">Sahkan e-mel anda untuk menyambungkan lebih banyak komputer.</string>
     <string name="computers_too_many">Alih keluar satu komputer sebelum menambah yang lain.</string>
