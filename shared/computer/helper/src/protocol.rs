@@ -438,12 +438,23 @@ pub fn answer(id: Option<u64>, result: &Result<Value, Refusal>) -> String {
 
 /// Said without being asked, so it has no id.
 pub fn noticed(person: Person) -> String {
-    json!({"v": VERSION, "event": "person", "what": person}).to_string()
+    match person {
+        Person::Press(by) => json!({"v": VERSION, "event": "person", "what": "press", "by": by}),
+        _ => json!({"v": VERSION, "event": "person", "what": person}),
+    }
+    .to_string()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_press_says_who_made_it() {
+        let told: Value = serde_json::from_str(&noticed(Person::Press(77))).unwrap();
+        let press = json!({"v": 1, "event": "person", "what": "press", "by": 77});
+        assert_eq!(told, press);
+    }
 
     fn code(line: &str) -> (Option<u64>, Code) {
         let (id, refusal) = parse(line.as_bytes()).unwrap_err();

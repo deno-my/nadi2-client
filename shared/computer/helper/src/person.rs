@@ -20,6 +20,8 @@ pub enum Person {
     Click,
     Scroll,
     Key,
+    /// Told besides a click or a key: which process made it, 0 for the mouse or keyboard itself.
+    Press(i64),
 }
 
 /// Takes what the person does to the app, from a thread of the desktop's own.
@@ -97,5 +99,15 @@ mod tests {
         assert_eq!(noticed.saw(Person::Click, now), Some(Person::Click));
         assert_eq!(noticed.saw(Person::Key, now), Some(Person::Key));
         assert_eq!(noticed.saw(Person::Key, now), None);
+    }
+
+    #[test]
+    fn a_press_of_a_program_does_not_hide_one_of_the_person() {
+        let mut noticed = Noticed::default();
+        let now = Instant::now();
+        for by in [Person::Press(77), Person::Press(0)] {
+            assert_eq!(noticed.saw(by, now), Some(by));
+            assert_eq!(noticed.saw(by, now), None);
+        }
     }
 }

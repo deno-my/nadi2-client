@@ -403,6 +403,18 @@ fn login_session() -> Option<Info> {
     }
 }
 
+/// Whether it is a press of a button or a key, and neither movement nor scrolling.
+fn is_press(kind: CGEventType) -> bool {
+    matches!(
+        kind,
+        CGEventType::LeftMouseDown
+            | CGEventType::RightMouseDown
+            | CGEventType::OtherMouseDown
+            | CGEventType::KeyDown
+            | CGEventType::FlagsChanged
+    )
+}
+
 /// Tells of each thing the person does until `end`, on a thread of its own. It only listens: it changes no
 /// event, and never asks which key it was.
 fn listen(tell: &Tell, end: &AtomicBool, started: impl FnOnce(bool)) {
@@ -412,10 +424,11 @@ fn listen(tell: &Tell, end: &AtomicBool, started: impl FnOnce(bool)) {
         let field = |field| event.get_integer_value_field(field);
         let now = Instant::now();
         let mut noticed = noticed.borrow_mut();
+        let by = field(EventField::EVENT_SOURCE_UNIX_PROCESS_ID);
         let person = match kind {
             // The system says when it stopped listening. It is turned on again below.
             CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput => None,
-            _ if field(EventField::EVENT_SOURCE_UNIX_PROCESS_ID) == own => None,
+            _ if by == own => None,
             CGEventType::KeyDown | CGEventType::FlagsChanged => noticed.saw(Person::Key, now),
             CGEventType::ScrollWheel => noticed.saw(Person::Scroll, now),
             CGEventType::LeftMouseDown
@@ -429,6 +442,12 @@ fn listen(tell: &Tell, end: &AtomicBool, started: impl FnOnce(bool)) {
         };
         if let Some(person) = person {
             tell(person);
+        }
+        if by != own
+            && is_press(kind)
+            && let Some(press) = noticed.saw(Person::Press(by), now)
+        {
+            tell(press);
         }
     };
     let tap = CGEventTap::new(
@@ -1146,6 +1165,17 @@ mod tests {
     use super::*;
 
     // Nothing here may read, capture or control the real desktop.
+
+    #[test]
+    fn moving_and_scrolling_are_no_press() {
+        use core_graphics::event::CGEventType as Kind;
+        for kind in [Kind::LeftMouseDown, Kind::OtherMouseDown, Kind::KeyDown] {
+            assert!(super::is_press(kind));
+        }
+        for kind in [Kind::MouseMoved, Kind::LeftMouseDragged, Kind::ScrollWheel] {
+            assert!(!super::is_press(kind));
+        }
+    }
 
     #[test]
     fn a_process_is_told_apart_by_its_start() {

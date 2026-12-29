@@ -18,6 +18,7 @@ While a live window is open, a line without an `id` says that the person did som
 
 ```
 {"v":1,"event":"person","what":"key"}
+{"v":1,"event":"person","what":"press","by":0}
 ```
 
 A request with a field that is not known is refused. Bounds are `[x, y, width, height]` in screen points. Those of the target, and of the listed windows that belong to it, are without a clear margin (see the window rule).
@@ -119,7 +120,7 @@ When a window cannot be matched to one Accessibility window for certain, the act
 
 **Our own windows over it.** The app draws a pointer over the window, in windows that let clicks through. It names them with `layers`, and a click or scroll then goes past them. Only windows of the app that started the helper count, only for this session. Its other windows are `covered` like anybody else's, so a click never reaches the bar or a question. When the system says who would get the click, it has to be the window's app; it may also name our layer, as long as nothing of the system lies there too.
 
-**The person.** From `open` to `close` the helper listens to the mouse and keyboard and tells of `move`, `click`, `scroll` and `key`, each at most every 200 ms. A move counts from 18 points. It only listens, never looks at which key it was, and leaves out its own input. Nothing stops by itself; that is up to the app. When the system does not let it listen, there is no live window (`no_permission`). It never asks for the permission.
+**The person.** From `open` to `close` the helper listens to the mouse and keyboard and tells of `move`, `click`, `scroll` and `key`, each at most every 200 ms. A move counts from 18 points. Besides a `click` or `key` it tells of a `press`, with the process that macOS notes as its maker in `by`: 0 for the mouse or keyboard itself. Whether that is the person is up to the app. It only listens, never looks at which key it was, and leaves out its own input. Nothing stops by itself; that is up to the app. When the system does not let it listen, there is no live window (`no_permission`). It never asks for the permission.
 
 **Where it happened.** `press`, `fill`, `pick`, `click`, `scroll`, `type` and `hotkey` answer with `at`, the point that was used or the middle of the thing, and `bounds`, the control, the field with the keyboard, or the window that was scrolled. Either can be null. Refusals have neither.
 
@@ -177,7 +178,7 @@ The picture is made from the list of the windows that were checked, over the wal
 - If the helper is killed by force in the middle of a shortcut, a key can stay down.
 - Shortcuts that leave the window, such as Command-Tab, are refused from a list. Shortcuts set up by the person are not known.
 - While a password field has the keyboard, macOS hides the keys from everyone, so the person's typing there is not noticed. The mouse is.
-- Input that another program sends counts as the person's.
+- Input that another program sends counts as the person's, except that `press` says who made it.
 
 ## Work on it
 
