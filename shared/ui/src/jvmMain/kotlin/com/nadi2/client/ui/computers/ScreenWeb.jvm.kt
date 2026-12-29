@@ -27,7 +27,7 @@ actual val screenWebMagnifies: Boolean = false
 actual fun ScreenWeb(frame: ScreenFrame, modifier: Modifier) {
     val latest by rememberUpdatedState(frame)
     val web = remember(frame.load) {
-        MacWebView(screen = MacWebView.Screen(frame.address::holds, screenBootScript(ownKeys = false), onMessage = { latest.heard(it) }, onFailed = { latest.onSay(ScreenPageState.FAILED) }))
+        MacWebView(screen = MacWebView.Screen(frame.address::holds, screenBootScript(ownKeys = false), controlled = { latest.control }, onMessage = { latest.heard(it) }, onFailed = { latest.onSay(ScreenPageState.FAILED) }))
     }
     val density = LocalDensity.current.density / LocalWindowZoom.current
     val covered = LayersOverNativeViews.count > 0
