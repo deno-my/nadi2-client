@@ -776,23 +776,152 @@ fn another_target_is_never_brought_to_the_front() {
     assert_eq!(rig.sent(), Vec::<String>::new());
 }
 
+fn to_decoy(target: u64) -> Value {
+    json!({"target": target, "window": DECOY, "pid": OTHER_APP, "started_ms": STARTED})
+}
+
+fn switching() -> Rig {
+    let mut rig = Rig::new();
+    let mut open = live(TARGET, APP);
+    open["switching"] = json!(true);
+    rig.call("open", open).unwrap();
+    rig
+}
+
 #[test]
-fn switching_is_refused_for_now() {
-    let other = json!({"target": 1, "window": DECOY, "pid": OTHER_APP, "started_ms": STARTED});
+fn without_the_persons_yes_it_never_goes_to_another_window() {
     let mut rig = Rig::live();
-    assert_eq!(rig.refused("switch", other.clone()), Code::NotAllowed);
+    assert_eq!(rig.refused("switch", to_decoy(1)), Code::NotAllowed);
+    assert_eq!(rig.refused("others", json!({})), Code::NotAllowed);
     rig.call("type", typed("here")).unwrap();
     assert_eq!(rig.sent(), ["type here"]);
+    // One session's yes is not another's, and an ordinary target has none.
+    let mut rig = switching();
+    rig.call("close", json!({})).unwrap();
+    rig.call("open", live(TARGET, APP)).unwrap();
+    assert_eq!(rig.refused("switch", to_decoy(2)), Code::NotAllowed);
+    let mut open = live(TARGET, APP);
+    open["live"] = json!(false);
+    open["switching"] = json!(true);
+    let mut rig = Rig::new();
+    rig.call("open", open).unwrap();
+    assert_eq!(rig.refused("switch", to_decoy(1)), Code::NotAllowed);
+    assert_eq!(rig.refused("others", json!({})), Code::NotAllowed);
+}
 
-    // What it will do: the same checks as for the first window, and a refusal leaves that one open.
-    rig.session.switches = true;
+#[test]
+fn with_it_another_window_passes_the_same_checks_first() {
+    let mut rig = switching();
     let names = std::mem::take(&mut rig.demo.state().names[1].1);
-    assert_eq!(rig.refused("switch", other.clone()), Code::Private);
+    assert_eq!(rig.refused("switch", to_decoy(1)), Code::Private);
     rig.call("type", typed("here")).unwrap();
     rig.demo.state().names[1].1 = names;
-    rig.call("switch", other).unwrap();
+    let mut restarted = to_decoy(1);
+    restarted["started_ms"] = json!(STARTED + 1);
+    assert_eq!(rig.refused("switch", restarted), Code::WindowChanged);
+    rig.call("switch", to_decoy(1)).unwrap();
     assert_eq!(rig.refused("type", typed("x")), Code::WrongTarget);
     assert_eq!(rig.demo.state().focus.window, Some(DECOY));
+}
+
+#[test]
+fn it_goes_on_elsewhere_after_its_window_closed() {
+    let mut rig = switching();
+    rig.change(|state| state.windows.retain(|w| w.id != TARGET));
+    assert_eq!(rig.refused("type", typed("x")), Code::WindowGone);
+    assert_eq!(others(&mut rig), [DECOY]);
+    rig.call("switch", to_decoy(1)).unwrap();
+}
+
+fn others(rig: &mut Rig) -> Vec<u32> {
+    let listed = rig.call("others", json!({})).unwrap();
+    let windows = listed["windows"].as_array().unwrap().iter();
+    windows
+        .map(|w| w["window"].as_u64().unwrap() as u32)
+        .collect()
+}
+
+#[test]
+fn our_own_and_private_windows_are_not_among_the_others() {
+    let mut rig = switching();
+    rig.change(|state| {
+        state.windows.push(window(5, OWN_APP, [0, 0, 400, 300]));
+        state.started.push((OWN_APP, STARTED));
+        state.names.push((OWN_APP, vec!["com.example.own".into()]));
+        let mut menu = window(6, OTHER_APP, [0, 0, 400, 300]);
+        menu.height = Height::Above;
+        state.windows.push(menu);
+    });
+    assert_eq!(others(&mut rig), [TARGET, DECOY]);
+    rig.change(|state| state.names[1].1 = vec!["com.1password.1password".into()]);
+    assert_eq!(others(&mut rig), [TARGET]);
+}
+
+#[test]
+fn a_command_that_is_half_typed_is_still_known_after_the_bot_was_elsewhere() {
+    let mut rig = switching();
+    rig.demo.state().names[0].1 = vec!["com.apple.Terminal".into()];
+    rig.call("type", typed("rm -rf ")).unwrap();
+    rig.call("switch", to_decoy(1)).unwrap();
+    let back = json!({"target": 2, "window": TARGET, "pid": APP, "started_ms": STARTED});
+    rig.call("switch", back).unwrap();
+    let rest = json!({"target": 3, "text": "/"});
+    assert_eq!(rig.refused("type", rest), Code::Blocked);
+}
+
+// Our own windows over it
+
+#[test]
+fn only_our_own_windows_that_let_clicks_through_are_looked_through() {
+    let mut rig = Rig::live();
+    let layers = |ids: &[u32]| json!({ "layers": ids });
+    rig.change(|state| {
+        let everywhere = [0, 0, 2000, 1000];
+        state.windows.insert(0, window(5, OWN_APP, everywhere));
+    });
+    assert_eq!(rig.refused("scroll", scroll()), Code::Covered);
+    rig.call("layers", layers(&[5])).unwrap();
+    rig.call("scroll", scroll()).unwrap();
+    // The system may name the layer, and then nothing else of its own may be in between.
+    rig.change(|state| state.owner = Some(OWN_APP));
+    rig.call("scroll", scroll()).unwrap();
+    rig.change(|state| {
+        let mut dock = window(1, 50, [0, 0, 2000, 1000]);
+        dock.system_overlay = true;
+        state.windows.insert(0, dock);
+    });
+    assert_eq!(rig.refused("scroll", scroll()), Code::Covered);
+    rig.change(|state| drop(state.windows.remove(0)));
+    let sent = rig.sent();
+
+    // The bar, and a window of another app, whatever its number.
+    rig.change(|state| {
+        let bar = window(6, OWN_APP, [100, 100, 300, 60]);
+        state.windows.insert(1, bar);
+    });
+    assert_eq!(rig.refused("scroll", scroll()), Code::Covered);
+    rig.change(|state| state.windows[1].pid = OTHER_APP);
+    rig.call("layers", layers(&[5, 6])).unwrap();
+    assert_eq!(rig.refused("scroll", scroll()), Code::Covered);
+    assert_eq!(rig.sent(), sent);
+}
+
+#[test]
+fn the_layers_are_those_of_one_live_session() {
+    let mut rig = Rig::new();
+    let layers = json!({"layers": [5]});
+    assert_eq!(rig.refused("layers", layers.clone()), Code::NotAllowed);
+    rig.call("open", live(TARGET, APP)).unwrap();
+    rig.call("layers", layers).unwrap();
+    rig.call("close", json!({})).unwrap();
+    rig.call("open", live(TARGET, APP)).unwrap();
+    rig.change(|state| {
+        let layer = window(5, OWN_APP, [0, 0, 2000, 1000]);
+        state.windows.insert(0, layer);
+    });
+    let mut again = scroll();
+    again["target"] = json!(2);
+    assert_eq!(rig.refused("scroll", again), Code::Covered);
 }
 
 // The person

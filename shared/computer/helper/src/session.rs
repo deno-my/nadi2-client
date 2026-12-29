@@ -23,8 +23,8 @@ use crate::desktop::{Answer, Bounds, Desktop, Height, Window, failed};
 use crate::person::{DRIFT, Tell};
 use crate::point::{self, Described, Found};
 use crate::protocol::{
-    Area, Call, Chosen, Click, Code, Controls, Explain, Fill, Forward, Hotkey, Open, Pick, Point,
-    Press, Refusal, Screenshot, Scroll, Seen, Switch, Type, VERSION,
+    Area, Call, Chosen, Click, Code, Controls, Explain, Fill, Forward, Hotkey, Layers, Open, Pick,
+    Point, Press, Refusal, Screenshot, Scroll, Seen, Switch, Type, VERSION,
 };
 use crate::shell::{self, Typed};
 
@@ -113,8 +113,12 @@ pub struct Session<D> {
     /// The app that was in front, with the time it started.
     front: Option<(i32, u64)>,
     tell: Tell,
-    /// Whether a live session may go on in another window. Nothing in the program sets it yet.
+    /// Whether the live session may go on in another window, as it was opened.
     switches: bool,
+    /// The app's own windows that let clicks through, for a live session.
+    layers: Vec<u32>,
+    /// What was typed into the terminals this live session was in before, by their window and process.
+    typed: Vec<((u32, i32), Typed)>,
 }
 
 impl<D: Desktop> Session<D> {
@@ -128,6 +132,8 @@ impl<D: Desktop> Session<D> {
             front: None,
             tell: Arc::new(|_| {}),
             switches: false,
+            layers: Vec::new(),
+            typed: Vec::new(),
         }
     }
 
@@ -190,7 +196,9 @@ impl<D: Desktop> Session<D> {
             Call::FrontWindow => self.front_window(),
             Call::WindowAgain(ask) => self.window_again(ask),
             Call::Forward(ask) => self.forward(ask, stop),
+            Call::Others => self.others(),
             Call::Switch(ask) => self.switch(ask, stop),
+            Call::Layers(ask) => self.look_through(ask),
             Call::Front => self.front(),
             Call::Restore => self.restore(),
             Call::Cancel => {
@@ -201,6 +209,7 @@ impl<D: Desktop> Session<D> {
                 self.release();
                 self.desktop.unwatch();
                 self.target = None;
+                self.forget();
                 Ok(json!({}))
             }
         }
@@ -267,6 +276,7 @@ impl<D: Desktop> Session<D> {
     }
 
     fn open(&mut self, ask: &Open) -> Answer<Value> {
+        self.forget();
         let opened = self.enter(ask)?;
         if ask.live
             && let Err(refusal) = self.desktop.watch(Arc::clone(&self.tell))
@@ -274,7 +284,36 @@ impl<D: Desktop> Session<D> {
             self.target = None;
             return Err(refusal);
         }
+        self.switches = ask.live && ask.switching;
         Ok(opened)
+    }
+
+    /// What only a live session has.
+    fn forget(&mut self) {
+        self.switches = false;
+        self.layers.clear();
+        self.typed.clear();
+    }
+
+    fn look_through(&mut self, ask: &Layers) -> Answer<Value> {
+        if !self.is_live() {
+            let message = "Only a live session looks through them";
+            return Err(Refusal::new(Code::NotAllowed, message));
+        }
+        self.layers.clone_from(&ask.layers);
+        Ok(json!({}))
+    }
+
+    /// Whether clicks go through this window, as the app says of its own.
+    fn is_layer(&self, window: &Window) -> bool {
+        window.pid == self.desktop.own_app() && self.layers.contains(&window.id)
+    }
+
+    /// The window in front at a place, without the system's layers and ours that let clicks through.
+    fn top_at<'a>(&self, x: i32, y: i32, windows: &'a [Window]) -> Option<&'a Window> {
+        let passes = |w: &Window| w.invisible || w.system_overlay || self.is_layer(w);
+        let mut there = windows.iter().filter(|w| w.bounds.contains(x, y));
+        there.find(|w| !passes(w))
     }
 
     fn enter(&mut self, ask: &Open) -> Answer<Value> {
@@ -691,12 +730,37 @@ impl<D: Desktop> Session<D> {
         }
     }
 
+    /// The windows a live session may go to, front to back, without those that are never used.
+    fn others(&self) -> Answer<Value> {
+        if !self.is_live() || !self.switches {
+            return Err(stays());
+        }
+        self.need_unlocked()?;
+        let own = self.desktop.own_app();
+        let windows = self.desktop.windows()?;
+        let list: Vec<Value> = windows
+            .iter()
+            .filter(|w| w.pid != own && !w.invisible && w.height == Height::Ordinary)
+            .filter(|w| self.refuse_private(w).is_ok())
+            .filter_map(|w| {
+                Some(json!({
+                    "window": w.id,
+                    "pid": w.pid,
+                    "started_ms": self.desktop.process_start(w.pid)?,
+                    "app": w.app,
+                    "title": w.title,
+                    "bounds": w.bounds.as_array(),
+                }))
+            })
+            .collect();
+        Ok(json!({ "windows": list }))
+    }
+
     /// Goes on in another window, which is opened and brought to the front as the first one was.
     fn switch(&mut self, ask: &Switch, stop: &Stop) -> Answer<Value> {
         let live = self.opened(ask.target)?.live;
         if !live || !self.switches {
-            let message = "This session stays in its window";
-            return Err(Refusal::new(Code::NotAllowed, message));
+            return Err(stays());
         }
         let before = self.target.take();
         let open = Open {
@@ -704,6 +768,7 @@ impl<D: Desktop> Session<D> {
             pid: ask.pid,
             started_ms: ask.started_ms,
             live,
+            switching: true,
         };
         let target = self.next_target;
         let there = self.enter(&open).and_then(|opened| {
@@ -712,6 +777,18 @@ impl<D: Desktop> Session<D> {
         });
         if there.is_err() {
             self.target = before;
+            return there;
+        }
+        // A command that is half typed in one terminal is still there when the bot comes back to it.
+        let of = |target: &Target| (target.id, target.pid);
+        if let Some(before) = before {
+            self.typed.retain(|(window, _)| *window != of(&before));
+            self.typed.push((of(&before), before.typed));
+        }
+        if let Some(now) = &mut self.target
+            && let Some((_, typed)) = self.typed.iter().find(|(window, _)| *window == of(now))
+        {
+            now.typed = typed.clone();
         }
         there
     }
@@ -1198,7 +1275,7 @@ impl<D: Desktop> Session<D> {
             return Err(Refusal::new(Code::WindowGone, message));
         }
         if let Place::At(x, y, _) = place {
-            if top_at(x, y, &now).map(|w| w.id) != Some(expected.id) {
+            if self.top_at(x, y, &now).map(|w| w.id) != Some(expected.id) {
                 return Err(covered_or_outside(x, y, Some(expected.id), &now));
             }
             // Its frame without the margin was worked out for the place it was in.
@@ -1243,7 +1320,7 @@ impl<D: Desktop> Session<D> {
     /// The window a click at this place goes to, if it is the target or belongs to it.
     fn window_at(&self, x: i32, y: i32, target: &Window, windows: &[Window]) -> Answer<Window> {
         let refused = || covered_or_outside(x, y, Some(target.id), windows);
-        let hit = top_at(x, y, windows).ok_or_else(refused)?;
+        let hit = self.top_at(x, y, windows).ok_or_else(refused)?;
         if hit.pid != target.pid {
             return Err(refused());
         }
@@ -1260,13 +1337,18 @@ impl<D: Desktop> Session<D> {
                 return Err(refused());
             }
         }
-        // The system's own word on it. It must agree, and must be there when a window was looked through.
-        let looked_through = windows
-            .iter()
-            .take_while(|w| w.id != hit.id)
+        // The system's own word on it. It must agree, and must be there when a window was looked through. It
+        // may name our layer, which is then the only thing that was.
+        let mut above = windows.iter().take_while(|w| w.id != hit.id);
+        let looked_through = above
+            .clone()
             .any(|w| w.system_overlay && w.bounds.contains(x, y));
+        let is_layered = above.any(|w| self.is_layer(w) && w.bounds.contains(x, y));
         match self.desktop.owner_at(x, y) {
             Some(pid) if pid == target.pid => Ok(hit.clone()),
+            Some(pid) if pid == self.desktop.own_app() && is_layered && !looked_through => {
+                Ok(hit.clone())
+            }
             None if !looked_through => Ok(hit.clone()),
             _ => Err(Refusal::new(
                 Code::Covered,
@@ -1381,6 +1463,10 @@ fn protected() -> Refusal {
     Refusal::new(Code::Protected, "It is a password field")
 }
 
+fn stays() -> Refusal {
+    Refusal::new(Code::NotAllowed, "This session stays in its window")
+}
+
 fn wrong_target() -> Refusal {
     Refusal::new(Code::WrongTarget, "That target is not open")
 }
@@ -1394,13 +1480,6 @@ fn not_ours() -> Refusal {
 
 fn not_in_front() -> Refusal {
     Refusal::new(Code::NotInFront, "The window is not in front")
-}
-
-/// The window in front at a place, without the system's layers that let clicks through.
-fn top_at(x: i32, y: i32, windows: &[Window]) -> Option<&Window> {
-    windows
-        .iter()
-        .find(|w| !w.invisible && !w.system_overlay && w.bounds.contains(x, y))
 }
 
 fn covered_or_outside(x: i32, y: i32, wanted: Option<u32>, windows: &[Window]) -> Refusal {

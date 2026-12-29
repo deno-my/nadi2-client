@@ -26,7 +26,7 @@ A request with a field that is not known is refused. Bounds are `[x, y, width, h
 | --- | --- | --- |
 | `status` | | `protocol`, `helper`, `platform`, `screen_recording`, `accessibility`. Captures nothing and asks the person for nothing. |
 | `windows` | | `windows`: `window`, `pid`, `started_ms`, `app`, `title`, `bounds`, `belongs_as` (`menu`, `attached`, `dialog` or null) |
-| `open` | `window`, `pid`, `started_ms`, `live`? | `target`, the number every later request names |
+| `open` | `window`, `pid`, `started_ms`, `live`?, `switching`? | `target`, the number every later request names |
 | `controls` | `target`, `since`? | `revision`, `full`, and `controls`, `truncated` or `added`, `changed`, `removed` |
 | `screenshot` | `target`, `window`?, `max_width`, `quality`, `since`? | `frame`, `window`, `unchanged`, `width`, `height`, `jpeg` in base64 |
 | `press` | `target`, `control` | |
@@ -42,7 +42,9 @@ A request with a field that is not known is refused. Bounds are `[x, y, width, h
 | `front_window` | | The same, with no `spot` |
 | `window_again` | `window`, `pid`, `started_ms` | `title`, `bounds`, `hidden` |
 | `forward` | `target` | Once the live window has the keyboard |
-| `switch` | `target`, `window`, `pid`, `started_ms` | `target`. Always `not_allowed` for now |
+| `others` | | `windows` as for `windows`, without `belongs_as`: those a live session may go to |
+| `switch` | `target`, `window`, `pid`, `started_ms` | `target` |
+| `layers` | `layers` | Once clicks are taken to go through these windows of the app |
 | `front` | | `remembered`: whether another app was in front, to go back to |
 | `restore` | | `restored` |
 | `cancel` | | Once nothing runs and nothing is held |
@@ -111,7 +113,11 @@ When a window cannot be matched to one Accessibility window for certain, the act
 
 **Terminals.** `src/shell.rs` has the server's list of commands that are always blocked. What the helper types is kept as one command line, in memory and only for terminals, and looked at with the new text before it is typed, and again before Return. It does not know what the person typed, what was pasted, an earlier command brought back with the arrow keys, or a terminal inside another app.
 
-**To the front.** `forward` raises the window, also a minimized or hidden one, and waits up to a second until it has the keyboard (`not_in_front`). `switch` would do all of this for another window. It is written and tested, but `Session::switches` is false and nothing sets it.
+**To the front.** `forward` raises the window, also a minimized or hidden one, and waits up to a second until it has the keyboard (`not_in_front`).
+
+**Other windows.** `others` and `switch` are `not_allowed` unless `open` had `switching`, which nothing changes until `close`. `others` leaves out the app's own windows, private ones and those above ordinary windows. `switch` opens a window by its three numbers with all the checks of the first one, and brings it to the front; when that is refused, the session stays where it was. It also works after the window closed. What was typed into a terminal is kept for when the session comes back to it.
+
+**Our own windows over it.** The app draws a pointer over the window, in windows that let clicks through. It names them with `layers`, and a click or scroll then goes past them. Only windows of the app that started the helper count, only for this session. Its other windows are `covered` like anybody else's, so a click never reaches the bar or a question. When the system says who would get the click, it has to be the window's app; it may also name our layer, as long as nothing of the system lies there too.
 
 **The person.** From `open` to `close` the helper listens to the mouse and keyboard and tells of `move`, `click`, `scroll` and `key`, each at most every 200 ms. A move counts from 18 points. It only listens, never looks at which key it was, and leaves out its own input. Nothing stops by itself; that is up to the app. When the system does not let it listen, there is no live window (`no_permission`). It never asks for the permission.
 

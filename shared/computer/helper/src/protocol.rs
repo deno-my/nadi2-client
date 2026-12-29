@@ -117,7 +117,9 @@ pub enum Call {
     FrontWindow,
     WindowAgain(Chosen),
     Forward(Forward),
+    Others,
     Switch(Switch),
+    Layers(Layers),
     Front,
     Restore,
     Cancel,
@@ -146,7 +148,9 @@ impl Call {
             Self::FrontWindow => "front_window",
             Self::WindowAgain(_) => "window_again",
             Self::Forward(_) => "forward",
+            Self::Others => "others",
             Self::Switch(_) => "switch",
+            Self::Layers(_) => "layers",
             Self::Front => "front",
             Self::Restore => "restore",
             Self::Cancel => "cancel",
@@ -181,6 +185,9 @@ pub struct Open {
     /// For Live Assist: this window and nothing else until `close`, under the stricter rules.
     #[serde(default)]
     pub live: bool,
+    /// Whether the person also lets it go on in other windows. Nothing changes it until `close`.
+    #[serde(default)]
+    pub switching: bool,
 }
 
 /// Brings the live window to the front.
@@ -190,7 +197,14 @@ pub struct Forward {
     pub target: u64,
 }
 
-/// Goes on in another window. Refused for now.
+/// The app's own windows that let clicks through to what is below them, such as the drawn pointer.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Layers {
+    pub layers: Vec<u32>,
+}
+
+/// Goes on in another window. Refused unless `open` had `switching`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Switch {
@@ -396,7 +410,9 @@ pub fn parse(line: &[u8]) -> Result<Request, (Option<u64>, Refusal)> {
         "front_window" => Ok(Call::FrontWindow),
         "window_again" => read(params).map(Call::WindowAgain),
         "forward" => read(params).map(Call::Forward),
+        "others" => Ok(Call::Others),
         "switch" => read(params).map(Call::Switch),
+        "layers" => read(params).map(Call::Layers),
         "front" => Ok(Call::Front),
         "restore" => Ok(Call::Restore),
         "cancel" => Ok(Call::Cancel),
