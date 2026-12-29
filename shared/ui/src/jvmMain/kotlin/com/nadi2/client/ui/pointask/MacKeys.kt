@@ -2,12 +2,10 @@ package com.nadi2.client.ui.pointask
 
 import com.nadi2.client.ui.files.MacSharePicker
 import com.sun.jna.Callback
-import com.sun.jna.CallbackReference
 import com.sun.jna.CallbackThreadInitializer
 import com.sun.jna.Library
 import com.sun.jna.Memory
 import com.sun.jna.Native
-import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import com.sun.jna.Structure
 import com.sun.jna.ptr.PointerByReference
@@ -33,7 +31,7 @@ internal interface KeyGuard {
 internal object CarbonKeys : MacKeys, KeyGuard {
     // Main thread only.
     private var registered: Pointer? = null
-    private var monitor: Pointer? = null
+    private val monitor = EventMonitor(EventMonitor.KEY_DOWN, ::onKeyDown)
 
     @Volatile
     private var pressed: () -> Unit = {}
@@ -69,16 +67,7 @@ internal object CarbonKeys : MacKeys, KeyGuard {
 
     /** Sees the keys pressed in this app, before its menus, while somebody wants them. */
     private fun watch() {
-        MacSharePicker.runOnMain {
-            val wanted = heard != null || kept != null
-            if (wanted && monitor == null) {
-                monitor = send(send(cls("NSEvent"), "addLocalMonitorForEventsMatchingMask:handler:", Pointer(KEY_DOWN_MASK), block), "retain")
-            } else if (!wanted) monitor?.let {
-                send(cls("NSEvent"), "removeMonitor:", it)
-                send(it, "release")
-                monitor = null
-            }
-        }
+        MacSharePicker.runOnMain { monitor.watch(heard != null || kept != null) }
     }
 
     private fun registerOnMain(chord: KeyChord): Boolean {
@@ -114,13 +103,11 @@ internal object CarbonKeys : MacKeys, KeyGuard {
         }
     }
 
-    private val onKeyDown = object : KeyDown {
-        override fun invoke(block: Pointer?, event: Pointer?): Pointer? {
-            val chord = runCatching { chord(event) }.getOrNull() ?: return event
-            val key = heard ?: return event.takeUnless { kept?.invoke(chord) == true }
-            runCatching { key(chord) }
-            return null
-        }
+    private fun onKeyDown(event: Pointer?): Pointer? {
+        val chord = runCatching { chord(event) }.getOrNull() ?: return event
+        val key = heard ?: return event.takeUnless { kept?.invoke(chord) == true }
+        runCatching { key(chord) }
+        return null
     }
 
     private fun chord(event: Pointer?): KeyChord {
@@ -141,23 +128,6 @@ internal object CarbonKeys : MacKeys, KeyGuard {
         103 to "F11", 111 to "F12", 105 to "F13", 107 to "F14", 113 to "F15", 106 to "F16", 64 to "F17", 79 to "F18", 80 to "F19", 90 to "F20",
     )
 
-    /** An Objective-C block (see `MacWebView.PictureBlock`) that lives as long as the app. */
-    private val block: Pointer by lazy {
-        Native.setCallbackThreadInitializer(onKeyDown, mainThread)
-        Memory(BLOCK_BYTES).apply {
-            setPointer(0, NativeLibrary.getInstance("System").getGlobalVariableAddress("_NSConcreteGlobalBlock"))
-            setInt(8, GLOBAL_BLOCK)
-            setInt(12, 0)
-            setPointer(16, CallbackReference.getFunctionPointer(onKeyDown))
-            setPointer(24, description)
-        }
-    }
-
-    private val description = Memory(16).apply {
-        setLong(0, 0)
-        setLong(8, BLOCK_BYTES)
-    }
-
     private val carbon by lazy { Native.load("Carbon", Carbon::class.java) }
 
     @Suppress("FunctionName")
@@ -172,10 +142,6 @@ internal object CarbonKeys : MacKeys, KeyGuard {
         fun invoke(next: Pointer?, event: Pointer?, data: Pointer?): Int
     }
 
-    internal interface KeyDown : Callback {
-        fun invoke(block: Pointer?, event: Pointer?): Pointer?
-    }
-
     /** `EventHotKeyID`. */
     @Structure.FieldOrder("signature", "id")
     internal open class HotKeyId(@JvmField var signature: Int = 0, @JvmField var id: Int = 0) : Structure() {
@@ -186,9 +152,4 @@ internal object CarbonKeys : MacKeys, KeyGuard {
     private const val KEYBOARD_CLASS = 0x6b657962
     private const val SIGNATURE = 0x6e616469
     private const val HOT_KEY_PRESSED = 5
-    private const val KEY_DOWN_MASK = 1L shl 10
-    private const val BLOCK_BYTES = 32L
-
-    /** `BLOCK_IS_GLOBAL`. */
-    private const val GLOBAL_BLOCK = 1 shl 28
 }

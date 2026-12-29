@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -149,8 +150,8 @@ fun PointLayer(state: PointingState, screen: ScreenBox, pointer: () -> DpOffset?
 }
 
 @Composable
-private fun Outline(box: ScreenBox, screen: ScreenBox, color: Color) {
-    val shape = RoundedCornerShape(6.dp)
+internal fun Outline(box: ScreenBox, screen: ScreenBox, color: Color, corner: Dp = 6.dp) {
+    val shape = RoundedCornerShape(corner)
     Box(
         Modifier.offset((box.x - screen.x).dp, (box.y - screen.y).dp).size(box.width.dp, box.height.dp)
             .background(color.copy(alpha = 0.15f), shape).border(2.dp, color, shape),
@@ -166,11 +167,21 @@ private fun labelTop(edge: Dp, height: Dp, overName: Boolean): Dp = when {
 
 @Composable
 private fun PickLabel(pick: PointPick, screen: ScreenBox, iconOf: suspend (Long) -> ImageBitmap?, overName: Boolean) {
+    val label = pick.source.shownLabel
+    val detail = when {
+        pick.source.text == null -> stringResource(if (pick.marked) Res.string.pointask_sends_area else Res.string.pointask_sends_this)
+        label == pick.source.app -> null
+        else -> kindName(pick.source.role)?.let { stringResource(Res.string.pointask_kind, it, label) } ?: label
+    }
+    AppLabel(pick.processId, pick.source.app, detail, pick.box, screen, iconOf, overName)
+}
+
+/** Says of which app the thing in [box] is, with its icon, and what it is. */
+@Composable
+internal fun AppLabel(processId: Long?, app: String, detail: String?, box: ScreenBox, screen: ScreenBox, iconOf: suspend (Long) -> ImageBitmap?, overName: Boolean) {
     val colors = Nadi2Theme.colors
-    var icon by remember(pick.processId) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(pick.processId) { icon = pick.processId?.let { iconOf(it) } }
-    val left = (pick.box.x - screen.x).dp
-    val top = labelTop((pick.box.y - screen.y).dp, pick.box.height.dp, overName)
+    val left = (box.x - screen.x).dp
+    val top = labelTop((box.y - screen.y).dp, box.height.dp, overName)
     val shape = RoundedCornerShape(10.dp)
     Row(
         Modifier.placed { DpOffset(left, top) }.menuShadow(shape).background(colors.popover, shape).border(Nadi2Layout.hairline, colors.glassStroke, shape)
@@ -178,18 +189,19 @@ private fun PickLabel(pick: PointPick, screen: ScreenBox, iconOf: suspend (Long)
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        icon?.let { Image(it, null, Modifier.size(18.dp)) }
+        AppIcon(processId, iconOf)
         // Not known yet for an area that began between things.
-        if (pick.source.app.isNotEmpty()) Text(pick.source.app, Modifier.widthIn(max = 180.dp), color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (pick.source.text == null) {
-            Text(stringResource(if (pick.marked) Res.string.pointask_sends_area else Res.string.pointask_sends_this), color = colors.mutedForeground, style = Nadi2Theme.type.control, maxLines = 1)
-            return@Row
-        }
-        val label = pick.source.shownLabel
-        if (label != pick.source.app) {
-            Text(kindName(pick.source.role)?.let { stringResource(Res.string.pointask_kind, it, label) } ?: label, color = colors.mutedForeground, style = Nadi2Theme.type.control, maxLines = 1)
-        }
+        if (app.isNotEmpty()) Text(app, Modifier.widthIn(max = 180.dp), color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        detail?.let { Text(it, color = colors.mutedForeground, style = Nadi2Theme.type.control, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
+}
+
+/** Nothing for an app that gives none. */
+@Composable
+internal fun AppIcon(processId: Long?, iconOf: suspend (Long) -> ImageBitmap?) {
+    var icon by remember(processId) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(processId) { icon = processId?.let { iconOf(it) } }
+    icon?.let { Image(it, null, Modifier.size(18.dp)) }
 }
 
 /** A word for the kind where it helps to tell what is picked: a row is more than the words one points at. */
@@ -246,7 +258,7 @@ private fun NoPicture(note: PointNote, at: DpOffset, need: PictureNeed?) {
 
 /** Why the thing under the pointer cannot be picked, below the pointer. */
 @Composable
-private fun Notice(text: String, pointer: () -> DpOffset?, more: @Composable () -> Unit = {}) {
+internal fun Notice(text: String, pointer: () -> DpOffset?, more: @Composable () -> Unit = {}) {
     val colors = Nadi2Theme.colors
     val shape = RoundedCornerShape(10.dp)
     Row(
@@ -265,7 +277,7 @@ private fun Notice(text: String, pointer: () -> DpOffset?, more: @Composable () 
 
 /** The bot's own pointer in place of the system's, with its name. */
 @Composable
-private fun BotPointer(name: String, color: Color, pointer: () -> DpOffset?) {
+internal fun BotPointer(name: String, color: Color, pointer: () -> DpOffset?) {
     val badge = filledWith(color)
     Canvas(Modifier.placed(clamped = false) { pointer() }.size(ARROW_SIZE)) {
         scale(density, pivot = Offset.Zero) {
@@ -286,7 +298,6 @@ private fun BotPointer(name: String, color: Color, pointer: () -> DpOffset?) {
 /** What the mouse and the keys do. */
 @Composable
 private fun Hints(manyBots: Boolean, asks: Boolean, modifier: Modifier) {
-    val colors = Nadi2Theme.colors
     val hints = listOfNotNull(
         stringResource(Res.string.pointask_hint_click) to Res.string.pointask_hint_pick,
         stringResource(Res.string.pointask_hint_drag) to Res.string.pointask_hint_mark,
@@ -295,16 +306,25 @@ private fun Hints(manyBots: Boolean, asks: Boolean, modifier: Modifier) {
         ("Tab" to Res.string.pointask_hint_bot).takeIf { manyBots },
         "Esc" to Res.string.pointask_hint_close,
     )
+    HintBar(modifier) { for ((key, does) in hints) Hint(key, stringResource(does)) }
+}
+
+@Composable
+internal fun HintBar(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
+    val colors = Nadi2Theme.colors
     Row(
         modifier.menuShadow(CircleShape).background(colors.popover, CircleShape).border(Nadi2Layout.hairline, colors.glassStroke, CircleShape).height(40.dp).padding(horizontal = Nadi2Spacing.lg),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        for ((key, does) in hints) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            KeyCap(key, fill = colors.secondary)
-            Text(stringResource(does), color = colors.mutedForeground, style = Nadi2Theme.type.control, maxLines = 1)
-        }
-    }
+        content = content,
+    )
+}
+
+@Composable
+internal fun Hint(key: String, does: String) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+    val colors = Nadi2Theme.colors
+    KeyCap(key, fill = colors.secondary)
+    Text(does, color = colors.mutedForeground, style = Nadi2Theme.type.control, maxLines = 1)
 }
 
 /** Puts it [at] a place of the layer, moved only as far as it takes to be all in sight. Not drawn without a place. */

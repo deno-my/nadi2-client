@@ -56,28 +56,27 @@ import org.jetbrains.skia.Image
 /**
  * A clear window over each screen that takes the mouse and the keyboard while the app behind stays the one in
  * front. Java makes such a window, a panel that does not activate its app, for the type `POPUP`; a test holds it
- * to that. The windows are made ahead and kept, so an opening is quick.
+ * to that. The windows are made ahead and kept, so an opening is quick. [onKey] has the keys first, and [content]
+ * draws the window over one screen.
  */
 @OptIn(ExperimentalComposeUiApi::class)
-internal class PointPanels(private val settings: AppSettingsStore, private val keys: KeyGuard) : PointScreens {
+internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEvent) -> Boolean, private val content: @Composable (screen: ScreenBox) -> Unit) {
     private class Panel(val window: ComposeWindow, val screen: ScreenBox)
 
     private var panels = emptyList<Panel>()
     private var keyboard: Panel? = null
-    private var view by mutableStateOf<PointView?>(null)
-    private val icons = mutableMapOf<Long, ImageBitmap?>()
 
-    override fun prepare() {
+    fun prepare() {
         if (!changed()) return
         panels.forEach { it.window.dispose() }
         panels = screens().map(::panel)
     }
 
-    override suspend fun open(view: PointView): List<Long> {
+    /** Shows them, with the keyboard on the one at [pointer], and answers their window numbers. */
+    suspend fun open(pointer: ScreenPlace?): List<Long> {
         prepare()
-        this.view = view
         keys.keep { it.keptFromApp }
-        val first = view.pointer?.let(::panelAt) ?: panels.first()
+        val first = pointer?.let(::panelAt) ?: panels.first()
         for (panel in panels) {
             panel.window.isAutoRequestFocus = panel === first
             panel.window.isVisible = true
@@ -90,31 +89,66 @@ internal class PointPanels(private val settings: AppSettingsStore, private val k
         return numbers.orEmpty()
     }
 
-    override fun pointerAt(place: ScreenPlace) {
+    fun pointerAt(place: ScreenPlace) {
         val panel = panelAt(place) ?: return
         if (panel !== keyboard) takeKeyboard(panel)
     }
 
-    override fun changed() = panels.map { it.screen } != screens().map { it.bounds.toScreenBox() }
+    fun changed() = panels.map { it.screen } != screens().map { it.bounds.toScreenBox() }
 
-    override fun close() {
+    fun close() {
         keys.keep(null)
-        view = null
         keyboard = null
-        icons.clear()
-        for (panel in panels) {
-            panel.window.leaveScreen()
-        }
+        panels.forEach { it.window.leaveScreen() }
     }
 
     private fun panelAt(place: ScreenPlace) = panels.firstOrNull { place in it.screen }
 
     private fun panel(screen: GraphicsConfiguration): Panel {
         val box = screen.bounds.toScreenBox()
-        val window = pointWindow(screen, onKey = { event -> view?.press(event) == true }) {
-            view?.let { Layer(it, box) }
-        }
-        return Panel(window, box)
+        return Panel(pointWindow(screen, onKey = onKey) { content(box) }, box)
+    }
+
+    private fun takeKeyboard(panel: Panel) {
+        keyboard?.window?.loseKeyboard()
+        keyboard = panel
+        panel.window.takeKeyboard()
+    }
+}
+
+/** The icons of the apps that are pointed at, each read once. */
+internal class AppIcons {
+    private val icons = mutableMapOf<Long, ImageBitmap?>()
+
+    suspend fun of(processId: Long): ImageBitmap? = icons.getOrPut(processId) {
+        onMain { iconPng(processId) }?.let { runCatching { Image.makeFromEncoded(it).toComposeImageBitmap() }.getOrNull() }
+    }
+
+    fun clear() = icons.clear()
+}
+
+/** The windows of [ClearPanels] with the layer of Point and Ask in them. */
+internal class PointPanels(private val settings: AppSettingsStore, keys: KeyGuard) : PointScreens {
+    private val panels = ClearPanels(keys, onKey = { event -> view?.press(event) == true }) { screen -> view?.let { Layer(it, screen) } }
+    private var view by mutableStateOf<PointView?>(null)
+    private val icons = AppIcons()
+
+    override fun prepare() = panels.prepare()
+
+    override suspend fun open(view: PointView): List<Long> {
+        panels.prepare()
+        this.view = view
+        return panels.open(view.pointer)
+    }
+
+    override fun pointerAt(place: ScreenPlace) = panels.pointerAt(place)
+
+    override fun changed() = panels.changed()
+
+    override fun close() {
+        view = null
+        icons.clear()
+        panels.close()
     }
 
     @Composable
@@ -134,36 +168,25 @@ internal class PointPanels(private val settings: AppSettingsStore, private val k
             SideEffect { view.words = words }
             Nadi2Theme(darkTheme = chosen.appearance.isDark(isDeviceInDarkTheme()), formFactor = Nadi2FormFactor.DESKTOP) {
                 Box(Modifier.fillMaxSize().then(if (view.box.writing.open) Modifier else Modifier.pointerHoverIcon(noCursor).onPick(mouse))) {
-                    PointLayer(state, screen, pointer = { view.pointer?.takeIf { it in screen }?.let { DpOffset((it.x - screen.x).dp, (it.y - screen.y).dp) } }, here, view.manyBots, ::iconOf, view.box, need)
+                    PointLayer(state, screen, pointer = { view.pointer?.takeIf { it in screen }?.let { DpOffset((it.x - screen.x).dp, (it.y - screen.y).dp) } }, here, view.manyBots, icons::of, view.box, need)
                 }
             }
         }
     }
+}
 
-    private fun takeKeyboard(panel: Panel) {
-        keyboard?.window?.loseKeyboard()
-        keyboard = panel
-        panel.window.takeKeyboard()
-    }
+private const val MAIN_MILLIS = 1_000L
 
-    private suspend fun iconOf(processId: Long): ImageBitmap? = icons.getOrPut(processId) {
-        onMain { iconPng(processId) }?.let { runCatching { Image.makeFromEncoded(it).toComposeImageBitmap() }.getOrNull() }
-    }
+internal val systemVersion = System.getProperty("os.version").substringBefore('.').toIntOrNull() ?: 0
 
-    /** What [work] answers on AppKit's thread; null when it fails or takes too long. */
-    private suspend fun <T : Any> onMain(work: () -> T?): T? = withTimeoutOrNull(MAIN_MILLIS) {
-        val answer = CompletableDeferred<T?>()
-        if (!MacSharePicker.runOnMain { answer.complete(runCatching(work).getOrNull()) }) return@withTimeoutOrNull null
-        answer.await()
-    }
+/** For where the bot's own pointer is drawn. */
+internal val noCursor by lazy { PointerIcon(Toolkit.getDefaultToolkit().createCustomCursor(BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB), Point(0, 0), "none")) }
 
-    private companion object {
-        const val MAIN_MILLIS = 1_000L
-
-        val systemVersion = System.getProperty("os.version").substringBefore('.').toIntOrNull() ?: 0
-
-        val noCursor by lazy { PointerIcon(Toolkit.getDefaultToolkit().createCustomCursor(BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB), Point(0, 0), "none")) }
-    }
+/** What [work] answers on AppKit's thread; null when it fails or takes too long. */
+private suspend fun <T : Any> onMain(work: () -> T?): T? = withTimeoutOrNull(MAIN_MILLIS) {
+    val answer = CompletableDeferred<T?>()
+    if (!MacSharePicker.runOnMain { answer.complete(runCatching(work).getOrNull()) }) return@withTimeoutOrNull null
+    answer.await()
 }
 
 internal fun screens(): List<GraphicsConfiguration> = GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map { it.defaultConfiguration }
