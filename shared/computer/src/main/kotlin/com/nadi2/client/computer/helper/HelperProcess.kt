@@ -10,6 +10,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
@@ -26,6 +28,9 @@ internal class HelperProcess private constructor(private val process: Process) {
     @Volatile
     private var stopping = false
 
+    /** What the person did at the mouse and keyboard, while the helper tells of it. The newest are kept, and it closes when the helper ends. */
+    val noticed = Channel<String>(16, BufferOverflow.DROP_OLDEST)
+
     val pid: Long get() = process.pid()
     val isAlive: Boolean get() = process.isAlive
 
@@ -40,6 +45,7 @@ internal class HelperProcess private constructor(private val process: Process) {
             // Nothing more can be answered, so a helper that still runs is of no use.
             if (!stopping && !process.waitFor(1, TimeUnit.SECONDS)) process.destroyForcibly().waitFor()
             failWaiting()
+            noticed.close()
         }
     }
 
@@ -81,6 +87,7 @@ internal class HelperProcess private constructor(private val process: Process) {
             process.destroyForcibly()
             return
         }
+        if (answer.event == "person") answer.what?.let(noticed::trySend)
         answer.id?.let { waiting.remove(it) }?.complete(answer)
     }
 

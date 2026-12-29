@@ -37,7 +37,15 @@ internal val helperJson = Json {
 internal data class HelperRequest(val id: Long, val method: String, val params: JsonObject, val v: Int = HELPER_PROTOCOL)
 
 @Serializable
-internal data class HelperAnswer(val v: Int, val id: Long? = null, val ok: JsonObject? = null, val error: HelperError? = null)
+internal data class HelperAnswer(
+    val v: Int,
+    val id: Long? = null,
+    val ok: JsonObject? = null,
+    val error: HelperError? = null,
+    /** Said without being asked: `person`, with what they did in [what]. */
+    val event: String? = null,
+    val what: String? = null,
+)
 
 @Serializable
 internal data class HelperError(val code: String, val message: String) {
@@ -152,7 +160,23 @@ internal data class WireScreenshot(
     val jpeg: String = "",
 )
 
-private fun List<Int>.toBounds(): ControlBounds {
+/** A window as `window_at` and `front_window` give it. */
+@Serializable
+internal data class WireChosen(
+    val window: Long,
+    val pid: Long,
+    @SerialName("started_ms") val startedMillis: Long,
+    val app: String,
+    val title: String,
+    val bounds: List<Int>,
+    val spot: List<Int>? = null,
+)
+
+/** Where an action on a live window happened. */
+@Serializable
+internal data class WireActed(val at: List<Int>? = null, val bounds: List<Int>? = null)
+
+internal fun List<Int>.toBounds(): ControlBounds {
     require(size == 4) { "there are $size bounds, not 4" }
     return ControlBounds(this[0], this[1], this[2], this[3])
 }

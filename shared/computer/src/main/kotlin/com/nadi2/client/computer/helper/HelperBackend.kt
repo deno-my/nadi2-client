@@ -12,11 +12,13 @@ import com.nadi2.client.computer.Screenshot
 import com.nadi2.client.computer.ScreenPoint
 import com.nadi2.client.computer.UiControl
 import com.nadi2.client.computer.UiTree
+import com.nadi2.client.computer.live.LiveRefused
 import java.nio.file.Path
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -41,6 +43,9 @@ class HelperBackend internal constructor(
 
     /** The process, for the pilot to look at from outside. */
     internal val processId: Long get() = helper.pid
+
+    /** See [HelperProcess.noticed]. */
+    internal val noticed: Channel<String> get() = helper.noticed
 
     override val limits = ComputerUseLimits(canLimitToOneApp = true)
 
@@ -132,7 +137,25 @@ class HelperBackend internal constructor(
         if (closed.compareAndSet(false, true)) helper.stop()
     }
 
-    private fun JsonObjectBuilder.control(control: UiControl) = putJsonObject("control") {
+    /** Opens a window as the live one: the helper keeps to it, under its stricter rules, until this driver is closed. */
+    internal suspend fun openLive(window: Long, process: Long, startedMillis: Long) = acting.withLock {
+        target = call<WireTarget>("open", ::LiveRefused) {
+            put("window", window)
+            put("pid", process)
+            put("started_ms", startedMillis)
+            put("live", true)
+        }.target
+    }
+
+    /** A call for Live Assist, whose refusals are told apart by [LiveRefused.why]. [ofTarget] when it is about the open window. */
+    internal suspend inline fun <reified T> live(method: String, ofTarget: Boolean = true, crossinline params: JsonObjectBuilder.() -> Unit = {}): T = acting.withLock {
+        call(method, ::LiveRefused) {
+            if (ofTarget) put("target", target)
+            params()
+        }
+    }
+
+    internal fun JsonObjectBuilder.control(control: UiControl) = putJsonObject("control") {
         put("id", control.id)
         put("role", control.role)
         put("name", control.name)
@@ -157,8 +180,8 @@ class HelperBackend internal constructor(
             }
         }
 
-    private suspend inline fun <reified T> call(method: String, params: JsonObjectBuilder.() -> Unit = {}): T {
-        val answer = exchange(method, buildJsonObject(params))
+    private suspend inline fun <reified T> call(method: String, noinline refusal: (HelperError) -> Exception = HelperError::toException, params: JsonObjectBuilder.() -> Unit = {}): T {
+        val answer = exchange(method, buildJsonObject(params), refusal)
         return try {
             helperJson.decodeFromJsonElement<T>(answer)
         } catch (e: IllegalArgumentException) {
@@ -168,7 +191,7 @@ class HelperBackend internal constructor(
     }
 
     /** Sends one request and waits for its end. When this is cancelled, it returns once the helper has stopped. */
-    private suspend fun exchange(method: String, params: JsonObject): JsonObject {
+    private suspend fun exchange(method: String, params: JsonObject, refusal: (HelperError) -> Exception): JsonObject {
         if (closed.get()) throw ComputerUseException.NotRunning("The driver was closed")
         val waiting = helper.send(method, params)
         val answer = try {
@@ -181,7 +204,7 @@ class HelperBackend internal constructor(
             stopCall()
             throw ComputerUseException.Failed("$method took too long and was stopped")
         }
-        answer.error?.let { throw it.toException() }
+        answer.error?.let { throw refusal(it) }
         return answer.ok ?: throw ComputerUseException.Failed("The driver gave no answer to $method")
     }
 
