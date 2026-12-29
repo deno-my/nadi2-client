@@ -36,7 +36,15 @@ internal object LiveFakeHelperMain {
                 "status" -> ok("""{"protocol":1,"screen_recording":true,"accessibility":true}""")
                 "window_at" -> ok("""{"window":11,"pid":${args[2]},"started_ms":5,"app":"Notes","title":"Plan","bounds":[100,100,400,300],"spot":[3,4]}""")
                 "front_window" -> ok("""{"window":12,"pid":${args[2]},"started_ms":5,"app":"Notes","title":"In front","bounds":[100,100,400,300],"spot":null}""")
-                "window_again" -> ok("""{"title":"Plan","bounds":[100,100,400,300],"hidden":false}""")
+                "window_again" -> {
+                    // Those of `others` keep their titles.
+                    val title = when (request.getValue("params").jsonObject.getValue("window").jsonPrimitive.content) {
+                        "21" -> "Inbox"
+                        "22" -> "Draft"
+                        else -> "Plan"
+                    }
+                    ok("""{"title":"$title","bounds":[100,100,400,300],"hidden":false}""")
+                }
                 "open" -> ok("""{"target":7}""")
                 "others" -> ok("""{"windows":[{"window":21,"pid":300,"started_ms":9,"app":"Mail","title":"Inbox","bounds":[0,0,500,400]},{"window":22,"pid":300,"started_ms":9,"app":"Mail","title":"Draft","bounds":[0,0,500,400]},{"window":23,"pid":${ProcessHandle.current().parent().get().pid()},"started_ms":9,"app":"Nadi Bot","title":"Nadi Bot","bounds":[0,0,500,400]}]}""")
                 "switch" -> ok("""{"target":8}""")
