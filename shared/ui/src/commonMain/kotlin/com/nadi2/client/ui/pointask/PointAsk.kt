@@ -91,6 +91,8 @@ data class PointAskState(
     val tooPlain: Boolean = false,
     /** What was missing when the person last began to point. */
     val needs: PointAskNeed? = null,
+    /** Nobody has turned it on or off here, or put its setup off. */
+    val offered: Boolean = false,
 )
 
 /** The person's choices about Point and Ask, kept on this computer, and its shortcut. */
@@ -98,6 +100,9 @@ interface PointAsk {
     val state: StateFlow<PointAskState>
 
     fun turn(on: Boolean)
+
+    /** The person does not want to set it up now, and is not asked again. */
+    fun putOff()
 
     fun showInMenuBar(shown: Boolean)
 

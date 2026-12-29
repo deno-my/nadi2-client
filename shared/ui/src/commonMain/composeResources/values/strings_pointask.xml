@@ -66,4 +66,13 @@
     <string name="pointask_refused_other">The server did not accept this question.</string>
     <string name="pointask_ask_more">Ask more</string>
     <string name="pointask_change_bot">Change bot</string>
+    <string name="pointask_offer">Point at something in any app and ask a bot about it.</string>
+    <string name="pointask_set_up">Set up</string>
+    <string name="pointask_setup_title">Set up Point and Ask</string>
+    <string name="pointask_setup_about">Point at something in any app and ask a bot about it. When you send, the bot gets its text, window title and page address. It gets a picture only of an area you drag over, or of something with no text to read.</string>
+    <string name="pointask_setup_accessibility">Needed. Finds the text and buttons under the pointer.</string>
+    <string name="pointask_setup_refuses">It refuses password fields, private browser windows and password managers.</string>
+    <string name="pointask_try_title">Try your shortcut</string>
+    <string name="pointask_try">Press it now. It works in every app.</string>
+    <string name="pointask_try_worked">Use it in any app. You can change it in Settings, Computers.</string>
 </resources>

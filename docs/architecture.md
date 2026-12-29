@@ -186,6 +186,7 @@ Lets the person's bots use this Mac, for the packaged Mac app only: the terminal
   - A card that takes a secret, a sign-in or more room than the panel has is not drawn there, but said, with a button to the chat (`needsChat` in `AnswerView`). So is a wait the panel knows no card for. A new kind of card that waits for the person has to be one or the other.
   - `AnswerWindow` is a panel like the layer's. Java does not see that such a window gained or lost the keyboard, so it is told (`takeKeyboard`), when the panel opens and at each press in it. The panel closes with the screen lock, sleep, sign-out, the switch, and when others can read the chat of its bot.
   - While the layer is open `CarbonKeys.keep` stops Command keys before the app's menus see them, all but those for editing. Without it Command Q quits Nadi Bot behind the app the person looks at. The answer panel keeps them only while it has the keyboard, and Command W closes it.
+  - A card under the chats offers it (`PointAskOffer`) until the person turned it on or off or pressed "Not now", which is kept on this computer. It needs a server that takes such questions and a bot that can be asked. The setup turns Point and Ask on once Accessibility is allowed, and then has the shortcut tried. It never changes whether bots may use this computer.
   - Whether the server takes such a question is in its own description (`ServerRoute.POINT_AND_ASK`). Where it does not, the setting is hidden and the shortcut says so.
 
 ## Dependency direction

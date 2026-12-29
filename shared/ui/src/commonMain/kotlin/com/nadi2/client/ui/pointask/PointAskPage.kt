@@ -70,20 +70,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun PointAskPage(pointAsk: PointAsk, computer: BotComputer) {
     val state by pointAsk.state.collectAsStateWithLifecycle()
-    // From another app the shortcut points as always, also while this page is open behind it.
-    val window = LocalWindowInfo.current
-    LaunchedEffect(pointAsk, window) {
-        snapshotFlow { window.isWindowFocused }.collect {
-            pointAsk.check(it)
-            if (!it) pointAsk.stopListening()
-        }
-    }
-    DisposableEffect(pointAsk) {
-        onDispose {
-            pointAsk.check(false)
-            pointAsk.stopListening()
-        }
-    }
+    TestsShortcut(pointAsk)
     val title = stringResource(Res.string.pointask_title)
     val shortcut = stringResource(Res.string.pointask_shortcut)
     val shortcutDetail = when {
@@ -102,7 +89,7 @@ internal fun PointAskPage(pointAsk: PointAsk, computer: BotComputer) {
                     shortcut, subtitle = shortcutDetail, trailing = SettingsTrailing.Custom { ShortcutChoice(state, pointAsk) },
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
-                if (state.hasNote) custom { ShortcutNotes(state) }
+                if (state.hasNote) custom { ShortcutNotes(state, Modifier.padding(horizontal = Nadi2Spacing.lg, vertical = 10.dp)) }
                 row(menuBar, trailing = SettingsTrailing.Switch(state.inMenuBar, pointAsk::showInMenuBar))
             }
         }
@@ -110,6 +97,24 @@ internal fun PointAskPage(pointAsk: PointAsk, computer: BotComputer) {
             if (state.needs == PointAskNeed.BOT) Missing(stringResource(Res.string.pointask_needs_bot))
             if (state.needs == PointAskNeed.SERVER) Missing(stringResource(Res.string.pointask_needs_server))
             Permissions(computer, asked = state.needs == PointAskNeed.ACCESSIBILITY)
+        }
+    }
+}
+
+/** While this is in front, a press of the shortcut only says that it arrived. From another app it points as always, also with this open behind it. */
+@Composable
+internal fun TestsShortcut(pointAsk: PointAsk) {
+    val window = LocalWindowInfo.current
+    LaunchedEffect(pointAsk, window) {
+        snapshotFlow { window.isWindowFocused }.collect {
+            pointAsk.check(it)
+            if (!it) pointAsk.stopListening()
+        }
+    }
+    DisposableEffect(pointAsk) {
+        onDispose {
+            pointAsk.check(false)
+            pointAsk.stopListening()
         }
     }
 }
@@ -134,17 +139,18 @@ private fun ShortcutChoice(state: PointAskState, pointAsk: PointAsk) = Row(verti
 @Composable
 private fun SmallButton(label: String, onClick: () -> Unit) = Nadi2Button(label, onClick, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
 
-private val PointAskState.hasNote: Boolean get() = !listening && (refused || arrived || shortcut?.knownClash != null)
+internal val PointAskState.hasNote: Boolean get() = !listening && (refused || arrived || shortcut?.knownClash != null)
 
 /** What is known of the shortcut: that macOS refused it, that it arrived, and who else may have it. */
 @Composable
-private fun ShortcutNotes(state: PointAskState) = Column(
-    Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = Nadi2Spacing.lg, vertical = 10.dp),
+internal fun ShortcutNotes(state: PointAskState, modifier: Modifier, /** Also when it arrived. */ warns: Boolean = true) = Column(
+    Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.then(modifier),
     verticalArrangement = Arrangement.spacedBy(6.dp),
 ) {
     val colors = Nadi2Theme.colors
     if (state.refused) return@Column Note(Nadi2Icons.CircleAlert, colors.destructive, stringResource(Res.string.pointask_refused), colors.destructive)
     if (state.arrived) Note(Nadi2Icons.Check, colors.success, stringResource(Res.string.pointask_arrived), colors.success)
+    if (state.arrived && !warns) return@Column
     val clash = when (state.shortcut?.knownClash) {
         KnownClash.OPTION_SPACE -> Res.string.pointask_clash_option_space
         KnownClash.MACOS -> Res.string.pointask_clash_macos

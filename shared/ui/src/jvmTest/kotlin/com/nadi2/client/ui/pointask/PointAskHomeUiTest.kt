@@ -2,6 +2,7 @@ package com.nadi2.client.ui.pointask
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -92,6 +93,16 @@ internal class PointAskHomeUiTest : BotComputerTest() {
             pointAsk.needs(PointAskNeed.SERVER)
             commands.send(AppCommand.PointAskSettings)
             waitFor("Point and Ask does not work with this server yet.")
+        }
+    }
+
+    @Test
+    fun itIsOfferedUnderTheChatsOnlyWhenTheServerTakesPicks() {
+        val fresh: @Composable (@Composable () -> Unit) -> Unit = { home -> around { CompositionLocalProvider(LocalPointAsk provides remember { MacPointAsk(InMemoryLocalPreferences(), FakeKeys()) {} }, content = home) } }
+        for (served in listOf(true, false)) ownBot(without = setOfNotNull(ServerRoute.POINT_AND_ASK.takeIf { !served })).openHome(Nadi2FormFactor.DESKTOP, commands = commands, around = fresh) {
+            waitUntil(timeoutMillis = 10_000) { shell.pointBots.value != null }
+            waitForIdle()
+            assertEquals(served, shows("Point at something in any app and ask a bot about it."))
         }
     }
 

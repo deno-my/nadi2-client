@@ -153,10 +153,40 @@ internal fun pointAskShots(shot: (screen: String, malay: Boolean, computer: BotC
     page("7-not-set", on.copy(shortcut = null), allowed = setOf(ComputerPermission.ACCESSIBILITY))
 }
 
-/** Stands at [state]: no shortcut is registered. */
-private class ShownPointAsk(state: PointAskState) : PointAsk {
+/** The offer beside the chats and the setup it opens, each step by step. */
+internal fun pointSetupShots(shot: (screen: String, malay: Boolean, computer: BotComputer, pointAsk: PointAsk, interact: (ImageComposeScene) -> Unit) -> Unit) {
+    val accessibility = setOf(ComputerPermission.ACCESSIBILITY)
+    val controlP = KeyChord(35, "P", control = true, option = true, shift = true)
+    fun step(name: String, allowed: Set<ComputerPermission>, then: PointAskState? = null, opens: Boolean = true, systemVersion: Int = 26) {
+        for (malay in listOf(false, true)) {
+            val pointAsk = ShownPointAsk(PointAskState(offered = true), then)
+            shot("point-setup-$name${if (malay) "-malay" else ""}", malay, ShownComputer(BotComputerState(on = false, allowed = allowed), systemVersion), pointAsk) {
+                it.settle(millis = 600)
+                if (opens) it.press(if (malay) "Sediakan" else "Set up")
+                it.settle(millis = 600)
+                if (then != null) it.press(if (malay) "Teruskan" else "Continue")
+                it.settle(millis = 600)
+            }
+        }
+    }
+    val on = PointAskState(on = true)
+    step("1-offer", emptySet(), opens = false)
+    step("2-permissions", emptySet())
+    step("2b-permissions-macos27", emptySet(), systemVersion = 27)
+    step("3-allowed", accessibility)
+    step("4-try", accessibility, on)
+    step("4b-choosing", accessibility, on.copy(listening = true, tooPlain = true))
+    step("4c-refused", accessibility, on.copy(shortcut = controlP, refused = true))
+    step("5-works", accessibility, on.copy(arrived = true))
+}
+
+/** Stands at [state], or [then] once it is turned on: no shortcut is registered. */
+private class ShownPointAsk(state: PointAskState, private val then: PointAskState? = null) : PointAsk {
     override val state = MutableStateFlow(state)
-    override fun turn(on: Boolean) = Unit
+    override fun turn(on: Boolean) {
+        if (then != null) state.value = then
+    }
+    override fun putOff() = Unit
     override fun showInMenuBar(shown: Boolean) = Unit
     override fun use(shortcut: KeyChord?) = Unit
     override fun listen() = Unit

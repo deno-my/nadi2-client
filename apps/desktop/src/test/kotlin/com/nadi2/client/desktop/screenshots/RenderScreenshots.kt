@@ -652,6 +652,11 @@ fun main(args: Array<String>) {
                     CompositionLocalProvider(LocalPointAsk provides pointAsk) { WithComputer(computer) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) } }
                 }
             }
+            if (!phone) pointSetupShots { screen, malay, computer, pointAsk, interact ->
+                add(Shot(screen, device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.spaces = FakeSpace.OWN; server.thread = LIST_CHAT.json() }, interact, window = LAPTOP_WINDOW) {
+                    CompositionLocalProvider(LocalPointAsk provides pointAsk) { WithComputer(computer) { HomeStart(chatWithBot = FakeBots.TRAVEL).let { if (malay) InMalay { Home(it) } else Home(it) } } }
+                })
+            }
             if (!phone) pointLayerShots { screen, malay, content ->
                 add(Shot(screen, device, dark, { true }, {}, {}, window = 1280 to 800, heightOverride = 800) { if (malay) InMalay(content) else content() })
             }

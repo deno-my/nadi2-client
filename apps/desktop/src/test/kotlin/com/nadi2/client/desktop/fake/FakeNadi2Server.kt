@@ -856,9 +856,11 @@ data class FakeChat(
     }
 }
 
-/** A made-up space: how many of its chats are unread, for one with no chats of its own in the fake. */
-data class FakeSpace(val id: String, val name: String, val unread: Int = 0) {
+/** A made-up space: how many of its chats are unread, for one with no chats of its own in the fake, and whether it is [shared], when the server says so. */
+data class FakeSpace(val id: String, val name: String, val unread: Int = 0, val shared: Boolean? = null) {
     companion object {
+        /** Only this person reads its chats. */
+        val OWN = listOf(FakeSpace("personal", "Personal", shared = false))
         val ONE = listOf(FakeSpace("personal", "Personal"))
         val TWO = ONE + FakeSpace("work", "Work", unread = 4)
         val SIX = TWO + listOf(FakeSpace("family", "Family"), FakeSpace("university", "University", 5), FakeSpace("residents", "Residents", 2), FakeSpace("club", "Book club", 1))
@@ -959,7 +961,7 @@ private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, cha
         "${member(FakeBots.WRITER, "Writer", writer)},${member(FakeBots.RESEARCHER, "Researcher", researcher)}",
         "Writer: The first draft is in the doc.", 10.days,
     )
-    val personal = """{"id":"personal","name":"Personal","isDefault":true,"hasContent":true,"canRename":true,"canDelete":false,"botCount":${personalBots.size},"bots":[${personalBots.filterNotNull().joinToString(",")}],
+    val personal = """{"id":"personal","name":"Personal","isDefault":true,"hasContent":true,"canRename":true,"canDelete":false,"shared":${spaces.firstOrNull { it.id == "personal" }?.shared},"botCount":${personalBots.size},"bots":[${personalBots.filterNotNull().joinToString(",")}],
         "groups":[${family.takeUnless { FakeGroups.FAMILY in removedGroups }.orEmpty()}],"externalConversations":[],"botSections":[${sections.entries.withIndex().joinToString(",") { (i, s) ->
         """{"id":"${s.key}","name":${JsonPrimitive(s.value)},"position":$i,"createdAt":"${at(9.days)}","updatedAt":"${at(9.days)}"}"""
     }}]}"""

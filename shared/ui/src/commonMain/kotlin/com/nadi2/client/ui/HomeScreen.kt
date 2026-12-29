@@ -250,6 +250,7 @@ import com.nadi2.client.ui.needsyou.NeedsYouPage
 import com.nadi2.client.ui.needsyou.NeedsYouPane
 import com.nadi2.client.ui.needsyou.NeedsYouTitle
 import com.nadi2.client.ui.pointask.LocalPointAsk
+import com.nadi2.client.ui.pointask.PointAskOffer
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.boards_title
 import com.nadi2.client.ui.resources.chat_bot_profile
@@ -1543,6 +1544,7 @@ private fun HomeContent(
                 FirstStep.SECOND_BOT -> openNewBot()
             }
         }, modifier = Modifier.padding(horizontal = if (Nadi2Theme.isDesktop) 9.dp else Nadi2Spacing.lg, vertical = Nadi2Spacing.sm))
+        if (ServerRoute.POINT_AND_ASK in routes) PointAskOffer(Modifier.padding(horizontal = 9.dp, vertical = Nadi2Spacing.sm))
     }
     SideEffect {
         openOwnModel[0] = { own ->

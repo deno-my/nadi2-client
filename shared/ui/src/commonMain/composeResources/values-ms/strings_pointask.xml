@@ -66,4 +66,13 @@
     <string name="pointask_refused_other">Pelayan tidak menerima soalan ini.</string>
     <string name="pointask_ask_more">Tanya lagi</string>
     <string name="pointask_change_bot">Tukar bot</string>
+    <string name="pointask_offer">Tunjuk sesuatu dalam mana-mana aplikasi dan tanya bot tentangnya.</string>
+    <string name="pointask_set_up">Sediakan</string>
+    <string name="pointask_setup_title">Sediakan Tunjuk dan Tanya</string>
+    <string name="pointask_setup_about">Tunjuk sesuatu dalam mana-mana aplikasi dan tanya bot tentangnya. Apabila anda menghantar, bot menerima teksnya, tajuk tetingkap dan alamat halamannya. Bot menerima gambar hanya bagi kawasan yang anda seret, atau sesuatu yang tiada teks untuk dibaca.</string>
+    <string name="pointask_setup_accessibility">Wajib. Mencari teks dan butang di bawah penuding.</string>
+    <string name="pointask_setup_refuses">Ia menolak medan kata laluan, tetingkap pelayar peribadi dan pengurus kata laluan.</string>
+    <string name="pointask_try_title">Cuba pintasan anda</string>
+    <string name="pointask_try">Tekan sekarang. Pintasan ini berfungsi dalam semua aplikasi.</string>
+    <string name="pointask_try_worked">Gunakannya dalam mana-mana aplikasi. Anda boleh menukarnya dalam Tetapan, Komputer.</string>
 </resources>

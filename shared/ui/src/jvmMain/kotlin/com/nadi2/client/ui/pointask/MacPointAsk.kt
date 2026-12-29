@@ -21,6 +21,7 @@ class MacPointAsk internal constructor(private val preferences: LocalPreferences
                 else -> KeyChord.read(saved) ?: KeyChord.DEFAULT
             },
             inMenuBar = preferences.boolean(MENU_BAR) == true,
+            offered = preferences.boolean(ON) == null && preferences.boolean(PUT_OFF) != true,
         ),
     )
     override val state: StateFlow<PointAskState> = mutableState.asStateFlow()
@@ -35,8 +36,13 @@ class MacPointAsk internal constructor(private val preferences: LocalPreferences
     override fun turn(on: Boolean) {
         stopListening()
         preferences.setBoolean(ON, on)
-        mutableState.update { it.copy(on = on, needs = null) }
+        mutableState.update { it.copy(on = on, needs = null, offered = false) }
         register()
+    }
+
+    override fun putOff() {
+        preferences.setBoolean(PUT_OFF, true)
+        mutableState.update { it.copy(offered = false) }
     }
 
     override fun showInMenuBar(shown: Boolean) {
@@ -102,6 +108,7 @@ class MacPointAsk internal constructor(private val preferences: LocalPreferences
         private const val ON = "pointask.on"
         private const val SHORTCUT = "pointask.shortcut"
         private const val MENU_BAR = "pointask.menubar"
+        private const val PUT_OFF = "pointask.putoff"
         private val ESCAPE = KeyChord(53, "Esc")
     }
 }
