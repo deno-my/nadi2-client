@@ -4,12 +4,15 @@ import com.nadi2.client.computer.helper.HelperBackend
 import com.nadi2.client.computer.helper.helperJson
 import java.nio.file.Path
 import kotlin.io.path.appendText
+import kotlin.io.path.exists
+import kotlin.io.path.readText
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * A stand-in for the helper that checks nothing itself, as a process of its own. The first argument is the list of
- * windows it gives, the second where it notes its requests. Without a window none comes to the front.
+ * windows it gives, the second where it notes its requests. Without a window none comes to the front. What is in the
+ * file beside the notes with `.<method>` at its end is its whole answer to that method, as long as it is there.
  */
 internal object LiveFakeHelperMain {
     @JvmStatic
@@ -21,9 +24,17 @@ internal object LiveFakeHelperMain {
             val request = helperJson.parseToJsonElement(line).jsonObject
             val id = request.getValue("id").jsonPrimitive.content
             fun ok(result: String) = println("""{"v":1,"id":$id,"ok":$result}""")
-            when (request.getValue("method").jsonPrimitive.content) {
+            val method = request.getValue("method").jsonPrimitive.content
+            val told = Path.of("${args[1]}.$method")
+            if (told.exists()) {
+                println("""{"v":1,"id":$id,${told.readText()}}""")
+                continue
+            }
+            when (method) {
                 "status" -> ok("""{"protocol":1,"screen_recording":true,"accessibility":true}""")
                 "window_at" -> ok("""{"window":11,"pid":${args[2]},"started_ms":5,"app":"Notes","title":"Plan","bounds":[100,100,400,300],"spot":[3,4]}""")
+                "front_window" -> ok("""{"window":12,"pid":${args[2]},"started_ms":5,"app":"Notes","title":"In front","bounds":[100,100,400,300],"spot":null}""")
+                "window_again" -> ok("""{"title":"Plan","bounds":[100,100,400,300],"hidden":false}""")
                 "open" -> ok("""{"target":7}""")
                 "windows" -> ok("""{"windows":[${args[0]}]}""")
                 "forward" if args[0].isEmpty() -> println("""{"v":1,"id":$id,"error":{"code":"not_in_front","message":"why"}}""")

@@ -9,11 +9,13 @@ import com.nadi2.client.computer.UiTree
 import com.nadi2.client.computer.helper.HelperBackend
 import com.nadi2.client.computer.helper.HelperError
 import com.nadi2.client.computer.helper.WireActed
+import com.nadi2.client.computer.helper.WireAgain
 import com.nadi2.client.computer.helper.WireChosen
 import com.nadi2.client.computer.helper.WireControls
 import com.nadi2.client.computer.helper.WireScreenshot
 import com.nadi2.client.computer.helper.WireWindows
 import com.nadi2.client.computer.helper.toBounds
+import com.nadi2.client.data.live.LiveRefusal
 import java.nio.file.Path
 import java.util.Base64
 import kotlinx.coroutines.NonCancellable
@@ -41,6 +43,9 @@ data class ChosenWindow(
     val spot: ScreenPoint?,
 )
 
+/** A chosen window as it is now. [hidden] is also minimized or on another desktop: it still comes to the front. */
+data class SeenAgain(val window: ChosenWindow, val hidden: Boolean)
+
 /** Where an action really happened, from the helper and never from what a model said. Both are null when the app does not say. */
 data class ActedAt(
     /** The place of the click, or the middle of the thing that was used. */
@@ -51,47 +56,6 @@ data class ActedAt(
 
 /** What a person did at their own mouse or keyboard. Which key it was is never known here. */
 enum class PersonInput { Move, Click, Scroll, Key }
-
-/** Why nothing was done, or for a long text, nothing after the piece before. */
-enum class LiveRefusal {
-    /** The window closed. */
-    Closed,
-
-    /** Its app was started again, also when it got the old process number. */
-    Restarted,
-
-    /** It could not be brought to the front, or something is over the place. */
-    NotInFront,
-
-    /** The place, control or window is not in the chosen window. */
-    Outside,
-
-    /** What it was based on changed. Look again. */
-    Changed,
-
-    /** It cannot be told for certain which window or control is meant. */
-    Unclear,
-    Private,
-    Password,
-
-    /** It is a window of this app. */
-    OwnWindow,
-    Locked,
-
-    /** The command would destroy the computer. */
-    Command,
-
-    /** This session stays in its window. */
-    NotAllowed,
-    NoPermission,
-
-    /** The person moved the mouse meanwhile. */
-    Person,
-    Stopped,
-
-    /** Also when it cannot be known whether it would be allowed. */
-    Failed,
-}
 
 /** A refusal of Live Assist. Its message says nothing of what is on the screen. */
 class LiveRefused internal constructor(val why: LiveRefusal, message: String) : Exception(message) {
@@ -119,13 +83,17 @@ class LiveRefused internal constructor(val why: LiveRefusal, message: String) : 
 }
 
 /**
- * Finds the window for a live session and opens it, with a helper of its own. Nothing in the app makes one yet. Each
- * call throws [LiveRefused], or `ComputerUseException` when the helper itself fails.
+ * Finds the window for a live session and opens it, with a helper of its own. Each call throws [LiveRefused], or `ComputerUseException` when the helper itself fails.
  */
 class LiveWindows internal constructor(
     private val backend: HelperBackend,
     private val ownProcess: Long = ProcessHandle.current().pid(),
 ) {
+    /** Refuses when the system does not let the helper look at windows. */
+    internal suspend fun ready() {
+        if (!backend.permissions().accessibility) throw LiveRefused(LiveRefusal.NoPermission, "The system does not let this app read windows")
+    }
+
     /** The window at a place on the screen, below the app's own [layers]. Nothing of it is read but its title, and no picture is taken. */
     suspend fun at(place: ScreenPoint, layers: List<Long>): ChosenWindow = choose("window_at") {
         put("x", place.x)
@@ -135,6 +103,20 @@ class LiveWindows internal constructor(
 
     /** The window the person works in. [LiveRefusal.Unclear] when that is not certain. */
     suspend fun inFront(): ChosenWindow = choose("front_window") {}
+
+    /** [window] once more, found by its three numbers and with its title now. Works while it is hidden, and shows nothing. */
+    suspend fun again(window: ChosenWindow): SeenAgain {
+        refuseOwn(window)
+        val now = backend.live<WireAgain>("window_again", ofTarget = false) {
+            put("window", window.id)
+            put("pid", window.processId)
+            put("started_ms", window.processStartedMillis)
+        }
+        val bounds = now.bounds.toBounds()
+        // The place moves with the window. It says nothing any more once the window is too small for it.
+        val spot = window.spot?.takeIf { it.x < bounds.width && it.y < bounds.height }
+        return SeenAgain(window.copy(title = now.title, bounds = bounds, spot = spot), now.hidden)
+    }
 
     private suspend fun choose(method: String, params: JsonObjectBuilder.() -> Unit): ChosenWindow =
         backend.live<WireChosen>(method, ofTarget = false, params).let {

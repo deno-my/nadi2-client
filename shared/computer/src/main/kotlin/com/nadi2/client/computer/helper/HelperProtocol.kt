@@ -172,6 +172,10 @@ internal data class WireChosen(
     val spot: List<Int>? = null,
 )
 
+/** The same window as `window_again` gives it. */
+@Serializable
+internal data class WireAgain(val title: String, val bounds: List<Int>, val hidden: Boolean)
+
 /** Where an action on a live window happened. */
 @Serializable
 internal data class WireActed(val at: List<Int>? = null, val bounds: List<Int>? = null)
