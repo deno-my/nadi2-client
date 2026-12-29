@@ -6,6 +6,9 @@ import com.nadi2.client.computer.RefusalReason
 import com.nadi2.client.computer.ScreenPoint
 import com.nadi2.client.computer.Screenshot
 import com.nadi2.client.computer.UiTree
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -62,6 +65,34 @@ class HelperDemoTest {
             assertFailsWith<ComputerUseException.Refused> { backend.type("x") }
         } finally {
             backend.close()
+        }
+    }
+
+    /** Two helpers of one program file, as two parts of the app start them. */
+    @Test
+    fun onlyOneOfTwoHelpersTakesPictures() = runBlocking<Unit> {
+        val binary = System.getenv("NADI2_HELPER_DEMO")
+        assumeTrue("NADI2_HELPER_DEMO is not set", binary != null)
+        // A file of its own, as the lock is for each file and other tests use that one.
+        val program = Files.createTempFile("nadi2-helper-alone", "")
+        Files.copy(Path.of(binary), program, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
+        val command = listOf(program.toString(), "--demo", "--alone")
+        val first = HelperBackend.start(command)
+        val second = HelperBackend.start(command)
+        try {
+            for (helper in listOf(first, second)) helper.open(helper.windows().first())
+            assertIs<Screenshot.Image>(first.screenshot())
+            assertFailsWith<ComputerUseException.Failed> { second.screenshot() }
+            assertTrue(second.running)
+            assertTrue(second.permissions().screenRecording)
+            val controls = assertIs<UiTree.Full>(second.readControls()).controls
+            second.press(controls.first { it.name == "Press me" })
+            first.close()
+            assertIs<Screenshot.Image>(second.screenshot())
+        } finally {
+            first.close()
+            second.close()
+            Files.delete(program)
         }
     }
 }

@@ -16,6 +16,7 @@ use axp_cu::{
 use base64::Engine;
 use serde_json::{Value, json};
 
+use crate::alone::Alone;
 use crate::area::{self, Shown};
 use crate::belonging::{Kind, Related};
 use crate::crop::cut;
@@ -119,6 +120,8 @@ pub struct Session<D> {
     layers: Vec<u32>,
     /// What was typed into the terminals this live session was in before, by their window and process.
     typed: Vec<((u32, i32), Typed)>,
+    /// Lets this process take pictures only while no other of its file does. None on the made-up desktop.
+    alone: Option<Alone>,
 }
 
 impl<D: Desktop> Session<D> {
@@ -134,7 +137,14 @@ impl<D: Desktop> Session<D> {
             switches: false,
             layers: Vec::new(),
             typed: Vec::new(),
+            alone: None,
         }
+    }
+
+    /// Has it take pictures only while no other process of this program file does.
+    pub fn capturing(mut self, alone: Alone) -> Self {
+        self.alone = Some(alone);
+        self
     }
 
     /// Who hears of the person at the mouse and keyboard while a live window is open.
@@ -155,6 +165,15 @@ impl<D: Desktop> Session<D> {
 
     /// `first` when nothing was running or waiting before it. The mouse may be anywhere then.
     pub fn run(&mut self, call: &Call, stop: &Stop, first: bool) -> Answer<Value> {
+        let result = self.run_call(call, stop, first);
+        // A picture that was refused before anything was captured keeps nobody else from taking one.
+        if let Some(alone) = &mut self.alone {
+            alone.let_go_unless_used();
+        }
+        result
+    }
+
+    fn run_call(&mut self, call: &Call, stop: &Stop, first: bool) -> Answer<Value> {
         stop.check()?;
         if first && call.acts() {
             self.mouse = Mouse {
@@ -385,6 +404,8 @@ impl<D: Desktop> Session<D> {
     fn screenshot(&mut self, ask: &Screenshot) -> Answer<Value> {
         self.opened(ask.target)?;
         self.need_screen_recording()?;
+        // Before the checks, as it can take a moment and they are about the window as it is now.
+        self.need_alone()?;
         let window = ask.window.unwrap_or(self.opened(ask.target)?.id);
         self.need_no_password(window)?;
         let raw = self.capture(window)?;
@@ -956,6 +977,8 @@ impl<D: Desktop> Session<D> {
             height: ask.height,
         };
         let until = Instant::now() + AREA_TIME;
+        // First, as in `screenshot`.
+        self.need_alone()?;
         let shown = self.shown_in(area, &ask.layers)?;
         let Some(first) = shown.first() else {
             let message = "There is no window in that area";
@@ -980,6 +1003,7 @@ impl<D: Desktop> Session<D> {
         }
 
         let ids: Vec<u32> = shown.iter().map(|one| one.window.id).collect();
+        self.about_to_capture()?;
         let raw = self.desktop.capture_area(area, &ids)?;
         self.need_unlocked()?;
         if self.shown_in(area, &ask.layers)? != shown {
@@ -1158,6 +1182,14 @@ impl<D: Desktop> Session<D> {
         Err(Refusal::new(Code::NoPermission, message))
     }
 
+    fn need_alone(&mut self) -> Answer<()> {
+        self.alone.as_mut().map_or(Ok(()), Alone::take)
+    }
+
+    fn about_to_capture(&mut self) -> Answer<()> {
+        self.alone.as_mut().map_or(Ok(()), Alone::use_it)
+    }
+
     /// The target in this list, if it is still the same window of the same process.
     fn identified<'a>(&self, target: &Target, windows: &'a [Window]) -> Answer<&'a Window> {
         let Some(window) = windows.iter().find(|w| w.id == target.id) else {
@@ -1172,6 +1204,7 @@ impl<D: Desktop> Session<D> {
     fn capture(&mut self, id: u32) -> Answer<RawFrame> {
         let window = self.check_window(id)?;
         let frame = self.frame_of(&window)?;
+        self.about_to_capture()?;
         let raw = self.desktop.capture(id)?;
         // The number could have passed to another window meanwhile, or the window could have moved.
         let now = self.check_window(id)?;

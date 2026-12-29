@@ -74,10 +74,11 @@ class PointHelperTest {
     fun everyRefusalOfAPictureHasItsReason() = test { helper, _ ->
         val expected = listOf(
             PointRefusal.PASSWORD, PointRefusal.PRIVATE, PointRefusal.OWN_WINDOW, PointRefusal.LOCKED, PointRefusal.NO_PERMISSION, PointRefusal.NO_RECORDING, PointRefusal.UNCLEAR,
-            PointRefusal.UNREADABLE, PointRefusal.UNREADABLE, PointRefusal.UNREADABLE,
+            PointRefusal.UNREADABLE, PointRefusal.UNREADABLE, PointRefusal.UNREADABLE, PointRefusal.UNREADABLE,
         )
         assertEquals(FakeHelperMain.AREA_CODES.size, expected.size)
         for ((x, why) in expected.withIndex()) assertEquals(PointTaken.Refused(why), helper.take(x), FakeHelperMain.AREA_CODES[x])
+        assertEquals(1, started.size, "no refusal starts another helper")
     }
 
     @Test

@@ -54,6 +54,8 @@ pub enum Code {
     Blocked,
     /// Not while a live window is open, or not without one.
     NotAllowed,
+    /// Another helper of the same program file takes the pictures. No permission is missing, and all else works.
+    Busy,
     Failed,
 }
 

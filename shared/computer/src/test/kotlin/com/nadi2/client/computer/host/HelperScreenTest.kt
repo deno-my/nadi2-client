@@ -315,6 +315,26 @@ class HelperScreenTest {
         assertEquals(2, starts)
     }
 
+    /** Another helper takes the pictures. That is neither a missing permission nor a reason for one more helper. */
+    @Test
+    fun whileAnotherHelperTakesPicturesABotGoesOnByNumber() = runBlocking<Unit> {
+        val helpers = mutableListOf<HelperBackend>()
+        val second = HelperScreen(scope, apps, allowed, { HelperBackend.start(fakeHelper("second")).also(helpers::add) })
+        try {
+            repeat(3) {
+                assertEquals("$NO_PICTURE\n[0] Button \"Save\"", second.observe("Notes", null).at("tree"))
+                assertEquals("1", second.act("Notes", listOf(ScreenAction.Click(element = 0))).at("completed"))
+            }
+            val needsPicture = second.act("Notes", listOf(ScreenAction.Click(element = 0, double = true)))
+            assertEquals("No picture of Notes could be taken, and that needs one. Nothing was done.", needsPicture.at("error"))
+            assertEquals(1, helpers.size)
+            assertTrue(helpers.single().running)
+            assertEquals(0, allowed.asked)
+        } finally {
+            second.close()
+        }
+    }
+
     @Test
     fun aLongListOfElementsIsCut() {
         val control = UiControl("1", "AXButton", "A", "", ControlBounds(0, 0, 1, 1), editable = false, focused = false)

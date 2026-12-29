@@ -38,7 +38,7 @@ internal object FakeHelperMain {
                 }
                 "windows" -> ok(id, WINDOWS)
                 "open" -> ok(id, """{"target":7}""")
-                "screenshot" -> if (behaviour != "blind") ok(id, "{}")
+                "screenshot" -> if (behaviour == "second") error(id, "busy") else if (behaviour != "blind") ok(id, "{}")
                 "cancel" -> {
                     held?.let { error(it, "cancelled") }
                     held = null
@@ -47,11 +47,11 @@ internal object FakeHelperMain {
                 "type" -> held = id
                 "hotkey" -> exitProcess(9)
                 "scroll" -> println("not an answer: secret")
-                "press" -> if (behaviour == "blind") ok(id, "{}") else error(id, request.name())
+                "press" -> if (behaviour in NO_PICTURES) ok(id, "{}") else error(id, request.name())
                 "front" -> if (denied) error(id, "no_permission") else ok(id, """{"remembered":true}""")
                 "point" -> point(id, request.getValue("params").jsonObject)
                 "area" -> area(id, request.getValue("params").jsonObject)
-                else -> ok(id, if (method == "controls") if (behaviour == "blind") CONTROLS else """{"revision":"secret"}""" else "{}")
+                else -> ok(id, if (method == "controls") if (behaviour in NO_PICTURES) CONTROLS else """{"revision":"secret"}""" else "{}")
             }
         }
         log.appendText("closed\n")
@@ -83,11 +83,14 @@ internal object FakeHelperMain {
 
     val POINT_CODES = listOf("protected", "private", "secret", "own_window", "locked", "no_permission", "ambiguous", "failed", "not_found", "bad_request")
 
-    val AREA_CODES = listOf("protected", "private", "own_window", "locked", "no_permission", "no_recording", "ambiguous", "stale", "failed", "not_found")
+    val AREA_CODES = listOf("protected", "private", "own_window", "locked", "no_permission", "no_recording", "ambiguous", "stale", "failed", "not_found", "busy")
 
     private const val ROW = """{"window":1,"pid":100,"app":"Safari","title":"Costs","bounds":[0,0,900,700],"elements":[""" +
         """{"role":"AXStaticText","name":"Rent","value":"","description":"","bounds":null},{"role":"AXRow","name":"","value":"RM 3,500","description":"d","bounds":[-5,2,3,4]}],""" +
         """"page":{"title":"Shop","url":"https://example.com"}}"""
+
+    /** These answer all but the picture: one hangs on it, and one is told that another helper takes them. */
+    private val NO_PICTURES = setOf("blind", "second")
 
     private const val CONTROLS = """{"revision":1,"full":true,"truncated":false,"controls":[{"id":"12/1","role":"AXButton","name":"Save","bounds":[1,2,3,4]}]}"""
 

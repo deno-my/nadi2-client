@@ -1,5 +1,6 @@
 //! Sees and controls one window for the Nadi Bot desktop app. See README.md.
 
+mod alone;
 mod area;
 mod belonging;
 mod crop;
@@ -29,6 +30,17 @@ fn main() -> ExitCode {
     run()
 }
 
+/// A file that cannot be opened leaves it as it was without the lock.
+fn alone<D: desktop::Desktop>(session: Session<D>) -> Session<D> {
+    match alone::Alone::of_this_program() {
+        Ok(alone) => session.capturing(alone),
+        Err(e) => {
+            eprintln!("its file could not be opened: {:?}", e.kind());
+            session
+        }
+    }
+}
+
 fn ended(well: bool) -> ExitCode {
     if well {
         ExitCode::SUCCESS
@@ -41,18 +53,19 @@ fn run() -> ExitCode {
     let asked = |flag: &str| std::env::args().skip(1).any(|arg| arg == flag);
     #[cfg(feature = "demo")]
     if asked("--demo") {
-        return ended(server::serve(
-            Session::new(demo::Demo::default()).explaining(asked("--explain")),
-            stdin().lock(),
-            stdout(),
-        ));
+        let mut session = Session::new(demo::Demo::default()).explaining(asked("--explain"));
+        // Only when asked for, as tests run many of these side by side.
+        if asked("--alone") {
+            session = alone(session);
+        }
+        return ended(server::serve(session, stdin().lock(), stdout()));
     }
     #[cfg(target_os = "macos")]
     {
         macos::forbid_other_programs();
         match macos::Mac::new() {
             Ok(desktop) => {
-                let session = Session::new(desktop).explaining(asked("--explain"));
+                let session = alone(Session::new(desktop).explaining(asked("--explain")));
                 ended(server::serve(session, stdin().lock(), stdout()))
             }
             Err(e) => {

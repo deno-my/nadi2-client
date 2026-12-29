@@ -99,7 +99,7 @@ class HelperBackendTest {
     fun eachKindOfRefusalIsToldApart() = runBlocking<Unit> {
         val backend = opened()
         assertFailsWith<ComputerUseException.StaleTarget> { backend.press(control("stale")) }
-        assertFailsWith<ComputerUseException.Failed> { backend.press(control("not_found")) }
+        for (code in listOf("not_found", "busy")) assertFailsWith<ComputerUseException.Failed>(code) { backend.press(control(code)) }
         val reasons = mapOf(
             "not_in_front" to RefusalReason.NotInFront,
             "covered" to RefusalReason.NotInFront,

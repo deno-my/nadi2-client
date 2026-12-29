@@ -53,7 +53,8 @@ internal data class HelperError(val code: String, val message: String) {
     fun toException(): ComputerUseException {
         val reason = when (code) {
             "stale" -> return ComputerUseException.StaleTarget(message)
-            "failed", "not_found", "ambiguous" -> return ComputerUseException.Failed(message)
+            // With "busy" another helper takes the pictures: this one is well, and nobody has to allow anything.
+            "failed", "not_found", "ambiguous", "busy" -> return ComputerUseException.Failed(message)
             "not_in_front", "covered" -> RefusalReason.NotInFront
             "outside_window" -> RefusalReason.OutsideWindow
             "window_gone", "window_changed" -> RefusalReason.WindowGone

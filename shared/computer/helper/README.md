@@ -53,9 +53,15 @@ A request with a field that is not known is refused. Bounds are `[x, y, width, h
 
 `control` is `id`, `role`, `name` and `bounds` as `controls` gave them. With `image` (`[width, height]`), `x` and `y` are pixels of a picture of that size; without it, screen points.
 
-Codes: `bad_request`, `unsupported_version`, `no_permission`, `no_recording`, `wrong_target`, `window_gone`, `window_changed`, `not_in_front`, `covered`, `outside_window`, `stale`, `not_found`, `ambiguous`, `user_took_over`, `cancelled`, `dropped`, `own_window`, `protected`, `private`, `secret`, `locked`, `blocked`, `not_allowed`, `failed`.
+Codes: `bad_request`, `unsupported_version`, `no_permission`, `no_recording`, `wrong_target`, `window_gone`, `window_changed`, `not_in_front`, `covered`, `outside_window`, `stale`, `not_found`, `ambiguous`, `user_took_over`, `cancelled`, `dropped`, `own_window`, `protected`, `private`, `secret`, `locked`, `blocked`, `not_allowed`, `busy`, `failed`.
 
 Started with `--explain`, the helper also answers `explain` with a `target`: for each window of the target's process its layer, order, bounds, its frame without a clear margin, what Accessibility lists it as, and why it was counted or not. It gives no titles. Only the pilot does this, with its own test windows.
+
+## One helper takes the pictures
+
+macOS knows a program that takes pictures by its file. Two processes of one file that have both taken one push each other out for as long as both live, and a capture then never ends. So a helper locks its own program file before its first capture and keeps the lock until it ends. The system lets go of it also when the helper is killed.
+
+While another helper holds the lock, `screenshot` and `area` wait up to a second for it to end and are then refused with `busy`. No permission is missing, and everything else works, `status` too. A helper that has captured nothing holds no lock. `src/alone.rs` has the lock.
 
 ## The window rule
 
@@ -189,6 +195,6 @@ cargo test --features demo
 cargo build --release --locked
 ```
 
-The tests use a made-up desktop (`src/demo.rs`) and touch no screen, mouse or keyboard. `--features demo` also adds `--demo` to the program, which runs it on that desktop; never ship a build with it. The Kotlin side is tested against it with `NADI2_HELPER_DEMO=<that program> ./gradlew :shared:computer:test`.
+The tests use a made-up desktop (`src/demo.rs`) and touch no screen, mouse or keyboard. `--features demo` also adds `--demo` to the program, which runs it on that desktop, and `--alone`, which has it lock its file there too; never ship a build with it. The Kotlin side is tested against it with `NADI2_HELPER_DEMO=<that program> ./gradlew :shared:computer:test`.
 
 `src/session.rs` has the rules and knows no system. `src/live_tests.rs` tests those of a live window. For another system, implement `Desktop` (`src/desktop.rs`) beside `src/macos.rs`.
