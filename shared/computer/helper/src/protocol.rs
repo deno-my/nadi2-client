@@ -8,6 +8,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::person::Person;
+
 pub const VERSION: u64 = 1;
 pub const MAX_LINE: usize = 1 << 20;
 
@@ -48,6 +50,10 @@ pub enum Code {
     Secret,
     /// The screen is locked.
     Locked,
+    /// A command that would destroy the computer, typed into a terminal.
+    Blocked,
+    /// Not while a live window is open, or not without one.
+    NotAllowed,
     Failed,
 }
 
@@ -61,6 +67,10 @@ impl Code {
                 | Self::NotInFront
                 | Self::Covered
                 | Self::UserTookOver
+                | Self::Protected
+                | Self::Private
+                | Self::Locked
+                | Self::Blocked
         )
     }
 }
@@ -103,6 +113,10 @@ pub enum Call {
     Hotkey(Hotkey),
     Point(Point),
     Area(Area),
+    WindowAt(Point),
+    FrontWindow,
+    Forward(Forward),
+    Switch(Switch),
     Front,
     Restore,
     Cancel,
@@ -127,6 +141,10 @@ impl Call {
             Self::Hotkey(_) => "hotkey",
             Self::Point(_) => "point",
             Self::Area(_) => "area",
+            Self::WindowAt(_) => "window_at",
+            Self::FrontWindow => "front_window",
+            Self::Forward(_) => "forward",
+            Self::Switch(_) => "switch",
             Self::Front => "front",
             Self::Restore => "restore",
             Self::Cancel => "cancel",
@@ -145,14 +163,36 @@ impl Call {
                 | Self::Scroll(_)
                 | Self::Type(_)
                 | Self::Hotkey(_)
+                | Self::Forward(_)
+                | Self::Switch(_)
         )
     }
 }
 
-/// The window to work on, exactly as `windows` gave it.
+/// The window to work on, exactly as `windows`, `window_at` or `front_window` gave it.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Open {
+    pub window: u32,
+    pub pid: i32,
+    pub started_ms: u64,
+    /// For Live Assist: this window and nothing else until `close`, under the stricter rules.
+    #[serde(default)]
+    pub live: bool,
+}
+
+/// Brings the live window to the front.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Forward {
+    pub target: u64,
+}
+
+/// Goes on in another window. Refused for now.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Switch {
+    pub target: u64,
     pub window: u32,
     pub pid: i32,
     pub started_ms: u64,
@@ -341,6 +381,10 @@ pub fn parse(line: &[u8]) -> Result<Request, (Option<u64>, Refusal)> {
         "hotkey" => read(params).map(Call::Hotkey),
         "point" => read(params).map(Call::Point),
         "area" => read(params).map(Call::Area),
+        "window_at" => read(params).map(Call::WindowAt),
+        "front_window" => Ok(Call::FrontWindow),
+        "forward" => read(params).map(Call::Forward),
+        "switch" => read(params).map(Call::Switch),
         "front" => Ok(Call::Front),
         "restore" => Ok(Call::Restore),
         "cancel" => Ok(Call::Cancel),
@@ -362,6 +406,11 @@ pub fn answer(id: Option<u64>, result: &Result<Value, Refusal>) -> String {
         Ok(value) => json!({"v": VERSION, "id": id, "ok": value}).to_string(),
         Err(refusal) => json!({"v": VERSION, "id": id, "error": refusal}).to_string(),
     }
+}
+
+/// Said without being asked, so it has no id.
+pub fn noticed(person: Person) -> String {
+    json!({"v": VERSION, "event": "person", "what": person}).to_string()
 }
 
 #[cfg(test)]

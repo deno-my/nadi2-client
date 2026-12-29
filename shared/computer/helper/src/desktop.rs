@@ -5,6 +5,7 @@ use std::time::Instant;
 use axp_cu::{A11ySnapshot, ClickButton, RawFrame};
 
 use crate::belonging::{OwnWindows, Related};
+use crate::person::Tell;
 use crate::point::{Described, Found, Page};
 use crate::protocol::{Code, Refusal};
 
@@ -63,6 +64,14 @@ pub struct Focus {
     pub pid: i32,
     /// None when it cannot be told apart from another window of the same app.
     pub window: Option<u32>,
+}
+
+/// The field that has the keyboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Field {
+    /// It takes a password.
+    pub secure: bool,
+    pub bounds: Option<Bounds>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -161,6 +170,28 @@ pub trait Desktop: Send {
     fn front(&self) -> Answer<i32>;
 
     fn bring_to_front(&mut self, pid: i32) -> Answer<()>;
+
+    /// The title Accessibility gives this window, in the composed form, or a refusal when it is not certain
+    /// which one it is.
+    fn title(&self, window: &Window) -> Answer<String>;
+
+    /// The field of an app that keys go to, without its text, or a refusal when the app does not say.
+    fn field(&self, pid: i32) -> Answer<Field>;
+
+    /// Whether a control of the last `read` of this window takes a password.
+    fn is_password(&self, window: u32, node: &str) -> Answer<bool>;
+
+    /// A window that is not on the screen, because it is minimized or its app is hidden.
+    fn hidden_window(&self, id: u32) -> Answer<Option<Window>>;
+
+    /// Puts this window in front of all others and gives it the keyboard, also when it is hidden.
+    fn raise(&mut self, window: &Window) -> Answer<()>;
+
+    /// Tells what the person does with mouse and keyboard until `unwatch`. Leaves out what this program does.
+    /// A refusal when the system does not let it.
+    fn watch(&mut self, tell: Tell) -> Answer<()>;
+
+    fn unwatch(&mut self);
 
     /// Lets go of every key and button this program holds.
     fn release(&mut self);

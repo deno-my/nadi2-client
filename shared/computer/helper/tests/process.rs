@@ -110,3 +110,37 @@ fn a_picture_is_answered_and_not_logged() {
     assert!(log.contains("area: NotFound"), "{log}");
     assert!(!log.contains("iVBOR") && !log.contains("Window"), "{log}");
 }
+
+/// The typed text, the titles and the names of controls of a live window, also where it refuses.
+#[test]
+fn a_live_window_is_not_in_the_log() {
+    let mut child = start();
+    let mut input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut ask = |method: &str, params: &str| {
+        let line = format!(r#"{{"v":1,"id":1,"method":"{method}","params":{params}}}"#);
+        writeln!(input, "{line}").unwrap();
+        let mut answer = String::new();
+        output.read_line(&mut answer).unwrap();
+        answer
+    };
+    let chosen = ask("window_at", r#"{"x":130,"y":140}"#);
+    assert!(chosen.contains(r#""title":"Window 11""#), "{chosen}");
+    let started = chosen.split(r#""started_ms":"#).nth(1).unwrap();
+    let started = started.split([',', '}']).next().unwrap();
+    let open = format!(r#"{{"window":11,"pid":100,"started_ms":{started},"live":true}}"#);
+    assert!(ask("open", &open).contains(r#""target":1"#));
+    assert!(ask("controls", r#"{"target":1}"#).contains("Press me"));
+    let typed = ask("type", r#"{"target":1,"text":"hunter2"}"#);
+    assert!(typed.contains(r#""at":[220,212]"#), "{typed}");
+    let click = r#"{"target":1,"frame":9,"x":150,"y":130,"button":"left"}"#;
+    assert!(ask("click", click).contains("stale"));
+    assert!(ask("window_at", r#"{"x":130,"y":140}"#).contains("not_allowed"));
+    drop(input);
+    let log = child.wait_with_output().unwrap().stderr;
+    let log = String::from_utf8_lossy(&log);
+    assert!(log.contains("window_at: NotAllowed"), "{log}");
+    for secret in ["hunter2", "Window 11", "Press me", "App 100", "[220"] {
+        assert!(!log.contains(secret), "{log}");
+    }
+}

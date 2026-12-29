@@ -14,13 +14,19 @@ One JSON object per line, at most 1 MiB. `v` is the version, 1. Answers can come
 {"v":1,"id":7,"error":{"code":"not_in_front","message":"…"}}
 ```
 
+While a live window is open, a line without an `id` says that the person did something (see A live window):
+
+```
+{"v":1,"event":"person","what":"key"}
+```
+
 A request with a field that is not known is refused. Bounds are `[x, y, width, height]` in screen points. Those of the target, and of the listed windows that belong to it, are without a clear margin (see the window rule).
 
 | Method | Params | Answer |
 | --- | --- | --- |
 | `status` | | `protocol`, `helper`, `platform`, `screen_recording`, `accessibility`. Captures nothing and asks the person for nothing. |
 | `windows` | | `windows`: `window`, `pid`, `started_ms`, `app`, `title`, `bounds`, `belongs_as` (`menu`, `attached`, `dialog` or null) |
-| `open` | `window`, `pid`, `started_ms` | `target`, the number every later request names |
+| `open` | `window`, `pid`, `started_ms`, `live`? | `target`, the number every later request names |
 | `controls` | `target`, `since`? | `revision`, `full`, and `controls`, `truncated` or `added`, `changed`, `removed` |
 | `screenshot` | `target`, `window`?, `max_width`, `quality`, `since`? | `frame`, `window`, `unchanged`, `width`, `height`, `jpeg` in base64 |
 | `press` | `target`, `control` | |
@@ -32,6 +38,10 @@ A request with a field that is not known is refused. Bounds are `[x, y, width, h
 | `hotkey` | `target`, `keys` | |
 | `point` | `x`, `y`, `layers`? | `window`, `pid`, `app`, `title`, `bounds`, `elements`, `page` (see Pointing) |
 | `area` | `x`, `y`, `width`, `height`, `layers`? | `app`, `pid`, `title`, `page`, `width`, `height`, `png` in base64 (see The picture of an area) |
+| `window_at` | `x`, `y`, `layers`? | `window`, `pid`, `started_ms`, `app`, `title`, `bounds`, `spot` (`[x, y]` from the window's corner, or null) |
+| `front_window` | | The same, with no `spot` |
+| `forward` | `target` | Once the live window has the keyboard |
+| `switch` | `target`, `window`, `pid`, `started_ms` | `target`. Always `not_allowed` for now |
 | `front` | | `remembered`: whether another app was in front, to go back to |
 | `restore` | | `restored` |
 | `cancel` | | Once nothing runs and nothing is held |
@@ -39,7 +49,7 @@ A request with a field that is not known is refused. Bounds are `[x, y, width, h
 
 `control` is `id`, `role`, `name` and `bounds` as `controls` gave them. With `image` (`[width, height]`), `x` and `y` are pixels of a picture of that size; without it, screen points.
 
-Codes: `bad_request`, `unsupported_version`, `no_permission`, `no_recording`, `wrong_target`, `window_gone`, `window_changed`, `not_in_front`, `covered`, `outside_window`, `stale`, `not_found`, `ambiguous`, `user_took_over`, `cancelled`, `dropped`, `own_window`, `protected`, `private`, `secret`, `locked`, `failed`.
+Codes: `bad_request`, `unsupported_version`, `no_permission`, `no_recording`, `wrong_target`, `window_gone`, `window_changed`, `not_in_front`, `covered`, `outside_window`, `stale`, `not_found`, `ambiguous`, `user_took_over`, `cancelled`, `dropped`, `own_window`, `protected`, `private`, `secret`, `locked`, `blocked`, `not_allowed`, `failed`.
 
 Started with `--explain`, the helper also answers `explain` with a `target`: for each window of the target's process its layer, order, bounds, its frame without a clear margin, what Accessibility lists it as, and why it was counted or not. It gives no titles. Only the pilot does this, with its own test windows.
 
@@ -50,7 +60,7 @@ The target is a window number, a process id and the time that process started. A
 - Press, fill and pick go to a control inside the target's own tree, never to "the app in front". The target may be behind another window.
 - Click and scroll need the target's app in front and the target, or a window that belongs to it, on top at that place.
 - Typing and shortcuts need the keyboard to be in the target or a window that belongs to it.
-- None of these brings a window to the front.
+- None of these brings a window to the front. Only `forward` does, for a live window.
 
 A window belongs to the target when it is of the same process, is in front of it, and one of these holds:
 
@@ -78,6 +88,33 @@ Menus, sheets and popovers are not listed, so a margin around one of them is not
 `src/belonging.rs` has these rules.
 
 When a window cannot be matched to one Accessibility window for certain, the action is refused as `ambiguous`.
+
+## A live window
+
+`open` with `live` is for Live Assist: a person chose one window, and nothing else may be read, pictured or used until `close`. All the rules above hold, and these come on top. For other targets nothing changes.
+
+**Choosing it.** `window_at` gives the window at a place, below the app's `layers`, and `front_window` the one that has the keyboard. Both read its title and nothing else of it, and take no picture. A sheet or dialog stands for its window when there is exactly one it can belong to. When the window is not certain, they refuse (`ambiguous`). The number, process and start time are compared again at the end.
+
+**Only that window.** While it is open, `open`, `point`, `area`, `window_at`, `front_window`, `front` and `restore` are `not_allowed`, and `windows` lists only the window and what belongs to it. A dialog of the app belongs to it only when the app has no other window, on the screen or hidden. Otherwise nobody can tell whose dialog it is: it is left out of the controls, what it covers is `covered`, and typing into it is `not_in_front`.
+
+**Checked before and after each reading and picture, and before each input:**
+
+| Code | When |
+| --- | --- |
+| `window_gone`, `window_changed` | It closed or is hidden, or its app was started again |
+| `private` | It is a password manager or a private browser window, by the window server's title or the one Accessibility gives |
+| `locked` | The screen is locked |
+| `protected` | For typing, keys and pictures: a password field has the keyboard, or the system hides the app's keys from others. For pictures also: there is a password field in the window. For `fill`: the control is one. |
+| `failed` | For typing and keys: the app does not say what has the keyboard |
+| `blocked` | It is a terminal, and the command would destroy the computer |
+
+**Terminals.** `src/shell.rs` has the server's list of commands that are always blocked. What the helper types is kept as one command line, in memory and only for terminals, and looked at with the new text before it is typed, and again before Return. It does not know what the person typed, what was pasted, an earlier command brought back with the arrow keys, or a terminal inside another app.
+
+**To the front.** `forward` raises the window, also a minimized or hidden one, and waits up to a second until it has the keyboard (`not_in_front`). `switch` would do all of this for another window. It is written and tested, but `Session::switches` is false and nothing sets it.
+
+**The person.** From `open` to `close` the helper listens to the mouse and keyboard and tells of `move`, `click`, `scroll` and `key`, each at most every 200 ms. A move counts from 18 points. It only listens, never looks at which key it was, and leaves out its own input. Nothing stops by itself; that is up to the app. When the system does not let it listen, there is no live window (`no_permission`). It never asks for the permission.
+
+**Where it happened.** `press`, `fill`, `pick`, `click`, `scroll`, `type` and `hotkey` answer with `at`, the point that was used or the middle of the thing, and `bounds`, the control, the field with the keyboard, or the window that was scrolled. Either can be null. Refusals have neither.
 
 ## Pointing
 
@@ -129,9 +166,11 @@ The picture is made from the list of the windows that were checked, over the wal
 ## What it cannot promise
 
 - There is a short gap between the last check and the input, in which another window can come to the front. macOS has no way to send a click to a place only if a certain window is there.
-- Noticing a person is a rough check. The mouse is compared with where it was left, right before input. It misses the keyboard, clicks and scrolling without movement, and a mouse that was moved and put back. A program that moves the mouse looks like a person.
+- Except for a live window, noticing a person is a rough check. The mouse is compared with where it was left, right before input. It misses the keyboard, clicks and scrolling without movement, and a mouse that was moved and put back. A program that moves the mouse looks like a person.
 - If the helper is killed by force in the middle of a shortcut, a key can stay down.
 - Shortcuts that leave the window, such as Command-Tab, are refused from a list. Shortcuts set up by the person are not known.
+- While a password field has the keyboard, macOS hides the keys from everyone, so the person's typing there is not noticed. The mouse is.
+- Input that another program sends counts as the person's.
 
 ## Work on it
 
@@ -144,4 +183,4 @@ cargo build --release --locked
 
 The tests use a made-up desktop (`src/demo.rs`) and touch no screen, mouse or keyboard. `--features demo` also adds `--demo` to the program, which runs it on that desktop; never ship a build with it. The Kotlin side is tested against it with `NADI2_HELPER_DEMO=<that program> ./gradlew :shared:computer:test`.
 
-`src/session.rs` has the rules and knows no system. For another system, implement `Desktop` (`src/desktop.rs`) beside `src/macos.rs`.
+`src/session.rs` has the rules and knows no system. `src/live_tests.rs` tests those of a live window. For another system, implement `Desktop` (`src/desktop.rs`) beside `src/macos.rs`.

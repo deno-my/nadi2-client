@@ -2,11 +2,15 @@
 //! because axp-cu's own answers are up to 300 ms old, leave out windows without a name, or say only which
 //! app is in front. They are made with the same system calls and crates that axp-cu uses.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::{CStr, c_char, c_void};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
-use accessibility_ng::{AXAttribute, AXUIElement, AXUIElementAttributes};
+use accessibility_ng::{AXAttribute, AXUIElement, AXUIElementActions, AXUIElementAttributes};
 use accessibility_sys_ng::{
     AXError, AXUIElementCopyElementAtPosition, AXUIElementRef, kAXErrorAttributeUnsupported,
     kAXErrorNoValue, kAXErrorSuccess,
@@ -24,6 +28,7 @@ use core_foundation::base::{CFType, TCFType};
 use core_foundation::boolean::CFBoolean;
 use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
 use core_foundation::number::CFNumber;
+use core_foundation::runloop::{CFRunLoop, kCFRunLoopDefaultMode};
 use core_foundation::string::{
     CFMutableStringRef, CFString, CFStringCreateMutableCopy, CFStringNormalize,
     kCFStringNormalizationFormC,
@@ -33,6 +38,10 @@ use core_foundation_09::boolean::CFBoolean as CFBoolean09;
 use core_foundation_09::string::CFString as CFString09;
 use core_foundation_09::url::CFURL as CFURL09;
 use core_graphics::access::ScreenCaptureAccess;
+use core_graphics::event::{
+    CGEvent, CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventType,
+    EventField,
+};
 use core_graphics::geometry::{CGPoint as CGPlace, CGRect, CGSize as CGExtent};
 use core_graphics::image::CGImage;
 use core_graphics::window::{
@@ -48,7 +57,8 @@ use crate::area::common;
 use crate::belonging::{
     self, Fit, Listed, Middle, Order, Own, OwnWindows, Shown, fit, not_on_screen, of_the_process,
 };
-use crate::desktop::{Answer, Bounds, Desktop, Focus, Height, Permissions, Window, failed};
+use crate::desktop::{Answer, Bounds, Desktop, Field, Focus, Height, Permissions, Window, failed};
+use crate::person::{Noticed, Person, Tell};
 use crate::point::{Described, Element, Found, MAX_ELEMENTS, Page, is_secure};
 use crate::protocol::{Code, Refusal};
 
@@ -66,6 +76,8 @@ const POINT_TIME: Duration = Duration::from_millis(500);
 /// A web page can be much deeper than an app's own window.
 const POINT_DEPTH: usize = 256;
 const MAX_DEPTH: usize = 64;
+/// How long the thread that notices the person may go on after it is told to end.
+const LISTEN: Duration = Duration::from_millis(250);
 /// How many controls are asked which window they are in, in case some of them do not know.
 const ASKED: usize = 8;
 
@@ -100,6 +112,14 @@ pub struct Mac {
     known: HashMap<u32, Known>,
     own_app: i32,
     pointed: Option<Pointed>,
+    /// Ends the thread that notices the person.
+    watching: Option<Arc<AtomicBool>>,
+}
+
+impl Drop for Mac {
+    fn drop(&mut self) {
+        self.unwatch();
+    }
 }
 
 impl Mac {
@@ -113,6 +133,7 @@ impl Mac {
             known: HashMap::new(),
             own_app: std::os::unix::process::parent_id() as i32,
             pointed: None,
+            watching: None,
         })
     }
 
@@ -368,6 +389,86 @@ fn composed(text: &str) -> String {
 #[allow(unsafe_code)]
 unsafe extern "C" {
     fn CGSessionCopyCurrentDictionary() -> CFDictionaryRef;
+    fn CGPreflightListenEventAccess() -> bool;
+}
+
+/// What the system says of the person's session: who it is and whether the screen is locked. It has text
+/// keys.
+#[allow(unsafe_code)]
+fn login_session() -> Option<Info> {
+    // SAFETY: the caller owns what a function with Copy in its name returns.
+    unsafe {
+        let session = CGSessionCopyCurrentDictionary();
+        (!session.is_null()).then(|| TCFType::wrap_under_create_rule(session))
+    }
+}
+
+/// Tells of each thing the person does until `end`, on a thread of its own. It only listens: it changes no
+/// event, and never asks which key it was.
+fn listen(tell: &Tell, end: &AtomicBool, started: impl FnOnce(bool)) {
+    let own = i64::from(std::process::id());
+    let noticed = RefCell::new(Noticed::default());
+    let see = |kind: CGEventType, event: &CGEvent| {
+        let field = |field| event.get_integer_value_field(field);
+        let now = Instant::now();
+        let mut noticed = noticed.borrow_mut();
+        let person = match kind {
+            // The system says when it stopped listening. It is turned on again below.
+            CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput => None,
+            _ if field(EventField::EVENT_SOURCE_UNIX_PROCESS_ID) == own => None,
+            CGEventType::KeyDown | CGEventType::FlagsChanged => noticed.saw(Person::Key, now),
+            CGEventType::ScrollWheel => noticed.saw(Person::Scroll, now),
+            CGEventType::LeftMouseDown
+            | CGEventType::RightMouseDown
+            | CGEventType::OtherMouseDown => noticed.saw(Person::Click, now),
+            _ => {
+                let across = field(EventField::MOUSE_EVENT_DELTA_X) as f64;
+                let down = field(EventField::MOUSE_EVENT_DELTA_Y) as f64;
+                noticed.moved((across, down), now)
+            }
+        };
+        if let Some(person) = person {
+            tell(person);
+        }
+    };
+    let tap = CGEventTap::new(
+        CGEventTapLocation::Session,
+        CGEventTapPlacement::TailAppendEventTap,
+        CGEventTapOptions::ListenOnly,
+        vec![
+            CGEventType::MouseMoved,
+            CGEventType::LeftMouseDragged,
+            CGEventType::RightMouseDragged,
+            CGEventType::OtherMouseDragged,
+            CGEventType::LeftMouseDown,
+            CGEventType::RightMouseDown,
+            CGEventType::OtherMouseDown,
+            CGEventType::ScrollWheel,
+            CGEventType::KeyDown,
+            CGEventType::FlagsChanged,
+        ],
+        |_, kind, event| {
+            see(kind, event);
+            None
+        },
+    );
+    let source = tap
+        .as_ref()
+        .ok()
+        .and_then(|tap| tap.mach_port.create_runloop_source(0).ok());
+    let (Ok(tap), Some(source)) = (&tap, source) else {
+        return started(false);
+    };
+    #[allow(unsafe_code)]
+    // SAFETY: a constant of the system's.
+    let mode = unsafe { kCFRunLoopDefaultMode };
+    CFRunLoop::get_current().add_source(&source, mode);
+    tap.enable();
+    started(true);
+    while !end.load(Ordering::SeqCst) {
+        CFRunLoop::run_in_mode(mode, LISTEN, false);
+        tap.enable();
+    }
 }
 
 #[link(name = "objc")]
@@ -482,10 +583,13 @@ fn window_of(info: &Info) -> Option<(Window, i32)> {
     Some((window, layer))
 }
 
+fn on_screen(which: CGWindowListOption) -> Answer<Vec<(Window, i32)>> {
+    listed_by_system(kCGWindowListOptionOnScreenOnly | which)
+}
+
 /// One question to the window server, so that all windows are of the same moment.
 #[allow(unsafe_code)]
-fn on_screen(which: CGWindowListOption) -> Answer<Vec<(Window, i32)>> {
-    let which = kCGWindowListOptionOnScreenOnly | which;
+fn listed_by_system(which: CGWindowListOption) -> Answer<Vec<(Window, i32)>> {
     let list = copy_window_info(which, kCGNullWindowID)
         .ok_or_else(|| Refusal::new(Code::Failed, "The system gave no list of windows"))?;
     list.iter()
@@ -747,16 +851,9 @@ impl Desktop for Mac {
         self.own_app
     }
 
-    #[allow(unsafe_code)]
     fn locked(&self) -> bool {
-        // SAFETY: the caller owns what a function with Copy in its name returns. It has text keys, and each
-        // value is checked for its type before it is used.
-        let session: Info = unsafe {
-            let session = CGSessionCopyCurrentDictionary();
-            if session.is_null() {
-                return true;
-            }
-            TCFType::wrap_under_create_rule(session)
+        let Some(session) = login_session() else {
+            return true;
         };
         let says = |key: &str| {
             let value = session.find(CFString::new(key))?;
@@ -936,6 +1033,99 @@ impl Desktop for Mac {
     fn bring_to_front(&mut self, pid: i32) -> Answer<()> {
         let done = application(pid).set_frontmost(true);
         done.map_err(|e| failed("Bringing the app to the front", &e))
+    }
+
+    fn title(&self, window: &Window) -> Answer<String> {
+        let windows = windows_and_layers()?;
+        let mut own = of_process(window.pid, windows.iter().map(|(w, _)| w));
+        if own.iter().all(|w| w.id != window.id) {
+            own.push(window);
+        }
+        Ok(composed(&text_of(&ax_window(window, &own)?, "AXTitle")))
+    }
+
+    fn field(&self, pid: i32) -> Answer<Field> {
+        let field = application(pid).focused_uielement().map_err(|e| ax(&e))?;
+        let _ = field.set_messaging_timeout(TIMEOUT_SECONDS);
+        let role = field.role().map_err(|e| ax(&e))?.to_string();
+        // A browser may not say which field of a page has the keyboard. The system knows which app has it
+        // hidden from others, as is done for a password.
+        let hides_keys = login_session()
+            .and_then(|session| number(&session, "kCGSSessionSecureInputPID"))
+            .is_some_and(|by| by as i32 == pid);
+        Ok(Field {
+            secure: hides_keys || secure(&field, &role)?,
+            bounds: frame(&field),
+        })
+    }
+
+    fn is_password(&self, window: u32, node: &str) -> Answer<bool> {
+        let gone = || Refusal::new(Code::Stale, "The control is not there any more");
+        let known = self.known.get(&window).ok_or_else(gone)?;
+        let controls = known.controls.read().map_err(|_| gone())?;
+        let element = controls.get(node).ok_or_else(gone)?;
+        let role = element.role().map_err(|e| ax(&e))?.to_string();
+        secure(element, &role)
+    }
+
+    fn hidden_window(&self, id: u32) -> Answer<Option<Window>> {
+        let all = listed_by_system(kCGWindowListExcludeDesktopElements)?;
+        Ok(all.into_iter().map(|(w, _)| w).find(|w| w.id == id))
+    }
+
+    fn raise(&mut self, window: &Window) -> Answer<()> {
+        let windows = windows_and_layers()?;
+        let mut own = of_process(window.pid, windows.iter().map(|(w, _)| w));
+        let is_hidden = own.iter().all(|w| w.id != window.id);
+        if is_hidden {
+            own.push(window);
+        }
+        // An app keeps some of its closed windows. Accessibility does not list those.
+        let element = ax_window(window, &own)?;
+        let app = application(window.pid);
+        if is_hidden {
+            let no = CFBoolean09::false_value().as_CFType();
+            let hidden = AXAttribute::<CFType09>::new(&CFString09::new("AXHidden"));
+            let minimized = AXAttribute::<CFType09>::new(&CFString09::new("AXMinimized"));
+            let _ = app.set_attribute(&hidden, no.clone());
+            let _ = element.set_attribute(&minimized, no);
+        }
+        let raising = |e| failed("Bringing the window to the front", &e);
+        element.raise().map_err(raising)?;
+        // The app may have another main window. Whether this one has the keyboard is looked at afterwards.
+        let _ = element.set_main(true);
+        app.set_frontmost(true).map_err(raising)
+    }
+
+    /// Asks for nothing: where the system would have to ask the person, it is a refusal.
+    #[allow(unsafe_code)]
+    fn watch(&mut self, tell: Tell) -> Answer<()> {
+        self.unwatch();
+        // SAFETY: it takes nothing and only answers.
+        if !unsafe { CGPreflightListenEventAccess() } {
+            let message = "The system does not let this app notice the mouse and keyboard";
+            return Err(Refusal::new(Code::NoPermission, message));
+        }
+        let end = Arc::new(AtomicBool::new(false));
+        let (says, began) = channel();
+        let ends = Arc::clone(&end);
+        std::thread::spawn(move || {
+            listen(&tell, &ends, |well| {
+                let _ = says.send(well);
+            });
+        });
+        if began.recv() != Ok(true) {
+            let message = "The mouse and keyboard could not be watched";
+            return Err(Refusal::new(Code::Failed, message));
+        }
+        self.watching = Some(end);
+        Ok(())
+    }
+
+    fn unwatch(&mut self) {
+        if let Some(end) = self.watching.take() {
+            end.store(true, Ordering::SeqCst);
+        }
     }
 
     fn release(&mut self) {

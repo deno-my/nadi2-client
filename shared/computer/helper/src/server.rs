@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::desktop::Desktop;
-use crate::protocol::{Call, Code, MAX_LINE, Refusal, Request, answer, parse};
+use crate::protocol::{Call, Code, MAX_LINE, Refusal, Request, answer, noticed, parse};
 use crate::session::{Session, Stop};
 
 /// How long a running call may take to stop once stdin has closed. The system waits for no app forever.
@@ -45,7 +45,10 @@ impl<W: Write> Shared<W> {
     }
 
     fn send(&self, id: Option<u64>, result: &Result<Value, Refusal>) {
-        let mut line = answer(id, result);
+        self.write(answer(id, result));
+    }
+
+    fn write(&self, mut line: String) {
         line.push('\n');
         let mut out = self.out.lock().unwrap_or_else(|e| e.into_inner());
         // When the app is gone stdin closes as well, and that is what ends the helper.
@@ -153,6 +156,8 @@ where
         out: Mutex::new(output),
     });
     let worker = Arc::clone(&shared);
+    let teller = Arc::clone(&shared);
+    let session = session.telling(Arc::new(move |person| teller.write(noticed(person))));
     let thread = thread::spawn(move || worker.work(session));
 
     while !thread.is_finished() {

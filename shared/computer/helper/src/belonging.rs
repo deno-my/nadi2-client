@@ -296,6 +296,16 @@ impl OwnWindows {
             .collect()
     }
 
+    /// Whether the app has a window that a dialog could belong to instead of the target. Needs all windows.
+    pub fn has_others(&self) -> bool {
+        let on_screen = self.on_screen.iter().any(|own| {
+            let dialogs = !own.listed.is_empty() && own.listed.iter().all(Listed::is_dialog);
+            own.order != Order::Target && !own.listed.is_empty() && !dialogs
+        });
+        let hidden = |(_, w): &(_, Listed)| w.role == "AXWindow" && !w.is_target && !w.is_dialog();
+        on_screen || self.not_on_screen.iter().any(hidden)
+    }
+
     /// What was seen and how it was judged, without titles.
     pub fn explained(&self) -> Value {
         let on_screen: Vec<Value> = self

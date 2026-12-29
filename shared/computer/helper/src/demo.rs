@@ -13,7 +13,8 @@ use crate::area::common;
 use crate::belonging::{
     self, Fit, Listed, Middle, Own, OwnWindows, Shown, fit, not_on_screen, of_the_process,
 };
-use crate::desktop::{Answer, Bounds, Desktop, Focus, Height, Permissions, Window};
+use crate::desktop::{Answer, Bounds, Desktop, Field, Focus, Height, Permissions, Window};
+use crate::person::Tell;
 use crate::point::{Described, Element, Found, Page, is_secure};
 use crate::protocol::{Code, Refusal};
 
@@ -57,6 +58,16 @@ pub struct State {
     /// The apps that say nothing of what they show.
     pub silent: Vec<i32>,
     pub page: Option<Page>,
+    /// The field with the keyboard. None when the app does not say.
+    pub field: Option<Field>,
+    /// Minimized windows and those of hidden apps.
+    pub hidden: Vec<Window>,
+    /// Whether a window that is raised comes to the front.
+    pub raises: bool,
+    /// Whether the system lets the person be noticed.
+    pub can_watch: bool,
+    /// Who hears of the person, while someone does.
+    pub watching: Option<Tell>,
     /// What `find` found, from the inside outwards.
     pub found: Vec<A11yNode>,
     /// Everything that was done to it.
@@ -153,6 +164,19 @@ impl Default for Demo {
             titles: Vec::new(),
             silent: Vec::new(),
             page: None,
+            field: Some(Field {
+                secure: false,
+                bounds: Some(Bounds {
+                    x: 120,
+                    y: 200,
+                    width: 200,
+                    height: 25,
+                }),
+            }),
+            hidden: Vec::new(),
+            raises: true,
+            can_watch: true,
+            watching: None,
             found: Vec::new(),
             sent: Vec::new(),
             after: VecDeque::new(),
@@ -496,6 +520,73 @@ impl Desktop for Demo {
     fn bring_to_front(&mut self, pid: i32) -> Answer<()> {
         self.state().focus = Focus { pid, window: None };
         self.sent("front", format!("front {pid}"))
+    }
+
+    fn title(&self, window: &Window) -> Answer<String> {
+        let title = {
+            let state = self.state();
+            let windows = state.windows.iter().chain(&state.hidden);
+            let own: Vec<&Window> = windows.filter(|w| w.pid == window.pid).collect();
+            let certain = match fit(window, &own, &state.shown(window.pid)) {
+                Fit::Same(at) => at.len() == 1,
+                Fit::Margin(_) => true,
+                Fit::Nothing | Fit::Unclear(_) => state.hidden.contains(window),
+            };
+            if !certain {
+                return Err(Refusal::new(Code::Ambiguous, "not one window"));
+            }
+            let title = state.titles.iter().find(|(id, _)| *id == window.id);
+            title.map_or(window.title.clone(), |(_, title)| title.clone())
+        };
+        self.done("title");
+        Ok(title)
+    }
+
+    fn field(&self, _pid: i32) -> Answer<Field> {
+        let field = self.state().field;
+        self.done("field");
+        field.ok_or_else(|| Refusal::new(Code::Failed, "the app does not say"))
+    }
+
+    fn is_password(&self, window: u32, node: &str) -> Answer<bool> {
+        let (_, tree) = self.compact(window);
+        let found = tree.nodes.iter().find(|n| n.id == node);
+        Ok(found.is_some_and(|n| is_secure(&n.role, "")))
+    }
+
+    fn hidden_window(&self, id: u32) -> Answer<Option<Window>> {
+        let state = self.state();
+        Ok(state.hidden.iter().find(|w| w.id == id).cloned())
+    }
+
+    fn raise(&mut self, window: &Window) -> Answer<()> {
+        {
+            let mut state = self.state();
+            if state.raises {
+                state.windows.retain(|w| w.id != window.id);
+                state.hidden.retain(|w| w.id != window.id);
+                state.windows.insert(0, window.clone());
+                state.owner = Some(window.pid);
+                state.focus = Focus {
+                    pid: window.pid,
+                    window: Some(window.id),
+                };
+            }
+        }
+        self.sent("raise", format!("raise {}", window.id))
+    }
+
+    fn watch(&mut self, tell: Tell) -> Answer<()> {
+        let mut state = self.state();
+        if !state.can_watch {
+            return Err(Refusal::new(Code::NoPermission, "not allowed"));
+        }
+        state.watching = Some(tell);
+        Ok(())
+    }
+
+    fn unwatch(&mut self) {
+        self.state().watching = None;
     }
 
     fn release(&mut self) {

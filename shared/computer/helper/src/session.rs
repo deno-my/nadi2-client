@@ -20,21 +20,23 @@ use crate::area::{self, Shown};
 use crate::belonging::{Kind, Related};
 use crate::crop::cut;
 use crate::desktop::{Answer, Bounds, Desktop, Height, Window, failed};
-use crate::point::{self, Described};
+use crate::person::{DRIFT, Tell};
+use crate::point::{self, Described, Found};
 use crate::protocol::{
-    Area, Call, Click, Code, Controls, Explain, Fill, Hotkey, Open, Pick, Point, Press, Refusal,
-    Screenshot, Scroll, Seen, Type, VERSION,
+    Area, Call, Click, Code, Controls, Explain, Fill, Forward, Hotkey, Open, Pick, Point, Press,
+    Refusal, Screenshot, Scroll, Seen, Switch, Type, VERSION,
 };
+use crate::shell::{self, Typed};
 
 const TREES_KEPT: usize = 8;
 /// A picture of a large screen takes 60 MB.
 const FRAMES_KEPT: usize = 2;
-/// How far the mouse may be from where it was left before that counts as the person moving it.
-const DRIFT: f64 = 18.0;
 /// How long the system may take to move the mouse to where a click was sent.
 const MOVING: Duration = Duration::from_millis(150);
 const MENU_WAIT: Duration = Duration::from_secs(2);
 const MENU_PAUSE: Duration = Duration::from_millis(40);
+/// How long a window may take to come to the front.
+const RAISE_WAIT: Duration = Duration::from_secs(1);
 /// What the library sends as one key event. The checks are made again before each.
 const PIECE_UNITS: usize = 20;
 const MAX_TEXT: usize = 100_000;
@@ -70,6 +72,9 @@ struct Target {
     id: u32,
     pid: i32,
     started_ms: u64,
+    /// Opened for Live Assist, with what was typed into it when it is a terminal.
+    live: bool,
+    typed: Typed,
     revision: u64,
     trees: VecDeque<(u64, CompactA11ySnapshot)>,
     frames: VecDeque<Frame>,
@@ -107,6 +112,9 @@ pub struct Session<D> {
     explains: bool,
     /// The app that was in front, with the time it started.
     front: Option<(i32, u64)>,
+    tell: Tell,
+    /// Whether a live session may go on in another window. Nothing in the program sets it yet.
+    switches: bool,
 }
 
 impl<D: Desktop> Session<D> {
@@ -118,7 +126,15 @@ impl<D: Desktop> Session<D> {
             mouse: Mouse::default(),
             explains: false,
             front: None,
+            tell: Arc::new(|_| {}),
+            switches: false,
         }
+    }
+
+    /// Who hears of the person at the mouse and keyboard while a live window is open.
+    pub fn telling(mut self, tell: Tell) -> Self {
+        self.tell = tell;
+        self
     }
 
     /// Lets `explain` be asked. Only the pilot does, about its own test windows.
@@ -140,6 +156,20 @@ impl<D: Desktop> Session<D> {
                 before: None,
             };
         }
+        let looks_elsewhere = matches!(
+            call,
+            Call::Open(_)
+                | Call::Point(_)
+                | Call::Area(_)
+                | Call::WindowAt(_)
+                | Call::FrontWindow
+                | Call::Front
+                | Call::Restore
+        );
+        if looks_elsewhere && self.is_live() {
+            let message = "Only the live window is used until it is closed";
+            return Err(Refusal::new(Code::NotAllowed, message));
+        }
         match call {
             Call::Status => Ok(self.status()),
             Call::Windows => self.windows(),
@@ -156,6 +186,10 @@ impl<D: Desktop> Session<D> {
             Call::Hotkey(ask) => self.hotkey(ask, stop),
             Call::Point(ask) => self.point(ask),
             Call::Area(ask) => self.area(ask),
+            Call::WindowAt(ask) => self.window_there(ask),
+            Call::FrontWindow => self.front_window(),
+            Call::Forward(ask) => self.forward(ask, stop),
+            Call::Switch(ask) => self.switch(ask, stop),
             Call::Front => self.front(),
             Call::Restore => self.restore(),
             Call::Cancel => {
@@ -164,6 +198,7 @@ impl<D: Desktop> Session<D> {
             }
             Call::Close => {
                 self.release();
+                self.desktop.unwatch();
                 self.target = None;
                 Ok(json!({}))
             }
@@ -182,14 +217,18 @@ impl<D: Desktop> Session<D> {
     }
 
     fn windows(&self) -> Answer<Value> {
-        let windows = self.desktop.windows()?;
+        let mut windows = self.desktop.windows()?;
         let mut related = Vec::new();
         let mut of_target = None;
         if let Some(target) = &self.target
             && let Ok(window) = self.identified(target, &windows)
         {
-            related = self.desktop.belonging(window)?;
+            related = self.related(window)?;
             of_target = self.desktop.frame(window).ok().map(|f| (window.id, f));
+        }
+        if let Some(target) = self.target.as_ref().filter(|target| target.live) {
+            self.identified(target, &windows)?;
+            windows.retain(|w| w.id == target.id || related.iter().any(|r| r.id == w.id));
         }
         let list: Vec<Value> = windows
             .iter()
@@ -227,6 +266,17 @@ impl<D: Desktop> Session<D> {
     }
 
     fn open(&mut self, ask: &Open) -> Answer<Value> {
+        let opened = self.enter(ask)?;
+        if ask.live
+            && let Err(refusal) = self.desktop.watch(Arc::clone(&self.tell))
+        {
+            self.target = None;
+            return Err(refusal);
+        }
+        Ok(opened)
+    }
+
+    fn enter(&mut self, ask: &Open) -> Answer<Value> {
         self.target = None;
         let windows = self.desktop.windows()?;
         let target = Target {
@@ -234,12 +284,17 @@ impl<D: Desktop> Session<D> {
             id: ask.window,
             pid: ask.pid,
             started_ms: ask.started_ms,
+            live: ask.live,
+            typed: Typed::default(),
             revision: 0,
             trees: VecDeque::new(),
             frames: VecDeque::new(),
             next_frame: 1,
         };
-        self.identified(&target, &windows)?;
+        let window = self.identified(&target, &windows)?;
+        if target.live {
+            self.need_readable(window)?;
+        }
         self.next_target += 1;
         let number = target.number;
         self.target = Some(target);
@@ -249,7 +304,9 @@ impl<D: Desktop> Session<D> {
     fn controls(&mut self, ask: &Controls) -> Answer<Value> {
         self.opened(ask.target)?;
         self.need_accessibility()?;
+        self.need_live()?;
         let tree = self.read_tree()?;
+        self.need_live()?;
         let target = self.opened_mut(ask.target)?;
         let known = target.trees.back();
         if known.is_none_or(|(_, last)| !last.content_eq(&tree)) {
@@ -289,7 +346,9 @@ impl<D: Desktop> Session<D> {
         self.opened(ask.target)?;
         self.need_screen_recording()?;
         let window = ask.window.unwrap_or(self.opened(ask.target)?.id);
+        self.need_no_password(window)?;
         let raw = self.capture(window)?;
+        self.need_live()?;
 
         let target = self.opened_mut(ask.target)?;
         if let Some(since) = ask.since
@@ -326,16 +385,20 @@ impl<D: Desktop> Session<D> {
         let (window, node) = self.locate(&ask.control)?;
         self.check(Place::Inside(window), stop)?;
         self.desktop.press(window, &node)?;
-        Ok(json!({}))
+        Ok(self.acted(None, Some(ask.control.bounds)))
     }
 
     fn fill(&mut self, ask: &Fill, stop: &Stop) -> Answer<Value> {
         self.opened(ask.target)?;
         typeable(&ask.text)?;
+        self.need_harmless(|typed| typed.with(&ask.text))?;
         let (window, node) = self.locate(&ask.control)?;
+        if self.is_live() && self.desktop.is_password(window, &node)? {
+            return Err(protected());
+        }
         self.check(Place::Inside(window), stop)?;
         self.desktop.set_text(window, &node, &ask.text)?;
-        Ok(json!({}))
+        Ok(self.acted(None, Some(ask.control.bounds)))
     }
 
     /// Opens a menu and presses an item in it. A menu that opened without the item is left open.
@@ -362,7 +425,7 @@ impl<D: Desktop> Session<D> {
                 [item] => {
                     self.check(Place::Inside(window), stop)?;
                     self.desktop.press(window, &item.id)?;
-                    return Ok(json!({}));
+                    return Ok(self.acted(None, Some(item.bounds)));
                 }
                 [] => {}
                 _ => {
@@ -425,7 +488,7 @@ impl<D: Desktop> Session<D> {
         self.check(Place::At(x, y, Some(window)), stop)?;
         let sent = self.desktop.click(x, y, ask.button.into(), ask.double);
         self.mouse_sent_to(x, y);
-        sent.map(|()| json!({}))
+        sent.map(|()| self.acted(Some((x, y)), None))
     }
 
     fn scroll(&mut self, ask: &Scroll, stop: &Stop) -> Answer<Value> {
@@ -435,31 +498,268 @@ impl<D: Desktop> Session<D> {
             return Err(Refusal::new(Code::BadRequest, message));
         }
         let (x, y) = (ask.x.round() as i32, ask.y.round() as i32);
-        self.check(Place::At(x, y, None), stop)?;
+        let area = self.check(Place::At(x, y, None), stop)?;
         let sent = self.desktop.scroll(x, y, ask.clicks);
         self.mouse_sent_to(x, y);
-        sent.map(|()| json!({}))
+        sent.map(|()| self.acted(Some((x, y)), area.map(|area| area.as_array())))
     }
 
     fn type_text(&mut self, ask: &Type, stop: &Stop) -> Answer<Value> {
         self.opened(ask.target)?;
         typeable(&ask.text)?;
+        self.need_harmless(|typed| typed.with(&ask.text))?;
+        let mut field = None;
         for piece in pieces(&ask.text) {
-            self.check(Place::Keyboard, stop)?;
+            field = self.check(Place::Keyboard, stop)?;
+            self.remember(|typed| typed.with(piece));
             self.desktop.type_text(piece)?;
         }
-        Ok(json!({}))
+        Ok(self.acted(None, field.map(|field| field.as_array())))
     }
 
     fn hotkey(&mut self, ask: &Hotkey, stop: &Stop) -> Answer<Value> {
         self.opened(ask.target)?;
-        if leaves_the_window(&ask.keys) {
+        if leaves_the_window(&ask.keys) || self.is_live() && leaves_for_another(&ask.keys) {
             let message = "The system takes that shortcut, not the window";
             return Err(Refusal::new(Code::BadRequest, message));
         }
-        self.check(Place::Keyboard, stop)?;
+        self.need_harmless(|typed| typed.with_keys(&ask.keys))?;
+        let field = self.check(Place::Keyboard, stop)?;
+        self.remember(|typed| typed.with_keys(&ask.keys));
         self.desktop.hotkey(&ask.keys)?;
-        Ok(json!({}))
+        Ok(self.acted(None, field.map(|field| field.as_array())))
+    }
+
+    /// The window at a place, for a person to choose it. Reads nothing of it but its title.
+    fn window_there(&mut self, ask: &Point) -> Answer<Value> {
+        self.need_unlocked()?;
+        self.need_accessibility()?;
+        let (x, y) = usable(ask)?;
+        let window = self.under_layers(x, y, &ask.layers)?;
+        self.chosen(window, Some((x, y)))
+    }
+
+    /// The window that has the keyboard, for a person to choose it. Never a guess.
+    fn front_window(&mut self) -> Answer<Value> {
+        self.need_unlocked()?;
+        self.need_accessibility()?;
+        let windows = self.desktop.windows()?;
+        let focus = self.desktop.focus(&windows)?;
+        if focus.pid == self.desktop.own_app() {
+            let message = "One of the app's own windows is in front";
+            return Err(Refusal::new(Code::OwnWindow, message));
+        }
+        let front = windows.into_iter().find(|w| Some(w.id) == focus.window);
+        let certain =
+            front.filter(|w| w.pid == focus.pid && !w.invisible && w.height == Height::Ordinary);
+        let window = certain.ok_or_else(|| {
+            let message = "It cannot be told which window is in front";
+            Refusal::new(Code::Ambiguous, message)
+        })?;
+        self.chosen(window, None)
+    }
+
+    /// What `open` needs of a window, read at one moment, and what the person is shown of it.
+    fn chosen(&self, window: Window, at: Option<(i32, i32)>) -> Answer<Value> {
+        let started = self.desktop.process_start(window.pid);
+        self.refuse_private(&window)?;
+        let window = self.owner(window)?;
+        let title = self.need_readable(&window)?;
+        let now = self.desktop.windows()?;
+        let same = now.iter().any(|w| w.id == window.id && w.pid == window.pid);
+        let Some(started) = started.filter(|_| same) else {
+            let message = "The window changed while it was looked at";
+            return Err(Refusal::new(Code::Stale, message));
+        };
+        if self.desktop.process_start(window.pid) != Some(started) {
+            let message = "The window now belongs to another process";
+            return Err(Refusal::new(Code::WindowChanged, message));
+        }
+        let bounds = self.desktop.frame(&window)?;
+        let spot = at.filter(|(x, y)| bounds.contains(*x, *y));
+        Ok(json!({
+            "window": window.id,
+            "pid": window.pid,
+            "started_ms": started,
+            "app": point::title(&window.app)?,
+            "title": point::title(&title)?,
+            "bounds": bounds.as_array(),
+            "spot": spot.map(|(x, y)| [x - bounds.x, y - bounds.y]),
+        }))
+    }
+
+    /// The window that a sheet or dialog belongs to, when there is exactly one. Otherwise the window itself.
+    fn owner(&self, window: Window) -> Answer<Window> {
+        let windows = self.desktop.windows()?;
+        let of_app = windows
+            .into_iter()
+            .filter(|w| w.pid == window.pid && w.id != window.id && !w.invisible);
+        let mut owners = of_app.filter(|w| {
+            // One that cannot be judged is not taken for the owner.
+            let related = self.desktop.belonging(w).unwrap_or_default();
+            related.iter().any(|r| r.id == window.id)
+        });
+        Ok(match (owners.next(), owners.next()) {
+            (Some(owner), None) => owner,
+            _ => window,
+        })
+    }
+
+    /// Brings the live window to the front, unless it is there already.
+    fn forward(&mut self, ask: &Forward, stop: &Stop) -> Answer<Value> {
+        let target = self.opened(ask.target)?;
+        if !target.live {
+            let message = "Only a live window is brought to the front";
+            return Err(Refusal::new(Code::NotAllowed, message));
+        }
+        self.need_accessibility()?;
+        let windows = self.desktop.windows()?;
+        let window = match self.identified(target, &windows) {
+            Err(gone) if gone.code == Code::WindowGone => {
+                let hidden = self.desktop.hidden_window(target.id)?;
+                let hidden: Vec<Window> = hidden.into_iter().collect();
+                if hidden.is_empty() {
+                    return Err(gone);
+                }
+                self.identified(target, &hidden)?.clone()
+            }
+            found => found?.clone(),
+        };
+        self.need_readable(&window)?;
+        stop.check()?;
+        if self.with_keyboard(&windows).is_ok() {
+            return Ok(json!({}));
+        }
+        self.desktop.raise(&window)?;
+        let start = Instant::now();
+        loop {
+            stop.check()?;
+            let windows = self.desktop.windows()?;
+            let there = self.with_keyboard(&windows);
+            if there.is_ok() || start.elapsed() >= RAISE_WAIT {
+                return there.map(|_| json!({}));
+            }
+            std::thread::sleep(MENU_PAUSE);
+        }
+    }
+
+    /// Goes on in another window, which is opened and brought to the front as the first one was.
+    fn switch(&mut self, ask: &Switch, stop: &Stop) -> Answer<Value> {
+        let live = self.opened(ask.target)?.live;
+        if !live || !self.switches {
+            let message = "This session stays in its window";
+            return Err(Refusal::new(Code::NotAllowed, message));
+        }
+        let before = self.target.take();
+        let open = Open {
+            window: ask.window,
+            pid: ask.pid,
+            started_ms: ask.started_ms,
+            live,
+        };
+        let target = self.next_target;
+        let there = self.enter(&open).and_then(|opened| {
+            self.forward(&Forward { target }, stop)?;
+            Ok(opened)
+        });
+        if there.is_err() {
+            self.target = before;
+        }
+        there
+    }
+
+    fn is_live(&self) -> bool {
+        self.target.as_ref().is_some_and(|target| target.live)
+    }
+
+    /// What a live window has to pass before it is read or used, and again after it was read. Nothing for
+    /// other targets.
+    fn need_live(&self) -> Answer<()> {
+        let Some(target) = self.target.as_ref().filter(|target| target.live) else {
+            return Ok(());
+        };
+        let windows = self.desktop.windows()?;
+        self.need_readable(self.identified(target, &windows)?)
+            .map(drop)
+    }
+
+    /// Whether a window may be read at all, by its app and by both of its titles. Gives the title.
+    fn need_readable(&self, window: &Window) -> Answer<String> {
+        self.need_unlocked()?;
+        self.need_accessibility()?;
+        if window.pid == self.desktop.own_app() {
+            let message = "It is one of the app's own windows";
+            return Err(Refusal::new(Code::OwnWindow, message));
+        }
+        let names = self.refuse_private(window)?;
+        let found = Found {
+            title: self.desktop.title(window)?,
+            ..Found::default()
+        };
+        point::refuse_unknown_title(&names, Some(&found))?;
+        point::refuse_private_title(&found.title)?;
+        Ok(if found.title.is_empty() {
+            window.title.clone()
+        } else {
+            found.title
+        })
+    }
+
+    /// No picture is taken of a live window that shows a password field.
+    fn need_no_password(&mut self, id: u32) -> Answer<()> {
+        let Some(target) = self.target.as_ref().filter(|target| target.live) else {
+            return Ok(());
+        };
+        let (target, pid) = (target.id, target.pid);
+        self.need_live()?;
+        let window = self.check_window(target)?;
+        // What a sheet shows is in the target's own tree.
+        let is_dialog = |r: &Related| r.id == id && r.kind == Kind::Dialog;
+        let is_listed = id == target || self.related(&window)?.iter().any(is_dialog);
+        let id = if is_listed { id } else { target };
+        let tree = self.read_window(id)?;
+        for node in &tree.nodes {
+            let takes_text = node.editable || point::is_secure(&node.role, "");
+            if takes_text && self.desktop.is_password(id, &node.id)? {
+                return Err(protected());
+            }
+        }
+        // One that is too deep for the reading. When the app does not say, the reading has to do.
+        if self.desktop.field(pid).is_ok_and(|field| field.secure) {
+            return Err(protected());
+        }
+        Ok(())
+    }
+
+    /// Refuses a command that would destroy the computer, when the live window is a terminal.
+    fn need_harmless(&self, after: impl Fn(&Typed) -> Typed) -> Answer<()> {
+        let Some(target) = self.target.as_ref().filter(|target| target.live) else {
+            return Ok(());
+        };
+        let is_terminal = shell::is_terminal(&self.desktop.names(target.pid));
+        if is_terminal && after(&target.typed).is_blocked() {
+            let message = "That command would destroy the computer";
+            return Err(Refusal::new(Code::Blocked, message));
+        }
+        Ok(())
+    }
+
+    /// Keeps what is typed into a live window that is a terminal.
+    fn remember(&mut self, after: impl Fn(&Typed) -> Typed) {
+        if let Some(target) = self.target.as_mut().filter(|target| target.live)
+            && shell::is_terminal(&self.desktop.names(target.pid))
+        {
+            target.typed = after(&target.typed);
+        }
+    }
+
+    /// The answer to an action. For a live window it has the real place of it, for the app to show.
+    fn acted(&self, at: Option<(i32, i32)>, bounds: Option<[i32; 4]>) -> Value {
+        if !self.is_live() {
+            return json!({});
+        }
+        let middle = |[x, y, width, height]: [i32; 4]| (x + width / 2, y + height / 2);
+        json!({ "at": at.or(bounds.map(middle)), "bounds": bounds })
     }
 
     /// What is under the pointer, for the app to outline and to ask about. The order of the checks counts:
@@ -467,12 +767,7 @@ impl<D: Desktop> Session<D> {
     fn point(&mut self, ask: &Point) -> Answer<Value> {
         self.need_unlocked()?;
         self.need_accessibility()?;
-        let usable = |at: f64| at.is_finite() && at.abs() < FARTHEST;
-        if !usable(ask.x) || !usable(ask.y) {
-            let message = "The place is not usable";
-            return Err(Refusal::new(Code::BadRequest, message));
-        }
-        let (x, y) = (ask.x.floor() as i32, ask.y.floor() as i32);
+        let (x, y) = usable(ask)?;
         let window = self.under_layers(x, y, &ask.layers)?;
         let names = self.refuse_private(&window)?;
 
@@ -778,7 +1073,7 @@ impl<D: Desktop> Session<D> {
             };
         }
         let target = self.check_window(target.id)?;
-        let related = self.desktop.belonging(&target)?;
+        let related = self.related(&target)?;
         let found = related.iter().find(|r| r.id == window.id);
         found.map(|r| r.frame).ok_or_else(not_ours)
     }
@@ -791,7 +1086,7 @@ impl<D: Desktop> Session<D> {
         if id == window.id {
             return Ok(window);
         }
-        let related = self.desktop.belonging(&window)?;
+        let related = self.related(&window)?;
         let found = windows.iter().find(|w| w.id == id);
         match found {
             Some(found) if related.iter().any(|r| r.id == id) => Ok(found.clone()),
@@ -803,9 +1098,24 @@ impl<D: Desktop> Session<D> {
         }
     }
 
-    /// The last thing before input is sent. What can change fastest is looked at last.
-    fn check(&self, place: Place, stop: &Stop) -> Answer<()> {
+    /// The windows that belong to the target. Any dialog of the app counts as one of the target, but for a live
+    /// window it has to be certain, so not while the app has another window.
+    fn related(&self, target: &Window) -> Answer<Vec<Related>> {
+        let mut related = self.desktop.belonging(target)?;
+        if self.is_live()
+            && related.iter().any(|r| r.kind == Kind::Dialog)
+            && self.desktop.own_windows(target, true)?.has_others()
+        {
+            related.retain(|r| r.kind != Kind::Dialog);
+        }
+        Ok(related)
+    }
+
+    /// The last thing before input is sent. What can change fastest is looked at last. For a live window it
+    /// gives the field the keys go to, or the frame of the window the mouse is over.
+    fn check(&self, place: Place, stop: &Stop) -> Answer<Option<Bounds>> {
         self.need_accessibility()?;
+        self.need_live()?;
         let target = self.target.as_ref().ok_or_else(wrong_target)?;
         let windows = self.desktop.windows()?;
         let window = self.identified(target, &windows)?;
@@ -820,15 +1130,18 @@ impl<D: Desktop> Session<D> {
                 self.in_front(&windows)?;
                 hit
             }
+            Place::Keyboard => self.check_window(self.with_keyboard(&windows)?)?,
+        };
+        let about = match place {
+            _ if !target.live => None,
+            Place::Inside(_) => None,
+            Place::At(..) => Some(self.frame_of(&expected)?),
             Place::Keyboard => {
-                let focus = self.in_front(&windows)?;
-                let related = self.desktop.belonging(window)?;
-                let ours = |id: u32| {
-                    let takes_keys = |r: &Related| r.id == id && r.kind != Kind::Menu;
-                    id == window.id || related.iter().any(takes_keys)
-                };
-                let focused = focus.filter(|id| ours(*id)).ok_or_else(not_in_front)?;
-                self.check_window(focused)?
+                let field = self.desktop.field(target.pid)?;
+                if field.secure {
+                    return Err(protected());
+                }
+                field.bounds
             }
         };
 
@@ -849,7 +1162,27 @@ impl<D: Desktop> Session<D> {
                 return Err(Refusal::new(Code::Stale, "The window moved"));
             }
         }
-        stop.check()
+        if target.live {
+            self.need_unlocked()?;
+            for window in now.iter().filter(|w| w.id == target.id) {
+                point::refuse_private_title(&window.title)?;
+            }
+        }
+        stop.check()?;
+        Ok(about)
+    }
+
+    /// The window that has the keyboard, if it is the target or belongs to it.
+    fn with_keyboard(&self, windows: &[Window]) -> Answer<u32> {
+        let target = self.target.as_ref().ok_or_else(wrong_target)?;
+        let window = self.identified(target, windows)?;
+        let focus = self.in_front(windows)?;
+        let related = self.related(window)?;
+        let ours = |id: u32| {
+            let takes_keys = |r: &Related| r.id == id && r.kind != Kind::Menu;
+            id == window.id || related.iter().any(takes_keys)
+        };
+        focus.filter(|id| ours(*id)).ok_or_else(not_in_front)
     }
 
     /// The app of the target must have the keyboard. Returns the window that has it, if that is known.
@@ -877,7 +1210,7 @@ impl<D: Desktop> Session<D> {
                 return Err(Refusal::new(Code::OutsideWindow, message));
             }
         } else {
-            let related = self.desktop.belonging(target)?;
+            let related = self.related(target)?;
             let own = related.iter().find(|r| r.id == hit.id);
             if !own.is_some_and(|r| r.frame.contains(x, y)) {
                 return Err(refused());
@@ -934,7 +1267,7 @@ impl<D: Desktop> Session<D> {
         let mut tree = self.read_window(id)?;
         for Related {
             id: other, kind, ..
-        } in self.desktop.belonging(&window)?
+        } in self.related(&window)?
         {
             if kind != Kind::Dialog {
                 continue;
@@ -988,6 +1321,20 @@ impl<D: Desktop> Session<D> {
 fn named(window: u32, mut node: CompactA11yNode) -> CompactA11yNode {
     node.id = format!("{window}/{}", node.id);
     node
+}
+
+/// The place of a person's pointer, in whole points.
+fn usable(ask: &Point) -> Answer<(i32, i32)> {
+    let usable = |at: f64| at.is_finite() && at.abs() < FARTHEST;
+    if !usable(ask.x) || !usable(ask.y) {
+        let message = "The place is not usable";
+        return Err(Refusal::new(Code::BadRequest, message));
+    }
+    Ok((ask.x.floor() as i32, ask.y.floor() as i32))
+}
+
+fn protected() -> Refusal {
+    Refusal::new(Code::Protected, "It is a password field")
 }
 
 fn wrong_target() -> Refusal {
@@ -1051,38 +1398,83 @@ fn pieces(text: &str) -> Vec<&str> {
 /// The Mac's own shortcuts that switch apps, open Spotlight, save a screenshot or lock the screen. A person
 /// can set others, so this is no promise; the next action is checked again in any case.
 fn leaves_the_window(keys: &[String]) -> bool {
-    let mut command = false;
-    let mut others = Vec::new();
-    for key in keys {
-        match key.trim().to_ascii_lowercase().as_str() {
-            "cmd" | "command" | "meta" | "super" | "win" | "windows" | "os" | "primary"
-            | "super_l" | "meta_l" | "super_r" | "meta_r" | "rcommand" | "rcmd" => command = true,
-            other => others.push(other.to_string()),
+    let held = Held::of(keys);
+    held.command
+        && (held.has(&["space", "spacebar"])
+            || keys.iter().any(|key| key == " ")
+            || held.has(&["tab"])
+            || (held.shift && held.has(&["3", "4", "5", "6"]))
+            || (held.option && held.has(&["esc", "escape"]))
+            || (held.control && held.has(&["q"])))
+}
+
+/// Those that go to another window of the app, hide this one, or show other spaces. A live session stays in
+/// its window.
+fn leaves_for_another(keys: &[String]) -> bool {
+    let held = Held::of(keys);
+    let arrows = [
+        "left",
+        "right",
+        "up",
+        "down",
+        "arrowleft",
+        "arrowright",
+        "arrowup",
+        "arrowdown",
+    ];
+    held.command && held.has(&["`", "grave", "backquote", "h", "m"])
+        || held.control && !held.command && held.has(&arrows)
+        || held.has(&["f3", "f11"])
+}
+
+/// Keys pressed together, by what they are called for `hotkey`.
+struct Held {
+    command: bool,
+    shift: bool,
+    option: bool,
+    control: bool,
+    /// All of them.
+    keys: Vec<String>,
+}
+
+impl Held {
+    fn of(keys: &[String]) -> Self {
+        let keys: Vec<String> = keys
+            .iter()
+            .map(|key| key.trim().to_ascii_lowercase())
+            .collect();
+        let has = |names: &[&str]| keys.iter().any(|key| names.contains(&key.as_str()));
+        Self {
+            command: has(&[
+                "cmd", "command", "meta", "super", "win", "windows", "os", "primary", "super_l",
+                "meta_l", "super_r", "meta_r", "rcommand", "rcmd",
+            ]),
+            shift: has(&["shift", "lshift", "shift_l", "rshift", "shift_r"]),
+            option: has(&[
+                "alt", "option", "opt", "lalt", "alt_l", "ralt", "alt_r", "roption",
+            ]),
+            control: has(&[
+                "ctrl",
+                "control",
+                "lctrl",
+                "ctrl_l",
+                "control_l",
+                "rctrl",
+                "ctrl_r",
+            ]),
+            keys,
         }
     }
-    let has = |names: &[&str]| others.iter().any(|k| names.contains(&k.as_str()));
-    let space = has(&["space", "spacebar"]) || keys.iter().any(|k| k == " ");
-    let shift = has(&["shift", "lshift", "shift_l", "rshift", "shift_r"]);
-    let option = has(&[
-        "alt", "option", "opt", "lalt", "alt_l", "ralt", "alt_r", "roption",
-    ]);
-    let control = has(&[
-        "ctrl",
-        "control",
-        "lctrl",
-        "ctrl_l",
-        "control_l",
-        "rctrl",
-        "ctrl_r",
-    ]);
-    command
-        && (space
-            || has(&["tab"])
-            || (shift && has(&["3", "4", "5", "6"]))
-            || (option && has(&["esc", "escape"]))
-            || (control && has(&["q"])))
+
+    fn has(&self, names: &[&str]) -> bool {
+        self.keys.iter().any(|key| names.contains(&key.as_str()))
+    }
 }
 
 #[cfg(test)]
 #[path = "session_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "live_tests.rs"]
+mod live_tests;

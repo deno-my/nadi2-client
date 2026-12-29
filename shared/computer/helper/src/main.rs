@@ -8,10 +8,12 @@ mod demo;
 mod desktop;
 #[cfg(target_os = "macos")]
 mod macos;
+mod person;
 mod point;
 mod protocol;
 mod server;
 mod session;
+mod shell;
 
 use std::io::{stdin, stdout};
 use std::process::ExitCode;
