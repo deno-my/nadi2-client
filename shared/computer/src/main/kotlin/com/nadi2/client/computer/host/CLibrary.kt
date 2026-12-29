@@ -31,6 +31,7 @@ internal interface CLibrary : Library {
     fun close(descriptor: Int): Int
     fun waitpid(pid: Int, status: IntByReference, options: Int): Int
     fun kill(pid: Int, signal: Int): Int
+    fun getpgid(pid: Int): Int
 
     companion object {
         // Paths and arguments go as UTF-8, whatever the app was started with.

@@ -20,9 +20,12 @@ import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -195,8 +198,34 @@ class SessionManagerTest {
         assertIs<SessionState.SignedIn>(manager.state.value)
 
         manager.onSessionRefused("app-token")
-        assertIs<SessionState.SignedOut>(manager.state.value)
+        assertEquals(SessionState.SignedOut(config, refused = true), manager.state.value)
         assertEquals(emptyList(), signOutCalls)
+        // The same server confirmed is still that one; another is another account's.
+        manager.setServer(config.baseUrl)
+        assertEquals(SessionState.SignedOut(config, refused = true), manager.state.value)
+        manager.setServer("https://other.example.test")
+        assertFalse(assertIs<SessionState.SignedOut>(manager.state.value).refused)
+    }
+
+    /** Ending the session has the server refuse it, which the open app may hear first. */
+    @Test
+    fun aRefusalWhileSigningOutIsStillTheirOwnSignOut() = runTest {
+        val manager = manager()
+        manager.restore()
+        manager.signInWithBrowser()
+        manager.onSigningOut = { launch(start = CoroutineStart.UNDISPATCHED) { manager.onSessionRefused("app-token") } }
+        manager.signOut()
+        assertEquals(SessionState.SignedOut(config), manager.state.value)
+    }
+
+    @Test
+    fun aNewTokenSaysWhichOneItReplaces() = runTest {
+        val manager = manager()
+        manager.restore()
+        manager.signInWithBrowser()
+        assertNull(assertIs<SessionState.SignedIn>(manager.state.value).replaces)
+        manager.onPasswordChanged("next-token")
+        assertEquals("app-token", assertIs<SessionState.SignedIn>(manager.state.value).replaces)
     }
 
     @Test

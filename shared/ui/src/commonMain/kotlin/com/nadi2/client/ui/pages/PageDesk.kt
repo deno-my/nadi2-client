@@ -159,6 +159,7 @@ internal class PageTalk(private val host: PageHost, val desk: PageDesk, val requ
                 desk.scope.launch { host.load(again = true) }
             },
             onNotice = { notice = it },
+            written = host.writtenOn(page.id),
         )
     }
 

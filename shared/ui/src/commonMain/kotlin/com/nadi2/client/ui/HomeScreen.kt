@@ -346,6 +346,8 @@ fun HomeScreen(
     social: SocialSignIn = SocialSignIn.None,
     /** Where chats and files are kept for reading without a connection; null keeps nothing. */
     offlineDisk: OfflineDisk? = rememberOfflineDisk(),
+    /** Has what the session before this one left unsent, when it was the same account's. */
+    keeper: DraftsKeeper = remember(session) { DraftsKeeper() },
 ) {
     val scope = rememberCoroutineScope()
     val offline = rememberOfflineStore(session, signedIn, preferences, offlineDisk)
@@ -361,9 +363,17 @@ fun HomeScreen(
         }
     }
     // What waits in the composers outlives a look into another organization.
-    val drafts = remember(signedIn) { ChatDrafts(scope) { row -> appApiFileUploader(session.appTransport { row.spaceId }) } }
+    val drafts = remember(signedIn) { keeper.drafts(scope) { row -> appApiFileUploader(session.appTransport { row.spaceId }) } }
     // Signed out, nothing more is sent.
-    DisposableEffect(drafts) { onDispose { drafts.stores.close() } }
+    DisposableEffect(drafts) {
+        keeper.opened()
+        onDispose { keeper.closed(drafts, signedIn, session.state.value) }
+    }
+    LaunchedEffect(drafts) {
+        drafts.sendWaiting { row, sideChatId, draft, life -> chatStore(session, signedIn, row, sideChatId, life, draft.files, offline) }
+        // The device knows whose this is also without a connection.
+        offline?.user()?.let { drafts.owner = it }
+    }
     val switched = organization.turn > 0
     key(organization.turn) {
         CompositionLocalProvider(LocalOfflineStore provides offline) {
@@ -591,6 +601,7 @@ private fun HomeContent(
     }
     val settingsState by settingsModel.state.collectAsStateWithLifecycle()
     val account = settingsState.account
+    LaunchedEffect(account.id) { account.id?.let { drafts.owner = it } }
     val browser = LocalUriHandler.current
     val accountModel = viewModel(key = "account") {
         // Changing the password starts the home over with a new token, so it opens where the person was.
@@ -796,6 +807,7 @@ private fun HomeContent(
     // How many files a message may carry and how large, as the server says; its defaults until it answers.
     LaunchedEffect(signedIn) {
         (session.appApi().me() as? Nadi2Result.Success)?.value?.let {
+            drafts.owner = it.userId
             drafts.limits = AttachmentLimits.of(it.maxUploadSizeBytes, it.maxAttachmentsPerMessage)
         }
     }

@@ -376,6 +376,40 @@ class PageTalkUiTest {
         }
     }
 
+    private fun ComposeUiTest.reload(web: FakeWeb) {
+        val before = web.showing
+        // With the comments open, the first press only closes them.
+        onNodeWithContentDescription("More").performClick()
+        waitForIdle()
+        if (!shows("Load again")) onNodeWithContentDescription("More").performClick()
+        waitFor("Load again")
+        onNodeWithText("Load again").performClick()
+        waitUntil(timeoutMillis = 8_000) { web.showing != null && web.showing !== before }
+        waitForIdle()
+    }
+
+    @Test
+    fun aCommentBeingTypedIsThereAfterThePageLoadsAgain() {
+        val server = server()
+        opened(server) { web ->
+            openComments(web, sections = null)
+            web.says(this, quote.replace(":quote", ":comment"))
+            onAllNodes(hasSetTextAction()).onLast().performTextInput("Too hot")
+            reload(web)
+            onNodeWithContentDescription("Comments").performClick()
+            waitFor("Too hot")
+            assertTrue(shows("Walk along Armenian Street"), "with the words it is about")
+            post().performClick()
+            waitUntil(timeoutMillis = 8_000) { server.sentTo(comments).size == 1 }
+            waitGone("Too hot")
+            // Once posted it does not come back.
+            reload(web)
+            onNodeWithContentDescription("Comments").performClick()
+            waitFor("Write a comment")
+            assertFalse(shows("Too hot"))
+        }
+    }
+
     @Test
     fun aCommentSentAgainIsTheSameOneUntilItsSectionChanges() {
         val server = server()

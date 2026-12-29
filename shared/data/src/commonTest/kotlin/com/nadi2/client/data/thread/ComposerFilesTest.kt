@@ -11,6 +11,10 @@ import com.nadi2.client.core.Nadi2Result
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -308,5 +312,38 @@ class ComposerFilesTest {
         val sent = Json.parseToJsonElement(server.bodies.last()).jsonObject
         assertEquals("Like this?\n\n1. Bigger", sent["text"]!!.jsonPrimitive.content)
         assertEquals(listOf("id-a.png", "id-a-marked.png"), sent["artifactIds"]!!.jsonArray.map { it.jsonPrimitive.content })
+    }
+
+    @Test
+    fun anUploadCutOffWithItsSessionStartsAgainInTheNext() = runTest {
+        val uploader = FakeUploader()
+        var life = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]))
+        val current = object : CoroutineScope {
+            override val coroutineContext get() = life.coroutineContext
+        }
+        val files = ComposerFiles(target, current, uploader)
+        files.add(listOf(file("done.pdf"), file("sent.pdf")))
+        runCurrent()
+        uploader.succeed("a1")
+        runCurrent()
+        val outgoing = files.take()
+        files.add(listOf(file("waiting.pdf")))
+        runCurrent()
+        life.cancel()
+        runCurrent()
+        assertEquals(listOf("done.pdf", "sent.pdf", "waiting.pdf"), uploader.calls.map { it.first })
+
+        life = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]))
+        uploader.answers.clear()
+        files.goOn()
+        val ids = async { outgoing.map { it.fileId() } }
+        runCurrent()
+        assertEquals(listOf("waiting.pdf", "sent.pdf"), uploader.calls.drop(3).map { it.first }, "what is on the server is not sent again")
+        assertEquals(uploader.calls[1].second, uploader.calls.last().second, "the same nonce")
+        uploader.succeed("a3")
+        uploader.succeed("a2")
+        runCurrent()
+        assertEquals(listOf<Nadi2Result<String>>(Nadi2Result.Success("a1"), Nadi2Result.Success("a2")), ids.await())
+        assertEquals(UploadStatus.Uploaded("a3"), files.state.value.files.single().status)
     }
 }

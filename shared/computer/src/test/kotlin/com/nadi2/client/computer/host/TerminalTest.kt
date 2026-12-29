@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonPrimitive
@@ -114,6 +115,63 @@ class TerminalTest {
         assertTrue(runs(left))
         computer.runner.close()
         eventually("it is gone") { !runs(left) }
+    }
+
+    /** With `set -m` a shell gives each job a group of its own, as many tools do for a server they start. */
+    @Test
+    fun turningItOffEndsWhatLeftTheGroupOfARunningCommand() = runBlocking<Unit> {
+        computer.provision()
+        val frames = CopyOnWriteArrayList<HostFrame>()
+        val running = async(Dispatchers.Default) { computer.shell("set -m; (sleep 100 & echo \$!; wait) & echo \$!; wait", frames = frames) }
+        eventually("both have started") { Ran(frames).out.lines().size == 3 }
+        val (one, other) = Ran(frames).out.lines()
+        assertTrue(runs(one) && runs(other))
+        computer.runner.close()
+        running.await()
+        eventually("both are gone") { !runs(one) && !runs(other) }
+    }
+
+    @Test
+    fun turningItOffEndsWhatLeftTheGroupOfAProgramInTheBackground() = runBlocking<Unit> {
+        computer.provision()
+        val told = computer.home.resolve("told")
+        computer.shell("/bin/sh -c 'set -m; sleep 100 & echo \$! > $told; wait' >/dev/null 2>&1 &")
+        eventually("it has started") { Files.exists(told) && Files.readString(told).isNotBlank() }
+        val left = Files.readString(told)
+        assertTrue(runs(left))
+        computer.runner.close()
+        eventually("it is gone") { !runs(left) }
+    }
+
+    @Test
+    fun aCommandThatTakesTooLongEndsWithWhatLeftItsGroup() = runBlocking<Unit> {
+        computer.provision()
+        val ran = computer.shell("set -m; sleep 100 >/dev/null 2>&1 & echo \$!; wait", ""","timeoutMs":600""")
+        assertEquals(124, ran.code)
+        eventually("it is gone") { !runs(ran.out) }
+    }
+
+    /**
+     * A program that cut every tie may be in use by the person by now, as a tmux or Gradle server is by whoever
+     * comes next. It goes on, and so does all that no bot started.
+     */
+    @Test
+    fun turningItOffLeavesWhatIsNotSurelyTheBots() = runBlocking<Unit> {
+        computer.provision()
+        val persons = ProcessBuilder("/bin/sleep", "100").start()
+        val independent = computer.shell("(set -m; sleep 100 >/dev/null 2>&1 & echo \$!)").out
+        val running = async(Dispatchers.Default) { computer.shell("sleep 100") }
+        try {
+            eventually("the command runs") { computer.runner.working }
+            computer.runner.close()
+            running.await()
+            delay(300)
+            assertTrue(persons.isAlive)
+            assertTrue(runs(independent))
+        } finally {
+            persons.destroyForcibly()
+            ProcessHandle.of(independent.trim().toLong()).ifPresent { it.destroyForcibly() }
+        }
     }
 
     @Test
