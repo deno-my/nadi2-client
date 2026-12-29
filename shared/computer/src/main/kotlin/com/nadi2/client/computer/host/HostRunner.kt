@@ -258,7 +258,7 @@ internal class HostRunner(
             }
             is HostRequest.ScreenAct -> {
                 if (request.liveGrant != null) return give(actLive(request))
-                if (request.snapshot != null || request.actions.any { it is ScreenAction.Fill }) throw HostRefusal(NO_LIVE)
+                if (request.snapshot != null || request.ask != null || request.actions.any { it is ScreenAction.Fill }) throw HostRefusal(NO_LIVE)
                 placeMissing(request.actions)?.let { throw HostRefusal(it) }
                 give(screen.act(request.app.trim(), request.actions))
             }
@@ -279,7 +279,7 @@ internal class HostRunner(
     /** One action, as the view it was chosen in is gone after it. */
     private suspend fun actLive(request: HostRequest.ScreenAct): JsonElement {
         val action = request.actions.singleOrNull() ?: throw HostRefusal("One action at a time in Live Assist.")
-        return liveOrRefusal { live?.act(caller(request, request.liveGrant, request.liveCall), home(), request.app, request.snapshot, action) }
+        return liveOrRefusal { live?.act(caller(request, request.liveGrant, request.liveCall), home(), request.app, request.snapshot, action, request.ask) }
     }
 
     /** Starts the session, or goes on in another app. The server may also name that by a kind of its own, which is never one of this Mac's windows. */

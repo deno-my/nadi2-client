@@ -225,6 +225,8 @@ internal sealed interface HostRequest {
         val liveGrant: String? = null,
         val snapshot: String? = null,
         val actions: List<ScreenAction>,
+        /** What the server wants the person asked about before the action is done: "buying" or "card". */
+        val ask: String? = null,
         val liveCall: LiveCallRef? = null,
     ) : HostRequest {
         override val deadlineMillis get() = SCREEN_MILLIS

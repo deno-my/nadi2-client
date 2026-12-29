@@ -55,6 +55,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -178,6 +179,9 @@ class LiveWorkTest {
     /** The same for a click or a key, with the process that made it. */
     private suspend fun press(what: String, by: Long) = person(what, "press\",\"by\":$by,\"more\":\"")
 
+    /** Not only that it was refused: the server may try it again. */
+    private fun assertNothingDone(answer: List<HostFrame>, message: String? = null) = assertEquals(mapOf("completed" to JsonPrimitive(0), "error" to JsonPrimitive("The window changed before this step, so nothing was done.")), answer.fields.toMap(), message)
+
     // Acting
 
     @Test
@@ -208,15 +212,15 @@ class LiveWorkTest {
         val click = """{"kind":"click","element":0}"""
         val old = look()
         val new = look()
-        assertEquals("The window changed.", act(click, old).error)
-        assertEquals("The window changed.", act(click, null).error)
-        assertEquals("The window changed.", act("""{"kind":"click","element":9}""", new).error)
+        assertNothingDone(act(click, old))
+        assertNothingDone(act(click, null))
+        assertNothingDone(act("""{"kind":"click","element":9}""", new))
         assertEquals(1, act(click, new).completed)
-        assertEquals("The window changed.", act(click, new).error, "a second time without a new look")
+        assertNothingDone(act(click, new), "a second time without a new look")
         // The page put another button there meanwhile.
         val before = look()
         shows(button("Delete all"), field("Subject"))
-        assertEquals("The window changed.", act(click, before).error)
+        assertNothingDone(act(click, before))
         assertEquals("Select the app again to start live control.", act(click, look(), app = "Mail").error)
         assertEquals("One action at a time in Live Assist.", act("$click,$click", look()).error)
         for (other in listOf("""{"kind":"click","x":5,"y":5}""", """{"kind":"click","element":0,"button":"right"}""", """{"kind":"click","element":0,"double":true}""", """{"kind":"menu","path":["File","Quit"]}""", """{"kind":"type","text":"a\tb"}""")) {
@@ -345,7 +349,7 @@ class LiveWorkTest {
             act(order, snapshot)
             live.allow(LiveOnce(question.number))
             val answer = then(snapshot)
-            assertTrue(answer.error != null || answer.needsYes != null, what)
+            assertTrue(answer.error != null || answer.completed == 0, what)
         }
         assertEquals(emptyList(), acts())
     }
@@ -395,6 +399,118 @@ class LiveWorkTest {
         assertEquals(emptyList(), acts())
     }
 
+    // What the server wants asked
+
+    private val asks = helperJson.parseToJsonElement(checkNotNull(javaClass.getResourceAsStream("/live-asks.json")).use { it.readBytes().decodeToString() }).jsonObject
+
+    private fun showsWindow(name: String) = shows(*asks.getValue("windows").jsonObject.getValue(name).jsonObject.getValue("controls").jsonArray.map { it.jsonObject }.map { control ->
+        """{%,"editable":${control["role"] == JsonPrimitive("AXTextField")},${control.toString().drop(1)}"""
+    }.toTypedArray())
+
+    /** The same file is in the server's tests, so what one side sends and answers is what the other expects. */
+    @Test
+    fun bothSidesAgreeOnEachExample() = runBlocking<Unit> {
+        val examples = asks.getValue("examples").jsonArray.map { it.jsonObject }
+        for (example in examples) {
+            val name = example.getValue("name").jsonPrimitive.content
+            showsWindow(example.getValue("window").jsonPrimitive.content)
+            begin()
+            assertEquals(asks.getValue("windows").jsonObject.getValue(example.getValue("window").jsonPrimitive.content).jsonObject.getValue("rows").jsonArray.joinToString("\n") { it.jsonPrimitive.content }, ask("screenObserve").fields.getValue("tree").jsonPrimitive.content, name)
+            val snapshot = look()
+            var asked = ""
+            for (turn in example.getValue("exchange").jsonArray.map { it.jsonObject }) {
+                val request = turn["request"]?.jsonObject
+                if (request != null) {
+                    val method = request.getValue("method").jsonPrimitive.content
+                    val more = JsonObject(request - "method").toString().replace("<view>", snapshot).replace("<question>", asked).drop(1).dropLast(1)
+                    val answer = async(Dispatchers.Default) { ask(method, ",$more").value }
+                    when (turn["person"]?.jsonPrimitive?.content) {
+                        "yes" -> live.allow(LiveOnce(question.number))
+                        "no" -> live.deny()
+                    }
+                    val given = answer.await()
+                    asked = (given as? JsonObject)?.get("needsYes")?.jsonPrimitive?.content ?: asked
+                    assertEquals(turn.getValue("answer").toString().replace("<question>", asked), given.toString(), name)
+                }
+                turn["then"]?.let { showsWindow(it.jsonPrimitive.content) }
+            }
+            live.end()
+        }
+        assertTrue(examples.size > 20)
+    }
+
+    @Test
+    fun theServerCanHaveThePersonAskedAboutWhatTheOwnCheckLetsThrough() = runBlocking<Unit> {
+        shows(button("Send"), field("Digits"))
+        val steps = listOf(
+            Triple("""{"kind":"click","element":0}""", "buying", LiveQuestion(0, LiveAsk.MayBuy, null, null, null, LiveStep.Click("Send"), "Notes", ScreenBox(100, 100, 80, 30))),
+            Triple("""{"kind":"set","element":1,"value":"4242"}""", "card", LiveQuestion(0, LiveAsk.CardDetails, null, null, null, LiveStep.Fill("Digits"), "Notes", ScreenBox(100, 140, 80, 30))),
+        )
+        for ((step, about, wanted) in steps) {
+            begin()
+            val before = acts().size
+            val more = ""","ask":"$about""""
+            assertNotNull(act(step, look(), more).needsYes, about)
+            assertEquals(wanted, question.copy(number = 0))
+            live.deny()
+            assertNotNull(act(step, look(), more).needsYes, "after a no it asks again")
+            time += 2.seconds
+            live.allow(LiveOnce(question.number))
+            assertNotNull(act(step, look(), more).needsYes, "a yes is for its view")
+            live.allow(LiveOnce(question.number))
+            time += 5.seconds
+            val late = look()
+            assertNotNull(act(step, late, more).needsYes)
+            live.allow(LiveOnce(question.number))
+            time += 5.seconds
+            assertNotNull(act(step, late, more).needsYes, "a yes is over after 5 seconds")
+            assertEquals(before, acts().size)
+            live.allow(LiveOnce(question.number))
+            assertEquals(1, act(step, late, more).completed)
+            assertEquals(before + 1, acts().size)
+        }
+        // What was entered is not repeated on the bar.
+        assertEquals(LiveNote.Filled("Digits", "Notes"), now?.note)
+    }
+
+    @Test
+    fun anAskTakesNoOtherQuestionAwayAndIsReadStrictly() = runBlocking<Unit> {
+        shows(*checkout)
+        begin()
+        // The app's own reason stays, as it knows more.
+        assertNotNull(act(order, look(), ""","ask":"buying"""").needsYes)
+        assertEquals(LiveAsk.Buys, question.ask)
+        live.deny()
+        for (odd in listOf("\"\"", "\"Buying\"", "\"none\"", "\"buying,card\"", "7", "true", "[\"buying\"]", "{}")) {
+            val answer = act("""{"kind":"click","element":5}""", look(), ""","ask":$odd""")
+            assertTrue(answer.error != null || answer.completed == 0, odd)
+        }
+        assertNull(now?.question)
+        assertEquals(emptyList(), acts())
+        assertEquals("Select the app again to start live control.", computer.ask("""{"method":"screenAct","botId":"b","app":"Notes","ask":"buying","actions":[{"kind":"menu","path":["File"]}]}""").error)
+        assertEquals(emptyList(), computer.screen.asked.toList())
+    }
+
+    /** "The window changed." is only for what may have been done. */
+    @Test
+    fun whatWasSentAndFailedIsNotCalledUndone() = runBlocking<Unit> {
+        shows(button("Send"))
+        begin()
+        for (code in listOf("stale", "covered", "not_in_front")) {
+            refuse("press", code)
+            assertEquals("The window changed.", lookAndAct("""{"kind":"click","element":0}""").error, code)
+        }
+        tell("press", "\"ok\":{\"at\":[7,8]}")
+        refuse("controls", "stale")
+        val before = acts().size
+        tell("controls", null)
+        shows(button("Send"))
+        val snapshot = look()
+        refuse("controls", "stale")
+        assertNothingDone(act("""{"kind":"click","element":0}""", snapshot))
+        assertEquals(before, acts().size)
+    }
+
     // Staying and switching
 
     @Test
@@ -438,8 +554,8 @@ class LiveWorkTest {
         assertEquals(mapOf("app" to JsonPrimitive("Mail"), "name" to JsonPrimitive("Mail"), "permission" to JsonPrimitive("session"), "switching" to JsonPrimitive(true)), went.toMap())
         assertEquals("""{"target":7,"window":21,"pid":300,"started_ms":9}""", requests().last { it.getValue("method").jsonPrimitive.content == "switch" }["params"].toString())
         assertEquals(Triple("Mail", "Inbox", LiveNote.Switched("Mail")), now?.run { Triple(place?.app, place?.title, note) })
-        assertNotNull(act("""{"kind":"click","element":0}""", snapshot).error, "what was chosen before")
-        assertNotNull(act("""{"kind":"click","element":0}""", snapshot, app = "Mail").error)
+        assertNotNull(act("""{"kind":"click","element":0}""", snapshot).error, "what was chosen before, by the old name")
+        assertNothingDone(act("""{"kind":"click","element":0}""", snapshot, app = "Mail"))
         assertEquals(emptyList(), acts())
         // By its title, and never to what is not open or is this app.
         assertEquals(JsonPrimitive("Mail"), ask("screenSession", ""","switchTo":"Draft"""").fields["app"])
@@ -496,7 +612,7 @@ class LiveWorkTest {
             assertTrue(ask("screenCheck").value.jsonPrimitive.boolean, "but the session lives")
             live.resume()
             assertEquals(LiveDoing.Listening to null, now?.doing to now?.note)
-            assertEquals("The window changed.", act("""{"kind":"click","element":0}""", snapshot).error, "what was chosen before the pause")
+            assertNothingDone(act("""{"kind":"click","element":0}""", snapshot), "what was chosen before the pause")
             assertEquals(1, act("""{"kind":"click","element":0}""", look()).completed)
         }
     }

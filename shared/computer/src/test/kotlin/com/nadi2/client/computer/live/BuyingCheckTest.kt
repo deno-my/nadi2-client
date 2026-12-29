@@ -5,6 +5,7 @@ import com.nadi2.client.computer.UiControl
 import com.nadi2.client.computer.host.ScreenAction
 import com.nadi2.client.computer.host.json
 import com.nadi2.client.data.live.LiveAsk
+import java.security.MessageDigest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -112,6 +113,21 @@ class BuyingCheckTest {
     fun everyListHasEveryLanguage() {
         for (list in listOf("buys", "harmless", "shop", "total", "notTotal", "seller")) assertEquals(LANGUAGES, BuyingWords.languages(list), list)
         assertEquals(LANGUAGES + "fi", file.getValue("pages").jsonArray.map { it.jsonObject.text("language") }.toSet())
+    }
+
+    /** The server checks with the same three files. Change its copies and the values in its test together with these. */
+    @Test
+    fun theServerHasTheSameFiles() {
+        val files = mapOf(
+            "/live/buying-words.json" to "8465813c6166034f6d1a87d4d09a04570146497502ee7d0fda2abb5a46bd00ae",
+            "/buying-pages.json" to "309be5cb9bf0f330f047d0b858535e5c0864636c498c9558dc6a2487fa1a4493",
+            "/live-asks.json" to "c383de5bbf6d4fc7ca6a6b372bbaf617320256e90b37bdaa4967d0661e202d05",
+        )
+        for ((name, hash) in files) {
+            // Without its spaces, as each side lays them out in its own way.
+            val content = json(checkNotNull(javaClass.getResourceAsStream(name)).use { it.readBytes().decodeToString() }).toString()
+            assertEquals(hash, MessageDigest.getInstance("SHA-256").digest(content.toByteArray()).joinToString("") { "%02x".format(it) }, name)
+        }
     }
 
     private companion object {

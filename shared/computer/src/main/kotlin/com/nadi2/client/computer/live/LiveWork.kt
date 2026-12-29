@@ -336,18 +336,32 @@ internal class LiveWork(
 
     // The actions
 
-    /** Does [action], which was chosen in the view [snapshot], or says why not. */
-    suspend fun act(snapshot: String?, action: ScreenAction): JsonObject {
+    /**
+     * Does [action], which was chosen in the view [snapshot], or says why not. With [ask] the person is asked about
+     * that first, also when [BuyingCheck] finds nothing.
+     */
+    suspend fun act(snapshot: String?, action: ScreenAction, ask: String? = null): JsonObject {
         synchronized(lock) { if (asked != null) return refused("A question is open. The person has to answer it first.") }
+        val wanted = when (ask) {
+            null -> null
+            "buying" -> LiveAsk.MayBuy
+            "card" -> LiveAsk.CardDetails
+            else -> return refused(CANNOT_ASK)
+        }
+        // There is no question about it that would be true.
+        if (wanted != null && action is ScreenAction.Scroll) return refused(CANNOT_ASK)
+        var isSent = false
         return try {
-            step { from -> perform(from?.takeIf { it.id == snapshot && it.window == window.id } ?: throw changed(), action) }
-        } catch (refused: LiveRefused) {
-            if (refused.why == LiveRefusal.Password) pause(LiveDoing.NeedsYou, LiveNote.Password)
-            throw refused
+            step { from -> perform(from?.takeIf { it.id == snapshot && it.window == window.id } ?: throw changed(), action, wanted) { isSent = true } }
+        } catch (stopped: LiveRefused) {
+            if (stopped.why == LiveRefusal.Password) pause(LiveDoing.NeedsYou, LiveNote.Password)
+            if (!isSent && stopped.why !in SAID_BY_ITSELF) return refused("The window changed before this step, so nothing was done.")
+            throw stopped
         }
     }
 
-    private suspend fun perform(from: View, action: ScreenAction): JsonObject {
+    /** [sends] is called right before anything is done to the window. */
+    private suspend fun perform(from: View, action: ScreenAction, wanted: LiveAsk?, sends: () -> Unit): JsonObject {
         val chosen = action.element?.let { from.controls.getOrNull(it) ?: throw changed() } ?: (action as? ScreenAction.Fill)?.let { fieldOf(from.controls, it.label) }
         if (action is ScreenAction.Fill && chosen == null) return refused("The field is no longer empty or available.")
         // Before the last look at the window, so that nothing stands between that and the action.
@@ -362,8 +376,11 @@ internal class LiveWork(
         val check = BuyingCheck(page)
         val asks = check.of(action, control, page)
         if (asks.isPress && check.refusesPresses) return refused("A payment dialog is open, or the window can't be read. The person has to do this step.")
-        if (asks.why != null) {
-            val meant = Meant(from.id, from.window, action, control ?: page.focused, asks.why, LiveOrder.on(page, control ?: page.focused))
+        // One yes is never for both.
+        if (wanted != null && asks.why != null && (wanted == LiveAsk.CardDetails) != (asks.why == LiveAsk.CardDetails)) return refused("This may buy something and enters card details. Do one at a time.")
+        val why = asks.why ?: wanted
+        if (why != null) {
+            val meant = Meant(from.id, from.window, action, control ?: page.focused, why, LiveOrder.on(page, control ?: page.focused))
             val isAllowed = synchronized(lock) { allowed?.takeIf { it.meant == meant && it.at.isWithin(times.yes) }.also { allowed = null } } != null
             if (!isAllowed) return ask(meant, stepOf(action, control))
         }
@@ -372,10 +389,11 @@ internal class LiveWork(
             // Whatever comes of it, the next action needs a new look.
             view = null
         }
+        sends()
         val done = send(action, control, page)
         val at = done.at?.toPlace()
         if (at != null) screen()?.run { if (action is ScreenAction.Click) clicked(at) else used(at, done.bounds?.toBox()?.takeIf { action !is ScreenAction.Scroll && action !is ScreenAction.Key }) }
-        say(noteOf(action, control, asks.why))
+        say(noteOf(action, control, why))
         return buildJsonObject { put("completed", 1) }
     }
 
@@ -476,6 +494,10 @@ internal class LiveWork(
 
     private companion object {
         const val NEEDS_YES = "This may buy something or enter card details, so nothing was done yet. The person has to allow it on the screen."
+        const val CANNOT_ASK = "This can't be asked here, so nothing was done."
+
+        /** The server is told these in words of their own. */
+        val SAID_BY_ITSELF = setOf(LiveRefusal.Private, LiveRefusal.Person, LiveRefusal.Password, LiveRefusal.Command, LiveRefusal.NotAllowed)
         const val MOST_APP = 200
         const val MOST_NAME = 80
         const val MOST_VALUE = 24

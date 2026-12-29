@@ -55,8 +55,8 @@ internal interface LiveDevice {
     /** Goes on in the window of another app, when the person allowed that. Null when it did not. */
     suspend fun switch(caller: LiveCaller, home: LiveHome?, to: String?): JsonObject?
 
-    /** One action, chosen in the view [snapshot]. Throws [LiveRefused]; null without a permission. */
-    suspend fun act(caller: LiveCaller, home: LiveHome?, app: String, snapshot: String?, action: ScreenAction): JsonObject?
+    /** One action, chosen in the view [snapshot]. With [ask] the person is asked first. Throws [LiveRefused]; null without a permission. */
+    suspend fun act(caller: LiveCaller, home: LiveHome?, app: String, snapshot: String?, action: ScreenAction, ask: String?): JsonObject?
 
     /** Whether the person said yes to the question [needsYes], once they answered or it went away. */
     suspend fun answer(caller: LiveCaller, home: LiveHome?, needsYes: String): Boolean
@@ -298,10 +298,10 @@ internal class LivePermissions(
         return if (went && running(caller, home) === work) answer(work, yes) else null
     }
 
-    override suspend fun act(caller: LiveCaller, home: LiveHome?, app: String, snapshot: String?, action: ScreenAction): JsonObject? {
+    override suspend fun act(caller: LiveCaller, home: LiveHome?, app: String, snapshot: String?, action: ScreenAction, ask: String?): JsonObject? {
         val work = running(caller, home, app) ?: return null
         val done = try {
-            work.act(snapshot, action)
+            work.act(snapshot, action, ask)
         } catch (refused: LiveRefused) {
             if (running(caller, home) !== work) return null
             throw refused
