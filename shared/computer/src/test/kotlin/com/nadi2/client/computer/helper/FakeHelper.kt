@@ -38,19 +38,20 @@ internal object FakeHelperMain {
                 }
                 "windows" -> ok(id, WINDOWS)
                 "open" -> ok(id, """{"target":7}""")
+                "screenshot" -> if (behaviour != "blind") ok(id, "{}")
                 "cancel" -> {
                     held?.let { error(it, "cancelled") }
                     held = null
-                    if (behaviour != "deaf") ok(id, "{}")
+                    if (behaviour != "deaf" && behaviour != "blind") ok(id, "{}")
                 }
                 "type" -> held = id
                 "hotkey" -> exitProcess(9)
                 "scroll" -> println("not an answer: secret")
-                "press" -> error(id, request.name())
+                "press" -> if (behaviour == "blind") ok(id, "{}") else error(id, request.name())
                 "front" -> if (denied) error(id, "no_permission") else ok(id, """{"remembered":true}""")
                 "point" -> point(id, request.getValue("params").jsonObject)
                 "area" -> area(id, request.getValue("params").jsonObject)
-                else -> ok(id, if (method == "controls") """{"revision":"secret"}""" else "{}")
+                else -> ok(id, if (method == "controls") if (behaviour == "blind") CONTROLS else """{"revision":"secret"}""" else "{}")
             }
         }
         log.appendText("closed\n")
@@ -87,6 +88,8 @@ internal object FakeHelperMain {
     private const val ROW = """{"window":1,"pid":100,"app":"Safari","title":"Costs","bounds":[0,0,900,700],"elements":[""" +
         """{"role":"AXStaticText","name":"Rent","value":"","description":"","bounds":null},{"role":"AXRow","name":"","value":"RM 3,500","description":"d","bounds":[-5,2,3,4]}],""" +
         """"page":{"title":"Shop","url":"https://example.com"}}"""
+
+    private const val CONTROLS = """{"revision":1,"full":true,"truncated":false,"controls":[{"id":"12/1","role":"AXButton","name":"Save","bounds":[1,2,3,4]}]}"""
 
     private const val WINDOWS = """{"windows":[""" +
         """{"window":12,"pid":100,"started_ms":1700000000000,"app":"Notes","title":"","bounds":[1,2,3,4],"belongs_as":"menu"},""" +

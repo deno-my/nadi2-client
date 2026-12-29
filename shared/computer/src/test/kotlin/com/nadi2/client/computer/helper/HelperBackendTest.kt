@@ -139,15 +139,17 @@ class HelperBackendTest {
     @Test
     fun aCallThatTakesTooLongIsStopped() = runBlocking<Unit> {
         val backend = opened(timeoutMillis = 700)
-        assertFailsWith<ComputerUseException.Failed> { backend.type("hello") }
+        assertFailsWith<ComputerUseException.TimedOut> { backend.type("hello") }
         assertEquals("cancel", methods().last())
+        assertTrue(backend.running)
     }
 
     @Test
     fun aHelperThatDoesNotStopItsCallIsEnded() = runBlocking<Unit> {
         val backend = opened("deaf", timeoutMillis = 700)
-        assertFailsWith<ComputerUseException.Failed> { backend.type("hello") }
+        assertFailsWith<ComputerUseException.TimedOut> { backend.type("hello") }
         assertFalse(alive(backend.processId))
+        assertFalse(backend.running)
         assertFailsWith<ComputerUseException.NotRunning> { backend.type("again") }
     }
 
@@ -156,6 +158,7 @@ class HelperBackendTest {
         val backend = opened()
         val failure = assertFailsWith<ComputerUseException.NotRunning> { backend.hotkey(listOf("cmd", "k")) }
         assertTrue("stopped by itself (code 9)" in failure.message.orEmpty(), failure.message)
+        assertFalse(backend.running)
         assertFailsWith<ComputerUseException.NotRunning> { backend.permissions() }
     }
 

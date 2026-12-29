@@ -52,6 +52,8 @@ class HelperBackend internal constructor(
 
     override val limits = ComputerUseLimits(canLimitToOneApp = true)
 
+    override val running: Boolean get() = !closed.get() && helper.isAlive
+
     override suspend fun permissions(): ComputerUsePermissions {
         val status = ask<WireStatus>("status")
         return ComputerUsePermissions(status.screenRecording, status.accessibility)
@@ -216,7 +218,7 @@ class HelperBackend internal constructor(
         }
         if (answer == null) {
             stopCall()
-            throw ComputerUseException.Failed("$method took too long and was stopped")
+            throw ComputerUseException.TimedOut("$method took too long and was stopped")
         }
         answer.error?.let { throw refusal(it) }
         return answer.ok ?: throw ComputerUseException.Failed("The driver gave no answer to $method")

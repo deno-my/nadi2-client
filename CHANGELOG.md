@@ -282,6 +282,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On a Mac, a bot that uses an app still gets the numbered elements of its window when the picture fails or takes too long, and can go on by number. Clicking a place still needs a new picture. After screen control hung, the next request starts it again at once. A click or typing that got no answer is not repeated, and the bot is told to check the window first.
 - On a computer, scrolling the chat list past its top no longer leaves the refresh circle standing over the chats. The list updates by itself there; on a phone and a tablet you still pull it down to load it again.
 - A comment you are typing on a page stays when the page loads again, with the words or section it is about.
 - On a Mac, turning off "Let bots use this computer" also ends programs that a bot's command started in a group of their own, as long as what started them still runs. A server that cut every tie to the command goes on, as you may be using it by then.

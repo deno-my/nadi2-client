@@ -14,6 +14,7 @@ import com.nadi2.client.computer.Screenshot
 import com.nadi2.client.computer.UiControl
 import com.nadi2.client.computer.UiTree
 import com.nadi2.client.computer.helper.HelperBackend
+import com.nadi2.client.computer.helper.fakeHelper
 import java.nio.file.Path
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -184,11 +185,116 @@ class HelperScreenTest {
         driver.refuse = ComputerUseException.NotRunning("The driver stopped by itself (code 1).")
         val result = act(ScreenAction.Type("text"))
         assertEquals("0", result.at("completed"))
-        assertEquals("Screen control stopped responding. Try again.", result.at("error"))
-        assertTrue(driver.closed)
-        driver.refuse = null
+        assertEquals("Screen control stopped responding, so it is not known whether action 1 was done. Check the window before you do it again.", result.at("error"))
+        assertEquals("Notes", result.at("observation", "app"))
+        assertEquals(1, driver.tried)
+        assertEquals(2, starts)
+    }
+
+    @Test
+    fun withoutAPictureTheElementsAreStillThereByNumber() = runBlocking<Unit> {
+        driver.picture = { driver.closed = true; throw ComputerUseException.TimedOut("screenshot took too long and was stopped") }
+        val seen = screen.observe("Notes", "save")
+        assertEquals("$NO_PICTURE\n[0] Button \"Save\"", seen.at("tree"))
+        assertNull(seen.jsonObject["image"])
+        assertEquals(1, starts)
+        driver.done.clear()
+        // Another helper, which was never told of the elements: it reads them again itself.
+        val result = act(ScreenAction.Click(element = 0), ScreenAction.SetValue(1, "Hello"))
+        assertNull(result.at("error"))
+        assertEquals("2", result.at("completed"))
+        assertEquals(listOf("open 10", "press Save", "set Title Hello"), driver.done.take(3))
+        assertEquals(2, starts)
+        driver.picture = null
+        assertEquals("image/jpeg", screen.observe("Notes", null).at("image", "mimeType"))
+    }
+
+    @Test
+    fun aPictureThatOnlyFailedKeepsTheHelper() = runBlocking<Unit> {
+        driver.picture = { throw ComputerUseException.Failed("The window could not be captured") }
+        assertContains(screen.observe("Notes", null).at("tree").orEmpty(), NO_PICTURE)
+        assertEquals("1", act(ScreenAction.Click(element = 0)).at("completed"))
+        assertEquals(1, starts)
+        assertFalse(driver.closed)
+    }
+
+    @Test
+    fun noPlaceIsClickedWithoutANewPicture() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        driver.picture = { throw ComputerUseException.Failed("The window could not be captured") }
+        screen.observe("Notes", null)
+        // The picture of the first look is not used for it.
+        for (action in listOf(ScreenAction.Click(x = 5.0, y = 6.0), ScreenAction.Scroll("down", x = 5.0, y = 6.0))) {
+            assertEquals("Observe Notes before using a place in its picture.", act(action).at("error"))
+        }
+        // These click the middle of the element, so they need a picture as well.
+        for (action in listOf(ScreenAction.Click(element = 0, button = "right"), ScreenAction.Click(element = 0, double = true), ScreenAction.Type("x", element = 2), ScreenAction.Key("a", element = 2))) {
+            val result = act(action)
+            assertEquals("0", result.at("completed"))
+            assertEquals("No picture of Notes could be taken, and that needs one. Nothing was done.", result.at("error"))
+        }
+        assertEquals(0, driver.tried)
+    }
+
+    @Test
+    fun aPictureThatIsRefusedIsNotPassedOver() = runBlocking<Unit> {
+        val refusals = RefusalReason.entries.map { ComputerUseException.Refused("why", it) } + ComputerUseException.StaleTarget("The window moved during the capture")
+        for (refusal in refusals) {
+            driver.picture = { throw refusal }
+            assertFailsWith<HostRefusal>("$refusal") { screen.observe("Notes", null) }
+        }
+    }
+
+    @Test
+    fun turningItOffDuringThePictureGivesNothing() = runBlocking<Unit> {
+        driver.picture = {
+            screen.close()
+            throw ComputerUseException.NotRunning("The driver was closed")
+        }
+        assertEquals(STOPPED, assertFailsWith<HostRefusal> { screen.observe("Notes", null) }.message)
+        assertEquals(1, starts)
+    }
+
+    @Test
+    fun anActionThatTookTooLongIsNotDoneAgain() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        for (ended in listOf(false, true)) {
+            driver.tried = 0
+            val before = starts
+            driver.refuse = ComputerUseException.TimedOut("type took too long and was stopped").also { driver.endsWith = ended }
+            val result = act(ScreenAction.SetValue(1, "Hello"), ScreenAction.Type("text"), ScreenAction.Type("more"))
+            assertEquals("1", result.at("completed"))
+            assertEquals("Action 2 took too long and was stopped, so it is not known whether it was done. Check the window before you do it again.", result.at("error"))
+            assertEquals(1, driver.tried)
+            // What the window shows now is said at once, by a new helper where the old one ended.
+            assertEquals("Notes", result.at("observation", "app"))
+            assertEquals(if (ended) before + 1 else before, starts)
+        }
+    }
+
+    @Test
+    fun aHelperThatEndedMeanwhileIsReplacedBeforeAnythingIsAsked() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        driver.closed = true
         assertEquals("Notes", screen.observe("Notes", null).at("app"))
-        assertTrue(starts >= 2)
+        assertEquals(2, starts)
+    }
+
+    /** With a process that hangs on every picture and does not hear that it is to stop, as was seen on a Mac. */
+    @Test
+    fun aHelperThatHangsOnAPictureIsEndedAndTheNextOneWorks() = runBlocking<Unit> {
+        val helpers = mutableListOf<HelperBackend>()
+        val hanging = HelperScreen(scope, apps, allowed, { HelperBackend.start(fakeHelper("blind"), callTimeoutMillis = 700).also(helpers::add) })
+        try {
+            assertEquals("$NO_PICTURE\n[0] Button \"Save\"", hanging.observe("Notes", null).at("tree"))
+            assertFalse(helpers.single().running)
+            val result = hanging.act("Notes", listOf(ScreenAction.Click(element = 0)))
+            assertEquals("1", result.at("completed"))
+            assertNull(result.at("error"))
+            assertEquals(2, helpers.size)
+        } finally {
+            hanging.close()
+        }
     }
 
     @Test
@@ -215,6 +321,9 @@ class HelperScreenTest {
         val text = ScreenText.of(UiTree.Full(1, List(401) { control }, truncated = false), null)
         assertEquals(402 - 1, text.lines().size)
         assertTrue(text.endsWith("Observe again with a query to find the rest."))
+        val noted = ScreenText.of(UiTree.Full(1, List(400) { control.copy(name = "A".repeat(200)) }, truncated = false), null, NO_PICTURE)
+        assertEquals(40_000, noted.length)
+        assertTrue(noted.startsWith("$NO_PICTURE\n[0] ") && noted.endsWith("find the rest."))
         assertEquals("[7] Button \"A B\"", ScreenText.of(UiTree.Full(1, List(7) { control } + control.copy(name = "A\nB"), truncated = false), "a b"))
     }
 
@@ -280,6 +389,14 @@ private class FakeDriver : ComputerUseBackend {
     var allowed = ComputerUsePermissions(screenRecording = true, accessibility = true)
     var closed = false
 
+    /** Runs instead of taking the picture. */
+    var picture: (suspend () -> Nothing)? = null
+
+    /** Whether [refuse] ends the driver, and how often the keyboard or mouse was asked for. */
+    var endsWith = false
+    var tried = 0
+
+    override val running get() = !closed
     override val limits = ComputerUseLimits(canLimitToOneApp = true)
     override suspend fun permissions() = allowed
     override suspend fun windows() = windows
@@ -298,6 +415,7 @@ private class FakeDriver : ComputerUseBackend {
         )
     }
     override suspend fun screenshot(maxWidth: Int, quality: Int, since: Long?, window: DesktopWindow?): Screenshot {
+        picture?.invoke()
         did("picture ${window?.id ?: 10} of $maxWidth")
         return Screenshot.Image(1, 100, 125, byteArrayOf(1))
     }
@@ -317,7 +435,13 @@ private class FakeDriver : ComputerUseBackend {
         closed = true
     }
 
-    private fun keyboardOrMouse() = refuse?.let { throw it } ?: Unit
+    private fun keyboardOrMouse() {
+        tried++
+        refuse?.let {
+            if (endsWith) closed = true
+            throw it
+        }
+    }
 
     private fun did(what: String) {
         done += what

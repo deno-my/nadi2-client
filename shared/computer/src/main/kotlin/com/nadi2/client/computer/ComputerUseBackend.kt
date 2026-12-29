@@ -15,6 +15,9 @@ interface ComputerUseBackend {
     /** What this driver can promise. Read it before offering a feature that depends on it. */
     val limits: ComputerUseLimits
 
+    /** False once it was closed or ended by itself. No call works any more then, and another driver has to be started. */
+    val running: Boolean
+
     /** What the system allows the driver. Asks for nothing and captures nothing. */
     suspend fun permissions(): ComputerUsePermissions
 
@@ -149,7 +152,10 @@ sealed class ComputerUseException(message: String, cause: Throwable? = null) : E
     class Refused(message: String, val reason: RefusalReason) : ComputerUseException(message)
 
     /** The driver could not do it. */
-    class Failed(message: String, cause: Throwable? = null) : ComputerUseException(message, cause)
+    open class Failed(message: String, cause: Throwable? = null) : ComputerUseException(message, cause)
+
+    /** It gave no answer in time and was stopped. An action may have been done, so it is never sent again by itself. */
+    class TimedOut(message: String) : Failed(message)
 
     /** The driver is not running, or stopped by itself. */
     class NotRunning(message: String, cause: Throwable? = null) : ComputerUseException(message, cause)
