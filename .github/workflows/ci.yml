@@ -59,7 +59,7 @@ jobs:
         run: ./gradlew :shared:computer:test
 
       - name: Check the window of Point and Ask, which depends on Java
-        run: ./gradlew :shared:ui:jvmTest --tests '*PointWindowTest'
+        run: ./gradlew :shared:ui:jvmTest --tests '*PointWindowTest' --tests '*PressGuardTest'
 
       - name: Build the macOS desktop app
         run: ./gradlew :apps:desktop:compileKotlin :apps:desktop:createDistributable
