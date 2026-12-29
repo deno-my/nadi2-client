@@ -75,8 +75,6 @@ tasks.named<Test>("jvmTest") {
     ).withPropertyName("brandSources").withPathSensitivity(PathSensitivity.RELATIVE)
     // The build server keeps only the log, which by default has the line of a failure but not its message.
     testLogging { exceptionFormat = TestExceptionFormat.FULL }
-    // TEMPORARY, together with tellOfFarClick in PressGuardTest: its line comes in the log also when the test passes.
-    addTestOutputListener { _, output -> if (output.message.startsWith("TEMPORARY far click")) print(output.message) }
     // The tests keep chat files apart from the person's own app, and from an earlier run: the same ids come back in every one.
     // Relative to the tests' working folder, this module's, so the task's inputs are the same in every checkout.
     val files = "build/tmp/jvmTest-files"

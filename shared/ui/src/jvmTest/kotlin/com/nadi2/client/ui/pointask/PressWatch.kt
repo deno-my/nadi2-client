@@ -22,6 +22,9 @@ internal object PressWatch {
     private class Seen(val at: LocalTime, val type: String, val source: Long?, val maker: CompletableFuture<String>, val through: Boolean)
 
     private val seen = CopyOnWriteArrayList<Seen>()
+
+    /** What went wrong while it looked at an event. Without it, that press would only seem to be missing. */
+    val faults = CopyOnWriteArrayList<String>()
     private val makers = ConcurrentHashMap<Long, CompletableFuture<String>>()
     private val judged = MacPressGuard::class.java.getDeclaredField("let").apply { isAccessible = true }
     private var method: Pointer? = null
@@ -33,6 +36,7 @@ internal object PressWatch {
     fun watch(on: Boolean) {
         if (on && original == null) {
             seen.clear()
+            faults.clear()
             method = runtime.class_getInstanceMethod(runtime.object_getClass(send(cls("NSApplication"), "sharedApplication")), runtime.sel_registerName("sendEvent:"))
             original = runtime.method_getImplementation(checkNotNull(method))
             runtime.method_setImplementation(checkNotNull(method), CallbackReference.getFunctionPointer(onSend))
@@ -48,9 +52,17 @@ internal object PressWatch {
 
     private val onSend = object : OnSend {
         override fun invoke(app: Pointer?, selector: Pointer?, event: Pointer?) {
+            runCatching { look(app, selector, event) }.onFailure(::note).getOrThrow()
+        }
+
+        private fun note(fault: Throwable) {
+            faults += "${LocalTime.now()} $fault"
+        }
+
+        private fun look(app: Pointer?, selector: Pointer?, event: Pointer?) {
             val at = LocalTime.now()
-            val type = runCatching { TYPES[number(send(event, "type"))] }.getOrNull()
-            val source = if (type == null) null else runCatching { send(event, "CGEvent")?.let { graphics.CGEventGetIntegerValueField(it, SOURCE_PROCESS) } }.getOrNull()
+            val type = runCatching { TYPES[number(send(event, "type"))] }.onFailure(::note).getOrNull()
+            val source = if (type == null) null else runCatching { send(event, "CGEvent")?.let { graphics.CGEventGetIntegerValueField(it, SOURCE_PROCESS) } }.onFailure(::note).getOrNull()
             val before = judged.get(MacPressGuard)
             next.invokeVoid(arrayOf(app, selector, event))
             if (type != null) {

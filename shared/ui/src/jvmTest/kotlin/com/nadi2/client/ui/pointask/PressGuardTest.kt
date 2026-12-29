@@ -64,6 +64,7 @@ class PressGuardTest {
         val made = make()
         maker?.let { events.CGEventSetIntegerValueField(made, SOURCE_PROCESS, it) }
         val event = send(cls("NSEvent"), "eventWithCGEvent:", made)
+        log += "${LocalTime.now()} posted: type ${number(send(event, "type"))} of maker ${maker ?: "this test"} while in ${busyWith()}"
         send(send(cls("NSApplication"), "sharedApplication"), "postEvent:atStart:", event, null)
     }
 
@@ -92,15 +93,32 @@ class PressGuardTest {
         }
     }
 
+    /** In the order in which it happened: each press that a test posted, and each that [recorder] saw. For the message of a failure. */
+    private val log = CopyOnWriteArrayList<String>()
+
     /**
-     * TEMPORARY, remove once a log of the build server has the line: says whether macOS hands out a click far from any
-     * screen and in no window. This test used one, and on macOS 26 it never came. The build script puts the line in the log.
+     * A second look at each press, apart from [PressWatch]. Watching before the guard does, it also sees what the guard
+     * drops. It asks [isPersonsPress] and not the guard itself, which would note a press of the person.
      */
-    private fun tellOfFarClick() {
-        val maker = 4_243L
-        handle(maker) { events.CGEventCreateMouseEvent(null, LEFT_DOWN, Place(-90_000.0, -90_000.0), 0) }
-        val came = soon(3) { PressWatch.arrivals.any { it.source == maker } }
-        println("TEMPORARY far click: a click at (-90000, -90000) ${if (came) "arrived" else "did not arrive within 3 seconds"} on macOS ${System.getProperty("os.version")}")
+    private val recorder = EventMonitor(EventMonitor.PRESSES) { event ->
+        event.also {
+            log += runCatching {
+                val maker = send(event, "CGEvent")?.let { events.CGEventGetIntegerValueField(it, SOURCE_PROCESS) }
+                "${LocalTime.now()} seen: type ${number(send(event, "type"))} of maker $maker, which the guard should ${if (maker != null && isPersonsPress(maker)) "let through" else "drop"}"
+            }.getOrElse { "${LocalTime.now()} seen, but not read: $it" }
+        }
+    }
+
+    /**
+     * What AppKit's thread is in the middle of. At rest that is `nextEventMatchingMask:` of `run` in the default mode.
+     * Anything else that waits for events there, such as a loop that follows the mouse, takes them before `sendEvent:`.
+     */
+    private fun busyWith(): String {
+        fun text(of: Pointer?) = send(of, "UTF8String")?.getString(0, "UTF-8")
+        val mode = text(send(send(cls("NSRunLoop"), "currentRunLoop"), "currentMode"))
+        val calls = send(cls("NSThread"), "callStackSymbols")
+        val frames = (0 until number(send(calls, "count"))).mapNotNull { FRAME.find(text(send(calls, "objectAtIndex:", Pointer(it))).orEmpty())?.destructured }
+        return "$mode, in ${frames.filter { (library) -> library in FRAMES_OF }.joinToString(" < ") { (_, call) -> call }}"
     }
 
     @Test
@@ -146,6 +164,8 @@ class PressGuardTest {
         val listener = AWTEventListener { if (it.id == MouseEvent.MOUSE_PRESSED) heard += it }
         for (first in listOf(true, false)) {
             heard.clear()
+            log.clear()
+            onMain { recorder.watch(true) }
             Toolkit.getDefaultToolkit().addAWTEventListener(listener, AWTEvent.MOUSE_EVENT_MASK)
             // Whichever began first.
             if (first) onMain { PressWatch.watch(true) }
@@ -153,6 +173,7 @@ class PressGuardTest {
             if (!first) onMain { PressWatch.watch(true) }
             val began = LocalTime.now()
             val looked: LocalTime
+            val letThrough: Boolean
             val posted = try {
                 listOf(null, 4_242L, 0L).forEach(::post)
                 click(4_242, window)
@@ -162,16 +183,19 @@ class PressGuardTest {
                 // Java hears of a click on its own thread, a moment after AppKit.
                 EventQueue.invokeAndWait { }
                 looked = LocalTime.now()
-                posted().also { if (first) tellOfFarClick() }
+                letThrough = MacPressGuard.hasHeard
+                posted()
             } finally {
                 onMain { PressWatch.watch(false) }
                 MacPressGuard.guard(false)
+                onMain { recorder.watch(false) }
                 Toolkit.getDefaultToolkit().removeAWTEventListener(listener)
             }
-            val all = "This test is process $own, the watch began ${if (first) "before" else "after"} the guard, posting began at $began, looked at $looked. All that came, also later: ${PressWatch.arrivals}."
+            val all = "This test is process $own, the watch began ${if (first) "before" else "after"} the guard, posting began at $began, looked at $looked. All that came, also later: ${PressWatch.arrivals}. " +
+                "Went wrong while looking: ${PressWatch.faults}. The guard let a press through: $letThrough. Java heard: $heard. In order, by the second look:\n${log.joinToString("\n")}\n"
             assertTrue(posted.any { (type, source) -> type == "mouse down" && source == 0L }, "Clicks are not delivered on this machine: not even one as from the mouse itself came to the test's window $window. This does not say that the guard failed. $all")
             assertEquals(expected, posted, all)
-            assertEquals(1, heard.size, "Java hears only the click as from the mouse itself, but heard $heard. $all")
+            assertEquals(1, heard.size, "Java hears only the click as from the mouse itself, but heard ${heard.size}. $all")
         }
         val before = PressWatch.arrivals.size
         post(0)
@@ -221,8 +245,8 @@ class PressGuardTest {
     @Suppress("FunctionName")
     private interface Events : Library {
         fun CGEventCreateKeyboardEvent(source: Pointer?, key: Short, down: Boolean): Pointer
-        fun CGEventCreateMouseEvent(source: Pointer?, type: Int, at: Place, button: Int): Pointer
         fun CGEventSetIntegerValueField(event: Pointer, field: Int, value: Long)
+        fun CGEventGetIntegerValueField(event: Pointer, field: Int): Long
     }
 
     @Suppress("FunctionName")
@@ -238,6 +262,10 @@ class PressGuardTest {
         const val LEFT_DOWN = 1
         const val F19: Short = 80
         const val SOURCE_PROCESS = 41
+
+        /** The library and the call in a line of `callStackSymbols`. */
+        val FRAME = Regex("""^\d+\s+(\S+)\s+0x\S+ (.+) \+ \d+$""")
+        val FRAMES_OF = setOf("AppKit", "HIToolbox", "libosxapp.dylib")
     }
 
     @Test
