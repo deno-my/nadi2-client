@@ -30431,6 +30431,15 @@
                       "additionalProperties": false
                     }
                   },
+                  "pointComputer": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
                   "clientNonce": {
                     "type": "string",
                     "minLength": 1,

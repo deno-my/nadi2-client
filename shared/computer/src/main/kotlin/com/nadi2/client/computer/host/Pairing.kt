@@ -43,14 +43,20 @@ internal class Pairing(private val store: SecureStore, private val mac: ThisMac)
     @Volatile
     private var renewed = false
 
+    /** The computer of the pairing last read or made here; null once it is forgotten. */
+    @Volatile
+    var deviceId: String? = null
+        private set
+
     suspend fun saved(config: Nadi2Config, userId: String): Paired? = guarded {
         store.read(name(config))?.let { hostJson.decodeFromString(Paired.serializer(), it) }?.takeIf { it.userId == userId }
-    }
+    }.also { deviceId = it?.deviceId }
 
     /** Also the key: it belongs to the sign-in it was first sent with, and the server refuses it for the next one. */
     suspend fun forget(config: Nadi2Config) {
         key = null
         renewed = false
+        deviceId = null
         guarded { store.delete(name(config)) }
     }
 
@@ -71,7 +77,7 @@ internal class Pairing(private val store: SecureStore, private val mac: ThisMac)
         key = null
         renewed = false
         val saved = paired.userId == userId && guarded { store.write(name(transport.config), hostJson.encodeToString(Paired.serializer(), paired)) } != null
-        if (saved) return PairAnswer.Ok(paired)
+        if (saved) return PairAnswer.Ok(paired).also { deviceId = paired.deviceId }
         // One that cannot be kept would be another new computer at each start.
         giveBack(transport.config, paired)
         return PairAnswer.Refused(ComputerProblem.OFFLINE)

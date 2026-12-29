@@ -125,6 +125,7 @@ import com.nadi2.client.data.pages.PinnedPage
 import com.nadi2.client.data.pages.readPage
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.point.PointChat
+import com.nadi2.client.data.point.PointComputer
 import com.nadi2.client.data.point.pointBots
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.serverRoutes
@@ -1173,10 +1174,11 @@ private fun HomeContent(
     LaunchedEffect(shell, state.list) { shell.mutableRecentBots.value = recentBots(state.list.spaces.flatMap { space -> space.rows.map { if (it.spaceId == null) it.copy(spaceId = space.spaceId) else it } }, Clock.System.now()) }
     // No bots before the server has said what it takes.
     LaunchedEffect(shell, state.list, openChat, routes) { shell.mutablePointBots.value = if (state.list.spaces.isNotEmpty() && routes.isNotEmpty()) pointBots(state.list, lastChat = preferences.string(LAST_CHAT_KEY)?.substringAfter('/')) else null }
+    val thisComputer = LocalBotComputer.current
     SideEffect {
         shell.pointChat = if (ServerRoute.POINT_AND_ASK !in routes) null else { bot ->
             state.list.botRow(bot.id)?.let { row ->
-                PointChat.of(drafts.stores, ChatDrafts.storeKey(row), session.consent.questions.map { it.isNotEmpty() }) { life -> chatStore(session, signedIn, row, sideChatId = null, life, drafts.of(row).files, offline) }
+                PointChat.of(drafts.stores, ChatDrafts.storeKey(row), session.consent.questions.map { it.isNotEmpty() }, { thisComputer?.let { PointComputer(it.serverId) } }) { life -> chatStore(session, signedIn, row, sideChatId = null, life, drafts.of(row).files, offline) }
             }
         }
     }

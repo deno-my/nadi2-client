@@ -29,11 +29,15 @@ sealed interface PointSending {
     data class Failed(val error: Nadi2Error, val mayHaveIt: Boolean, val ofPicture: Boolean = false) : PointSending
 }
 
+/** The computer a question is asked on, by the server's name for it; [id] is null when bots cannot use it. */
+data class PointComputer(val id: String?)
+
 /**
  * One question to the chat of [store], sent the way the chat itself sends. However often [send] is called, the chat
- * gets it once. [asks] says whether the app waits for the person before it sends. For the thread of [store].
+ * gets it once. [asks] says whether the app waits for the person before it sends, and [computer] where they are.
+ * For the thread of [store].
  */
-class PointMessage internal constructor(private val store: ThreadStore, asks: Flow<Boolean>, private val onSend: (nonce: String?) -> Unit) {
+class PointMessage internal constructor(private val store: ThreadStore, asks: Flow<Boolean>, private val computer: () -> PointComputer?, private val onSend: (nonce: String?) -> Unit) {
     private val nonce = MutableStateFlow<String?>(null)
 
     val state: Flow<PointSending> = combine(nonce, store.state, asks) { _, _, asking ->
@@ -51,7 +55,7 @@ class PointMessage internal constructor(private val store: ThreadStore, asks: Fl
             }
             else -> return
         }
-        nonce.value = store.ask(text, picks.map { it.source }).also(onSend)
+        nonce.value = store.ask(text, picks.map { it.source }, computer()).also(onSend)
         // Only now, as the new one may have its pictures.
         refused?.let(store::discard)
     }

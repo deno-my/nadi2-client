@@ -456,6 +456,30 @@ class MacBotComputerTest {
     }
 
     @Test
+    fun theServersNameForItStaysWhileItIsOffAndGoesWithThePairing() = runBlocking<Unit> {
+        val computer = turnedOn()
+        assertEquals("d1", computer.serverId)
+        computer.turnOff()
+        assertEquals("d1", computer.serverId)
+        // Also when the app opens again with it off, but only for the account it was paired for.
+        computer.quit()
+        val next = computer()
+        eventually("the account is known") { next.state.value.on == false }
+        assertEquals("d1", next.serverId)
+        session.signOut()
+        eventually("nobody is signed in") { next.state.value.on == null }
+        eventually("it is forgotten") { next.serverId == null }
+    }
+
+    @Test
+    fun removedOnTheWebItHasNoNameOnTheServer() = runBlocking<Unit> {
+        val computer = turnedOn()
+        server.send("""{"type":"revoked"}""")
+        eventually("it is off") { computer.state.value.on == false }
+        assertNull(computer.serverId)
+    }
+
+    @Test
     fun aPairingThatEndedWithAnEarlierSignInIsMadeAgain() = runBlocking<Unit> {
         val computer = turnedOn()
         server.refused["computer-1"] = "session-ended"

@@ -43,6 +43,7 @@ class PointAskUiTest {
         override val state = MutableStateFlow(BotComputerState(on = false, allowed = allowed))
         val opened = mutableListOf<ComputerPermission>()
         var watching = 0
+        override val serverId = "this-mac"
 
         override fun turnOn() = Unit
         override fun turnOff() = Unit

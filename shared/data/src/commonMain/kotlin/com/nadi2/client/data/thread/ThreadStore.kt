@@ -25,6 +25,7 @@ import com.nadi2.client.data.bots.isLogoAvatarSet
 import com.nadi2.client.data.offline.KeptChat
 import com.nadi2.client.data.offline.KeptLook
 import com.nadi2.client.data.onboarding.OnboardingApi
+import com.nadi2.client.data.point.PointComputer
 import com.nadi2.client.data.point.PointPicture
 import com.nadi2.client.data.point.PointSource
 import com.nadi2.client.data.point.details
@@ -324,6 +325,8 @@ class ThreadStore(
     private val outgoingMentions = HashMap<String, List<JsonObject>>()
     /** The things picked on the screen that messages being sent are about, by message id, until the server has the message. */
     private val outgoingPicks = HashMap<String, List<PointSource>>()
+    /** The computers that questions being sent were asked on, by message id, until the server has the message. */
+    private val outgoingComputers = HashMap<String, PointComputer>()
     /** The files on the server of picked pictures that no message has yet. */
     private val pictureFiles = HashMap<PointPicture, String>()
     /** Messages the server may have though it did not say so: what they have with them has to stay. */
@@ -945,10 +948,10 @@ class ThreadStore(
     ): Boolean = send(text, reply, connectionIds.map { mention("connector", it) } + botIds.map { mention("bot", it) }, quotes, withFiles = true) != null
 
     /**
-     * Sends [text] with the things [picked] on the screen, and answers the nonce of the message, which it keeps. What is
-     * in the composer stays there. Null when there is neither.
+     * Sends [text] with the things [picked] on the screen of the computer it is [askedOn], and answers the nonce of
+     * the message, which it keeps. What is in the composer stays there. Null when there is neither.
      */
-    fun ask(text: String, picked: List<PointSource>): String? = send(text, null, emptyList(), emptyList(), withFiles = false, picked)
+    fun ask(text: String, picked: List<PointSource>, askedOn: PointComputer?): String? = send(text, null, emptyList(), emptyList(), withFiles = false, picked, askedOn)
 
     private fun mention(kind: String, id: String) = JsonObject(mapOf("kind" to JsonPrimitive(kind), "id" to JsonPrimitive(id)))
 
@@ -957,7 +960,7 @@ class ThreadStore(
         send(COMPACT_COMMAND, null, emptyList(), emptyList(), withFiles = false)
     }
 
-    private fun send(text: String, reply: ReplyQuote?, mentions: List<JsonObject>, quotes: List<QuotedPassage>, withFiles: Boolean, picked: List<PointSource> = emptyList()): String? {
+    private fun send(text: String, reply: ReplyQuote?, mentions: List<JsonObject>, quotes: List<QuotedPassage>, withFiles: Boolean, picked: List<PointSource> = emptyList(), askedOn: PointComputer? = null): String? {
         // What the person wrote on the pictures they marked goes under what they wrote here.
         val notes = if (withFiles) files?.notes().orEmpty() else ""
         val body = listOf(text.trim(), notes).filter { it.isNotEmpty() }.joinToString("\n\n")
@@ -981,6 +984,7 @@ class ThreadStore(
         if (attached.isNotEmpty()) outgoingFiles[message.id] = attached
         if (mentions.isNotEmpty()) outgoingMentions[message.id] = mentions
         if (picked.isNotEmpty()) outgoingPicks[message.id] = picked
+        if (askedOn != null) outgoingComputers[message.id] = askedOn
         if (toHelper) toHelpers += message.id
         caughtUp()
         // After the messages that wait for the server, if any do.
@@ -1064,6 +1068,7 @@ class ThreadStore(
         if (state.value.messages.any { it.id == messageId && it.delivery == Delivery.FAILED }) {
             outgoingFiles.remove(messageId)?.forEach { it.discard() }
             outgoingMentions.remove(messageId)
+            outgoingComputers.remove(messageId)
             val picked = outgoingPicks.remove(messageId).orEmpty()
             if (!maybeThere.remove(messageId)) removePictures(picked)
             toHelpers -= messageId
@@ -1080,7 +1085,7 @@ class ThreadStore(
         val picks = outgoingPicks[message.id]
         UnsentMessage(
             if (waits) message.notReached().copy(sendError = null, failedFile = null) else message, outgoingFiles[message.id], outgoingMentions[message.id], message.id in toHelpers,
-            picks, picks.orEmpty().mapNotNull { it.picture }.mapNotNull { picture -> pictureFiles[picture]?.let { picture to it } }.toMap(), message.id in maybeThere,
+            picks, picks.orEmpty().mapNotNull { it.picture }.mapNotNull { picture -> pictureFiles[picture]?.let { picture to it } }.toMap(), outgoingComputers[message.id], message.id in maybeThere,
         )
     }
 
@@ -1092,6 +1097,7 @@ class ThreadStore(
             if (one.toHelper) toHelpers += one.message.id
             one.picks?.let { outgoingPicks[one.message.id] = it }
             pictureFiles += one.pictureFiles
+            one.askedOn?.let { outgoingComputers[one.message.id] = it }
             if (one.maybeThere) maybeThere += one.message.id
         }
         mutableState.update { s -> s.copy(messages = s.messages + unsent.map { it.message }) }
@@ -1144,6 +1150,7 @@ class ThreadStore(
             replyQuote = message.reply?.sent,
             replyQuotes = message.quotes.mapNotNull { q -> q.sent?.let { ThreadsSendRequest.ReplyQuotesItem(q.messageId, it, q.comment?.ifBlank { null }) } }.ifEmpty { null },
             pointSources = picked?.map { it.toRequest(pictureFiles[it.picture]) },
+            pointComputer = outgoingComputers[message.id]?.let { ThreadsSendRequest.PointComputer(it.id) },
             expectedThreadId = threadId.takeIf { picked.orEmpty().any { it.picture != null } },
             clientNonce = message.clientNonce,
         )
@@ -1154,6 +1161,7 @@ class ThreadStore(
                 missed = 0
                 outgoingFiles.remove(message.id)?.forEach { it.discard() }
                 outgoingMentions.remove(message.id)
+                outgoingComputers.remove(message.id)
                 outgoingPicks.remove(message.id)?.forEach { pictureFiles.remove(it.picture) }
                 maybeThere -= message.id
                 if (toHelper) {

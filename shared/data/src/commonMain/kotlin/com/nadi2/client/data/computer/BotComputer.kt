@@ -49,6 +49,12 @@ data class BotComputerState(
 interface BotComputer {
     val state: StateFlow<BotComputerState>
 
+    /**
+     * What the server calls this computer for the person signed in, also while it is off. Null while it is not
+     * paired, or where that is not known.
+     */
+    val serverId: String? get() = null
+
     /** The system's major version, which decides what it calls the two permissions. */
     val systemVersion: Int
 
