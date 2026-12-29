@@ -19,6 +19,7 @@ import com.nadi2.client.data.live.LiveNote
 import com.nadi2.client.data.live.LiveNow
 import com.nadi2.client.data.live.LiveOnce
 import com.nadi2.client.data.live.LiveQuestion
+import com.nadi2.client.data.live.LiveRefusal
 import com.nadi2.client.data.live.LiveScreen
 import com.nadi2.client.data.live.LiveStep
 import com.nadi2.client.data.live.LiveYes
@@ -98,7 +99,7 @@ class LiveWorkTest {
     private val drawn = Drawn()
     private val listed = """{"window":11,"pid":100,"started_ms":5,"app":"Notes","title":"Plan","bounds":[100,100,400,300],"belongs_as":null}"""
     private var windows = listed
-    private val live = LivePermissions(scope, { LiveWindows(liveFake(log, windows).also { helpers += it }) }, { locked }, hold, time, watchMillis = 20, LiveTimes(question = 1_500, busy = 50)).also { it.home = home }
+    private val live = LivePermissions(scope, { LiveWindows(liveFake(log, windows).also { helpers += it }) }, { locked }, hold, time, watchMillis = 20, LiveTimes(question = 1_500, busy = 50), isPersons = { it == 0L || it == SHARING }).also { it.home = home }
     private val computer = TestComputer(scope, live = live, liveHome = { home })
     private lateinit var grant: LiveGrant
 
@@ -173,6 +174,9 @@ class LiveWorkTest {
         live.letThrough(emptyList())
         delay(100)
     }
+
+    /** The same for a click or a key, with the process that made it. */
+    private suspend fun press(what: String, by: Long) = person(what, "press\",\"by\":$by,\"more\":\"")
 
     // Acting
 
@@ -297,6 +301,22 @@ class LiveWorkTest {
         assertEquals(listOf("press"), acts())
         assertNotNull(lookAndAct(order).needsYes, "the next one asks again")
         assertEquals(listOf("press"), acts())
+    }
+
+    @Test
+    fun aYesToCardDetailsIsNoYesToPaying() = runBlocking<Unit> {
+        shows(*checkout)
+        begin()
+        val card = """{"kind":"set","element":7,"value":"4242"}"""
+        val snapshot = look()
+        assertNotNull(act(card, snapshot).needsYes)
+        assertEquals(LiveAsk.CardDetails, question.ask)
+        live.allow(LiveOnce(question.number))
+        assertEquals(1, act(card, snapshot).completed)
+        assertEquals(listOf("fill"), acts())
+        assertNotNull(lookAndAct(order).needsYes, "paying asks by itself")
+        assertEquals(LiveAsk.Buys, question.ask)
+        assertEquals(listOf("fill"), acts())
     }
 
     @Test
@@ -522,6 +542,163 @@ class LiveWorkTest {
         look()
     }
 
+    // Silence
+
+    private suspend fun goesSilent() {
+        time += 595.seconds
+        eventually("the bar says it ends soon") { now?.endsSoon == true }
+    }
+
+    private suspend fun endsNow(what: String = "") {
+        time += 5.seconds
+        eventually("it ended: $what") { ends.isNotEmpty() }
+        assertEquals(listOf(LiveEnd(LiveRefusal.Silent, began = true)), ends.toList(), what)
+        assertNull(now, what)
+        ends.clear()
+    }
+
+    @Test
+    fun itEndsTenMinutesAfterAllowAndSaysSoAMinuteBefore() = runBlocking<Unit> {
+        shows(button("Send"))
+        begin()
+        time += 539.seconds
+        delay(100)
+        assertEquals(false, now?.endsSoon)
+        time += 1.seconds
+        eventually("the bar says it ends soon") { now?.endsSoon == true }
+        time += 59.seconds
+        delay(100)
+        assertTrue(ask("screenCheck").value.jsonPrimitive.boolean, "not a second before")
+        val snapshot = look()
+        time += 1.seconds
+        eventually("it ended") { ends.isNotEmpty() }
+        assertEquals(LiveEnd(LiveRefusal.Silent, began = true), ends.single())
+        assertNull(now)
+        assertEquals("hidden", drawn.all.last())
+        // Nothing works with the old permission.
+        assertEquals(JsonNull, ask("screenSession").value)
+        assertFalse(ask("screenCheck").value.jsonPrimitive.boolean)
+        assertNotNull(ask("screenObserve").error)
+        assertNotNull(act("""{"kind":"click","element":0}""", snapshot).error)
+        assertEquals(listOf<HostFrame>(HostFrame.Done), ask("screenWatch", ""","snapshot":"$snapshot""""))
+        live.spoke()
+        live.resume()
+        assertNull(now)
+        assertEquals(emptyList(), acts())
+        eventually("the window is let go of") { !ProcessHandle.of(helpers.last().processId).map { it.isAlive }.orElse(false) }
+    }
+
+    @Test
+    fun eachSignOfThePersonStartsTheTenMinutesAgain() = runBlocking<Unit> {
+        shows(button("Send"))
+        val signs = mapOf<String, suspend () -> Unit>(
+            "a click" to { press("click", by = 0) },
+            "a key" to { press("key", by = 0) },
+            "a click through Screen Sharing" to { press("click", by = SHARING) },
+            "a click on the bar" to {
+                drawn.isOver = true
+                press("click", by = 0)
+                drawn.isOver = false
+            },
+            "Continue" to { live.resume() },
+            "speech" to { live.spoke() },
+        )
+        for ((sign, happens) in signs) {
+            begin()
+            goesSilent()
+            happens()
+            eventually("the note goes: $sign") { now?.endsSoon == false }
+            time += 530.seconds
+            delay(100)
+            assertEquals(false, now?.endsSoon, sign)
+            time += 65.seconds
+            eventually("it counts again: $sign") { now?.endsSoon == true }
+            assertEquals(emptyList(), ends.toList(), sign)
+            endsNow(sign)
+        }
+    }
+
+    @Test
+    fun movingScrollingTheBotAndOtherProgramsDoNot() = runBlocking<Unit> {
+        shows(button("Send"))
+        val others = mapOf<String, suspend () -> Unit>(
+            "moving" to { person("move") },
+            "scrolling" to { person("scroll") },
+            "moving to the bar, which goes on by itself" to {
+                person("move")
+                drawn.isOver = true
+                person("move")
+                drawn.isOver = false
+                assertEquals(LiveDoing.Listening, now?.doing)
+            },
+            "a program's click" to { press("click", by = 77) },
+            "a program's key" to { press("key", by = 77) },
+            "a program's click on the bar" to {
+                drawn.isOver = true
+                press("click", by = 77)
+                drawn.isOver = false
+            },
+            "a program's Deny" to { live.deny() },
+            "the bot" to { assertEquals(1, lookAndAct("""{"kind":"click","element":0}""").completed) },
+        )
+        for ((what, happens) in others) {
+            begin()
+            goesSilent()
+            happens()
+            delay(60)
+            assertEquals(true, now?.endsSoon, what)
+            endsNow(what)
+        }
+    }
+
+    @Test
+    fun itAlsoEndsInAPauseAndKeepsWhyItIsPaused() = runBlocking<Unit> {
+        shows(field("Password"))
+        begin()
+        person("click")
+        goesSilent()
+        assertEquals(LiveDoing.Paused to LiveNote.TookOver(true), now?.doing to now?.note)
+        endsNow("paused")
+        begin()
+        refuse("fill", "protected")
+        lookAndAct("""{"kind":"set","element":0,"value":"x"}""")
+        goesSilent()
+        assertEquals(LiveDoing.NeedsYou to LiveNote.Password, now?.doing to now?.note)
+        endsNow("password")
+    }
+
+    @Test
+    fun anOpenQuestionStaysAndCountsAsNoWhenItEnds() = runBlocking<Unit> {
+        shows(*checkout)
+        begin()
+        val snapshot = look()
+        val name = assertNotNull(act(order, snapshot).needsYes)
+        val asked = question
+        val waits = async(Dispatchers.Default) { answered(name) }
+        goesSilent()
+        assertEquals(asked, now?.question)
+        endsNow()
+        assertFalse(waits.await())
+        assertFalse(hold.held)
+        live.allow(LiveOnce(asked.number))
+        assertNotNull(act(order, snapshot).error)
+        assertEquals(emptyList(), acts())
+    }
+
+    @Test
+    fun itEndsWithoutWaitingForAnActionThatHangs() = runBlocking<Unit> {
+        shows(button("Send"))
+        begin()
+        val snapshot = look()
+        val waits = Path.of("$log.press.waits").also(told::add).also { it.writeText("") }
+        val action = async(Dispatchers.Default) { act("""{"kind":"click","element":0}""", snapshot) }
+        eventually("the helper was asked") { "press" in methods() }
+        goesSilent()
+        endsNow()
+        assertEquals("Select the app again to start live control.", action.await().error)
+        waits.deleteIfExists()
+    }
+
     // Stop
 
     @Test
@@ -557,6 +734,7 @@ class LiveWorkTest {
     }
 
     private companion object {
+        const val SHARING = 5L
         val ACTS = setOf("press", "fill", "pick", "click", "scroll", "type", "hotkey")
     }
 }

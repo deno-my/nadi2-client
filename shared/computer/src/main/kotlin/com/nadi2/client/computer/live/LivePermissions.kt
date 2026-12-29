@@ -24,6 +24,7 @@ import java.security.SecureRandom
 import java.util.Base64
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -83,10 +84,11 @@ internal class LivePermissions(
     private val time: TimeSource = TimeSource.Monotonic,
     private val watchMillis: Long = 500,
     private val times: LiveTimes = LiveTimes(),
+    private val isPersons: (maker: Long) -> Boolean = { it == 0L },
 ) : LiveStart,
     LiveSession,
     LiveDevice {
-    private class Grant(val windows: LiveWindows, val window: ChosenWindow, val yes: LiveYes, val home: LiveHome, val secret: String, val callId: String) {
+    private class Grant(val windows: LiveWindows, val window: ChosenWindow, val yes: LiveYes, val home: LiveHome, val secret: String, val callId: String, val since: TimeMark) {
         /** The server was let start with it, whatever came of that. */
         @Volatile var used = false
 
@@ -159,7 +161,7 @@ internal class LivePermissions(
             // Closed, or signed out, while the window was looked at.
             if (windows == null || picking !== windows || this.home != home) return LiveAnswer.Refused(LiveRefusal.Stopped)
             before = grant
-            grant = Grant(windows, seen.toWindow(), yes, home, secret, callId)
+            grant = Grant(windows, seen.toWindow(), yes, home, secret, callId, time.markNow())
             picking = null
             checkNotNull(grant)
         }
@@ -178,11 +180,23 @@ internal class LivePermissions(
 
     override fun stop() = end()
 
-    override fun resume() = current()?.resume() ?: Unit
+    override fun resume() {
+        current()?.run {
+            alive()
+            resume()
+        }
+    }
 
-    override fun allow(yes: LiveOnce) = current()?.allow(yes) ?: Unit
+    override fun allow(yes: LiveOnce) {
+        current()?.run {
+            alive()
+            allow(yes)
+        }
+    }
 
     override fun deny() = current()?.deny() ?: Unit
+
+    override fun spoke() = current()?.alive() ?: Unit
 
     override suspend fun letThrough(layers: List<Long>) {
         val work = current() ?: return
@@ -201,6 +215,14 @@ internal class LivePermissions(
             val window = work?.window ?: made.window
             val refusal = refusalOf { made.windows.again(window).let { work?.seen(it.window) } }
             if (refusal in GONE) if (work != null && made.yes.switching) work.windowClosed(window) else return over(checkNotNull(refusal)) { it === made }
+            delay(watchMillis.milliseconds)
+        }
+    }
+
+    /** Ends it when the person was silent for too long. Apart from [follow], which may wait for the helper. */
+    private suspend fun watchSilence(made: Grant, work: LiveWork) {
+        while (synchronized(lock) { grant === made }) {
+            if (work.isForgotten()) return over(LiveRefusal.Silent) { it === made }
             delay(watchMillis.milliseconds)
         }
     }
@@ -258,9 +280,10 @@ internal class LivePermissions(
     }
 
     private fun begin(grant: Grant, live: LiveWindow) {
-        val work = LiveWork(live, grant.yes, scope, time, times, hold, ::screen) { now -> synchronized(lock) { if (this.grant === grant) mutableNow.value = now } }
+        val work = LiveWork(live, grant.yes, scope, time, times, hold, ::screen, isPersons, grant.since) { now -> synchronized(lock) { if (this.grant === grant) mutableNow.value = now } }
         grant.work = work
         scope.launch { work.listen() }
+        scope.launch { watchSilence(grant, work) }
     }
 
     private fun answer(work: LiveWork, yes: LiveYes) = buildJsonObject {

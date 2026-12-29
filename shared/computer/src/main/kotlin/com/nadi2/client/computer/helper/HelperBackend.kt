@@ -47,6 +47,9 @@ class HelperBackend internal constructor(
     /** See [HelperProcess.noticed]. */
     internal val noticed: Channel<String> get() = helper.noticed
 
+    /** See [HelperProcess.presses]. */
+    internal val presses: Channel<Long> get() = helper.presses
+
     override val limits = ComputerUseLimits(canLimitToOneApp = true)
 
     override suspend fun permissions(): ComputerUsePermissions {

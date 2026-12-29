@@ -42,9 +42,10 @@ internal data class HelperAnswer(
     val id: Long? = null,
     val ok: JsonObject? = null,
     val error: HelperError? = null,
-    /** Said without being asked: `person`, with what they did in [what]. */
+    /** Said without being asked: `person`, with what they did in [what], and for a `press` the process that made it in [by]. */
     val event: String? = null,
     val what: String? = null,
+    val by: Long? = null,
 )
 
 @Serializable

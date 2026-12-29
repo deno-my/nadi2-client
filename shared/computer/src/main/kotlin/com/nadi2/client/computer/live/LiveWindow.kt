@@ -179,6 +179,9 @@ class LiveWindow internal constructor(private val backend: HelperBackend, window
     /** What the person does at the mouse and keyboard, from the start of the session. For one listener. */
     val person: Flow<PersonInput> = backend.noticed.receiveAsFlow().mapNotNull { what -> PersonInput.entries.firstOrNull { it.name.equals(what, ignoreCase = true) } }
 
+    /** The process that made each click and key anywhere on the computer, other than the bot's own. For one listener. */
+    val presses: Flow<Long> = backend.presses.receiveAsFlow()
+
     suspend fun toFront() = using.withLock { bringForward() }
 
     /** The windows it may go to, front to back. */

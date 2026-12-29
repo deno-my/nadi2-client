@@ -29,6 +29,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -50,6 +51,10 @@ internal class LiveTimes(
     val busy: Long = 1_500,
     /** A hand on its way to the bar or a question gets there in this time, and leaves it in this. */
     val way: Long = 1_500,
+    /** Without a word, a click or a key of the person for this long, the session ends. */
+    val silence: Long = 600_000,
+    /** The bar says so this long before. */
+    val warning: Long = 60_000,
 )
 
 /**
@@ -65,6 +70,10 @@ internal class LiveWork(
     private val times: LiveTimes,
     private val hold: BotHold,
     private val screen: () -> LiveScreen?,
+    /** Whether a press that this process made is the person's. */
+    private val isPersons: (maker: Long) -> Boolean,
+    /** The person's click on Allow. */
+    private var heard: TimeMark,
     private val show: (LiveNow) -> Unit,
 ) {
     private class View(val id: String, val window: Long, val controls: List<UiControl>)
@@ -93,6 +102,7 @@ internal class LiveWork(
     private var allowed: Allowed? = null
     private var steps = 0
     private var isWorking = false
+    private var endsSoon = false
 
     /** The answers to questions of this session, by the name the server has for them. */
     private val answers = mutableMapOf<String, CompletableDeferred<Boolean>>()
@@ -110,12 +120,15 @@ internal class LiveWork(
     }
 
     /** Listens to the person's hand until it is cancelled. */
-    suspend fun listen() = live.person.collect(::person)
+    suspend fun listen() = coroutineScope {
+        launch { live.presses.collect { if (isPersons(it)) alive() } }
+        live.person.collect(::person)
+    }
 
     private fun tell(): Unit = synchronized(lock) {
         if (ended) return
         val doing = paused ?: if (asked != null) LiveDoing.NeedsYou else if (isWorking) LiveDoing.Working else LiveDoing.Listening
-        show(LiveNow(yes, window.toTarget().takeUnless { closed }, doing, note, asked?.question))
+        show(LiveNow(yes, window.toTarget().takeUnless { closed }, doing, note, asked?.question, endsSoon))
     }
 
     suspend fun letThrough(layers: List<Long>) = live.lookThrough(layers)
@@ -181,6 +194,28 @@ internal class LiveWork(
     }
 
     // The person
+
+    /** The person spoke, clicked or pressed a key, so the time without them starts again. */
+    fun alive() {
+        synchronized(lock) {
+            heard = time.markNow()
+            if (!endsSoon) return
+            endsSoon = false
+        }
+        tell()
+    }
+
+    /** Whether the person was silent for too long. The bar says a while before that this will end it. */
+    fun isForgotten(): Boolean {
+        synchronized(lock) {
+            if (!heard.isWithin(times.silence)) return true
+            val isSoon = !heard.isWithin(times.silence - times.warning)
+            if (isSoon == endsSoon) return false
+            endsSoon = isSoon
+        }
+        tell()
+        return false
+    }
 
     private fun person(what: PersonInput) {
         val isOver = screen()?.isOverOurs() == true

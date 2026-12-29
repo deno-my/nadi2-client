@@ -222,9 +222,23 @@ class LivePermissionsTest {
     fun aSessionThatBeganGoesOnAfterTheMinute() = runBlocking<Unit> {
         val grant = allowed()
         assertTrue(starts(grant))
-        time += 3600.seconds
+        time += 599.seconds
         kotlinx.coroutines.delay(200)
         assertTrue(holds(grant))
+    }
+
+    @Test
+    fun theTimeWithoutThePersonCountsFromTheirClickOnAllow() = runBlocking<Unit> {
+        val grant = allowed()
+        time += 50.seconds
+        assertTrue(starts(grant))
+        time += 549.seconds
+        kotlinx.coroutines.delay(100)
+        assertTrue(holds(grant))
+        time += 1.seconds
+        eventually("it ended") { ends.isNotEmpty() }
+        assertEquals(LiveEnd(LiveRefusal.Silent, began = true), ends.single())
+        assertEmpty(grant)
     }
 
     @Test

@@ -20,6 +20,7 @@ import com.nadi2.client.ui.pointask.MacLiveBar
 import com.nadi2.client.ui.pointask.MacPointAsk
 import com.nadi2.client.ui.pointask.MacPointing
 import com.nadi2.client.ui.pointask.PointAsk
+import com.nadi2.client.ui.pointask.isPersonsPress
 import com.nadi2.client.ui.speech.MacSpeech
 import com.nadi2.client.ui.speech.SystemSpeech
 import java.awt.Desktop
@@ -49,7 +50,7 @@ internal fun macComputer(session: SessionManager, secrets: SecureStore, preferen
     // A development build has a folder of its own, as it has settings of its own.
     val root = Path.of(System.getProperty("user.home"), "Library/Application Support", MacUpdateSource.idOf(bundle) ?: return null, "computers")
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val computer = MacBotComputer(session, secrets, preferences, scope, MacBotComputerFiles(root, helper, apps = helperIn(bundle.toPath(), "nadi2-mac-apps")))
+    val computer = MacBotComputer(session, secrets, preferences, scope, MacBotComputerFiles(root, helper, apps = helperIn(bundle.toPath(), "nadi2-mac-apps")), ::isPersonsPress)
     // A bot asks while the person is mostly somewhere else.
     scope.launch { computer.state.map { it.question }.distinctUntilChanged().filterNotNull().collect { onQuestion() } }
     // Every way the app ends comes by here, also signing out of the Mac.

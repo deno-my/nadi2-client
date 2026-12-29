@@ -31,6 +31,9 @@ internal class HelperProcess private constructor(private val process: Process) {
     /** What the person did at the mouse and keyboard, while the helper tells of it. The newest are kept, and it closes when the helper ends. */
     val noticed = Channel<String>(16, BufferOverflow.DROP_OLDEST)
 
+    /** Which process made each click and key meanwhile: 0 for the mouse or keyboard itself. As [noticed], and apart from it, so that movement does not push one out. */
+    val presses = Channel<Long>(16, BufferOverflow.DROP_OLDEST)
+
     val pid: Long get() = process.pid()
     val isAlive: Boolean get() = process.isAlive
 
@@ -46,6 +49,7 @@ internal class HelperProcess private constructor(private val process: Process) {
             if (!stopping && !process.waitFor(1, TimeUnit.SECONDS)) process.destroyForcibly().waitFor()
             failWaiting()
             noticed.close()
+            presses.close()
         }
     }
 
@@ -87,7 +91,7 @@ internal class HelperProcess private constructor(private val process: Process) {
             process.destroyForcibly()
             return
         }
-        if (answer.event == "person") answer.what?.let(noticed::trySend)
+        if (answer.event == "person") if (answer.what == "press") answer.by?.let(presses::trySend) else answer.what?.let(noticed::trySend)
         answer.id?.let { waiting.remove(it) }?.complete(answer)
     }
 

@@ -75,11 +75,12 @@ class MacBotComputer internal constructor(
     private val environment: Map<String, String>,
     appHelper: AppHelper? = files.apps?.let { MacAppHelper(it) },
     startLive: suspend () -> LiveWindows = { LiveWindows.start(files.helper) },
+    isPersons: (maker: Long) -> Boolean = { it == 0L },
 ) : BotComputer {
-    constructor(session: SessionManager, secrets: SecureStore, preferences: LocalPreferences, scope: CoroutineScope, files: MacBotComputerFiles) : this(
+    constructor(session: SessionManager, secrets: SecureStore, preferences: LocalPreferences, scope: CoroutineScope, files: MacBotComputerFiles, /** Whether a click or key that this process made is the person's. */ isPersons: (maker: Long) -> Boolean) : this(
         session, secrets, preferences, scope, files, MacSystem, { HelperBackend.start(files.helper) },
         openPage = { ProcessBuilder("/usr/bin/open", it).start() },
-        ThisMac(), ConnectionTimes(), System.getenv(),
+        ThisMac(), ConnectionTimes(), System.getenv(), isPersons = isPersons,
     )
 
     @Serializable
@@ -127,7 +128,7 @@ class MacBotComputer internal constructor(
     /** Keeps the bots off this Mac while the person answers what only they may. */
     val hold = BotHold()
 
-    private val livePermissions = LivePermissions(scope, startLive, permissions::screenLocked, hold)
+    private val livePermissions = LivePermissions(scope, startLive, permissions::screenLocked, hold, isPersons = isPersons)
 
     /** Live Assist, which works while bots can use this computer and there is a line to the server. */
     val live: LiveStart get() = livePermissions
