@@ -111,7 +111,7 @@ class PointAskSetupUiTest {
     fun onlyAccessibilityIsNeededToGoOn() = sidebar(allowed = null) { computer ->
         press("Set up")
         sees("$offer When you send, the bot gets its text, window title and page address. It gets a picture only of an area you drag over, or of something with no text to read.")
-        sees("It refuses password fields, private browser windows and password managers.")
+        sees("It refuses password fields, password managers and private windows in browsers it knows.")
         assertEquals(1, computer.watching)
         missing("Open")
         onNodeWithText("Continue").assertIsNotEnabled()

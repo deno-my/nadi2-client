@@ -71,7 +71,7 @@
     <string name="pointask_setup_title">Sediakan Tunjuk dan Tanya</string>
     <string name="pointask_setup_about">Tunjuk sesuatu dalam mana-mana aplikasi dan tanya bot tentangnya. Apabila anda menghantar, bot menerima teksnya, tajuk tetingkap dan alamat halamannya. Bot menerima gambar hanya bagi kawasan yang anda seret, atau sesuatu yang tiada teks untuk dibaca.</string>
     <string name="pointask_setup_accessibility">Wajib. Mencari teks dan butang di bawah penuding.</string>
-    <string name="pointask_setup_refuses">Ia menolak medan kata laluan, tetingkap pelayar peribadi dan pengurus kata laluan.</string>
+    <string name="pointask_setup_refuses">Ia menolak medan kata laluan, pengurus kata laluan dan tetingkap peribadi dalam pelayar yang dikenalinya.</string>
     <string name="pointask_try_title">Cuba pintasan anda</string>
     <string name="pointask_try">Tekan sekarang. Pintasan ini berfungsi dalam semua aplikasi.</string>
     <string name="pointask_try_worked">Gunakannya dalam mana-mana aplikasi. Anda boleh menukarnya dalam Tetapan, Komputer.</string>
