@@ -446,4 +446,24 @@ class MacLiveAssistTest {
         wait()
         assertEquals("end", did.last(), "sleep ends what was allowed")
     }
+
+    @Test
+    fun aSessionThatEndedInSilenceIsToldUntilThePersonIsBack() = test { live ->
+        wait()
+        assertTrue(device.ended.tryEmit(LiveEnd(LiveRefusal.Silent, began = true)))
+        wait()
+        assertEquals(listOf(LiveRefusal.Silent), screens.told)
+        advanceTimeBy(60_000)
+        assertEquals(16, screens.told.size, "again before it goes away by itself")
+        place = ScreenPlace(50.0, 50.0)
+        advanceTimeBy(60_000)
+        assertEquals(16, screens.told.size)
+        // Not over the next choice of a window.
+        assertTrue(device.ended.tryEmit(LiveEnd(LiveRefusal.Silent, began = true)))
+        wait()
+        live.start()
+        wait()
+        advanceTimeBy(60_000)
+        assertEquals(17, screens.told.size)
+    }
 }

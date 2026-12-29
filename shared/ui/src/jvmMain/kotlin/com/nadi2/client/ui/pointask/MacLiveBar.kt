@@ -113,8 +113,7 @@ class MacLiveBar internal constructor(
     private fun tell(view: LiveBarView, note: LiveNote?) {
         noting?.cancel()
         view.note = note
-        // How to go on stays for as long as it waits for that.
-        if (note != null && note !is LiveNote.TookOver && note != LiveNote.Password) noting = scope.launch {
+        if (note != null && !note.saysHowToGoOn) noting = scope.launch {
             delay(if (note is LiveNote.CannotSwitch) READ_MILLIS else NOTE_MILLIS)
             view.note = null
         }

@@ -165,4 +165,11 @@ class PressGuardTest {
         const val F19: Short = 80
         const val SOURCE_PROCESS = 41
     }
+
+    @Test
+    fun onlyThePersonsPressesKeepASessionOpen() {
+        assertTrue(isPersonsPress(0))
+        for (maker in listOf(ProcessHandle.current().pid(), 1L, -1L, 4_242_424L)) assertFalse(isPersonsPress(maker), "$maker")
+        screenSharing()?.let { assertTrue(isPersonsPress(it)) }
+    }
 }

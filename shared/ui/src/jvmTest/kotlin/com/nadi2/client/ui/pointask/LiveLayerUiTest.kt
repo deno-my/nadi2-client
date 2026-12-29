@@ -209,4 +209,14 @@ class LiveLayerUiTest {
         for (why in LiveRefusal.entries) assertTrue(said[0].getValue(why).length > 10 && said[0][why] != said[1][why], "$why")
         assertEquals(LiveRefusal.entries.size - 1, said[0].values.toSet().size, "only closed and restarted say the same")
     }
+
+    @Test
+    fun aSessionThatEndedInSilenceSaysSoAndNotThatItDidNotStart() {
+        val said = mapOf("en" to listOf("Live Assist ended", "You didn't speak, type or click for 10 minutes."), "ms" to listOf("Live Assist telah tamat", "Anda tidak bercakap, menaip atau mengklik selama 10 minit."))
+        for ((language, texts) in said) runComposeUiTest {
+            setContent { ProvideAppLanguage(language) { Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) { LiveNotStarted(LiveRefusal.Silent) } } }
+            texts.forEach { sees(it) }
+            missing("Live Assist didn't start")
+        }
+    }
 }

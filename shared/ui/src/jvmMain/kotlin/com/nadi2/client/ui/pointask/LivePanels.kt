@@ -95,7 +95,9 @@ internal class LivePanels(private val settings: AppSettingsStore, keys: KeyGuard
     private companion object {
         const val NOTICE_MILLIS = 8_000
         const val NOTICE_WIDTH = 480
-        const val NOTICE_HEIGHT = 160
+
+        /** With room for large text. */
+        const val NOTICE_HEIGHT = 320
         const val NOTICE_TOP = 40
     }
 }

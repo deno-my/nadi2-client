@@ -45,12 +45,12 @@ internal class LiveBarPanels(private val settings: AppSettingsStore) : LiveBarSc
         val screens = screens()
         if (layers.map { it.screen } != screens.map { it.bounds.toScreenBox() }) dispose()
         this.view = view
-        if (layers.isEmpty()) layers = screens.map { screen -> screen.bounds.toScreenBox().let { box -> Panel(window(screen) { Layer(box) }, box) } }
+        if (layers.isEmpty()) layers = screens.map { screen -> screen.bounds.toScreenBox().let { box -> Panel(barWindow(screen) { Layer(box) }, box) } }
         val screen = screenOf(view)
         val box = screen.bounds.toScreenBox()
         if (bar?.screen != box) {
             bar?.window?.dispose()
-            bar = Panel(window(screen, Dimension(FIRST_WIDTH, FIRST_HEIGHT)) { Bar(box) }, box)
+            bar = Panel(barWindow(screen, Dimension(FIRST_WIDTH, FIRST_HEIGHT)) { Bar(box) }, box)
         }
         val bar = checkNotNull(bar)
         val through = layers.map { it.window }
@@ -65,11 +65,6 @@ internal class LiveBarPanels(private val settings: AppSettingsStore) : LiveBarSc
             // Only those that macOS itself says let clicks through.
             through.map { it.native }.filter { it.letsClicksThrough() }.map { number(send(it, "windowNumber")) }
         }.orEmpty()
-    }
-
-    private fun window(screen: GraphicsConfiguration, size: Dimension? = null, content: @Composable () -> Unit) = pointWindow(screen, size, content = content).apply {
-        focusableWindowState = false
-        isAutoRequestFocus = false
     }
 
     /** The one that the middle of the bot's window is on. While there is none the bar stays where it is. */
@@ -137,6 +132,12 @@ internal class LiveBarPanels(private val settings: AppSettingsStore) : LiveBarSc
         /** A click on something is told of after it may have gone. */
         const val LEFT_NANOS = 700_000_000L
     }
+}
+
+/** One that never has the keyboard, so the question in it is answered with the mouse alone. */
+internal fun barWindow(screen: GraphicsConfiguration, size: Dimension? = null, content: @Composable () -> Unit) = pointWindow(screen, size, content = content).apply {
+    focusableWindowState = false
+    isAutoRequestFocus = false
 }
 
 /** An Objective-C BOOL is one byte; the rest is not defined. */

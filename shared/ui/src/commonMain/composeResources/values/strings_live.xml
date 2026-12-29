@@ -18,6 +18,7 @@
     <string name="live_hint_click">Click where you want the bot to start</string>
     <string name="live_hint_cancel">cancel</string>
     <string name="live_not_started">Live Assist didn't start</string>
+    <string name="live_ended">Live Assist ended</string>
     <string name="live_no_closed">This window is closed. Choose another.</string>
     <string name="live_no_front">The window can't come to the front, or something covers it.</string>
     <string name="live_no_outside">That isn't in the window you chose.</string>
@@ -34,6 +35,7 @@
     <string name="live_no_connection">Bots can't reach this Mac now. Check that it is online and Let bots use this computer is on.</string>
     <string name="live_no_person">You moved the mouse, so the bot stopped there.</string>
     <string name="live_no_stopped">Live Assist was stopped.</string>
+    <string name="live_no_silent">You didn't speak, type or click for 10 minutes.</string>
     <string name="live_no_failed">Something went wrong. Try again.</string>
     <string name="live_working">Working</string>
     <string name="live_listening">Listening</string>
@@ -58,6 +60,8 @@
     <string name="live_moved">You moved the mouse</string>
     <string name="live_typed_yourself">You used the keyboard</string>
     <string name="live_go_on">Say “continue” or press Continue to go on.</string>
+    <string name="live_still_there">Still there?</string>
+    <string name="live_ends_soon">Live Assist ends within a minute unless you speak, type or click.</string>
     <string name="live_buys">Place this order?</string>
     <string name="live_may_buy">This may buy something. Go on?</string>
     <string name="live_card_details">Enter these card details?</string>

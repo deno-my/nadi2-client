@@ -17,6 +17,9 @@ import java.util.concurrent.CompletableFuture
 internal fun isPersons(maker: Long?, isScreenSharing: (processId: Long) -> Boolean): Boolean =
     maker == 0L || (maker != null && runCatching { isScreenSharing(maker) }.getOrDefault(false))
 
+/** [isPersons] on this Mac. */
+fun isPersonsPress(maker: Long): Boolean = isPersons(maker, MacPressGuard.screenSharing::isRunningAs)
+
 /** Tells the person's own mouse and keyboard from presses that other programs make. */
 internal interface PressGuard {
     /** While it is [on], the mouse buttons and keys that a program presses never reach this app. */

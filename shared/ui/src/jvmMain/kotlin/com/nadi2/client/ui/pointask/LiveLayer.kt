@@ -59,6 +59,7 @@ import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.botLook
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.live_ended
 import com.nadi2.client.ui.resources.live_fact_acts
 import com.nadi2.client.ui.resources.live_fact_blocked
 import com.nadi2.client.ui.resources.live_fact_buys
@@ -80,6 +81,7 @@ import com.nadi2.client.ui.resources.live_no_password
 import com.nadi2.client.ui.resources.live_no_permission
 import com.nadi2.client.ui.resources.live_no_person
 import com.nadi2.client.ui.resources.live_no_private
+import com.nadi2.client.ui.resources.live_no_silent
 import com.nadi2.client.ui.resources.live_no_stopped
 import com.nadi2.client.ui.resources.live_no_switching
 import com.nadi2.client.ui.resources.live_no_unclear
@@ -244,7 +246,7 @@ private fun Risk() {
     }
 }
 
-/** Why nothing started, over other apps. */
+/** Why nothing started, or that the session ended by itself, over other apps. */
 @Composable
 fun LiveNotStarted(why: LiveRefusal) {
     val colors = Nadi2Theme.colors
@@ -255,7 +257,7 @@ fun LiveNotStarted(why: LiveRefusal) {
     ) {
         Nadi2Icon(Nadi2Icons.TriangleAlert, 18.dp, colors.warning)
         Column {
-            Text(stringResource(Res.string.live_not_started), color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold))
+            Text(stringResource(if (why == LiveRefusal.Silent) Res.string.live_ended else Res.string.live_not_started), color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold))
             Text(refusalText(why, chosen = true), color = colors.mutedForeground, style = Nadi2Theme.type.control)
         }
     }
@@ -280,6 +282,7 @@ internal fun refusalText(why: LiveRefusal, chosen: Boolean): String = stringReso
         LiveRefusal.NotConnected -> Res.string.live_no_connection
         LiveRefusal.Person -> Res.string.live_no_person
         LiveRefusal.Stopped -> Res.string.live_no_stopped
+        LiveRefusal.Silent -> Res.string.live_no_silent
         LiveRefusal.Failed -> Res.string.live_no_failed
     },
 )

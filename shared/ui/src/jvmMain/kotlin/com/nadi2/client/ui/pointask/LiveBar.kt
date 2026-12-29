@@ -76,6 +76,7 @@ import com.nadi2.client.ui.resources.live_card_details
 import com.nadi2.client.ui.resources.live_changed
 import com.nadi2.client.ui.resources.live_clicked
 import com.nadi2.client.ui.resources.live_clicked_unnamed
+import com.nadi2.client.ui.resources.live_ends_soon
 import com.nadi2.client.ui.resources.live_filled
 import com.nadi2.client.ui.resources.live_go_on
 import com.nadi2.client.ui.resources.live_item
@@ -102,6 +103,7 @@ import com.nadi2.client.ui.resources.live_step_click_unnamed
 import com.nadi2.client.ui.resources.live_step_fill
 import com.nadi2.client.ui.resources.live_step_press
 import com.nadi2.client.ui.resources.live_step_type
+import com.nadi2.client.ui.resources.live_still_there
 import com.nadi2.client.ui.resources.live_switched
 import com.nadi2.client.ui.resources.live_switching
 import com.nadi2.client.ui.resources.live_total
@@ -180,7 +182,7 @@ fun LiveBar(view: LiveBarView, room: DpOffset, iconOf: suspend (processId: Long)
         Bar(view, Modifier.width(width(if (view.wide || view.canResume) WIDE else NARROW, scale)), iconOf)
         val question = view.now.question
         val note = view.note
-        if (question != null) Question(view, question, Modifier.width(width(NARROW, scale))) else if (note != null) Told(view.bot, note, Modifier.widthIn(max = width(NARROW, scale)))
+        if (question != null) Question(view, question, Modifier.width(width(NARROW, scale))) else if (note != null || view.now.endsSoon) Told(view.bot, note, view.now.endsSoon, Modifier.widthIn(max = width(NARROW, scale)))
     }
 }
 
@@ -253,21 +255,28 @@ private fun BarButton(text: String, fill: Color, ink: Color, onClick: () -> Unit
 private fun RoundButton(icon: ImageVector, name: String, onClick: (() -> Unit)?) =
     Nadi2IconButton(icon, name, { onClick?.invoke() }, Modifier.background(Nadi2Theme.colors.secondary, CircleShape), iconSize = 16.dp, size = 32.dp, enabled = onClick != null)
 
-/** What the bot did or cannot do, or how to go on. */
+/** How to go on after a pause, which stays for as long as it waits for that. */
+internal val LiveNote.saysHowToGoOn: Boolean get() = this is LiveNote.TookOver || this == LiveNote.Password
+
+/** What the bot did or cannot do, or how to go on. That it [endsSoon] comes in place of the first two and after the last. */
 @Composable
-private fun Told(bot: PointBot, note: LiveNote, modifier: Modifier) {
+private fun Told(bot: PointBot, note: LiveNote?, endsSoon: Boolean, modifier: Modifier) {
     val colors = Nadi2Theme.colors
     val shape = RoundedCornerShape(17.dp)
-    val (who, what) = when (note) {
-        is LiveNote.CannotSwitch, LiveNote.Password -> bot.name to words(note)
-        is LiveNote.TookOver -> stringResource(if (note.byMouse) Res.string.live_moved else Res.string.live_typed_yourself) to words(note)
-        else -> stringResource(Res.string.live_just_now) to words(note)
+    val ending = if (endsSoon) stringResource(Res.string.live_ends_soon) else null
+    val shown = note?.takeIf { ending == null || it.saysHowToGoOn }
+    val (who, what) = when (shown) {
+        null -> stringResource(Res.string.live_still_there) to ending.orEmpty()
+        is LiveNote.CannotSwitch, LiveNote.Password -> bot.name to words(shown)
+        is LiveNote.TookOver -> stringResource(if (shown.byMouse) Res.string.live_moved else Res.string.live_typed_yourself) to words(shown)
+        else -> stringResource(Res.string.live_just_now) to words(shown)
     }
     Text(
         buildAnnotatedString {
             withStyle(SpanStyle(color = colors.mutedForeground)) { append(who) }
             append("  ")
             append(what)
+            if (ending != null && shown != null) append(" $ending")
         },
         modifier.menuShadow(shape).background(colors.popover, shape).border(1.dp, colors.cardOutline, shape).padding(horizontal = 14.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
         color = colors.foreground, style = Nadi2Theme.type.control,

@@ -144,9 +144,14 @@ class MacLiveAssist internal constructor(
 ) {
     private var running: Job? = null
     private var end = CompletableDeferred<LiveGrant?>()
+    private var telling: Job? = null
 
     init {
-        scope.launch { device.ended.collect { if (!it.began && it.why != LiveRefusal.Locked) screens.tell(it.why) } }
+        scope.launch {
+            device.ended.collect {
+                if (it.why == LiveRefusal.Silent) tellOnceBack(it.why) else if (!it.began && it.why != LiveRefusal.Locked) screens.tell(it.why)
+            }
+        }
     }
 
     /**
@@ -170,7 +175,20 @@ class MacLiveAssist internal constructor(
         scope.launch { end.complete(null) }
     }
 
+    /** The person may be away, so it stays until the mouse moves, and then as long as any other. */
+    private fun tellOnceBack(why: LiveRefusal) {
+        val place = pointer()
+        telling?.cancel()
+        telling = scope.launch {
+            do {
+                screens.tell(why)
+                delay(TELL_MILLIS)
+            } while (place != null && pointer() == place)
+        }
+    }
+
     private suspend fun run(end: CompletableDeferred<LiveGrant?>, byShortcut: Boolean, botId: String?) {
+        telling?.cancel()
         val bots = bots.value ?: return openApp()
         val provider = provider() ?: return
         val bot = (if (botId == null) bots.firstOrNull() else bots.firstOrNull { it.id == botId }) ?: return openApp()
@@ -335,5 +353,8 @@ class MacLiveAssist internal constructor(
         private const val WATCH_MILLIS = 500L
         private const val FOLLOW_MILLIS = 8L
         private const val LOOK_MILLIS = 40L
+
+        /** Shorter than [LiveScreens.tell] shows it. */
+        private const val TELL_MILLIS = 4_000L
     }
 }

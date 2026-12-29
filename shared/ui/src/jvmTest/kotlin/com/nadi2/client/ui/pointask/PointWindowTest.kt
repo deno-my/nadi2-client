@@ -68,6 +68,28 @@ class PointWindowTest {
         }
     }
 
+    /** So the question before buying is answered with the mouse alone. */
+    @Test
+    fun theWindowOfTheBarNeverHasTheKeyboard() {
+        assumeTrue(MacSharePicker.available)
+        assumeTrue(System.getenv("CI") != null || !GraphicsEnvironment.isHeadless())
+        val screen = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
+        val made = CompletableFuture<Pointer>()
+        lateinit var window: ComposeWindow
+        SwingUtilities.invokeAndWait {
+            window = barWindow(screen) {}
+            made.complete(window.native)
+        }
+        try {
+            val told = CompletableFuture<Boolean>()
+            MacSharePicker.runOnMain { told.complete(number(send(made.get(), "canBecomeKeyWindow")) and 0xFF != 0L) }
+            assertEquals(false, told.get(20, TimeUnit.SECONDS))
+            assertEquals(false, window.isFocusableWindow)
+        } finally {
+            SwingUtilities.invokeAndWait { window.dispose() }
+        }
+    }
+
     private companion object {
         const val NON_ACTIVATING = 1L shl 7
         const val TITLED = 1L

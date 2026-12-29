@@ -18,6 +18,7 @@
     <string name="live_hint_click">Klik di tempat anda mahu bot bermula</string>
     <string name="live_hint_cancel">batal</string>
     <string name="live_not_started">Live Assist tidak bermula</string>
+    <string name="live_ended">Live Assist telah tamat</string>
     <string name="live_no_closed">Tetingkap ini sudah ditutup. Pilih yang lain.</string>
     <string name="live_no_front">Tetingkap ini tidak dapat dibawa ke hadapan, atau ada sesuatu yang menutupinya.</string>
     <string name="live_no_outside">Itu bukan dalam tetingkap yang anda pilih.</string>
@@ -34,6 +35,7 @@
     <string name="live_no_connection">Bot tidak dapat mencapai Mac ini sekarang. Pastikan ia dalam talian dan Benarkan bot menggunakan komputer ini dihidupkan.</string>
     <string name="live_no_person">Anda menggerakkan tetikus, jadi bot berhenti di situ.</string>
     <string name="live_no_stopped">Live Assist telah dihentikan.</string>
+    <string name="live_no_silent">Anda tidak bercakap, menaip atau mengklik selama 10 minit.</string>
     <string name="live_no_failed">Ada sesuatu yang tidak kena. Cuba lagi.</string>
     <string name="live_working">Sedang bekerja</string>
     <string name="live_listening">Mendengar</string>
@@ -58,6 +60,8 @@
     <string name="live_moved">Anda menggerakkan tetikus</string>
     <string name="live_typed_yourself">Anda menggunakan papan kekunci</string>
     <string name="live_go_on">Sebut “teruskan” atau tekan Teruskan untuk sambung.</string>
+    <string name="live_still_there">Masih di situ?</string>
+    <string name="live_ends_soon">Live Assist akan tamat dalam masa seminit melainkan anda bercakap, menaip atau mengklik.</string>
     <string name="live_buys">Buat pesanan ini?</string>
     <string name="live_may_buy">Ini mungkin membeli sesuatu. Teruskan?</string>
     <string name="live_card_details">Isi butiran kad ini?</string>

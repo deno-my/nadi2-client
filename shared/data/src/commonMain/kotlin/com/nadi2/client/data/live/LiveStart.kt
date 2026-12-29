@@ -44,6 +44,9 @@ enum class LiveRefusal {
     Person,
     Stopped,
 
+    /** The person did not speak, type or click for so long that the session ended. */
+    Silent,
+
     /** Also when it cannot be known whether it would be allowed. */
     Failed,
 }

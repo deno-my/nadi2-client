@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -17,7 +19,10 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpOffset
@@ -125,6 +130,49 @@ class LiveBarUiTest {
             view.note = note
             onNodeWithText(text).assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun aMinuteBeforeItEndsTheLineSaysSo() {
+        val ending = mapOf("en" to "Still there?  Live Assist ends within a minute unless you speak, type or click.", "ms" to "Masih di situ?  Live Assist akan tamat dalam masa seminit melainkan anda bercakap, menaip atau mengklik.")
+        for ((language, text) in ending) bar(language) {
+            for (note in listOf(null, LiveNote.Clicked("Send", "Mail"), LiveNote.CannotSwitch("Numbers"))) {
+                view.now = now.copy(endsSoon = true)
+                view.note = note
+                onNodeWithText(text).assertIsDisplayed()
+                missing("Mail", "Numbers")
+            }
+            view.now = now
+            view.note = null
+            waitForIdle()
+            missing(text)
+        }
+    }
+
+    @Test
+    fun whyItIsPausedAndAnOpenQuestionStayWhenItEndsSoon() = bar {
+        val ending = "Live Assist ends within a minute unless you speak, type or click."
+        view.now = now.copy(doing = LiveDoing.Paused, endsSoon = true)
+        view.note = LiveNote.TookOver(true)
+        onNodeWithText("You moved the mouse  Say “continue” or press Continue to go on. $ending").assertIsDisplayed()
+        view.note = LiveNote.Password
+        onNodeWithText("Shop helper  I can’t fill in passwords. Type it yourself, then say “continue”. $ending").assertIsDisplayed()
+        view.note = null
+        view.now = now.copy(doing = LiveDoing.NeedsYou, question = question, endsSoon = true)
+        sees("Place this order?", "Allow once", "Deny")
+        missing(ending)
+    }
+
+    /** Its window never has the keyboard either: see [PointWindowTest]. */
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun noKeyAnswersTheQuestion() = bar {
+        view.now = now.copy(doing = LiveDoing.NeedsYou, question = question)
+        view.settled = true
+        waitForIdle()
+        for (key in listOf(Key.Enter, Key.NumPadEnter, Key.Spacebar, Key.Escape, Key.Y)) onRoot().performKeyInput { pressKey(key) }
+        waitForIdle()
+        assertEquals(emptyList(), did)
     }
 
     @Test
