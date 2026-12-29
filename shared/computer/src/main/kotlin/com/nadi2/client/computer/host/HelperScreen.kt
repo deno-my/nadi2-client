@@ -42,6 +42,7 @@ internal class HelperScreen(
     private val ownProcess: Long = ProcessHandle.current().pid(),
     private val launchMillis: Long = 4_000,
     private val idleMillis: Long = 5 * 60_000,
+    private val hold: BotHold = BotHold(),
 ) : HostScreen {
     /** What a bot was last shown of a window. The numbers it answers with are places in [controls]. */
     private class Seen(val controls: List<UiControl>, val picture: Picture?)
@@ -66,6 +67,7 @@ internal class HelperScreen(
         var completed = 0
         var error: String? = null
         for (action in actions) {
+            hold.free()
             try {
                 perform(helper, app, action)
             } catch (e: HostRefusal) {
@@ -77,6 +79,7 @@ internal class HelperScreen(
             }
             completed++
         }
+        hold.free()
         // Gives the window a moment to show what the last action did.
         delay(SETTLE_MILLIS.milliseconds)
         // What was done stays counted when the look after it fails, so that a bot does not do it twice.
@@ -103,6 +106,7 @@ internal class HelperScreen(
 
     private suspend fun <T> withHelper(use: suspend (ComputerUseBackend) -> T): T = using.withLock {
         idle?.cancel()
+        hold.free()
         if (closed) throw HostRefusal(STOPPED)
         if (permissions.screenLocked()) throw HostRefusal("The user's screen is locked, so their apps can't be seen or used. Ask them to unlock it, then try again.")
         try {

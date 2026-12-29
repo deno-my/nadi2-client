@@ -112,6 +112,9 @@ class MacBotComputer internal constructor(
 
     override val apps: ComputerApps? = appHelper?.let { helper -> MacBotApps(helper, isOn = { state.value.on == true }, messagesOn = { state.value.messages }, accessOf = ::accessOf) }
 
+    /** Keeps the bots off this Mac while the person answers what only they may. */
+    val hold = BotHold()
+
     private val account = MutableStateFlow<Account?>(null)
 
     /** Which time it is on, as each one starts afresh; null while it is off. */
@@ -267,8 +270,8 @@ class MacBotComputer internal constructor(
     private suspend fun serve(account: Account, turn: Int) {
         val userHome = files.home
         val shellPath = ShellPath(scope, userHome, environment["SHELL"]?.takeIf { it.isNotEmpty() } ?: "/bin/zsh", environment)
-        val screen = HelperScreen(scope, MacApps(userHome), permissions, startHelper)
-        val runner = HostRunner(files.root, userHome, Terminal(userHome, shellPath, environment), UserFiles(userHome), FolderFacts(userHome) { environment }, screen)
+        val screen = HelperScreen(scope, MacApps(userHome), permissions, startHelper, hold = hold)
+        val runner = HostRunner(files.root, userHome, Terminal(userHome, shellPath, environment, hold), UserFiles(userHome), FolderFacts(userHome) { environment }, screen)
         var made: Serving? = null
         val gate = if (preferences.boolean(choice(account)) == null) AskFirst(runner, asks = { botId -> made?.let { ask(it, botId) } }) else null
         val serving = Serving(account, runner, screen, shellPath, gate).also { made = it }
