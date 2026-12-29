@@ -61,8 +61,8 @@ internal interface LiveDevice {
     /** Whether the person said yes to the question [needsYes], once they answered or it went away. */
     suspend fun answer(caller: LiveCaller, home: LiveHome?, needsYes: String): Boolean
 
-    /** Whether the permission still holds. It does not wait for the window. */
-    fun check(caller: LiveCaller, home: LiveHome?, app: String?): Boolean
+    /** Whether the permission still holds. It does not wait for the window. The bar tells of [cannotSwitchTo] when this session stays in its window. */
+    fun check(caller: LiveCaller, home: LiveHome?, app: String?, cannotSwitchTo: String?): Boolean
 
     /** What is in the window. Throws [LiveRefused]; null without a permission. */
     suspend fun observe(caller: LiveCaller, home: LiveHome?, app: String, query: String?): JsonObject?
@@ -314,7 +314,11 @@ internal class LivePermissions(
         work.answer(needsYes) && running(caller, home) === work
     } == true
 
-    override fun check(caller: LiveCaller, home: LiveHome?, app: String?): Boolean = running(caller, home, app) != null
+    override fun check(caller: LiveCaller, home: LiveHome?, app: String?, cannotSwitchTo: String?): Boolean {
+        val work = running(caller, home, app) ?: return false
+        if (cannotSwitchTo != null) work.cannotSwitch(cannotSwitchTo)
+        return true
+    }
 
     override suspend fun observe(caller: LiveCaller, home: LiveHome?, app: String, query: String?): JsonObject? {
         val work = running(caller, home, app) ?: return null

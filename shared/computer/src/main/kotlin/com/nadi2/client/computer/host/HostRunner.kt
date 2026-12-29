@@ -262,7 +262,7 @@ internal class HostRunner(
                 placeMissing(request.actions)?.let { throw HostRefusal(it) }
                 give(screen.act(request.app.trim(), request.actions))
             }
-            is HostRequest.ScreenCheck -> give(JsonPrimitive(live?.check(caller(request, request.liveGrant, request.liveCall), home(), request.app) == true))
+            is HostRequest.ScreenCheck -> give(JsonPrimitive(live?.check(caller(request, request.liveGrant, request.liveCall), home(), request.app, request.cannotSwitchTo) == true))
             is HostRequest.ScreenSession -> give(sessionLive(request) ?: JsonNull)
             is HostRequest.ScreenAnswer -> give(JsonPrimitive(live?.answer(caller(request, request.liveGrant, request.liveCall), home(), request.needsYes) == true))
             is HostRequest.ScreenWatch -> live?.watch(caller(request, request.liveGrant, request.liveCall), home(), request.app, request.snapshot, give)

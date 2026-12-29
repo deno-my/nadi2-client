@@ -150,11 +150,15 @@ internal class LiveWork(
         return live.picture(quality).jpeg.also { synchronized(lock) { if (paused != null) throw stopped() } }
     }
 
+    /** Says that this session stays in its window, where it does. */
+    fun cannotSwitch(name: String?) {
+        if (!yes.switching) say(LiveNote.CannotSwitch(name?.short(MOST_NAME)))
+    }
+
     /** Goes on in the front window of the app called [name], or in the one with that title. Whether it did. */
     suspend fun switchTo(name: String?): Boolean {
-        val shown = name?.short(MOST_NAME)
         if (!yes.switching) {
-            say(LiveNote.CannotSwitch(shown))
+            cannotSwitch(name)
             return false
         }
         if (name == null) return false

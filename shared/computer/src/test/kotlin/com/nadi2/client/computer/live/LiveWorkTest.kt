@@ -398,6 +398,19 @@ class LiveWorkTest {
     // Staying and switching
 
     @Test
+    fun theBarTellsWhereTheServerRefusedToGo() = runBlocking<Unit> {
+        begin()
+        assertTrue(ask("screenCheck", ""","cannotSwitchTo":"Numbers"""").value.jsonPrimitive.boolean)
+        assertEquals(LiveNote.CannotSwitch("Numbers"), now?.note)
+        assertFalse(ask("screenCheck", ""","cannotSwitchTo":"Mail"""", app = "Mail").value.jsonPrimitive.boolean)
+        assertEquals(LiveNote.CannotSwitch("Numbers"), now?.note)
+        begin(switching = true)
+        assertTrue(ask("screenCheck", ""","cannotSwitchTo":"Numbers"""").value.jsonPrimitive.boolean)
+        assertNull(now?.note, "here it may go there")
+        assertTrue(methods().none { it == "others" || it == "switch" })
+    }
+
+    @Test
     fun withTheBoxEmptyItNeverLeavesTheWindow() = runBlocking<Unit> {
         shows(button("Send"))
         begin()

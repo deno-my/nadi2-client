@@ -231,7 +231,7 @@ internal sealed interface HostRequest {
         override fun fits() = app.isApp() && actions.size in 1..24 && actions.all { it.fits() }
     }
 
-    /** Whether the permission a person gave for a live session still holds. */
+    /** Whether the permission a person gave for a live session still holds. [cannotSwitchTo] is where the server just refused to let the bot go. */
     @Serializable
     @SerialName("screenCheck")
     data class ScreenCheck(
@@ -239,6 +239,7 @@ internal sealed interface HostRequest {
         override val runId: String? = null,
         val app: String? = null,
         val liveGrant: String? = null,
+        val cannotSwitchTo: String? = null,
         val liveCall: LiveCallRef? = null,
     ) : HostRequest {
         override fun fits() = liveGrant.isGrant()
