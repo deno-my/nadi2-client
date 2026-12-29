@@ -81,9 +81,11 @@ class PointWindowTest {
             made.complete(window.native)
         }
         try {
-            val told = CompletableFuture<Boolean>()
-            MacSharePicker.runOnMain { told.complete(number(send(made.get(), "canBecomeKeyWindow")) and 0xFF != 0L) }
-            assertEquals(false, told.get(20, TimeUnit.SECONDS))
+            fun canHaveKeys() = CompletableFuture<Boolean>().also { told -> MacSharePicker.runOnMain { told.complete(number(send(made.get(), "canBecomeKeyWindow")) and 0xFF != 0L) } }.get(20, TimeUnit.SECONDS)
+            // Java has AppKit set it a moment after the window is made.
+            var tries = 0
+            while (canHaveKeys() && tries++ < 100) Thread.sleep(50)
+            assertEquals(false, canHaveKeys())
             assertEquals(false, window.isFocusableWindow)
         } finally {
             SwingUtilities.invokeAndWait { window.dispose() }
