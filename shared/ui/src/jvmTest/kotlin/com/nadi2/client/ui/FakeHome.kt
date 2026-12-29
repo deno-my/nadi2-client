@@ -55,6 +55,11 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
     /** The token each path was asked with, in order. */
     val askedAs = CopyOnWriteArrayList<Pair<String, String?>>()
 
+    /** How often the chat list was asked for. Others read parts of the same answer. */
+    @Volatile
+    var listAsked = 0
+        private set
+
     fun answer(path: String, body: String, status: Int = 200) {
         answers[path] = { status to body }
     }
@@ -110,6 +115,7 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
             else -> ""
         }
         asked += path
+        if (path == "/spaces" && request.url.parameters["inbox"] == "true") listAsked++
         askedAs += path to request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")
         if (request.method.value == "POST") posted += path to body
         val answer = request.headers["x-nadi2-space-id"]?.let { answers["$it:$path"] } ?: answers[path]

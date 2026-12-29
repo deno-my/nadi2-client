@@ -139,6 +139,7 @@ import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.theme.inBrowser
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -562,6 +563,8 @@ fun ChatListPane(
             isRefreshing = state.refreshing,
             onRefresh = retry,
             modifier = Modifier.fillMaxSize(),
+            // A wheel or trackpad pulls the circle out and never lets go of it, so it would stay there.
+            enabled = !Nadi2Theme.isDesktop || inBrowser,
         ) {
         val shelf = layout.snoozed.isNotEmpty()
         val shelfOpen = shelf && !snoozedFolded

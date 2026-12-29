@@ -282,6 +282,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On a computer, scrolling the chat list past its top no longer leaves the refresh circle standing over the chats. The list updates by itself there; on a phone and a tablet you still pull it down to load it again.
 - A comment you are typing on a page stays when the page loads again, with the words or section it is about.
 - On a Mac, turning off "Let bots use this computer" also ends programs that a bot's command started in a group of their own, as long as what started them still runs. A server that cut every tie to the command goes on, as you may be using it by then.
 - Changing your password no longer drops what you typed and what waits to be sent. It also stays when the server signs the app out, as after a new password on another device, and is there when the same account signs in again before the app closes. Nobody else sees it or sends it, and signing out yourself still drops it.

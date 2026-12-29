@@ -28,6 +28,9 @@ enum class Nadi2FormFactor {
 /** The form factor this platform defaults to: touch on Android and iOS, desktop on the JVM and web. */
 expect val platformFormFactor: Nadi2FormFactor
 
+/** Whether this is the web app. It has the form of a computer, also on a phone. */
+internal expect val inBrowser: Boolean
+
 /** One text style of a type scale: size and line height in points, weight, and tracking in em. */
 data class Nadi2TextStyle(
     val fontSize: Float,
