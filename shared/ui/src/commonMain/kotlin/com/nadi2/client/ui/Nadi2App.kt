@@ -108,10 +108,11 @@ class Nadi2Environment(
 
     companion object {
         /** Keeps the session in memory only. For the web build and previews. */
-        fun inMemory(config: Nadi2Config = Nadi2Config()) = Nadi2Environment(
+        fun inMemory(config: Nadi2Config = Nadi2Config(), notifications: AppNotifications = AppNotifications.None) = Nadi2Environment(
             secureStore = InMemorySecureStore(),
             browser = { null },
             defaultConfig = config,
+            notifications = notifications,
         )
     }
 }
@@ -159,11 +160,13 @@ fun Nadi2App(
     meetings: MeetingHost? = null,
     menu: @Composable () -> Unit = {},
 ) {
+    val keeper = remember(session) { DraftsKeeper() }
     LaunchedEffect(session) { session.restore() }
     LaunchedEffect(session) {
         session.state.collect {
             commands.signedIn = it !is SessionState.SignedOut
             if (it !is SessionState.SignedOut) return@collect
+            if (!it.refused) keeper.drop()
             // The next person to sign in here may have a new account.
             preferences.setBoolean(ONBOARDED, false)
             preferences.setString(LAST_CHAT_KEY, "")
@@ -190,7 +193,9 @@ fun Nadi2App(
                                     LocalMeetings provides meetings,
                                     LocalServerHost provides s.config.host.takeIf { s.config.baseUrl.trimEnd('/') != Nadi2Config.DEFAULT_BASE_URL },
                                 ) {
-                                    HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, sale = sale, purchases = purchases, social = social)
+                                    AfterDrafts(keeper, session, s) {
+                                        HomeScreen(session, s, settings, preferences = preferences, start = start, notifications = notifications, commands = commands, sale = sale, purchases = purchases, social = social, keeper = keeper)
+                                    }
                                 }
                             }
                         }
@@ -236,6 +241,18 @@ private fun SignedInApp(session: SessionManager, sale: PlanSale, preferences: Lo
         }
     }
     if (sale is PlanSale.Store) TwoPlansQuestion(sale)
+}
+
+/** Opens [home] once it is known whether what an earlier session left unsent is this account's. That takes no time when nothing was. */
+@Composable
+private fun AfterDrafts(keeper: DraftsKeeper, session: SessionManager, signedIn: SessionState.SignedIn, home: @Composable () -> Unit) {
+    var settled by remember { mutableStateOf(keeper.empty) }
+    LaunchedEffect(keeper) {
+        keeper.settle(session, signedIn)
+        settled = true
+    }
+    // A new token for the same person is settled within a frame, with nothing to say meanwhile.
+    if (settled) home() else if (signedIn.replaces == null) StartingUp()
 }
 
 /** After any purchase that left the workspace with two plans, wherever it was made. */

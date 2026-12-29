@@ -2,10 +2,9 @@ package com.nadi2.client.ui.video
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.window.WindowPlacement
+import com.nadi2.client.ui.appWindow
 import com.nadi2.client.ui.files.namedCopy
-import java.awt.Window
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -22,7 +21,7 @@ actual fun videoPlayer(path: String, name: String): VideoPlayer = MacVideoPlayer
 @Composable
 actual fun WholeScreen(wide: Boolean) {
     DisposableEffect(Unit) {
-        val window = Window.getWindows().filterIsInstance<ComposeWindow>().firstOrNull { it.isShowing }
+        val window = appWindow()
         val before = window?.placement
         window?.placement = WindowPlacement.Fullscreen
         onDispose { if (before != null && window.placement == WindowPlacement.Fullscreen) window.placement = before }

@@ -106,6 +106,16 @@ internal fun LabelledField(label: String, modifier: Modifier = Modifier, help: S
     }
 }
 
+/** Who sees what is typed over it, or where it goes: small, beside a lock. */
+@Composable
+internal fun LockNote(text: String) {
+    val colors = Nadi2Theme.colors
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Nadi2Icon(Nadi2Icons.Lock, if (Nadi2Theme.isDesktop) 12.dp else 14.dp, colors.mutedForeground, Modifier.padding(top = 1.dp))
+        Text(text, color = colors.mutedForeground, style = Nadi2Theme.type.caption)
+    }
+}
+
 /** A one-line field of the provider forms. A [secret] shows dots until the eye is pressed. */
 @Composable
 internal fun ProviderField(
@@ -234,9 +244,12 @@ internal data class SelectOption(val value: String, val label: String, val detai
     fun text(): AnnotatedString = AnnotatedString(words, listOf(AnnotatedString.Range(SpanStyle(Nadi2Theme.colors.mutedForeground), label.length, words.length)))
 }
 
-/** A field whose value comes from a menu; a long menu can be searched, with [search] in its empty search field. */
+/**
+ * A field whose value comes from a menu; a long menu can be searched, with [search] in its empty search
+ * field. With [blankWhenEmpty] it draws no word for an empty [value], which the menu still offers.
+ */
 @Composable
-internal fun SelectField(label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, mono: Boolean = false, search: String = stringResource(Res.string.models_search)) {
+internal fun SelectField(label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, mono: Boolean = false, search: String = stringResource(Res.string.models_search), blankWhenEmpty: Boolean = false) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     var open by remember { mutableStateOf(false) }
@@ -256,7 +269,7 @@ internal fun SelectField(label: String, options: List<SelectOption>, value: Stri
                 },
             focused = false, failed = false, enabled = enabled,
         ) {
-            Text(shown.text(), Modifier.weight(1f), color = colors.foreground, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (blankWhenEmpty && value.isEmpty()) AnnotatedString("") else shown.text(), Modifier.weight(1f), color = colors.foreground, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Nadi2Icon(Nadi2Icons.ChevronDown, if (desktop) 15.dp else 18.dp, colors.mutedForeground)
         }
         SelectMenu(open, query, options, value, onSelect, onClose = { open = false }, search, style)

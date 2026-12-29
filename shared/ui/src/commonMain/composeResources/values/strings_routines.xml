@@ -128,7 +128,7 @@
     <string name="run_failed_with">Failed: %1$s</string>
     <string name="run_stopped">Stopped</string>
     <string name="run_running">Running</string>
-    <string name="run_waiting">Waiting for you</string>
+    <string name="run_waiting">Needs you</string>
     <string name="run_queued">Starting</string>
     <string name="run_late">Started %1$d min late</string>
     <string name="run_failed_title">Run failed</string>

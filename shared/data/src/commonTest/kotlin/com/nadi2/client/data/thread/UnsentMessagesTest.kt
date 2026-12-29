@@ -1,6 +1,7 @@
 package com.nadi2.client.data.thread
 
 import com.nadi2.client.data.FakeNetwork
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -230,5 +231,80 @@ class UnsentMessagesTest {
         stores.online()
         pass(60_000)
         assertEquals(emptyList(), net.sent)
+    }
+
+    /** A new password ends the session, and the same person goes on with another. */
+    @Test
+    fun theNextSessionSendsWhatTheLastOneCouldNot() = runTest {
+        val net = FakeNetwork(this)
+        net.takesMessages()
+        val before = ThreadStores(backgroundScope)
+        val store = before.open("b1") { net.chat(it) }
+        store.start()
+        pass(1_000)
+        net.drop()
+        listOf("One", "Two").forEach { store.send(it) }
+        pass(200)
+        val unsent = before.close()
+        assertEquals(setOf<Any>("b1"), unsent.keys)
+        net.up = true
+        pass(60_000)
+        assertEquals(emptyList(), net.sent, "nothing is sent between the two")
+
+        val next = ThreadStores(backgroundScope, unsent)
+        next.sendWaiting("b2") { error("nothing waits there") }
+        next.sendWaiting("b1") { net.chat(it) }
+        pass(10_000)
+        assertEquals(listOf("One", "Two"), net.stored)
+        next.sendWaiting("b1") { error("it was sent") }
+        assertEquals(emptyMap(), next.close())
+        assertEquals(2, net.sent.size)
+    }
+
+    @Test
+    fun oneOnItsWayAsTheSessionEndsIsStoredOnce() = runTest {
+        val net = FakeNetwork(this)
+        net.takesMessages()
+        val before = ThreadStores(backgroundScope)
+        val store = before.open("b1") { net.chat(it) }
+        store.start()
+        pass(1_000)
+        // The server has it, and its answer never comes.
+        net.lost = 1
+        store.send("One")
+        runCurrent()
+        val next = ThreadStores(backgroundScope, before.close())
+        val opened = next.open("b1") { net.chat(it) }
+        opened.start()
+        pass(10_000)
+        assertEquals(listOf("One"), net.stored)
+        assertEquals(listOf("Hi", "One"), opened.mine)
+        assertFalse(opened.state.value.unsent)
+        next.close()
+    }
+
+    /** The refusal that tells of the end of a session is not the server's word on the message. */
+    @Test
+    fun oneRefusedWithTheSessionWaitsAndOneRefusedForItselfDoesNot() = runTest {
+        val net = FakeNetwork(this)
+        net.takesMessages()
+        val before = ThreadStores(backgroundScope)
+        val store = before.open("b1") { net.chat(it) }
+        store.start()
+        pass(1_000)
+        net.refused = "Two"
+        store.send("Two")
+        pass(200)
+        val answers = net.routes.getValue("/thread/send")
+        net.routes["/thread/send"] = { HttpStatusCode.Unauthorized to """{"code":"UNAUTHORIZED","status":401,"message":"Sign in"}""" }
+        store.send("One")
+        pass(200)
+        net.routes["/thread/send"] = answers
+        val next = ThreadStores(backgroundScope, before.close())
+        next.sendWaiting("b1") { net.chat(it) }
+        pass(10_000)
+        assertEquals(listOf("One"), net.stored)
+        val left = next.close().getValue("b1")
+        assertEquals(1, left.size, "the one the server refused is still there to try again")
     }
 }

@@ -39,6 +39,11 @@ fun userBubbleColors(colors: Nadi2Colors, botColor: String?, group: Boolean): Bu
     if (isBotPhoto(botColor)) return neutral
     val body = botLook(botColor, id = "").color
     if (contrastRatio(body, Color.White) < 1.2) return neutral // A white bot keeps the neutral bubble.
+    return filledWith(body)
+}
+
+/** Text on a bot's colour, as [userBubbleColors] has it. */
+fun filledWith(body: Color): BubbleColors {
     if (contrastRatio(body, Color.White) < WHITE_TEXT_FROM) return BubbleColors(body, DarkInk, Color.White.copy(alpha = 0.4f))
     return BubbleColors(deepenForWhiteText(body), Color.White, Color.Black.copy(alpha = 0.3f))
 }

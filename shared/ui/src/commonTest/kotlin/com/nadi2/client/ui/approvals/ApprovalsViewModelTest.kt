@@ -15,6 +15,8 @@ import com.nadi2.client.data.approvals.SpendingPayment
 import com.nadi2.client.data.approvals.SpendingPeriod
 import com.nadi2.client.data.approvals.SpendingStatus
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.data.thread.ChatTarget
+import com.nadi2.client.data.thread.RuleDraft
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -52,6 +54,8 @@ private class FakeApprovalsApi(vararg rules: ApprovalRule) : ApprovalsApi {
         if (refuse == null) held -= rule
     }
     override suspend fun preview(sentence: String, deviceId: String?) = answer(reading).also { did += "read $sentence" }
+    override suspend fun draft(from: RuleDraft) = answer("")
+    override suspend fun saveAndAllow(chat: ChatTarget, runId: String, messageId: String, sentence: String, deviceId: String?) = answer(false)
     override suspend fun uses(cursor: String?) = answer(RuleUsePage(listOf(RuleUse(cursor ?: "u1", "r", "s", "s", "allow", createdAt = "x"), RuleUse("no$cursor", "r", "s", "s", "deny", createdAt = "x")), if (cursor == null) "u2" else null))
     override suspend fun spending() = answer(SpendingStatus(limit, 0, shown = true))
     override suspend fun setSpendingLimit(limit: SpendingLimit?): Nadi2Result<SpendingStatus> {
@@ -117,7 +121,7 @@ class ApprovalsViewModelTest {
         val api = FakeApprovalsApi().apply { reading = RuleReading(checked = true, suggestedSentence = "Always allow ls") }
         val vm = model(api)
         vm.openRule(example = "ls is fine")
-        vm.check()
+        vm.state.value.editor!!.check()
         advanceUntilIdle()
         vm.saveRule()
         advanceUntilIdle()

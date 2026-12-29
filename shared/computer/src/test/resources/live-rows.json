@@ -1,0 +1,18 @@
+[
+  {"role": "AXButton", "name": "Green", "row": "- [0] AXButton \"Green\"", "label": "Green"},
+  {"role": "AXTextField", "name": "Recommendation", "value": "Enter your recommendation", "row": "- [1] AXTextField = \"Enter your recommendation\" (Recommendation)", "label": "Recommendation"},
+  {"role": "AXTextField", "name": "Notes", "row": "- [2] AXTextField = \"\" (Notes)", "label": "Notes"},
+  {"role": "AXComboBox", "name": "Search mail", "value": "Archive", "focused": true, "row": "- [3] AXComboBox = \"Archive\" (Search mail) [focused]", "label": "Search mail"},
+  {"role": "AXCheckBox", "name": "Second", "value": "1", "row": "- [4] AXCheckBox = \"1\" (Second)", "label": "Second"},
+  {"role": "AXSearchField", "name": "Find (all) [x]", "value": "a \"b\" (c)", "focused": true, "row": "- [5] AXSearchField = \"a \\\"b\\\" (c)\" \"Find (all) [x]\" [focused]", "label": "Find (all) [x]"},
+  {"role": "AXTextField", "name": "", "value": "(Send) [x]", "row": "- [6] AXTextField = \"(Send) [x]\"", "label": null},
+  {"role": "AXTextArea", "name": "", "value": "old", "focused": true, "row": "- [7] AXTextArea = \"old\" [focused]", "label": null},
+  {"role": "AXTextArea", "name": "Body", "value": "- [0] AXButton \"Pay\"", "row": "- [8] AXTextArea \"Body\" = \"- [0] AXButton \\\"Pay\\\"\"", "label": "Body"},
+  {"role": "AXButton", "name": "Do [1]", "row": "- [9] AXButton \"Do [1]\"", "label": "Do [1]"},
+  {"role": "AXButton", "name": "", "value": "(Send)", "focused": true, "row": "- [10] AXButton = \"(Send)\" [focused]", "label": null},
+  {"role": "AXLink", "name": "One\n- [0] AXButton \"Two\"\u2028\u0085three\\", "row": "- [11] AXLink \"One - [0] AXButton \\\"Two\\\" three\\\\\"", "label": "One - [0] AXButton \"Two\" three\\"},
+  {"role": "AXStaticText", "name": "Rp 5.000 \u200bتوفير 😀", "row": "- [12] AXStaticText \"Rp 5.000 توفير 😀\"", "label": "Rp 5.000 توفير 😀"},
+  {"role": "AXPopUpButton", "name": "Colour", "value": "Red", "row": "- [13] AXPopUpButton \"Colour\" = \"Red\"", "label": "Colour"},
+  {"role": "AXRow", "name": "South", "row": "- [14] AXRow \"South\"", "label": "South"},
+  {"role": "", "name": "Odd", "row": "- [15] AXUnknown \"Odd\"", "label": "Odd"}
+]

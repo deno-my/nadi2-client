@@ -89,6 +89,7 @@ import com.nadi2.client.ui.components.SegmentedControl
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.pages.CoversNativeViews
+import com.nadi2.client.ui.needsyou.needsYou
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.account_checked
 import com.nadi2.client.ui.resources.app_connected_for_bot
@@ -471,14 +472,14 @@ private fun SkillCards(model: AppsViewModel, query: String) {
     }
 }
 
-/** The green check of a connected app, or the amber warning of one that needs the person. Its words are
+/** The green check of a connected app, or the red hand of one that needs the person. Its words are
  *  the row's [markWords], so a screen reader says the app's name first. */
 @Composable
 internal fun MarkIcon(mark: AppMark, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 15.dp) {
     val colors = Nadi2Theme.colors
     when (mark) {
         AppMark.CONNECTED -> Nadi2Icon(Nadi2Icons.Check, size, colors.success, modifier, contentDescription = null)
-        AppMark.NEEDS_YOU -> Nadi2Icon(Nadi2Icons.TriangleAlert, size, colors.warning, modifier, contentDescription = null)
+        AppMark.NEEDS_YOU -> Nadi2Icon(Nadi2Icons.Hand, size, colors.needsYou, modifier, contentDescription = null)
         AppMark.NONE -> Unit
     }
 }

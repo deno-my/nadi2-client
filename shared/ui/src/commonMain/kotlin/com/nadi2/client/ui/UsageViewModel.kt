@@ -15,16 +15,28 @@ import com.nadi2.client.data.billing.CreditType
 import com.nadi2.client.data.billing.PlanLimits
 import com.nadi2.client.data.billing.Usage
 import com.nadi2.client.data.billing.UsageFilter
+import com.nadi2.client.data.billing.validAt
+import com.nadi2.client.data.billing.validUntil
 import com.nadi2.client.data.bots.ModelCatalog
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
@@ -64,6 +76,7 @@ data class UsageUiState(
     /** [usage] is for another filter, so its numbers are not to be shown. */
     val usageStale: Boolean = false,
     val usageError: Nadi2Error? = null,
+    /** What is left of the linked subscriptions, without any number that is out of date. */
     val limits: List<PlanLimits> = emptyList(),
     /** Null where the credit cannot be read: the server has none, or the person is not an owner. */
     val balanceUsd: Double? = null,
@@ -85,6 +98,18 @@ data class UsageUiState(
     val unavailable: Boolean get() = (usageError as? Nadi2Error.Http)?.status == 404
 }
 
+/** While the app is in front, the limits are read this often. */
+private val LIMITS_EVERY = 5.minutes
+
+/** The app coming back to the front does not read limits again that were read this recently. */
+private val LIMITS_FRESH = 1.minutes
+
+/** How long after a reset the limits are read. The server repeats an answer for a minute, so the first may still be from before. */
+private val AFTER_RESET = listOf(5.seconds, 65.seconds)
+
+/** The longest wait between two looks at the clock, as a computer that sleeps stops the wait but not the clock. */
+private val LONGEST_WAIT = 1.minutes
+
 /** What the bots used, and every change of the credit. */
 class UsageViewModel(
     private val api: BillingApi,
@@ -93,6 +118,9 @@ class UsageViewModel(
     /** The models, for their names. */
     private val loadCatalog: suspend () -> ModelCatalog?,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** The space the limits are asked in. What was read in one never shows in another. */
+    private val home: StateFlow<String?> = MutableStateFlow(null),
+    private val clock: Clock = Clock.System,
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(UsageUiState())
 
@@ -101,13 +129,80 @@ class UsageViewModel(
     private var readingUsage: Job? = null
     private var readingCredit: Job? = null
 
+    /** The last answer about the limits, whole, and where and when it came. */
+    private class LimitsAnswer(val home: String?, val at: Instant, val limits: List<PlanLimits>)
+
+    private var limitsAnswer: LimitsAnswer? = null
+    private var readingLimits: Job? = null
+    private var limitsAskedIn: String? = null
+    private var limitsAskedAt: Instant? = null
+
+    init {
+        scope.launch { home.drop(1).collect { showLimits() } }
+    }
+
     /** The page to show when Usage opens next. */
     fun turnTo(page: UsagePage) = mutableState.update { it.copy(page = page) }
 
     /** What is left of the credit and the linked subscriptions, for the account menu. */
     fun readLimits() {
-        scope.launch { api.planLimits().getOrNull()?.let { limits -> mutableState.update { it.copy(limits = limits) } } }
+        readPlanLimits()
         scope.launch { loadBalance().let { balance -> mutableState.update { it.copy(balanceUsd = balance) } } }
+    }
+
+    /** Reads the linked subscriptions, or goes on with the reading under way. A failed one changes nothing. */
+    fun readPlanLimits(): Job {
+        val askedIn = home.value
+        val before = readingLimits
+        if (before?.isActive == true && limitsAskedIn == askedIn) return before
+        limitsAskedIn = askedIn
+        limitsAskedAt = clock.now()
+        return scope.launch {
+            before?.cancelAndJoin()
+            val limits = api.planLimits().getOrNull() ?: return@launch
+            if (home.value != askedIn) return@launch
+            val now = clock.now()
+            limitsAnswer = LimitsAnswer(askedIn, now, limits.map { it.copy(fetchedAt = minOf(it.fetchedAt ?: now, now)) })
+            showLimits()
+        }.also { readingLimits = it }
+    }
+
+    private fun answerHere() = limitsAnswer?.takeIf { it.home == home.value }
+
+    private fun showLimits() {
+        val limits = answerHere()?.limits.orEmpty().validAt(clock.now())
+        mutableState.update { it.copy(limits = limits) }
+    }
+
+    /** Keeps the limits up to date for as long as it runs, which is while the app is in front. */
+    suspend fun followLimits(): Unit = home.collectLatest { here ->
+        showLimits()
+        // One from before the app was left.
+        readingLimits?.takeIf { limitsAskedIn == here }?.join()
+        val age = answerHere()?.let { clock.now() - it.at }
+        if (age == null || age !in Duration.ZERO..<LIMITS_FRESH) readPlanLimits().join()
+        while (true) {
+            val wait = nextReading() - clock.now()
+            if (wait > Duration.ZERO) delay(wait.coerceAtMost(LONGEST_WAIT)) else readPlanLimits().join()
+        }
+    }
+
+    private fun nextReading(): Instant {
+        val now = clock.now()
+        // The clock was set back.
+        val asked = limitsAskedAt?.takeIf { it <= now } ?: return now
+        val resets = answerHere()?.limits.orEmpty().flatMap { plan -> plan.windows.mapNotNull { it.resetsAt } }
+        val afterResets = resets.flatMap { reset -> AFTER_RESET.map { reset + it } }.filter { it > asked }
+        return (afterResets + (asked + LIMITS_EVERY)).min()
+    }
+
+    /** Takes numbers away as they go out of date, for as long as it runs, which is while the app can be seen. */
+    suspend fun dropOldLimits(): Unit = state.map { it.limits }.distinctUntilChanged().collectLatest { shown ->
+        while (shown.isNotEmpty()) {
+            showLimits()
+            val wait = shown.validUntil()?.let { it - clock.now() } ?: LONGEST_WAIT
+            delay(wait.coerceIn(1.milliseconds, LONGEST_WAIT))
+        }
     }
 
     /** Shows [page] and reads everything again. */

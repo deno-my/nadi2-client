@@ -47,6 +47,7 @@ class FirstStartUiTest {
     private var survey = true
     private var model = true
     private var verified = true
+    private var knowsWhoAsks = true
     private val preferences = InMemoryLocalPreferences()
 
     private val engine = MockEngine { request ->
@@ -55,6 +56,7 @@ class FirstStartUiTest {
         calls += path.substringAfter("/api/")
         val body = when {
             path.endsWith("/openapi.json") -> ServerRoute.entries.groupBy { it.path }.entries.joinToString(",", """{"paths":{""", "}}") { (route, all) -> "\"$route\":{" + all.joinToString(",") { "\"${it.method.lowercase()}\":{}" } + "}" }
+            path.endsWith("/me") && !knowsWhoAsks -> null
             path.endsWith("/me") -> """{"ticketBoardEnabled":false,"userId":"u","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","spaceId":"home","needsModel":$model,"needsSignupSurvey":$survey,
                 "timezone":"${kotlinx.datetime.TimeZone.currentSystemDefault().id}","defaultProvider":null,"defaultModel":null,"hostCredentialProvider":null,"computerHost":null,"canChooseHostComputer":false,"sandboxProvider":"","avatarStyle":"robot","billingEnabled":false}"""
             path.endsWith("/auth/options") -> """{"password":true,"signUp":true,"passwordReset":true,"apple":false}"""
@@ -104,6 +106,28 @@ class FirstStartUiTest {
             waitFor("Nadi")
             assertTrue(calls.none { "onboarding" in it && !it.endsWith("/checklist") })
             assertEquals(true, preferences.boolean(ONBOARDED))
+        }
+    }
+
+    /** The check is then over while its own screen is still being composed, where a change of state is easily lost. */
+    @Test
+    fun answersThatAreThereAtOnceOpenTheChatsToo() {
+        engine.config.dispatcher = Dispatchers.Unconfined
+        survey = false
+        model = false
+        app {
+            waitFor("Nadi")
+            assertEquals(true, preferences.boolean(ONBOARDED))
+        }
+    }
+
+    @Test
+    fun aRefusalThatIsThereAtOnceOpensTheChatsAndTheNextStartAsksAgain() {
+        engine.config.dispatcher = Dispatchers.Unconfined
+        knowsWhoAsks = false
+        app {
+            waitFor("Nadi")
+            assertTrue(preferences.boolean(ONBOARDED) != true)
         }
     }
 

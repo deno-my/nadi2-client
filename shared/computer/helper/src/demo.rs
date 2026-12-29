@@ -2,22 +2,28 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Instant;
 
 use axp_cu::{
     A11yNode, A11ySnapshot, ClickButton, CompactA11ySnapshot, DisplayGeometry, InputCoordSpace,
     PixelFormat, RawFrame,
 };
 
+use crate::area::common;
 use crate::belonging::{
     self, Fit, Listed, Middle, Own, OwnWindows, Shown, fit, not_on_screen, of_the_process,
 };
-use crate::desktop::{Answer, Bounds, Desktop, Focus, Permissions, Window};
+use crate::desktop::{Answer, Bounds, Desktop, Field, Focus, Height, Permissions, Window};
+use crate::person::Tell;
+use crate::point::{Described, Element, Found, Page, is_secure};
 use crate::protocol::{Code, Refusal};
 
 pub const TARGET: u32 = 11;
 pub const DECOY: u32 = 22;
 pub const APP: i32 = 100;
 pub const OTHER_APP: i32 = 200;
+/// The app that started the helper.
+pub const OWN_APP: i32 = 300;
 pub const STARTED: u64 = 1_700_000_000_000;
 
 type Change = Box<dyn FnOnce(&mut State) + Send>;
@@ -41,6 +47,29 @@ pub struct State {
     pub cursor: (i32, i32),
     pub nodes: Vec<(u32, A11yNode)>,
     pub colour: u8,
+    /// How many pixels a point is wide and high.
+    pub scale: u32,
+    pub locked: bool,
+    pub names: Vec<(i32, Vec<String>)>,
+    /// The windows above others that show nothing where the pointer is.
+    pub clear: Vec<u32>,
+    /// The titles Accessibility gives windows, when they are not those of the window server.
+    pub titles: Vec<(u32, String)>,
+    /// The apps that say nothing of what they show.
+    pub silent: Vec<i32>,
+    pub page: Option<Page>,
+    /// The field with the keyboard. None when the app does not say.
+    pub field: Option<Field>,
+    /// Minimized windows and those of hidden apps.
+    pub hidden: Vec<Window>,
+    /// Whether a window that is raised comes to the front.
+    pub raises: bool,
+    /// Whether the system lets the person be noticed.
+    pub can_watch: bool,
+    /// Who hears of the person, while someone does.
+    pub watching: Option<Tell>,
+    /// What `find` found, from the inside outwards.
+    pub found: Vec<A11yNode>,
     /// Everything that was done to it.
     pub sent: Vec<String>,
     /// Happens right after the next call of that name.
@@ -65,6 +94,7 @@ pub fn window(id: u32, pid: i32, bounds: [i32; 4]) -> Window {
         },
         invisible: false,
         system_overlay: false,
+        height: Height::Ordinary,
     }
 }
 
@@ -124,6 +154,30 @@ impl Default for Demo {
                 (DECOY, node("AXButton", "Press me", button)),
             ],
             colour: 200,
+            scale: 1,
+            locked: false,
+            names: vec![
+                (APP, vec!["com.example.app".into()]),
+                (OTHER_APP, vec!["com.example.other".into()]),
+            ],
+            clear: Vec::new(),
+            titles: Vec::new(),
+            silent: Vec::new(),
+            page: None,
+            field: Some(Field {
+                secure: false,
+                bounds: Some(Bounds {
+                    x: 120,
+                    y: 200,
+                    width: 200,
+                    height: 25,
+                }),
+            }),
+            hidden: Vec::new(),
+            raises: true,
+            can_watch: true,
+            watching: None,
+            found: Vec::new(),
             sent: Vec::new(),
             after: VecDeque::new(),
         })))
@@ -353,6 +407,186 @@ impl Desktop for Demo {
 
     fn hotkey(&mut self, keys: &[String]) -> Answer<()> {
         self.sent("hotkey", format!("hotkey {}", keys.join("+")))
+    }
+
+    fn own_app(&self) -> i32 {
+        OWN_APP
+    }
+
+    fn locked(&self) -> bool {
+        self.state().locked
+    }
+
+    fn names(&self, pid: i32) -> Vec<String> {
+        let state = self.state();
+        let known = state.names.iter().find(|(p, _)| *p == pid);
+        known.map(|(_, names)| names.clone()).unwrap_or_default()
+    }
+
+    fn covers(&self, window: &Window, _x: i32, _y: i32) -> bool {
+        !self.state().clear.contains(&window.id)
+    }
+
+    fn find(&mut self, window: &Window, x: i32, y: i32) -> Answer<Option<Found>> {
+        let mut state = self.state();
+        if state.silent.contains(&window.pid) {
+            return Ok(None);
+        }
+        let mut found: Vec<A11yNode> = state
+            .nodes
+            .iter()
+            .filter(|(id, _)| *id == window.id)
+            .map(|(_, node)| node.clone())
+            .filter(|n| x >= n.x && y >= n.y && x < n.x + n.w && y < n.y + n.h)
+            .collect();
+        found.sort_by_key(|n| i64::from(n.w) * i64::from(n.h));
+        let title = state.titles.iter().find(|(id, _)| *id == window.id);
+        let title = title.map_or(window.title.clone(), |(_, title)| title.clone());
+        let secure = found.iter().any(|n| is_secure(&n.role, ""));
+        let page = state.page.is_some();
+        state.found = found;
+        Ok(Some(Found {
+            title,
+            secure,
+            page,
+        }))
+    }
+
+    fn describe(&mut self) -> Answer<Described> {
+        let (elements, page) = {
+            let state = self.state();
+            let elements = state.found.iter().map(|n| Element {
+                role: n.role.clone(),
+                name: n.name.clone(),
+                value: n.text.clone(),
+                description: String::new(),
+                bounds: Some([n.x, n.y, n.w, n.h]),
+            });
+            (elements.collect(), state.page.clone())
+        };
+        self.sent("describe", "describe".into())?;
+        Ok(Described { elements, page })
+    }
+
+    fn page(&mut self) -> Option<Page> {
+        self.state().page.clone()
+    }
+
+    fn has_password_field(&self, pid: i32, area: Bounds, _until: Instant) -> Answer<bool> {
+        let state = self.state();
+        let of_app = |id: &u32| state.windows.iter().any(|w| w.id == *id && w.pid == pid);
+        Ok(state.nodes.iter().any(|(id, n)| {
+            let place = Bounds {
+                x: n.x,
+                y: n.y,
+                width: n.w,
+                height: n.h,
+            };
+            of_app(id) && is_secure(&n.role, "") && common(place, area).is_some()
+        }))
+    }
+
+    /// Each window in a colour of its own, its number, and the place of the pixel in the other two.
+    fn capture_area(&mut self, area: Bounds, windows: &[u32]) -> Answer<RawFrame> {
+        let (width, height, bytes) = {
+            let state = self.state();
+            let scale = state.scale as i32;
+            let (width, height) = (area.width * scale, area.height * scale);
+            let mut bytes = Vec::new();
+            for (across, down) in (0..height).flat_map(|y| (0..width).map(move |x| (x, y))) {
+                let (x, y) = (area.x + across / scale, area.y + down / scale);
+                let seen = windows.iter().find(|id| {
+                    let mut all = state.windows.iter();
+                    all.any(|w| w.id == **id && w.bounds.contains(x, y))
+                });
+                bytes.extend([seen.map_or(0, |id| *id as u8), x as u8, y as u8]);
+            }
+            (width as u32, height as u32, bytes)
+        };
+        self.sent("capture_area", format!("capture {windows:?}"))?;
+        Ok(RawFrame {
+            width,
+            height,
+            format: PixelFormat::Rgb8,
+            bytes,
+            display: None,
+        })
+    }
+
+    fn front(&self) -> Answer<i32> {
+        Ok(self.state().focus.pid)
+    }
+
+    fn bring_to_front(&mut self, pid: i32) -> Answer<()> {
+        self.state().focus = Focus { pid, window: None };
+        self.sent("front", format!("front {pid}"))
+    }
+
+    fn title(&self, window: &Window) -> Answer<String> {
+        let title = {
+            let state = self.state();
+            let windows = state.windows.iter().chain(&state.hidden);
+            let own: Vec<&Window> = windows.filter(|w| w.pid == window.pid).collect();
+            let certain = match fit(window, &own, &state.shown(window.pid)) {
+                Fit::Same(at) => at.len() == 1,
+                Fit::Margin(_) => true,
+                Fit::Nothing | Fit::Unclear(_) => state.hidden.contains(window),
+            };
+            if !certain {
+                return Err(Refusal::new(Code::Ambiguous, "not one window"));
+            }
+            let title = state.titles.iter().find(|(id, _)| *id == window.id);
+            title.map_or(window.title.clone(), |(_, title)| title.clone())
+        };
+        self.done("title");
+        Ok(title)
+    }
+
+    fn field(&self, _pid: i32) -> Answer<Field> {
+        let field = self.state().field;
+        self.done("field");
+        field.ok_or_else(|| Refusal::new(Code::Failed, "the app does not say"))
+    }
+
+    fn is_password(&self, window: u32, node: &str) -> Answer<bool> {
+        let (_, tree) = self.compact(window);
+        let found = tree.nodes.iter().find(|n| n.id == node);
+        Ok(found.is_some_and(|n| is_secure(&n.role, "")))
+    }
+
+    fn hidden_window(&self, id: u32) -> Answer<Option<Window>> {
+        let state = self.state();
+        Ok(state.hidden.iter().find(|w| w.id == id).cloned())
+    }
+
+    fn raise(&mut self, window: &Window) -> Answer<()> {
+        {
+            let mut state = self.state();
+            if state.raises {
+                state.windows.retain(|w| w.id != window.id);
+                state.hidden.retain(|w| w.id != window.id);
+                state.windows.insert(0, window.clone());
+                state.owner = Some(window.pid);
+                state.focus = Focus {
+                    pid: window.pid,
+                    window: Some(window.id),
+                };
+            }
+        }
+        self.sent("raise", format!("raise {}", window.id))
+    }
+
+    fn watch(&mut self, tell: Tell) -> Answer<()> {
+        let mut state = self.state();
+        if !state.can_watch {
+            return Err(Refusal::new(Code::NoPermission, "not allowed"));
+        }
+        state.watching = Some(tell);
+        Ok(())
+    }
+
+    fn unwatch(&mut self) {
+        self.state().watching = None;
     }
 
     fn release(&mut self) {

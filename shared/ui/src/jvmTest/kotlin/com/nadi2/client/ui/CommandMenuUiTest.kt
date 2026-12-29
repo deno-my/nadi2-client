@@ -28,7 +28,7 @@ class CommandMenuUiTest {
 
     private fun ComposeUiTest.show() = setContent {
         Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
-            CommandMenu(state, bots, listOf(MenuAction("Connect apps", Nadi2Icons.Plug) { done += "connect" }, MenuAction("Settings: Models", Nadi2Icons.Settings) { done += "models" })) { done += it.id }
+            CommandMenu(state, bots, listOf(MenuAction("Connect apps", Nadi2Icons.Blocks) { done += "connect" }, MenuAction("Settings: Models", Nadi2Icons.Settings) { done += "models" })) { done += it.id }
         }
     }
 

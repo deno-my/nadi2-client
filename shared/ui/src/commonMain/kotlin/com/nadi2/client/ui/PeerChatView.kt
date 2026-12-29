@@ -38,7 +38,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,10 +71,12 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.PeerChat
+import com.nadi2.client.data.thread.PeerChatState
 import com.nadi2.client.data.thread.PeerConversation
 import com.nadi2.client.data.thread.PeerMessage
 import com.nadi2.client.ui.cards.RichCard
 import com.nadi2.client.ui.cards.isRich
+import com.nadi2.client.ui.chat.LocalPictureActions
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.BubbleSlot
 import com.nadi2.client.ui.components.ButtonSize
@@ -80,8 +84,11 @@ import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.CloseButton
 import com.nadi2.client.ui.components.JUMP_TO_NEWEST_DISTANCE
 import com.nadi2.client.ui.components.JumpToNewest
+import com.nadi2.client.ui.components.LocalMessageActions
+import com.nadi2.client.ui.components.LocalOnQuote
 import com.nadi2.client.ui.components.LocalTextSelecting
 import com.nadi2.client.ui.components.LocalWindowChrome
+import com.nadi2.client.ui.components.MessageActions
 import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
@@ -111,6 +118,9 @@ import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.readableOn
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -262,9 +272,10 @@ private fun PeerChatBody(host: PeerChatHost, peerName: String, onOpenedPage: () 
     val conversation = state.conversation
     val failed = stringResource(Res.string.chat_peer_failed)
     val colors = Nadi2Theme.colors
+    LoadOlderNearTheOldest(host.open)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            if (state.failed && state.loaded && !state.loading) {
+            if (state.loaded && (state.failed && !state.loading || state.olderFailed)) {
                 Row(
                     Modifier.fillMaxWidth().background(colors.muted).padding(horizontal = Nadi2Spacing.lg, vertical = Nadi2Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically,
@@ -284,7 +295,7 @@ private fun PeerChatBody(host: PeerChatHost, peerName: String, onOpenedPage: () 
                         Modifier.padding(horizontal = Nadi2Spacing.xxl),
                         color = colors.mutedForeground, style = Nadi2Theme.type.secondary, textAlign = TextAlign.Center,
                     )
-                    else -> PeerTranscript(host, conversation, peerName, onOpenedPage, PaddingValues(start = side, end = side, top = if (Nadi2Theme.isDesktop) 24.dp else Nadi2Spacing.sm, bottom = bottom))
+                    else -> PeerTranscript(host, conversation, state, peerName, onOpenedPage, PaddingValues(start = side, end = side, top = if (Nadi2Theme.isDesktop) 24.dp else Nadi2Spacing.sm, bottom = bottom))
                 }
             }
         }
@@ -293,13 +304,15 @@ private fun PeerChatBody(host: PeerChatHost, peerName: String, onOpenedPage: () 
 }
 
 @Composable
-private fun PeerTranscript(host: PeerChatHost, conversation: PeerConversation, peerName: String, onOpenedPage: () -> Unit, padding: PaddingValues) {
+private fun PeerTranscript(host: PeerChatHost, conversation: PeerConversation, state: PeerChatState, peerName: String, onOpenedPage: () -> Unit, padding: PaddingValues) {
     val list = host.open.list
     val messages = conversation.messages
     val near = with(LocalDensity.current) { JUMP_TO_NEWEST_DISTANCE.roundToPx() }
-    // Where the reader was before these messages came: the list keeps its place by the message at its end, not by the end.
-    val following = remember(messages) { Snapshot.withoutReadObservation { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= near } }
-    DisposableEffect(messages) {
+    val rows = remember(messages) { peerRows(messages) }
+    // Where the reader was before a new message came: the list keeps its place by the message at its end, not by the end.
+    val newest = rows.first().first
+    val following = remember(newest) { Snapshot.withoutReadObservation { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= near } }
+    DisposableEffect(newest) {
         if (following) list.requestScrollToItem(0)
         onDispose {}
     }
@@ -317,8 +330,6 @@ private fun PeerTranscript(host: PeerChatHost, conversation: PeerConversation, p
         }
     }
     val scope = rememberCoroutineScope()
-    // One message can hold several to the same bot, so its id alone is not enough.
-    val rows = remember(messages) { messages.mapIndexed { index, message -> "${message.messageId}-$index" to message }.asReversed() }
     CompositionLocalProvider(LocalChatFileHost provides files, LocalOpenPage provides openAndClose) {
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
@@ -335,11 +346,54 @@ private fun PeerTranscript(host: PeerChatHost, conversation: PeerConversation, p
                         PeerBubble(message, if (message.sent) selfName else peerName, nameColor(if (message.sent) host.self else host.peer))
                     }
                 }
+                if (state.hasOlder) item(key = "older") { OlderMessages(state.loadingOlder, offline = null, Modifier.fillMaxWidth()) }
             }
             JumpToNewest(rememberAwayFromNewest(list), onClick = { scope.launch { list.animateScrollToItem(0) } }, Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding()))
         }
     }
 }
+
+/**
+ * [messages] newest first, each with a key it keeps when others come before or after it. One stored
+ * message can hold several to the same bot, so its id alone is not enough.
+ */
+internal fun peerRows(messages: List<PeerMessage>): List<Pair<String, PeerMessage>> {
+    val entries = HashMap<String, Int>()
+    return messages.map { message ->
+        val entry = entries[message.messageId] ?: 0
+        entries[message.messageId] = entry + 1
+        "${message.messageId}-$entry" to message
+    }.asReversed()
+}
+
+/**
+ * Loads older messages when the reader comes near the oldest one, and each time they scroll on there.
+ * It goes on by itself while the messages do not fill the view. After a load that failed it waits for
+ * "Try again".
+ */
+@Composable
+private fun LoadOlderNearTheOldest(open: OpenPeerChat) {
+    LaunchedEffect(open) {
+        val list = open.list
+        val chat = open.chat
+        // The last three messages, and the row over them.
+        fun near() = list.layoutInfo.run { totalItemsCount > 0 && (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - 4 }
+        combine(snapshotFlow { near() to list.isScrollInProgress }, chat.state.map { it.hasOlder && !it.olderFailed }.distinctUntilChanged()) { (near), wanted -> near && wanted }.collect { load ->
+            // It may be long past, while an earlier page was loading.
+            if (!load || !near()) return@collect
+            do {
+                val shown = chat.state.value.shown
+                chat.loadOlder()
+                // Once drawn: a page of which nothing shows leaves the reader at the top.
+                repeat(2) { withFrameNanos { } }
+                val now = chat.state.value
+                val more = now.hasOlder && !now.olderFailed && near() && (now.shown != shown || !list.canScrollForward && !list.canScrollBackward)
+            } while (more)
+        }
+    }
+}
+
+private val PeerChatState.shown: Int get() = conversation?.messages.orEmpty().size
 
 /** One bot's message, with its name on top: the chat's own bot on the right, the other on the left. */
 @Composable
@@ -366,9 +420,12 @@ private fun PeerParts(message: PeerMessage) {
     val host = LocalChatFileHost.current
     val readable = host != null && LocalChatFiles.current != null
     val images = message.parts.filterIsInstance<MessagePart.Image>()
-    if (readable) PictureGrid(images, host.target, host.onOpenImage)
+    // The bots' messages cannot be answered here, so a picture's menu has Copy image and Download alone.
+    CompositionLocalProvider(LocalPictureActions provides { emptyList() }, LocalMessageActions provides MessageActions(), LocalOnQuote provides null) {
+        if (readable) PictureGrid(images, host.target, host.onOpenImage) else for (image in images) NamedPicture(image)
+    }
     for (part in message.parts) when {
-        part is MessagePart.Image -> if (!readable) FileTile(part)
+        part is MessagePart.Image -> Unit
         part is MessagePart.File -> if (readable) FileOrVideoCard(part, host.target) else FileTile(part)
         part is MessagePart.Page -> SavedPageCard(part, message.createdAt)
         part.isRich -> RichCard(part, message.messageId)

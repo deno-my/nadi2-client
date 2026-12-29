@@ -6,7 +6,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.chats.ChatSpace
+import com.nadi2.client.ui.needsyou.NEEDS_YOU_NAME_DOT_TAG
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlin.test.Test
@@ -44,6 +47,51 @@ class SpaceTabsUiTest {
         onNodeWithContentDescription("Work, 4 unread").performClick()
         assertEquals(listOf("work"), chosen)
         onNode(hasContentDescription("More Spaces", substring = true)).assertDoesNotExist()
+    }
+
+    private fun ComposeUiTest.showNeeding(form: Nadi2FormFactor, vararg spaces: ChatSpace, needing: Set<String>, origins: Map<String, String> = emptyMap(), width: Int = 390) = setContent {
+        Nadi2Theme(darkTheme = false, formFactor = form, reduceMotion = true) {
+            Box(Modifier.width(width.dp)) { SpaceTabs(spaces.toList(), spaces[0].spaceId.takeIf { origins.isEmpty() }, Instant.DISTANT_FUTURE, onSelect = { chosen += it.orEmpty() }, origins = origins, needsYou = { it.spaceId in needing }) }
+        }
+    }
+
+    private fun ComposeUiTest.dots() = onAllNodesWithTag(NEEDS_YOU_NAME_DOT_TAG, useUnmergedTree = true).fetchSemanticsNodes()
+
+    @Test
+    fun aTabSaysThatItsSpaceNeedsYouBeforeItsUnreadChats() {
+        for (form in Nadi2FormFactor.entries) runComposeUiTest {
+            showNeeding(form, space("Home", 2), space("Work", 0), space("Club", 4), needing = setOf("home", "work"))
+            onNodeWithContentDescription("Home, needs you, 2 unread").assertIsSelected()
+            onNodeWithContentDescription("Work, needs you").assertExists()
+            onNodeWithContentDescription("Club, 4 unread").assertExists()
+            assertEquals(2, dots().size)
+            val name = onNodeWithText("Home", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val count = onNodeWithText("2", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val dot = dots().first().boundsInRoot
+            assertTrue(name.right < dot.left && dot.right < count.left, "$name $dot $count")
+        }
+    }
+
+    @Test
+    fun allSaysItForEachSpace() = runComposeUiTest {
+        val origins = mapOf("home" to "One", "work" to "Two")
+        showNeeding(Nadi2FormFactor.TOUCH, space("Home", 1), space("Work", 0), needing = setOf("work"), origins = origins)
+        onNodeWithContentDescription("All, needs you, 1 unread").assertIsSelected()
+        onNodeWithContentDescription("One, 1 unread").assertExists()
+        onNodeWithContentDescription("Two, needs you").assertExists()
+    }
+
+    @Test
+    fun theArrowSaysThatASpaceOutOfViewNeedsYou() {
+        for (form in Nadi2FormFactor.entries) runComposeUiTest {
+            showNeeding(form, *many, needing = setOf("book club"), width = 300)
+            fun arrows() = onAllNodes(hasContentDescription("More Spaces", substring = true))
+            fun said() = arrows().fetchSemanticsNodes().map { it.config[SemanticsProperties.ContentDescription].single() }
+            assertTrue(said().single().startsWith("More Spaces, needs you, "), said().toString())
+            // Its dot is in view at the far end, and the arrow there is gone.
+            repeat(8) { if (said().size > 1 || "needs you" in said().single()) arrows().onLast().performClick() }
+            assertTrue("needs you" !in said().single(), said().toString())
+        }
     }
 
     private val many = arrayOf(space("Personal", 1), space("Work", 4), space("Family", 2), space("University", 5), space("Neighbourhood", 1), space("Book club", 3))

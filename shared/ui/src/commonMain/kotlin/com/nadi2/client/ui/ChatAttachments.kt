@@ -33,14 +33,20 @@ import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
 import com.nadi2.client.data.thread.PeerConversation
 import com.nadi2.client.data.thread.PeerMessage
+import com.nadi2.client.ui.chat.LocalPictureActions
 import com.nadi2.client.ui.components.MessageSlot
 import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.components.PictureMenu
+import com.nadi2.client.ui.components.PictureMenuState
+import com.nadi2.client.ui.components.PictureSlot
 import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.components.opensPictureMenu
 import com.nadi2.client.ui.files.FileCard
 import com.nadi2.client.ui.files.LocalChatFileHost
 import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.PictureGrid
 import com.nadi2.client.ui.files.ViewerImage
+import com.nadi2.client.ui.files.pictureChoices
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.card_image_skipped
@@ -102,28 +108,44 @@ private fun viewerCaption(who: String, at: Instant?, format: String, now: Instan
 /**
  * Images and files of a message, on its side: the pictures as one grid that opens the viewer, then
  * each file as a card that opens or saves it. Outside a chat (previews), or where the platform
- * cannot read files yet, they show as name tiles. [arrow]: no bubble shows the reply arrow, so the
- * first of these does.
+ * cannot read files yet, they show as name tiles. [alone]: the message has no bubble, so its pictures
+ * have its buttons, menu and reply arrow, or the first file the arrow.
  */
 @Composable
-internal fun Attachments(parts: List<MessagePart>, alignment: Alignment, arrow: Boolean = false) {
+internal fun Attachments(parts: List<MessagePart>, alignment: Alignment, alone: Boolean = false) {
     if (parts.none { it is MessagePart.Image || it is MessagePart.File }) return
     val host = LocalChatFileHost.current
+    val images = parts.filterIsInstance<MessagePart.Image>()
+    val atEnd = alignment == Alignment.CenterEnd
     if (host == null || LocalChatFiles.current == null) {
-        for (part in parts) if (part is MessagePart.Image || part is MessagePart.File) MessageSlot(0.8f, alignment) { FileTile(part) }
+        if (images.isNotEmpty()) PictureSlot(atEnd, alone) {
+            Column(horizontalAlignment = if (atEnd) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(6.dp)) { for (image in images) NamedPicture(image) }
+        }
+        for (part in parts) if (part is MessagePart.File) MessageSlot(0.8f, alignment) { FileTile(part) }
         return
     }
-    val images = parts.filterIsInstance<MessagePart.Image>()
     if (images.isNotEmpty()) {
-        AttachmentSlot(alignment, arrow) { PictureGrid(images, host.target, host.onOpenImage) }
+        PictureSlot(atEnd, alone) { PictureGrid(images, host.target, host.onOpenImage) }
         for (image in images) if (image.skipped) {
             Text(stringResource(Res.string.card_image_skipped, image.name), Modifier.fillMaxWidth(), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption, textAlign = if (alignment == Alignment.CenterEnd) TextAlign.End else TextAlign.Start)
         }
     }
     for (part in parts) {
         if (part is MessagePart.File) {
-            AttachmentSlot(alignment, arrow && images.isEmpty() && part === parts.first { it is MessagePart.File }) { FileOrVideoCard(part, host.target) }
+            AttachmentSlot(alignment, alone && images.isEmpty() && part === parts.first { it is MessagePart.File }) { FileOrVideoCard(part, host.target) }
         }
+    }
+}
+
+/** A picture by name alone, which still has the message's menu, and Copy image where the app can read it for that. */
+@Composable
+internal fun NamedPicture(image: MessagePart.Image) {
+    val menu = remember { PictureMenuState() }
+    val actionsOf = LocalPictureActions.current
+    val choices = pictureChoices(listOf(image), actionsOf?.invoke(image).orEmpty())
+    Box(if (actionsOf == null) Modifier else Modifier.opensPictureMenu(menu, image.name, choices) { FileTile(image) }) {
+        FileTile(image)
+        PictureMenu(menu, choices)
     }
 }
 

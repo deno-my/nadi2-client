@@ -1,6 +1,7 @@
 package com.nadi2.client.data.billing
 
 import kotlinx.serialization.Serializable
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 enum class UsageRange(val wire: String) { TODAY("today"), WEEK("7d"), MONTH("30d"), ALL("all") }
@@ -61,4 +62,23 @@ data class PlanWindow(val period: String, val usedPercent: Double, val resetsAt:
 
 /** A linked AI subscription's allowances. */
 @Serializable
-data class PlanLimits(val credentialId: String, val name: String, val label: String = "", val windows: List<PlanWindow> = emptyList())
+data class PlanLimits(
+    val credentialId: String,
+    val name: String,
+    val label: String = "",
+    val windows: List<PlanWindow> = emptyList(),
+    /** When the provider was read; null from a server that does not say. */
+    val fetchedAt: Instant? = null,
+)
+
+/** A reading this old no longer says what is left. */
+private val TOO_OLD = 30.minutes
+
+/** The allowances that still hold at [now]: not from a reading that is too old, nor from before their own reset. */
+fun List<PlanLimits>.validAt(now: Instant): List<PlanLimits> = mapNotNull { plan ->
+    if (plan.fetchedAt != null && now - plan.fetchedAt >= TOO_OLD) return@mapNotNull null
+    plan.copy(windows = plan.windows.filter { it.resetsAt == null || it.resetsAt > now }).takeIf { it.windows.isNotEmpty() }
+}
+
+/** When the first of these allowances stops being valid, see [validAt]. */
+fun List<PlanLimits>.validUntil(): Instant? = flatMap { plan -> plan.windows.mapNotNull { it.resetsAt } + listOfNotNull(plan.fetchedAt?.plus(TOO_OLD)) }.minOrNull()

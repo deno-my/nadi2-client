@@ -117,6 +117,18 @@ class AppApiFilesTest {
     }
 
     @Test
+    fun aPictureOfTheScreenIsMarkedAsOneForTheChatItIsFor() = runTest {
+        val asked = mutableListOf<HttpRequestData>()
+        val transport = transport { request ->
+            asked += request
+            respond("""{"id":"a1","name":"p.png","mimeType":"image/png","size":3}""", HttpStatusCode.OK, json)
+        }
+        transport.uploadFile("b1", null, "p.png", "image/png", "n", BytesUploadBody(ByteArray(3)), expectedThreadId = "t1", pointSource = true)
+        transport.uploadFile("b1", null, "p.png", "image/png", "n", BytesUploadBody(ByteArray(3)))
+        assertEquals(listOf("1" to "t1", null to null), asked.map { it.url.parameters["pointSource"] to it.url.parameters["expectedThreadId"] })
+    }
+
+    @Test
     fun aRefusedUploadCarriesTheServersMessage() = runTest {
         val result = transport {
             respond("""{"code":"PAYLOAD_TOO_LARGE","status":413,"message":"Attachment exceeds the 10 MiB limit"}""", HttpStatusCode.PayloadTooLarge, json)

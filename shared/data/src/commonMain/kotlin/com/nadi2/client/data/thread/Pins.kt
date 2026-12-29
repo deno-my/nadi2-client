@@ -49,14 +49,14 @@ class PinsStore(private val api: Nadi2AppApi, val target: ChatTarget) {
     }
 
     /**
-     * Pins [messageId] (with [text] to show until the server's list is back) or unpins it. It shows
+     * Pins [messageId] (with [text], or that it is an [image], to show until the server's list is back) or unpins it. It shows
      * at once and is put back if the server refuses, with its reason. Returns whether it worked.
      */
-    suspend fun setPinned(messageId: String, pinned: Boolean, text: String = ""): Boolean {
+    suspend fun setPinned(messageId: String, pinned: Boolean, text: String = "", image: Boolean = false): Boolean {
         val before = state.value.pins
         mutableState.update { s ->
             s.copy(
-                pins = if (pinned) listOf(Pin(messageId, text)) + s.pins.filter { it.messageId != messageId } else s.pins.filter { it.messageId != messageId },
+                pins = if (pinned) listOf(Pin(messageId, text, image)) + s.pins.filter { it.messageId != messageId } else s.pins.filter { it.messageId != messageId },
                 notice = null,
             )
         }

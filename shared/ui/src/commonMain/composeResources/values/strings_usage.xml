@@ -8,7 +8,6 @@
     <string name="usage_session">Session</string>
     <string name="usage_week">Weekly</string>
     <string name="usage_month">Monthly</string>
-    <string name="usage_percent">%1$d%</string>
     <string name="usage_resets">Resets in %1$s</string>
     <string name="usage_days">%1$dd %2$dh</string>
     <string name="usage_hours">%1$dh %2$dm</string>
@@ -97,12 +96,13 @@
     <string name="usage_grey_month">A grey bar is a month with runs whose tokens the provider did not report.</string>
     <string name="usage_in_out">In %1$s, cached %2$s, out %3$s</string>
     <string name="account_menu">Account menu</string>
+    <string name="limit_left">%1$d% left</string>
+    <string name="limit_left_resets">%1$d% left, resets %2$s</string>
+    <string name="limit_open_usage">Open Usage</string>
     <string name="limit_name">%1$s, %2$s</string>
     <string name="limit_session">session</string>
     <string name="limit_week">weekly</string>
     <string name="limit_month">monthly</string>
-    <string name="limit_used">%1$d% used</string>
-    <string name="limit_used_resets">%1$d% used, resets %2$s</string>
     <string name="usage_grey_cost_day">A grey bar is a day with runs whose cost is not known.</string>
     <string name="usage_grey_cost_month">A grey bar is a month with runs whose cost is not known.</string>
 </resources>

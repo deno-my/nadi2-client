@@ -1,0 +1,318 @@
+package com.nadi2.client.ui.pointask
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.nadi2.client.data.point.PointAnswer
+import com.nadi2.client.data.point.PointBot
+import com.nadi2.client.data.point.PointChat
+import com.nadi2.client.data.point.PointReader
+import com.nadi2.client.data.point.PointRefusal
+import com.nadi2.client.data.point.PointTaken
+import com.nadi2.client.data.point.PointWords
+import com.nadi2.client.data.point.Pointing
+import com.nadi2.client.data.point.ScreenBox
+import com.nadi2.client.data.point.ScreenPlace
+import com.nadi2.client.data.prefs.LocalPreferences
+import com.nadi2.client.data.settings.AppSettingsStore
+import com.nadi2.client.ui.AppShell
+import com.nadi2.client.ui.BotFace
+import java.awt.MouseInfo
+import java.awt.event.KeyEvent
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** One time of pointing, as the layer shows it. */
+internal class PointView(val pointing: Pointing, val manyBots: Boolean, val box: PointBox, /** Closes it and shows where pictures of the screen are allowed. */ val openSettings: () -> Unit = {}, val close: () -> Unit) {
+    /** In the app's language, which the layer knows. */
+    var words = PointWords()
+
+    /** Where the pointer is; null when the system does not say. */
+    var pointer: ScreenPlace? by mutableStateOf(null)
+
+    /** Whether the key did something here. While an input method writes, its keys are its own. */
+    fun press(event: KeyEvent): Boolean {
+        if (box.writing.text.composition != null) return false
+        press(PointKey.of(event, box.writing.open) ?: return false)
+        return true
+    }
+
+    fun press(key: PointKey) = when (key) {
+        PointKey.Close -> close()
+        is PointKey.ChangeBot -> pointing.changeBot(key.step)
+        PointKey.Finish -> pointing.finish()
+        PointKey.Send -> box.onSend()
+        PointKey.Nothing -> Unit
+    }
+}
+
+/** The clear layers, one over each screen. All of it is called on the drawing thread. */
+internal interface PointScreens {
+    /** Makes them, or others when the screens changed. The first time takes long enough to notice, so it is done ahead. */
+    fun prepare()
+
+    /** Shows them, with the keyboard, and answers their window numbers. */
+    suspend fun open(view: PointView): List<Long>
+
+    /** The keyboard belongs to the layer the pointer is on. */
+    fun pointerAt(place: ScreenPlace)
+
+    /** Whether the screens are other ones than when the layers were made. */
+    fun changed(): Boolean
+
+    fun close()
+}
+
+/**
+ * From the shortcut to the answer: opens the clear layers, follows the pointer and takes the question, and once it is
+ * sent shows the answer in a panel beside what was asked about. [missing] is told what keeps it from starting, and
+ * [openApp] shows the app, to sign in or, with a bot, at its chat.
+ */
+class MacPointing internal constructor(
+    private val scope: CoroutineScope,
+    private val reader: PointReader,
+    private val bots: StateFlow<List<PointBot>?>,
+    private val screens: PointScreens,
+    private val answers: AnswerScreen,
+    private val pointer: () -> ScreenPlace?,
+    private val locked: () -> Boolean,
+    /** Holds the chat of a bot, which is null for one that is gone. Null itself where the server takes no question of this kind. */
+    private val chats: () -> ((PointBot) -> PointChat?)?,
+    private val faceOf: suspend (botId: String) -> BotFace?,
+    private val openApp: (PointBot?) -> Unit,
+    /** Shows where the system lets this app take pictures of the screen. */
+    private val openSettings: () -> Unit,
+    private val missing: (PointAskNeed?) -> Unit,
+) {
+    private enum class End {
+        /** The person is done, so they go on in the app they were in. */
+        DONE,
+
+        /** The question is with the server, and its answer comes in the panel. */
+        SENT,
+
+        /** The screen went away under it. */
+        LOST,
+        NO_PERMISSION,
+
+        /** They go on in the system's settings, which the layer would cover. */
+        SETTINGS,
+
+        /** The app has something to ask before it sends. */
+        APP,
+    }
+
+    /** Who was asked, once it was, and [about] what. */
+    private class Asked(val bot: PointBot, val about: ScreenBox?, val chat: PointChat)
+
+    /** Makes the windows ahead once somebody is signed in and it is [on]. Turned off, it closes. */
+    internal fun follow(on: Flow<Boolean>) {
+        scope.launch {
+            combine(on, bots) { on, bots -> on && bots != null }.first { it }
+            screens.prepare()
+            answers.prepare()
+        }
+        scope.launch { on.collect { if (!it) lose() } }
+    }
+
+    private var running: Job? = null
+    private var end = CompletableDeferred<End>()
+    private var panel: AnswerPanel? = null
+    private var panelLife: Job? = null
+
+    /** Opens the layer, or closes it when it is open, as the shortcut does. With the panel open, what is asked there goes to its chat. From any thread. */
+    fun toggle() {
+        scope.launch {
+            if (running?.isActive == true) {
+                end.complete(End.DONE)
+            } else {
+                end = CompletableDeferred()
+                running = scope.launch { point(end) }
+            }
+        }
+    }
+
+    /** Closes all of it, such as when the Mac goes to sleep. From any thread. */
+    fun close() {
+        scope.launch { lose() }
+    }
+
+    private fun lose() {
+        end.complete(End.LOST)
+        closePanel(gaveUp = false)
+    }
+
+    private suspend fun point(end: CompletableDeferred<End>) {
+        val bots = bots.value ?: return openApp(null)
+        val chats = chats() ?: return missing(PointAskNeed.SERVER)
+        if (bots.isEmpty()) return missing(PointAskNeed.BOT)
+        // Before the layer opens, as the app in front is the one to go back to. One that takes too long is only not remembered.
+        when (withTimeoutOrNull(BEGIN_MILLIS.milliseconds) { reader.begin() }) {
+            PointRefusal.NO_PERMISSION -> return missing(PointAskNeed.ACCESSIBILITY)
+            PointRefusal.LOCKED -> return
+            else -> missing(null)
+        }
+        if (end.isCompleted) return
+        val open = panel
+        if (open != null) answers.hide()
+        var asked: Asked? = null
+        val how = if (open == null) pointUntil(end, bots, chats) { asked = it } else open.talk.value.let { talk -> pointUntil(end, listOf(talk.bot), { talk.chat }) { asked = it } }
+        // The panel is back before anything else, unless it was closed meanwhile.
+        if (panel != null && how != End.APP) answers.show()
+        when (how) {
+            End.DONE -> if (panel == null) goBack()
+            End.SENT -> if (open == null) asked?.let(::openPanel)
+            End.LOST -> Unit
+            End.NO_PERMISSION -> missing(PointAskNeed.ACCESSIBILITY)
+            End.SETTINGS -> openSettings()
+            End.APP -> openChat(asked?.bot)
+        }
+    }
+
+    private suspend fun goBack() {
+        withTimeoutOrNull(BEGIN_MILLIS.milliseconds) { reader.restore() }
+    }
+
+    /** Points and takes the question, for [bots] with their chats from [chatOf]. */
+    private suspend fun pointUntil(end: CompletableDeferred<End>, bots: List<PointBot>, chatOf: (PointBot) -> PointChat?, onAsk: (Asked) -> Unit): End = coroutineScope {
+        var layers = emptyList<Long>()
+        var bot: PointBot? = null
+        var view: PointView? = null
+        var chat: PointChat? = null
+        val sender = PointSender(this, onSent = { end.complete(End.SENT) }, onAsking = { end.complete(End.APP) })
+        val writing = sender.writing
+        fun send() {
+            val asked = bot ?: return
+            if (chat == null) chat = chatOf(asked)?.also { onAsk(Asked(asked, writing.about, it)) }
+            sender.send(chat, view?.pointing?.state?.value?.picks.orEmpty())
+        }
+        val pointing = Pointing(
+            this, bots,
+            look = { place -> reader.at(place, layers).also { if (it == PointAnswer.Refused(PointRefusal.NO_PERMISSION)) end.complete(End.NO_PERMISSION) } },
+            take = { area -> reader.take(area, layers).also { if (it == PointTaken.Refused(PointRefusal.NO_PERMISSION)) end.complete(End.NO_PERMISSION) } },
+            words = { view?.words ?: PointWords() },
+            ask = {
+                bot = it.bot
+                writing.about = it.picks.lastOrNull()?.box
+                writing.open = true
+            },
+        )
+        val box = PointBox(writing, faceOf, onType = pointing::finish, onRemove = { if (sender.takeBack()) pointing.remove(it) }, onSend = ::send)
+        val shown = PointView(pointing, manyBots = bots.size > 1, box, openSettings = { end.complete(End.SETTINGS) }) { end.complete(End.DONE) }
+        view = shown
+        try {
+            shown.pointer = pointer()
+            layers = screens.open(shown)
+            launch { follow(shown) }
+            launch {
+                while (!isLocked()) {
+                    if (screens.changed()) end.complete(End.LOST)
+                    delay(WATCH_MILLIS)
+                }
+                lose()
+            }
+            launch {
+                this@MacPointing.bots.first { it == null }
+                lose()
+            }
+            end.await()
+        } finally {
+            val how = if (end.isCompleted) end.getCompleted() else End.LOST
+            pointing.end()
+            screens.close()
+            // Closed by the person, a question that failed is given up. Closed by anything else it stays in the chat.
+            if (how == End.DONE) sender.giveUp()
+            // The panel keeps the chat, whether it is open already or opens now.
+            if (how != End.SENT && chat !== panel?.talk?.value?.chat) chat?.close()
+            coroutineContext.cancelChildren()
+        }
+    }
+
+    private suspend fun follow(view: PointView) {
+        var last: ScreenPlace? = null
+        while (!view.box.writing.open) {
+            val place = pointer()
+            if (place != null && place != last) {
+                view.pointer = place
+                screens.pointerAt(place)
+                view.pointing.move(place)
+                last = place
+            }
+            delay(FOLLOW_MILLIS)
+        }
+    }
+
+    private fun openPanel(asked: Asked) {
+        val life = Job(scope.coroutineContext[Job])
+        val scope = CoroutineScope(scope.coroutineContext + life)
+        val panel = AnswerPanel(scope, asked.bot, asked.chat, bots, chatOf = { chats()?.invoke(it) }, faceOf, onOpenChat = ::openChat, onClose = {
+            closePanel(gaveUp = true)
+            this.scope.launch { goBack() }
+        })
+        this.panel = panel
+        panelLife = life
+        val about = asked.about ?: pointer().let { ScreenBox(it?.x?.toInt() ?: 0, it?.y?.toInt() ?: 0, 1, 1) }
+        answers.open(panel, about)
+        scope.launch { watch(panel) }
+    }
+
+    /** Closes [panel] with the screen, the sign-in, or once others can read the chat of its bot. */
+    private suspend fun watch(panel: AnswerPanel) = coroutineScope {
+        launch {
+            while (!isLocked()) {
+                // While the person points it is not on the screen.
+                if (running?.isActive != true) answers.stayInSight()
+                delay(WATCH_MILLIS)
+            }
+            lose()
+        }
+        combine(bots, panel.talk) { bots, talk -> bots?.none { it.id == talk.bot.id } != false }.first { it }
+        lose()
+    }
+
+    /** The bot goes on. */
+    private fun closePanel(gaveUp: Boolean) {
+        val open = panel ?: return
+        panel = null
+        answers.close()
+        open.close(gaveUp)
+        panelLife?.cancel()
+    }
+
+    /** At the chat of [bot], which takes the place of the panel. A question that is not sent waits there. */
+    private fun openChat(bot: PointBot?) {
+        openApp(bot)
+        closePanel(gaveUp = false)
+    }
+
+    private suspend fun isLocked() = withContext(Dispatchers.Default) { locked() }
+
+    companion object {
+        /** Pointing on this Mac while it is [on], for the bots [shell] knows, in the look and the language of [settings]. */
+        fun create(on: Flow<Boolean>, reader: PointReader, shell: AppShell, settings: AppSettingsStore, preferences: LocalPreferences, locked: () -> Boolean, openApp: (PointBot?) -> Unit, openSettings: () -> Unit, missing: (PointAskNeed?) -> Unit) = MacPointing(
+            CoroutineScope(SupervisorJob() + Dispatchers.Main), reader, shell.pointBots, PointPanels(settings, CarbonKeys), AnswerWindow(settings, shell, preferences, CarbonKeys),
+            pointer = { MouseInfo.getPointerInfo()?.location?.let { ScreenPlace(it.x.toDouble(), it.y.toDouble()) } }, locked,
+            chats = { shell.pointChat }, faceOf = { shell.faceOf(it) }, openApp, openSettings, missing,
+        ).also { it.follow(on) }
+
+        private const val BEGIN_MILLIS = 500
+        private const val WATCH_MILLIS = 500L
+
+        /** A little more often than most screens draw. */
+        private const val FOLLOW_MILLIS = 8L
+    }
+}

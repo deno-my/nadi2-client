@@ -12,6 +12,7 @@ import com.nadi2.client.data.auth.AndroidKeystoreSecureStore
 import com.nadi2.client.data.prefs.SharedPreferencesLocalPreferences
 import com.nadi2.client.data.auth.DeepLinkBrowserAuthLauncher
 import com.nadi2.client.data.auth.DeepLinkInbox
+import com.nadi2.client.ui.AppInFront
 import com.nadi2.client.ui.Nadi2App
 import com.nadi2.client.ui.Nadi2Environment
 
@@ -19,6 +20,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val environment = AppEnvironment.get(applicationContext)
+        lifecycle.addObserver(AppEnvironment.front.observer { isChangingConfigurations })
         deliverLink(intent)
         setContent { Nadi2App(environment) }
     }
@@ -38,6 +40,7 @@ class MainActivity : ComponentActivity() {
 /** One environment per process, so a sign-in in progress survives the activity being recreated. */
 private object AppEnvironment {
     val inbox = DeepLinkInbox()
+    val front = AppInFront()
 
     @Volatile
     private var environment: Nadi2Environment? = null
@@ -47,6 +50,7 @@ private object AppEnvironment {
             secureStore = AndroidKeystoreSecureStore(context),
             browser = DeepLinkBrowserAuthLauncher(inbox) { url -> openInBrowser(context, url) },
             preferences = SharedPreferencesLocalPreferences(context),
+            notifications = front.notifications,
             browserSignInAvailable = debuggable(context),
             canChangeServer = debuggable(context),
         ).also { environment = it }

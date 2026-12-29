@@ -6,6 +6,9 @@ import com.nadi2.client.computer.apps.AppHelper
 import com.nadi2.client.computer.apps.MacAppHelper
 import com.nadi2.client.computer.apps.MacBotApps
 import com.nadi2.client.computer.helper.HelperBackend
+import com.nadi2.client.computer.live.LiveHome
+import com.nadi2.client.computer.live.LivePermissions
+import com.nadi2.client.computer.live.LiveWindows
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.SecureStore
@@ -19,6 +22,8 @@ import com.nadi2.client.data.computer.ComputerProblem
 import com.nadi2.client.data.computer.ComputerQuestion
 import com.nadi2.client.data.computers.BotAccessMode
 import com.nadi2.client.data.computers.PairedDevicesApi
+import com.nadi2.client.data.live.LiveSession
+import com.nadi2.client.data.live.LiveStart
 import com.nadi2.client.data.prefs.LocalPreferences
 import java.io.IOException
 import java.nio.channels.FileChannel
@@ -69,11 +74,13 @@ class MacBotComputer internal constructor(
     private val times: ConnectionTimes,
     private val environment: Map<String, String>,
     appHelper: AppHelper? = files.apps?.let { MacAppHelper(it) },
+    startLive: suspend () -> LiveWindows = { LiveWindows.start(files.helper) },
+    isPersons: (maker: Long) -> Boolean = { it == 0L },
 ) : BotComputer {
-    constructor(session: SessionManager, secrets: SecureStore, preferences: LocalPreferences, scope: CoroutineScope, files: MacBotComputerFiles) : this(
+    constructor(session: SessionManager, secrets: SecureStore, preferences: LocalPreferences, scope: CoroutineScope, files: MacBotComputerFiles, /** Whether a click or key that this process made is the person's. */ isPersons: (maker: Long) -> Boolean) : this(
         session, secrets, preferences, scope, files, MacSystem, { HelperBackend.start(files.helper) },
         openPage = { ProcessBuilder("/usr/bin/open", it).start() },
-        ThisMac(), ConnectionTimes(), System.getenv(),
+        ThisMac(), ConnectionTimes(), System.getenv(), isPersons = isPersons,
     )
 
     @Serializable
@@ -96,11 +103,17 @@ class MacBotComputer internal constructor(
 
         @Volatile var problem: ComputerProblem? = null
 
+        @Volatile private var stopped = false
+
         /** Cancel was pressed: the pairing goes back to the server once the line is closed. */
         @Volatile var givesBack = false
 
+        /** What a live session is for here; null while bots cannot use it. */
+        val home: LiveHome? get() = deviceId?.takeIf { connected && allowed && !stopped }?.let { LiveHome(account.userId, it) }
+
         /** Commands and copies end before this returns, and nothing that waits starts. */
         fun stop() {
+            stopped = true
             gate?.close()
             runner.close()
         }
@@ -111,6 +124,17 @@ class MacBotComputer internal constructor(
     override val systemVersion: Int = System.getProperty("os.version").substringBefore('.').toIntOrNull() ?: 0
 
     override val apps: ComputerApps? = appHelper?.let { helper -> MacBotApps(helper, isOn = { state.value.on == true }, messagesOn = { state.value.messages }, accessOf = ::accessOf) }
+
+    /** Keeps the bots off this Mac while the person answers what only they may. */
+    val hold = BotHold()
+
+    private val livePermissions = LivePermissions(scope, startLive, permissions::screenLocked, hold, isPersons = isPersons)
+
+    /** Live Assist, which works while bots can use this computer and there is a line to the server. */
+    val live: LiveStart get() = livePermissions
+
+    /** The session that came of it, for its bar. */
+    val liveSession: LiveSession get() = livePermissions
 
     private val account = MutableStateFlow<Account?>(null)
 
@@ -188,6 +212,7 @@ class MacBotComputer internal constructor(
         if (serving.gate?.allow() != true) return false
         serving.shellPath.refresh()
         mutableState.update { it.copy(on = true, question = null, connected = serving.connected, problem = serving.problem) }
+        livePermissions.home = serving.home
         return true
     }
 
@@ -230,6 +255,8 @@ class MacBotComputer internal constructor(
     private fun stopNow() {
         serving?.stop()
         on.value = null
+        livePermissions.home = null
+        livePermissions.leave()
         mutableState.update { it.copy(connected = false, problem = null, question = null) }
     }
 
@@ -267,9 +294,9 @@ class MacBotComputer internal constructor(
     private suspend fun serve(account: Account, turn: Int) {
         val userHome = files.home
         val shellPath = ShellPath(scope, userHome, environment["SHELL"]?.takeIf { it.isNotEmpty() } ?: "/bin/zsh", environment)
-        val screen = HelperScreen(scope, MacApps(userHome), permissions, startHelper)
-        val runner = HostRunner(files.root, userHome, Terminal(userHome, shellPath, environment), UserFiles(userHome), FolderFacts(userHome) { environment }, screen)
+        val screen = HelperScreen(scope, MacApps(userHome), permissions, startHelper, hold = hold)
         var made: Serving? = null
+        val runner = HostRunner(files.root, userHome, Terminal(userHome, shellPath, environment, hold), UserFiles(userHome), FolderFacts(userHome) { environment }, screen, live = livePermissions, home = { made?.home })
         val gate = if (preferences.boolean(choice(account)) == null) AskFirst(runner, asks = { botId -> made?.let { ask(it, botId) } }) else null
         val serving = Serving(account, runner, screen, shellPath, gate).also { made = it }
         this.serving = serving
@@ -316,6 +343,7 @@ class MacBotComputer internal constructor(
             }
         } finally {
             serving.stop()
+            if (this.serving === serving) livePermissions.home = null
             withContext(NonCancellable) {
                 screen.close()
                 // Once the refusals went out over the line, so that the server takes no more requests for it.
@@ -332,6 +360,7 @@ class MacBotComputer internal constructor(
     private fun show(from: Serving, connected: Boolean, problem: ComputerProblem?) {
         from.connected = connected
         from.problem = problem
+        if (serving === from) livePermissions.home = from.home.takeIf { on.value != null }
         mutableState.update { if (serving === from && on.value != null && from.allowed) it.copy(connected = connected, problem = problem) else it }
     }
 

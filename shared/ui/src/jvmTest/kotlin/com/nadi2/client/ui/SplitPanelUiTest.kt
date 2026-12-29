@@ -43,7 +43,7 @@ class SplitPanelUiTest {
             moveTo(center)
             press()
             moveBy(Offset(20f, 0f))
-            moveBy(Offset(80f, 0f))
+            moveBy(Offset(60f, 0f))
             release()
         }
         waitForIdle()
@@ -152,9 +152,9 @@ class SplitPanelUiTest {
     fun withoutRoomTheProfileCoversTheChatsEnd() = runComposeUiTest {
         val widths = SplitWidthsViewModel(InMemoryLocalPreferences())
         setContent { Split(widths, window = 1280.dp, profile = { 1f }, panelWidth = 900.dp) }
-        // 900 less 301 leaves 598 for the chat and the profile: too little for both.
+        // 900 less 321 leaves 578 for the chat and the profile: too little for both.
         onNodeWithContentDescription(profileDivider).assertDoesNotExist()
-        onNodeWithTag("right").assertWidthIsEqualTo(900.dp - 300.dp - Nadi2Layout.hairline)
+        onNodeWithTag("right").assertWidthIsEqualTo(900.dp - SidebarWidth - Nadi2Layout.hairline)
         onNodeWithTag("end").assertWidthIsEqualTo(SplitEndPaneWidth.Default)
     }
 

@@ -88,7 +88,7 @@ class TeamChatAsksStore(private val api: TeamChatsApi, val chatId: String) {
 
     suspend fun dismiss(messageId: String): Boolean = send(messageId, "") { api.dismiss(chatId, it, messageId) }
 
-    /** Sends the key, password or code a question asks for. */
+    /** Sends the key, password, code, payment card or contact a question asks for. */
     suspend fun answerSecret(messageId: String, value: String): Boolean = send(messageId, "", secret = true) { api.answer(chatId, it, messageId, value) }
 
     suspend fun answerLogin(messageId: String, values: List<LoginValue>, remember: Boolean): Boolean =
@@ -125,9 +125,9 @@ class TeamChatAsksStore(private val api: TeamChatsApi, val chatId: String) {
     }
 }
 
-/** A question or a request that has no answer yet. */
+/** A question or a request that has no answer yet, and can take one now. */
 val MessagePart.waitsForAnswer: Boolean
-    get() = this is MessagePart.Ask && !answered || this is MessagePart.Secret && !answered
+    get() = this is MessagePart.Ask && !answered && !held || this is MessagePart.Secret && !answered && !held
 
 /** Which of [chats] have something waiting for the person, by id, with how much. Those that cannot be read are left out. */
 suspend fun TeamChatsApi.waiting(chats: List<TeamChat>): Map<String, Int> = coroutineScope {

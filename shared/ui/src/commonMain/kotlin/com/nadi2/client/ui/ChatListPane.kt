@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -41,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -49,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -64,6 +67,7 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.billing.PlanLimits
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.chats.ChatSearch
@@ -74,6 +78,7 @@ import com.nadi2.client.data.chats.SearchTarget
 import com.nadi2.client.data.chats.SpaceOrganization
 import com.nadi2.client.data.chats.foundIn
 import com.nadi2.client.data.thread.ChatMember
+import com.nadi2.client.data.needsyou.NeedsYouState
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.ui.components.AvatarMember
 import com.nadi2.client.ui.components.BotAvatar
@@ -134,6 +139,7 @@ import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.theme.inBrowser
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -244,6 +250,10 @@ fun ChatListPane(
     /** Whose picture the phone's Settings button shows, and what it opens. */
     account: Account? = null,
     onOpenSettings: () -> Unit = {},
+    /** The linked AI subscriptions, whose rings are beside the phone's plus button; a press on them reads the numbers again. */
+    limits: List<PlanLimits> = emptyList(),
+    onReadLimits: () -> Unit = {},
+    onOpenUsage: () -> Unit = {},
     /** The phone's App Connect button. */
     onAppConnect: () -> Unit = {},
     /** The open chat, highlighted in the wide layout. */
@@ -279,6 +289,10 @@ fun ChatListPane(
     bottom: @Composable () -> Unit = {},
     /** Under the pinned chats. */
     features: List<ListFeature> = emptyList(),
+    /** Over the list, under the tabs, where it stays while the list scrolls; null while there is nothing. */
+    lead: (@Composable () -> Unit)? = null,
+    /** Which chats have a card that waits for the person. */
+    needsYou: NeedsYouState = NeedsYouState(),
 ) {
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
@@ -388,6 +402,8 @@ fun ChatListPane(
             modifier = modifier,
             selected = wide && selected == row.key,
             working = row.working,
+            // In a search the row shows what was found.
+            needsYou = !searching && needsYou.needsYou(row),
             menuOpen = wide && menus.request?.key == row.key,
             compact = compact,
             origin = if (all && !searching) origins[row.spaceId] else null,
@@ -460,7 +476,7 @@ fun ChatListPane(
     val tabs: @Composable () -> Unit = {
         if (searching) {
             if (!wide) SearchFilters(filter) { filter = it }
-        } else if (spaces.size > 1) SpaceTabs(spaces, space?.spaceId.takeUnless { all }, now, onSelect = { onSelectSpace(it) }, origins = origins)
+        } else if (spaces.size > 1) SpaceTabs(spaces, space?.spaceId.takeUnless { all }, now, onSelect = { onSelectSpace(it) }, origins = origins, needsYou = needsYou::needsYou)
     }
     // On a phone App Connect and search float over the end of the list.
     var bottomHeight by remember { mutableStateOf(0) }
@@ -489,7 +505,10 @@ fun ChatListPane(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         AccountButton(account, onOpenSettings)
-                        NewMenu(onNewBot, onFromTemplate, newSpace) { label, open -> GlassButton(Nadi2Icons.Plus, label, open, iconSize = 24.dp) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                            PhoneLimitRings(limits, onReadLimits, onOpenUsage)
+                            NewMenu(onNewBot, onFromTemplate, newSpace) { label, open -> GlassButton(Nadi2Icons.Plus, label, open, iconSize = 24.dp) }
+                        }
                     }
                 }
             }
@@ -539,10 +558,13 @@ fun ChatListPane(
             return@Column
         }
 
+        UnderLead(lead, listState) {
         PullToRefreshBox(
             isRefreshing = state.refreshing,
             onRefresh = retry,
             modifier = Modifier.fillMaxSize(),
+            // A wheel or trackpad pulls the circle out and never lets go of it, so it would stay there.
+            enabled = !Nadi2Theme.isDesktop || inBrowser,
         ) {
         val shelf = layout.snoozed.isNotEmpty()
         val shelfOpen = shelf && !snoozedFolded
@@ -574,9 +596,10 @@ fun ChatListPane(
                         layout.pinned,
                         selected = if (wide) selected else null,
                         onOpenChat = onOpenChat,
-                        modifier = Modifier.padding(top = if (wide) Nadi2Spacing.xs else Nadi2Spacing.md, bottom = Nadi2Spacing.xs),
+                        modifier = Modifier.padding(top = if (wide || lead != null) Nadi2Spacing.xs else Nadi2Spacing.md, bottom = Nadi2Spacing.xs),
                         itemModifier = menuModifier,
                         menuOpen = if (wide) menus.request?.key as? ChatKey else null,
+                        needsYou = needsYou::needsYou,
                     )
                 }
             }
@@ -626,9 +649,9 @@ fun ChatListPane(
         DraggedRow(drag) { key -> if (key == ChatGroup.UNASSIGNED) unassigned else layout.groups.firstOrNull { it.key == key }?.title }
         if (!wide) {
             // The unread chats scrolled out of view above and below, each pill taking you to the nearest.
-            val lead = listOf(state.error != null, spinning, nothingLoaded && !wide).count { it }
-            val unreadItems = remember(lead, layout, collapsed.toSet(), features.size) {
-                unreadListItems(lead, layout.pinned, layout.groups.map { ListGroupSpan(it.rows, it.title != null && it.key in collapsed) }, features.size)
+            val before = listOf(state.error != null, spinning, nothingLoaded && !wide).count { it }
+            val unreadItems = remember(before, layout, collapsed.toSet(), features.size) {
+                unreadListItems(before, layout.pinned, layout.groups.map { ListGroupSpan(it.rows, it.title != null && it.key in collapsed) }, features.size)
             }
             val cover = with(LocalDensity.current) { PhoneBarHeight.roundToPx() }
             val offscreen by remember(listState, unreadItems, cover) { derivedStateOf { offscreenUnreads(unreadItems, listState.layoutInfo, cover) } }
@@ -648,6 +671,7 @@ fun ChatListPane(
             }
         }
         }
+        }
     }
         if (!wide) {
             if (!searching) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = PhoneBarHeight).onSizeChanged { bottomHeight = it.height }) { bottom() }
@@ -658,6 +682,34 @@ fun ChatListPane(
     }
     asking?.let { question ->
         ListQuestionDialog(question, store, space?.spaceId, change, onDone = { asking = null }, onArchived, onCleared, onSpaceMade = onSelectSpace)
+    }
+}
+
+/**
+ * [lead] with the list of [state] under it. The rows on screen stay where they are when [lead]
+ * comes, goes or changes its height; only a list at its top makes room for it.
+ */
+@Composable
+private fun UnderLead(lead: (@Composable () -> Unit)?, state: LazyListState, list: @Composable () -> Unit) {
+    val before = remember { intArrayOf(-1) }
+    Layout({
+        Box { lead?.invoke() }
+        Box { list() }
+    }) { (top, rest), limits ->
+        val over = top.measure(limits.copy(minHeight = 0))
+        val grown = over.height - before[0]
+        // Before the list is measured, so that no frame shows it moved.
+        if (before[0] >= 0 && grown != 0) Snapshot.withoutReadObservation {
+            val index = state.firstVisibleItemIndex
+            val offset = state.firstVisibleItemScrollOffset
+            if (index > 0 || offset > 0) state.requestScrollToItem(index, offset + grown)
+        }
+        before[0] = over.height
+        val under = rest.measure(limits.copy(minHeight = 0, maxHeight = (limits.maxHeight - over.height).coerceAtLeast(0)))
+        layout(limits.maxWidth, limits.maxHeight) {
+            over.place(0, 0)
+            under.place(0, over.height)
+        }
     }
 }
 

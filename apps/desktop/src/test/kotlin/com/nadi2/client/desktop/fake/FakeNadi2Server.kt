@@ -85,7 +85,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     @Volatile
     var routines: List<Pair<String, String>> = OWN_MODEL_ROUTINES
 
-    /** What two bots said to each other in place of the demo's own, as `GET /thread/messages` JSON. */
+    /** The chat two bots talk in, in place of the demo's own, as `GET /thread` JSON. */
     @Volatile
     var peerHistory: String? = null
 
@@ -94,6 +94,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     var peerHistoryFails = false
     @Volatile
     var peerHistorySlow = false
+
+    /** The two above are only for older messages than the newest page. */
+    @Volatile
+    var peerOlderOnly = false
 
     /** [thread] also takes the place of the demo's own chats. */
     @Volatile
@@ -130,6 +134,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         thread = null
         routines = OWN_MODEL_ROUTINES
         peerHistory = null
+        peerHistoryFails = false
+        peerHistorySlow = false
+        peerOlderOnly = false
         unreadAfterSeq = null
         sideChats = "[]"
         today = false
@@ -214,6 +221,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
 
     /** What was said in each chat since the start, so that it is still there when the chat is opened again. */
     private val written = ConcurrentHashMap<String, List<JsonObject>>()
+
+    /** The server takes no answer to a card, as when it is out of order. */
+    @Volatile
+    var refusesAnswers = false
 
     /** False while the server finds no quoted passage in its message, and so leaves each out. */
     @Volatile
@@ -328,10 +339,13 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     ),
                     HttpStatusCode.OK, json,
                 )
-                "/api/app/thread/messages" -> {
-                    val body = if (showcase && !oneThread && query["includePeerRuns"] == "true") Showcase.history(query["botId"], query["before"]?.toIntOrNull()) else """{"threadId":"t","olderCursor":null,"messages":[]}"""
-                    if (peerHistorySlow) delay(1.minutes)
-                    respond(peerHistory ?: body, if (peerHistoryFails) HttpStatusCode.InternalServerError else HttpStatusCode.OK, json)
+                "/api/app/thread/messages" -> respond(NO_MESSAGES, HttpStatusCode.OK, json)
+                "/api/app/thread/peer-messages" -> {
+                    val before = query["before"]?.toLongOrNull()
+                    val troubled = before != null || !peerOlderOnly
+                    if (peerHistorySlow && troubled) delay(1.minutes)
+                    val said = peerHistory ?: if (showcase && !oneThread) Showcase.history(query["botId"]) else NO_MESSAGES
+                    respond(FakePeers.page(said, query["peerBotId"], before), if (peerHistoryFails && troubled) HttpStatusCode.InternalServerError else HttpStatusCode.OK, json)
                 }
                 "/api/app/thread/events" -> {
                     val channel = ByteChannel()
@@ -353,6 +367,19 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     val said = seq.incrementAndGet()
                     replies[chatKey(botId, groupId)] = replyScope.launch { streamReply(chatKey(botId, groupId), botId ?: FakeBots.TRAVEL, runId, text, body, said) }
                     respond("""{"taskId":"task-$runId","runId":"$runId","seq":$said}""", HttpStatusCode.OK, json)
+                }
+                // A secret that was asked for: told by its length only, and its card is then answered.
+                "/api/app/thread/answer" -> {
+                    val body = Json.parseToJsonElement(bodyText(request)).jsonObject
+                    val answer = body["answer"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val dismissed = body["dismiss"]?.jsonPrimitive?.contentOrNull == "true"
+                    if (refusesAnswers) {
+                        if (showcase) println("Demo server: an answer was refused")
+                        return@addHandler respond("""{"code":"UNAVAILABLE","status":503,"message":"Try later"}""", HttpStatusCode.ServiceUnavailable, json)
+                    }
+                    if (showcase) println("Demo server: ${if (dismissed) "a request was dismissed" else "an answer of ${answer.length} characters with ${answer.count { it == '\n' }} line feeds and ${answer.count { it == '\r' }} carriage returns"}")
+                    thread = thread?.replace("\"input\":\"secret\"", "\"input\":\"secret\",\"status\":\"answered\",\"answer\":\"\",\"dismissed\":$dismissed")
+                    respond("""{"ok":true}""", HttpStatusCode.OK, json)
                 }
                 "/api/app/thread/stop" -> {
                     val body = Json.parseToJsonElement(bodyText(request)).jsonObject
@@ -829,9 +856,11 @@ data class FakeChat(
     }
 }
 
-/** A made-up space: how many of its chats are unread, for one with no chats of its own in the fake. */
-data class FakeSpace(val id: String, val name: String, val unread: Int = 0) {
+/** A made-up space: how many of its chats are unread, for one with no chats of its own in the fake, and whether it is [shared], when the server says so. */
+data class FakeSpace(val id: String, val name: String, val unread: Int = 0, val shared: Boolean? = null) {
     companion object {
+        /** Only this person reads its chats. */
+        val OWN = listOf(FakeSpace("personal", "Personal", shared = false))
         val ONE = listOf(FakeSpace("personal", "Personal"))
         val TWO = ONE + FakeSpace("work", "Work", unread = 4)
         val SIX = TWO + listOf(FakeSpace("family", "Family"), FakeSpace("university", "University", 5), FakeSpace("residents", "Residents", 2), FakeSpace("club", "Book club", 1))
@@ -840,15 +869,15 @@ data class FakeSpace(val id: String, val name: String, val unread: Int = 0) {
     }
 }
 
-/** What the server's description says of a route: only that it is there, or also the field the app looks for. */
+/** What the server's description says of a route: only that it is there, or also the fields the app looks for. */
 private fun described(path: String, method: String): String {
-    val field = ServerRoute.entries.firstOrNull { it.path == path && it.method.lowercase() == method }?.field ?: return "{}"
-    return """{"requestBody":{"content":{"application/json":{"schema":{"properties":{"$field":{}}}}}}}"""
+    val fields = ServerRoute.entries.filter { it.path == path && it.method.lowercase() == method }.mapNotNull { it.field }.ifEmpty { return "{}" }
+    return """{"requestBody":{"content":{"application/json":{"schema":{"properties":{${fields.joinToString(",") { "\"$it\":{}" }}}}}}}}"""
 }
 
 private fun openApi(routes: List<Pair<String, String>>) =
     routes.groupBy({ it.first }, { it.second }).entries.joinToString(",", """{"openapi":"3.1.0","paths":{""", "}}") { (path, methods) ->
-        "\"$path\":{${methods.joinToString(",") { "\"$it\":${described(path, it)}" }}}"
+        "\"$path\":{${methods.distinct().joinToString(",") { "\"$it\":${described(path, it)}" }}}"
     }
 
 /** The made-up bots: ids and colours, shared with the harness's specimen screens. */
@@ -932,7 +961,7 @@ private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, cha
         "${member(FakeBots.WRITER, "Writer", writer)},${member(FakeBots.RESEARCHER, "Researcher", researcher)}",
         "Writer: The first draft is in the doc.", 10.days,
     )
-    val personal = """{"id":"personal","name":"Personal","isDefault":true,"hasContent":true,"canRename":true,"canDelete":false,"botCount":${personalBots.size},"bots":[${personalBots.filterNotNull().joinToString(",")}],
+    val personal = """{"id":"personal","name":"Personal","isDefault":true,"hasContent":true,"canRename":true,"canDelete":false,"shared":${spaces.firstOrNull { it.id == "personal" }?.shared},"botCount":${personalBots.size},"bots":[${personalBots.filterNotNull().joinToString(",")}],
         "groups":[${family.takeUnless { FakeGroups.FAMILY in removedGroups }.orEmpty()}],"externalConversations":[],"botSections":[${sections.entries.withIndex().joinToString(",") { (i, s) ->
         """{"id":"${s.key}","name":${JsonPrimitive(s.value)},"position":$i,"createdAt":"${at(9.days)}","updatedAt":"${at(9.days)}"}"""
     }}]}"""
@@ -977,3 +1006,6 @@ internal fun fakeScreen(): String {
     javax.imageio.ImageIO.write(image, "png", out)
     return "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(out.toByteArray())
 }
+
+/** A chat with nothing in it. */
+internal const val NO_MESSAGES = """{"threadId":"t","olderCursor":null,"messages":[]}"""

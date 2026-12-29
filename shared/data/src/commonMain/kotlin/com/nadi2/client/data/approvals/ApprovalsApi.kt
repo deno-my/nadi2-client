@@ -3,6 +3,8 @@ package com.nadi2.client.data.approvals
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
+import com.nadi2.client.data.thread.ChatTarget
+import com.nadi2.client.data.thread.RuleDraft
 import io.ktor.http.encodeURLPathPart
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -175,6 +177,12 @@ interface ApprovalsApi {
 
     suspend fun preview(sentence: String, deviceId: String? = null): Nadi2Result<RuleReading>
 
+    /** A rule for the action of a card, or nothing where the server cannot write one. */
+    suspend fun draft(from: RuleDraft): Nadi2Result<String>
+
+    /** Saves a rule and allows the request of [messageId], which the reply [runId] waits on. Answers whether the same rule was there already. */
+    suspend fun saveAndAllow(chat: ChatTarget, runId: String, messageId: String, sentence: String, deviceId: String? = null): Nadi2Result<Boolean>
+
     suspend fun uses(cursor: String? = null): Nadi2Result<RuleUsePage>
 
     suspend fun spending(): Nadi2Result<SpendingStatus>
@@ -199,6 +207,12 @@ class AppApiApprovals(private val transport: AppApiTransport) : ApprovalsApi {
     @Serializable
     private class Saved(val alreadySaved: Boolean = false)
 
+    @Serializable
+    private class Drafted(val sentence: String)
+
+    @Serializable
+    private class Allowed(val rule: Saved)
+
     override suspend fun review() = transport.get("/approvals/mode", account, Review.serializer()).map { it.toReview() }
 
     override suspend fun setMode(mode: ApprovalMode) = post("/approvals/mode", ACCOUNT + ("mode" to JsonPrimitive(mode.wire)), Review.serializer()).map { it.toReview() }
@@ -213,6 +227,13 @@ class AppApiApprovals(private val transport: AppApiTransport) : ApprovalsApi {
         post("/approvals/rules/${rule.id.encodeURLPathPart()}/remove", ACCOUNT + ("kind" to JsonPrimitive(rule.kind)), JsonElement.serializer()).map { }
 
     override suspend fun preview(sentence: String, deviceId: String?) = post("/approvals/rules/preview", words(sentence, deviceId), RuleReading.serializer())
+
+    override suspend fun draft(from: RuleDraft) = post("/approvals/rules/draft", from.action, Drafted.serializer()).map { it.sentence }
+
+    override suspend fun saveAndAllow(chat: ChatTarget, runId: String, messageId: String, sentence: String, deviceId: String?): Nadi2Result<Boolean> {
+        val card = listOfNotNull(chat.botId?.let { "botId" to it }, chat.groupId?.let { "groupId" to it }, "runId" to runId, "messageId" to messageId)
+        return post("/approvals/rules/save-and-allow", card.associate { (key, id) -> key to JsonPrimitive(id) } + words(sentence, deviceId), Allowed.serializer()).map { it.rule.alreadySaved }
+    }
 
     override suspend fun uses(cursor: String?) = transport.get("/approvals/uses", listOf("limit" to PAGE, "cursor" to cursor), RuleUsePage.serializer())
 

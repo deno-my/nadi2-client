@@ -211,17 +211,17 @@ fun BotBubble(modifier: Modifier = Modifier, copyText: String? = null, content: 
     }
 }
 
-/** The ring a message jumped to wears for a moment, just outside its bubble. */
+/** The ring a message jumped to wears for a moment, just outside its bubble or its pictures, whose corners are [corner]. */
 @Composable
-private fun Modifier.jumpRing(): Modifier =
-    if (!LocalBubbleRing.current) {
+internal fun Modifier.jumpRing(corner: Dp = Nadi2Radius.bubble): Modifier {
+    val ring = LocalBubbleRing.current
+    return if (ring == null) {
         this
     } else {
-        val ring = Nadi2Theme.colors.ring
         drawBehind {
             val gap = 3.dp.toPx()
             val width = 2.dp.toPx()
-            val radius = Nadi2Radius.bubble.toPx() + gap
+            val radius = corner.toPx() + gap
             drawRoundRect(
                 ring,
                 topLeft = Offset(-gap, -gap),
@@ -231,6 +231,7 @@ private fun Modifier.jumpRing(): Modifier =
             )
         }
     }
+}
 
 /** Places a message on its side of the transcript, no wider than [fraction] of it. */
 @Composable

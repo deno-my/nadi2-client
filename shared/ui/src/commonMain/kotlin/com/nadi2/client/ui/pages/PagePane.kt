@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -62,6 +63,7 @@ import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.PageIcon
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.TopBarTitle
+import com.nadi2.client.ui.components.overKeyboard
 import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.rememberFileActions
 import com.nadi2.client.ui.files.safeFileName
@@ -137,7 +139,9 @@ internal fun PagePanel(host: PageHost, onNotice: (String) -> Unit, modifier: Mod
             if (closes) PageButton(Nadi2Icons.X, stringResource(Res.string.page_close), onClick = host::close)
         }
     }
-    Column(modifier.fillMaxSize().background(colors.background).semantics { paneTitle = title }) {
+    // At full size nothing else keeps it clear of the clock and the keyboard.
+    val clear = if (host.fullSize) Modifier.windowInsetsPadding(chrome.topInsets()).overKeyboard() else Modifier
+    Column(modifier.fillMaxSize().background(colors.background).then(clear).semantics { paneTitle = title }) {
         if (host.fullSize) chrome.dragArea(Modifier.fillMaxWidth()) { bar() } else bar()
         HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.paneDivider)
         PageContent(host, Modifier.weight(1f).fillMaxWidth())
@@ -294,8 +298,8 @@ internal fun PageContent(host: PageHost, modifier: Modifier = Modifier) {
 /** The page with all it can do here, or only as it was drawn where it cannot be answered. */
 @Composable
 private fun TalkingPage(host: PageHost, page: SavedPage, web: DrawnPage?) {
-    // Not one kept from a page that has been closed.
-    val talk = host.talk?.takeIf { it.page === page }
+    // Not one kept from a page that has been closed. One that loaded again unchanged may still be the former object here.
+    val talk = host.talk?.takeIf { it.page == page }
     val quote = stringResource(Res.string.page_quote).takeIf { host.messageBox != null && talk?.request?.shared == false }
     val comment = stringResource(Res.string.page_comment)
     val touch = !Nadi2Theme.isDesktop

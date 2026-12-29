@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -130,7 +131,7 @@ internal fun menuActions(
     add(MenuAction(stringResource(Res.string.command_new_bot), Nadi2Icons.Plus, run = onNewBot))
     onNewSection?.let { add(MenuAction(stringResource(Res.string.command_new_section), Nadi2Icons.FolderPlus, run = it)) }
     onNewSpace?.let { add(MenuAction(stringResource(Res.string.command_new_space), Nadi2Icons.Lock, run = it)) }
-    add(MenuAction(stringResource(Res.string.command_connect), Nadi2Icons.Plug) { onApps(AppsTab.ALL) })
+    add(MenuAction(stringResource(Res.string.command_connect), Nadi2Icons.Blocks) { onApps(AppsTab.ALL) })
     onTemplates?.let { add(MenuAction(stringResource(Res.string.command_templates), Nadi2Icons.LayoutTemplate, run = it)) }
     add(MenuAction(stringResource(Res.string.command_shortcuts), Nadi2Icons.Keyboard, run = onShortcuts))
     add(MenuAction(stringResource(Res.string.command_skills), Nadi2Icons.BookOpen) { onApps(AppsTab.SKILLS) })
@@ -254,11 +255,11 @@ private fun MenuRow(chosen: Boolean, name: String, detail: String, onClick: () -
     }
 }
 
-/** A key, or keys pressed together, as a small cap. */
+/** A key, or keys pressed together, as a small cap. Give it a [fill] where the surface has the colour of the usual one. */
 @Composable
-private fun KeyCap(keys: String, modifier: Modifier = Modifier) {
+internal fun KeyCap(keys: String, modifier: Modifier = Modifier, fill: Color = Nadi2Theme.colors.muted) {
     val colors = Nadi2Theme.colors
-    Box(modifier.clip(RoundedCornerShape(5.dp)).background(colors.muted).padding(horizontal = 6.dp, vertical = 2.dp)) {
+    Box(modifier.clip(RoundedCornerShape(5.dp)).background(fill).padding(horizontal = 6.dp, vertical = 2.dp)) {
         Text(keys, color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1)
     }
 }

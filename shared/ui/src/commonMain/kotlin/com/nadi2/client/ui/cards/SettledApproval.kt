@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.data.thread.SavedRule
 import com.nadi2.client.data.thread.accepted
 import com.nadi2.client.data.thread.settledApprovalTitle
 import com.nadi2.client.ui.components.Nadi2Icon
@@ -61,19 +62,32 @@ const val SETTLED_DETAIL_TAG = "settled-approval-detail"
  * under a thin rule. A line with nothing to show has no chevron and does not open.
  */
 @Composable
-fun SettledApprovalRow(ask: MessagePart.Ask, key: String, modifier: Modifier = Modifier) {
+fun SettledApprovalRow(ask: MessagePart.Ask, key: String, modifier: Modifier = Modifier, savedRule: SavedRule? = null) {
     val computer = ask.computer
     val title = when {
         computer?.app != null -> stringResource(Res.string.card_computer_app, computer.toBot, computer.app!!, computer.computer)
         computer != null -> stringResource(Res.string.card_computer_run, computer.toBot, computer.computer)
         else -> settledApprovalTitle(ask.text)
     }
-    SettledRow(title, approvalOutcome(ask), ask.detail, if (ask.accepted) Nadi2Icons.Check else Nadi2Icons.X, key, modifier, code = ask.detailIsCode)
+    SettledRow(
+        title, approvalOutcome(ask, savedRule), ask.detail, if (ask.accepted) Nadi2Icons.Check else Nadi2Icons.X, key, modifier, code = ask.detailIsCode,
+        // A phone has no room for these words beside the title.
+        outcomeUnder = savedRule != null && !Nadi2Theme.isDesktop,
+    )
 }
 
-/** Something settled as one quiet line: [icon], [title] and in grey its [outcome]. Pressed, it opens to [detail]. */
+/** Something settled as one quiet line: [icon], [title] and in grey its [outcome], or that [outcomeUnder] the title. Pressed, it opens to [detail]. */
 @Composable
-internal fun SettledRow(title: String, outcome: String, detail: String?, icon: ImageVector, key: String, modifier: Modifier = Modifier, code: Boolean = false) {
+internal fun SettledRow(
+    title: String,
+    outcome: String,
+    detail: String?,
+    icon: ImageVector,
+    key: String,
+    modifier: Modifier = Modifier,
+    code: Boolean = false,
+    outcomeUnder: Boolean = false,
+) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val type = Nadi2Theme.type.secondary
@@ -112,8 +126,10 @@ internal fun SettledRow(title: String, outcome: String, detail: String?, icon: I
                 maxLines = if (open || detail == null) Int.MAX_VALUE else 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(outcome, color = colors.faintForeground, style = type, maxLines = 1)
+            if (!outcomeUnder) Text(outcome, color = colors.faintForeground, style = type, maxLines = 1)
         }
+        // Past the icons.
+        if (outcomeUnder) Text(outcome, Modifier.padding(start = (iconSize + 6.dp) * if (detail != null) 2 else 1), color = colors.faintForeground, style = type)
         if (open && detail != null) {
             val rule = colors.border
             Text(

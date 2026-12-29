@@ -38,7 +38,7 @@ import kotlin.test.assertTrue
 private val SHOP = VaultItem("shop", "https://shop.example", VaultAuth("login"), "Shop", preview = VaultPreview("me", otp = true), policy = "allow", allBots = true, alsoOn = emptyList())
 private val TOKEN = VaultItem("deploy-token", auth = VaultAuth("command"), title = "Token", policy = "allow", allBots = false, botIds = listOf("b1"))
 
-private class FakeVaultApi(private val account: FakeAccountData, vararg items: VaultItem) : VaultApi {
+internal class FakeVaultApi(private val account: FakeAccountData, vararg items: VaultItem) : VaultApi {
     val held = items.toMutableList()
     val saved = mutableListOf<VaultSave>()
     val sent = mutableListOf<List<ImportRow>>()

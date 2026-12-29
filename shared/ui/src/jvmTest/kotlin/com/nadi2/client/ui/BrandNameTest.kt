@@ -35,10 +35,36 @@ class BrandNameTest {
         val files = sources("kt", "swift")
         assertTrue(files.size > 100, "the sources were found")
         val bad = files.flatMap { file ->
-            val code = COMMENT.replace(file.readText(), "")
-            LITERAL.findAll(code).map { TEMPLATE.replace(it.value, "") }.filter { OLD_NAME in it && it !in NEVER_SHOWN }.map { "${file.at()}: ${it.lines().first { line -> OLD_NAME in line }.trim()}" }
+            oldNamesIn(file.readText()).map { "${file.at()}: $it" }
         }
         assertEquals(emptyList(), bad)
+    }
+
+    /** The lines of [source]'s texts that carry the old name. */
+    private fun oldNamesIn(source: String): List<String> =
+        LITERAL.findAll(COMMENT.replace(source, "")).map { TEMPLATE.replace(it.value, "") }.filter { OLD_NAME in it && it !in NEVER_SHOWN }
+            .map { it.lines().first { line -> OLD_NAME in line }.trim() }.toList()
+
+    @Test
+    fun theOldNameIsFoundInEveryKindOfText() {
+        val quotes = "\"\"\""
+        assertEquals(listOf("\"Open Nadi2\""), oldNamesIn("val a = \"Open Nadi2\""))
+        assertEquals(listOf("\"Say \\\"hi\\\" to Nadi2\""), oldNamesIn("val a = \"Say \\\"hi\\\" to Nadi2\""))
+        assertEquals(listOf("\"Nadi2\""), oldNamesIn("f(\"C:\\\\\", \"Nadi2\")"))
+        assertEquals(listOf("Nadi2 here"), oldNamesIn("val a = $quotes\n  one \"line\"\n  Nadi2 here\n$quotes"))
+        assertEquals(listOf("\"Nadi2\""), oldNamesIn("/* a */ val a = \"Nadi2\" // b"))
+        assertEquals(emptyList(), oldNamesIn("// \"Nadi2\"\n/** \"Nadi2\" */\nval Nadi2 = \"\${Nadi2.name} is open\""))
+    }
+
+    /** Linux gives a thread half the stack a Mac does, and the drawings of the icons are texts of thousands of letters. */
+    @Test
+    fun aVeryLongTextIsReadOnASmallStack() {
+        val long = "M1.5 2 ".repeat(20_000)
+        val quotes = "\"\"\""
+        val source = "/* $long */\nval a = \"$long\\n$long Nadi2\"\nval b = $quotes$long Nadi2$quotes\nval c = \"${"\\n".repeat(50_000)}Nadi2\""
+        var found: Result<Int>? = null
+        Thread(null, { found = runCatching { oldNamesIn(source).size } }, "small stack", 256 * 1024).apply { start() }.join()
+        assertEquals(3, found!!.getOrThrow())
     }
 
     @Test
@@ -84,6 +110,8 @@ class BrandNameTest {
         val XML_TEXT = Regex("<(?:string|item)\\b[^>]*>([^<]*)<")
         val COMMENT = Regex("(?m)/\\*[\\s\\S]*?\\*/|^\\s*//.*$")
         val TEMPLATE = Regex("\\$\\{[^}]*}")
-        val LITERAL = Regex("\"\"\"[\\s\\S]*?\"\"\"|\"(?:\\\\.|[^\"\\\\\\n])*\"")
+
+        /** The possessive `*+` never goes back, so Java reads a text of any length in a loop; a plain `*` calls itself for every letter. */
+        val LITERAL = Regex("\"\"\"[\\s\\S]*?\"\"\"|\"(?:[^\"\\\\\\n]++|\\\\.)*+\"")
     }
 }

@@ -26,7 +26,7 @@
     <string name="team_chats_remove_title">Buang %1$s?</string>
     <string name="team_chats_remove_text">Ini memadam perbualan dan sejarah chatnya daripada Nadi Bot dan tidak boleh dibuat asal. Tiada apa yang berubah dalam %1$s.</string>
     <string name="team_chats_remove_failed">Tidak dapat dibuang</string>
-    <string name="team_asks_section">Menunggu anda</string>
+    <string name="team_asks_section">Chat pasukan yang perlukan anda</string>
     <string name="team_asks_empty">Tiada apa yang menunggu anda di sini.</string>
     <string name="team_asks_gone">Perbualan ini tidak tersedia.</string>
     <string name="team_asks_failed">Soalan tidak dapat dimuatkan.</string>

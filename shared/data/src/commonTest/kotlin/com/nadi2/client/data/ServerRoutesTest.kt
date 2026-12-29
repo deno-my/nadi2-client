@@ -26,12 +26,13 @@ class ServerRoutesTest {
         assertEquals(emptySet(), serverRoutes(transport(spec(""""text":{}"""))))
         assertEquals(emptySet(), serverRoutes(transport("""{"paths":{"/thread/send":{"post":{}}}}""")))
         assertEquals(setOf(ServerRoute.SEND_TRANSCRIPT), serverRoutes(transport(spec(""""text":{},"expectedThreadId":{"type":"string"}"""))))
+        assertEquals(setOf(ServerRoute.POINT_AND_ASK), serverRoutes(transport(spec(""""text":{},"pointSources":{"type":"array"}"""))))
     }
 
     @Test
     fun everyRouteIsOneOfItsOwn() {
         val routes = ServerRoute.entries.map { "${it.method} ${it.path}" }
-        assertEquals(emptyList(), routes.groupBy { it }.filterValues { it.size > 1 }.keys.toList())
+        assertEquals(emptyList(), ServerRoute.entries.groupBy { Triple(it.method, it.path, it.field) }.filterValues { it.size > 1 }.keys.toList())
         assertEquals(emptyList(), routes.filterNot { Regex("(GET|POST) (/([a-z0-9-]+|\\{[a-zA-Z]+\\}))+").matches(it) })
     }
 

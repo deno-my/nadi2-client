@@ -1,8 +1,11 @@
 package com.nadi2.client.data.approvals
 
 import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.api.Nadi2Json
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.thread.ChatTarget
+import com.nadi2.client.data.thread.RuleDraft
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -10,6 +13,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -47,6 +51,24 @@ class ApprovalsApiTest {
             listOf(
                 "GET /rules?scope=account", """POST /rules {"scope":"account","sentence":"Always ask","deviceId":"d1"}""", """POST /rules/r1/remove {"scope":"account","kind":"exact"}""",
                 """POST /spending-limit {"limit":{"amount":1250,"currency":"eur","period":"week"}}""", """POST /spending-limit {"limit":null}""",
+            ),
+            asked,
+        )
+    }
+
+    @Test
+    fun aRuleIsDraftedFromACardAndSavedWithItsAnswer() = runTest {
+        val action = """{"toolName":"bash","command":"pnpm test","deviceId":"d1"}"""
+        assertEquals("Always allow pnpm test", assertIs<Nadi2Result.Success<String>>(api("""{"sentence":"Always allow pnpm test"}""").draft(RuleDraft(Nadi2Json.parseToJsonElement(action) as JsonObject))).value)
+        val saved = """{"ok":true,"rule":{"id":"r1","sentence":"Always allow pnpm test"}}"""
+        assertFalse(assertIs<Nadi2Result.Success<Boolean>>(api(saved).saveAndAllow(ChatTarget(botId = "b1"), "run1", "m1", "Always allow pnpm test", "d1")).value)
+        val already = """{"ok":true,"rule":{"id":"r1","sentence":"x","alreadySaved":true}}"""
+        assertTrue(assertIs<Nadi2Result.Success<Boolean>>(api(already).saveAndAllow(ChatTarget(groupId = "g1"), "run1", "m1", "x")).value)
+        assertEquals(
+            listOf(
+                "POST /rules/draft $action",
+                """POST /rules/save-and-allow {"botId":"b1","runId":"run1","messageId":"m1","sentence":"Always allow pnpm test","deviceId":"d1"}""",
+                """POST /rules/save-and-allow {"groupId":"g1","runId":"run1","messageId":"m1","sentence":"x"}""",
             ),
             asked,
         )

@@ -248,7 +248,7 @@ private fun KanbanColumn(shown: ShownBoard, group: StatusGroup, drag: CardDrag, 
     val shape = RoundedCornerShape(Nadi2Radius.card)
     val place = pluralStringResource(Res.plurals.board_card_place, group.items.size, name, group.items.size)
     Column(
-        modifier.fillMaxHeight().testTag(KANBAN_COLUMN_TAG + (id ?: "none")).onGloballyPositioned { drag.columns[id] = it.boundsInRoot() }.clip(shape).background(colors.muted)
+        modifier.fillMaxHeight().testTag(KANBAN_COLUMN_TAG + (id ?: "none")).onGloballyPositioned { drag.columns[id] = it.boundsInRoot() }.clip(shape).background(colors.boardColumn)
             .then(if (target) Modifier.background(colors.link.copy(alpha = if (colors.isDark) 0.04f else 0.08f)).hairline(colors.link, shape, 1.5.dp) else Modifier)
             .padding(horizontal = 7.dp).padding(top = 7.dp),
     ) {

@@ -94,6 +94,7 @@ import com.nadi2.client.desktop.fake.FakeChat
 import com.nadi2.client.desktop.fake.FakeCredit
 import com.nadi2.client.desktop.fake.FakeMemory
 import com.nadi2.client.desktop.fake.FakeNadi2Server
+import com.nadi2.client.desktop.fake.FakePeers
 import com.nadi2.client.desktop.fake.Showcase
 import com.nadi2.client.ui.Nadi2App
 import com.nadi2.client.ui.AppCommand
@@ -141,6 +142,7 @@ import com.nadi2.client.ui.speech.LocalSystemSpeech
 import com.nadi2.client.ui.speech.LocalVoiceRecorder
 import com.nadi2.client.ui.speech.SpeechProblem
 import com.nadi2.client.ui.speech.SystemSpeech
+import com.nadi2.client.ui.pointask.LocalPointAsk
 import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -179,6 +181,7 @@ import java.util.Locale
  * boards-mac-1-first-visit to boards-mac-15-malay-item and boards-phone-1-menu to
  * boards-phone-16-malay (Boards, dark, and a Kanban of each in light); boards-mac-list-1-shown to
  * boards-mac-list-4-item-list-brought-back (the list of boards hides, and comes back beside an item);
+ * r1-hover-own to r9-viewer-large (what a message that is a picture offers, and small pictures at their own size);
  * chat, chatting, composer, newbot (specimens built from the components, until those screens
  * exist); components (every component on one sheet).
  *
@@ -561,6 +564,9 @@ fun main(args: Array<String>) {
             chatFilesShots(server, phone, dark, home = { start, destination -> Home(destination, start = start) }) { one ->
                 shot(one.name, ready = loaded, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
             }
+            pictureShots(server, phone, home = { start, destination -> Home(destination, start = start) }) { one ->
+                shot(one.name, ready = loaded, setup = one.setup, interact = one.interact, edgeToEdge = phone, content = one.content)
+            }
             offlineShots(server, phone, dark, home = { start, destination, disk -> Home(destination, start = start, offlineDisk = disk) }) { one ->
                 shot(one.name, ready = { server.spacesServed.get() > 0 }, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
             }
@@ -604,6 +610,20 @@ fun main(args: Array<String>) {
                     server.peerHistory = TWO_BOTS_HISTORY
                 }, { it.pressNamed("Messaged Researcher") }, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
             )
+            // Longer than a page: as it opens, while the page before loads, and when that one does not.
+            for ((screen, trouble) in listOf("two-bots-long" to null, "two-bots-older-loading" to "slow", "two-bots-older-failed" to "fail")) add(
+                Shot(screen, device, dark, { loaded() && server.threadsServed.get() > 0 }, {
+                    server.fullList()
+                    server.thread = TWO_BOTS_CHAT.json()
+                    server.peerHistory = FakePeers.long(FakeBots.RESEARCHER, "Researcher")
+                    server.peerOlderOnly = true
+                    server.peerHistorySlow = trouble == "slow"
+                    server.peerHistoryFails = trouble == "fail"
+                }, { scene ->
+                    scene.pressNamed("Messaged Researcher")
+                    if (trouble != null) scene.toTheOldest()
+                }, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
+            )
             if (!phone) add(
                 Shot("own-bubble-selected", device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.thread = LIST_CHAT.json() }, { it.selectIn("Yes please, for four.", points = 130f) }, window = LAPTOP_WINDOW) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
             )
@@ -627,6 +647,32 @@ fun main(args: Array<String>) {
             if (!phone) computerShots { screen, malay, computer, interact ->
                 shot(screen, ready = inSettings, interact = interact) { WithComputer(computer) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) } }
             }
+            if (!phone) pointAskShots { screen, malay, computer, pointAsk, interact ->
+                shot(screen, ready = inSettings, interact = interact) {
+                    CompositionLocalProvider(LocalPointAsk provides pointAsk) { WithComputer(computer) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) } }
+                }
+            }
+            if (!phone) pointSetupShots { screen, malay, computer, pointAsk, interact ->
+                add(Shot(screen, device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.spaces = FakeSpace.OWN; server.thread = LIST_CHAT.json() }, interact, window = LAPTOP_WINDOW) {
+                    CompositionLocalProvider(LocalPointAsk provides pointAsk) { WithComputer(computer) { HomeStart(chatWithBot = FakeBots.TRAVEL).let { if (malay) InMalay { Home(it) } else Home(it) } } }
+                })
+            }
+            if (!phone) pointLayerShots { screen, malay, content ->
+                add(Shot(screen, device, dark, { true }, {}, {}, window = 1280 to 800, heightOverride = 800) { if (malay) InMalay(content) else content() })
+            }
+            if (!phone) liveShots { screen, malay, size, content ->
+                add(Shot(screen, device, dark, { true }, {}, {}, window = size, heightOverride = size.second) { if (malay) InMalay(content) else content() })
+            }
+            if (!phone) for (shots in listOf(::pointAnswerShots, ::pointAreaShots)) shots { screen, malay, interact, content ->
+                add(Shot(screen, device, dark, { true }, {}, interact, window = 1280 to 800, heightOverride = 800) { if (malay) InMalay(content) else content() })
+            }
+            for (malay in listOf(false, true)) shot("point-chat${if (malay) "-malay" else ""}", ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = pointedChat(malay) }, interact = {
+                it.settle(millis = 600)
+                it.press("Electricity")
+            }) {
+                val home: @Composable () -> Unit = { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
+                if (malay) InMalay(home) else home()
+            }
             if (!phone) macAppsShots { screen, malay, computer, interact ->
                 shot(screen, ready = inSettings, setup = { server.computers.shown = true }, interact = interact) { WithComputer(computer) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) } }
             }
@@ -647,6 +693,20 @@ fun main(args: Array<String>) {
             }
             if (!phone) settingsMenuShots(server, settings = { Home(Destination.SETTINGS) }) { screen, malay, setup, content ->
                 shot(screen, ready = inSettings, setup = setup, interact = { it.settle(millis = 1_000) }) { if (malay) InMalay(content) else content() }
+            }
+            if (phone) phoneLimitRingShots(server) { screen, size, text, setup, interact ->
+                add(Shot(screen, device, dark, loaded, setup, interact, edgeToEdge = true, window = size) {
+                    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, text)) { Home(HomeStart()) }
+                })
+            }
+            if (!phone) {
+                limitRingShots(server) { screen, usagePage, window, setup, interact ->
+                    add(Shot(screen, device, dark, loaded, setup, interact, window = window) {
+                        val home: @Composable () -> Unit = { Home(if (usagePage) Destination.USAGE else Destination.CHATS, start = if (usagePage) HomeStart() else HomeStart(chatWithBot = FakeBots.TRAVEL)) }
+                        if (screen.endsWith("-malay")) InMalay(home) else home()
+                    })
+                }
+                add(Shot("ring-states", device, dark, { true }, {}, {}, heightOverride = 300) { LimitRingStates() })
             }
             if (!phone) updateShots { screen, updates, page, interact, over -> shot(screen, ready = inSettings, interact = interact) { WithUpdates(updates, over) { if (page) Home(Destination.SETTINGS) else Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) } } }
             if (phone) {
@@ -818,8 +878,10 @@ fun main(args: Array<String>) {
                             scene.typeInto("Username", "aina@example.com")
                             scene.typeInto("Password", "x".repeat(12))
                         }
+                        "payment-card-form", "contact-form" -> scene.press("Continue")
                         "apikey" -> scene.typeInto("API key", "x".repeat(if (phone) 24 else 32))
                         "code" -> scene.typeInto("Code", "x".repeat(6))
+                        "command-lines" -> scene.typeInto("Value", "-----BEGIN KEY-----\nmade up\n-----END KEY-----\n")
                     }
                 }) { Home(HomeStart(chatWithBot = bot.id)) }
             }
@@ -1732,6 +1794,13 @@ internal fun ImageComposeScene.pressNamed(name: String) {
 /** Scrolls the chat [points] towards its older messages. */
 private fun ImageComposeScene.scrollBack(points: Float) {
     nodes().last { n -> SemanticsActions.ScrollToIndex in n.config && SemanticsActions.ScrollBy in n.config }.config[SemanticsActions.ScrollBy].action?.invoke(0f, points * DENSITY)
+    settle(millis = 900)
+}
+
+/** Goes to the last row of the list on top, the oldest one of a chat. More of a scroll than there is would pull a phone's sheet down. */
+private fun ImageComposeScene.toTheOldest() {
+    val list = nodes().last { n -> SemanticsActions.ScrollToIndex in n.config && SemanticsProperties.CollectionInfo in n.config }.config
+    list[SemanticsActions.ScrollToIndex].action?.invoke(list[SemanticsProperties.CollectionInfo].rowCount - 1)
     settle(millis = 900)
 }
 

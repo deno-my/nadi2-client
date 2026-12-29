@@ -124,6 +124,19 @@ class ThemeTest {
     }
 
     @Test
+    fun theUsageRingsShowOnTheIconBarAndOnWhite() {
+        fun rings(colors: Nadi2Colors) = listOf(colors.ringGreen, colors.ringAmber, colors.ringRed)
+        for (light in listOf(LightColors, DesktopLightColors)) for (ink in rings(light)) for (surface in listOf(light.rail, light.card, light.glassFill, light.popover)) {
+            assertTrue(contrastRatio(ink, surface) >= 3, "${contrastRatio(ink, surface)} for $ink on $surface")
+        }
+        assertEquals(listOf("#31CF76", "#FF9412", "#FD2F3B").map(::tokenColor), rings(DarkColors))
+        for ((name, colors) in palettes) {
+            assertEquals(colors.mutedForeground.copy(alpha = 1f), colors.ringTrack.copy(alpha = 1f), name)
+            assertEquals(0.15f, colors.ringTrack.alpha, 0.003f, name)
+        }
+    }
+
+    @Test
     fun theNumberOnAPictureMarkReads() {
         assertTrue(contrastRatio(MarkRed, Color.White) >= 4.5)
     }
@@ -206,6 +219,22 @@ class ThemeTest {
         for ((name, colors) in palettes) for (ink in listOf(colors.foreground, colors.mutedForeground, colors.destructive)) {
             assertTrue(contrastRatio(ink, colors.boardCard) >= 4.5, "$name: ${contrastRatio(ink, colors.boardCard)} for $ink")
         }
+    }
+
+    @Test
+    fun aDarkBoardHasCardsInTheBubblesShadeOnDarkerColumns() {
+        val c = DarkColors
+        assertEquals(listOf("#1D1E21", "#101113").map(::tokenColor), listOf(c.boardCard, c.boardColumn))
+        assertEquals(c.botBubble, c.boardCard)
+        assertTrue(contrastRatio(c.boardCard, c.boardColumn) > 1.1)
+        assertTrue(contrastRatio(c.faintForeground, c.boardCard) >= 4.5)
+        // The outlines of a card that is open or not saved, against the card and its column.
+        for (mark in listOf(c.ring, c.destructive)) for (fill in listOf(c.boardCard, c.boardColumn)) assertTrue(contrastRatio(mark, fill) >= 3.0, "$mark on $fill")
+    }
+
+    @Test
+    fun aLightBoardHasWhiteCardsOnMutedColumns() {
+        for (light in listOf(LightColors, DesktopLightColors)) assertEquals(listOf(Color.White, light.muted), listOf(light.boardCard, light.boardColumn))
     }
 
     @Test

@@ -54,6 +54,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.heading
@@ -77,6 +78,7 @@ import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.SECRET_VALUE_MAX
 import com.nadi2.client.data.thread.SecretKind
 import com.nadi2.client.data.thread.isOneTimeCode
+import com.nadi2.client.ui.LockNote
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.CloseButton
@@ -93,18 +95,20 @@ import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.vault.label
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * A request for a login, an API key or a one-time code. A login opens its form ([onOpenLogin]); the
- * others are typed right in the card. [onSend] gets the value once, and the field is emptied then.
+ * A request for a login or another secret. A login, a payment card and a contact open their form
+ * ([onOpenForm]); the others are typed right in the card. [onSend] gets the value once, and the field
+ * is emptied then.
  */
 @Composable
 fun SecretCard(
     card: MessagePart.Secret,
     access: CardAccess,
     sent: CardSend?,
-    onOpenLogin: () -> Unit,
+    onOpenForm: () -> Unit,
     onSend: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -112,7 +116,7 @@ fun SecretCard(
     val open = !card.answered && access == CardAccess.OPEN
     val login = card.kind == SecretKind.LOGIN
     CardShell(
-        icon = if (card.kind == SecretKind.CODE) Nadi2Icons.Smartphone else Nadi2Icons.KeyRound,
+        icon = card.kind.icon,
         title = card.text,
         sub = secretSub(card, open),
         tile = if (login) ({ SiteTile(card) }) else null,
@@ -124,7 +128,14 @@ fun SecretCard(
             card.answered -> CardStatus(stringResource(if (card.kind == SecretKind.CODE || !card.remembered) Res.string.card_done_sent else Res.string.secret_done_saved))
             !open -> CardWaiting(access)
             login -> {
-                FlowRow { CardButton(stringResource(Res.string.secret_continue), ButtonVariant.PRIMARY, enabled = sent?.busy != true, onClick = onOpenLogin) }
+                FlowRow { CardButton(stringResource(Res.string.secret_continue), ButtonVariant.PRIMARY, enabled = sent?.busy != true, onClick = onOpenForm) }
+                CardSendLine(sent)
+            }
+            card.kind.vaultKind != null -> {
+                CardButtons {
+                    CardButton(stringResource(Res.string.secret_continue), ButtonVariant.PRIMARY, enabled = sent?.busy != true, onClick = onOpenForm)
+                    CardButton(stringResource(Res.string.card_dismiss), ButtonVariant.GHOST, enabled = sent?.busy != true, onClick = onDismiss)
+                }
                 CardSendLine(sent)
             }
             else -> SecretInput(card, sent, onSend, onDismiss)
@@ -132,9 +143,21 @@ fun SecretCard(
     }
 }
 
-/** The site the value is for, and what else to know before typing it. */
+internal val SecretKind.icon: ImageVector
+    get() = when (this) {
+        SecretKind.CODE -> Nadi2Icons.Smartphone
+        SecretKind.CARD -> Nadi2Icons.CreditCard
+        SecretKind.CONTACT -> Nadi2Icons.User
+        else -> Nadi2Icons.KeyRound
+    }
+
 @Composable
-private fun secretSub(card: MessagePart.Secret, open: Boolean): String = listOfNotNull(
+private fun CardButtons(content: @Composable () -> Unit) =
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) { content() }
+
+/** What the value is for, a site or a kind of Vault item, and what else to know before typing it. */
+@Composable
+private fun secretSub(card: MessagePart.Secret, open: Boolean): String = card.kind.vaultKind?.let { stringResource(it.label) } ?: listOfNotNull(
     when (card.kind) {
         SecretKind.LOGIN -> card.site
         SecretKind.CODE -> card.site?.let { stringResource(Res.string.secret_code_only, it) }
@@ -152,7 +175,7 @@ private fun SecretInput(card: MessagePart.Secret, sent: CardSend?, onSend: (Stri
     val ready = !busy && if (code) isOneTimeCode(value.text.toString()) else value.text.isNotBlank()
     val send = {
         if (ready) {
-            val typed = value.oneLine()
+            val typed = if (card.kind == SecretKind.COMMAND) value.asPasted() else value.oneLine()
             value.forget()
             onSend(typed)
         }
@@ -162,12 +185,21 @@ private fun SecretInput(card: MessagePart.Secret, sent: CardSend?, onSend: (Stri
         when (card.kind) {
             SecretKind.API_KEY -> Res.string.secret_api_key
             SecretKind.PASSWORD -> Res.string.secret_password
+            SecretKind.COMMAND -> Res.string.vault_value
             else -> Res.string.secret_code
         },
     )
-    SecretField(value, label, hidden = true, enabled = !busy, maxLength = SECRET_VALUE_MAX, placeholder = label, onSubmit = send)
-    LockNote(stringResource(if (code) Res.string.secret_code_note else Res.string.secret_key_note))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+    SecretField(value, label, hidden = true, enabled = !busy, maxLength = SECRET_VALUE_MAX, onSubmit = send)
+    LockNote(
+        stringResource(
+            when (card.kind) {
+                SecretKind.CODE -> Res.string.secret_code_note
+                // True of a value for commands too: the server takes it out of what a command prints.
+                else -> Res.string.secret_key_note
+            },
+        ),
+    )
+    CardButtons {
         CardButton(stringResource(if (code) Res.string.secret_continue else Res.string.secret_save), ButtonVariant.PRIMARY, enabled = ready, onClick = send)
         CardButton(stringResource(Res.string.card_dismiss), ButtonVariant.GHOST, enabled = !busy) {
             value.forget()
@@ -218,7 +250,7 @@ fun LoginFormHost(
 }
 
 /** How much of the screen the form's sheet takes, so the status bar stays clear. */
-private const val SHEET_HEIGHT = 0.927f
+internal const val SHEET_HEIGHT = 0.927f
 
 @Composable
 fun LoginFormCard(
@@ -229,25 +261,8 @@ fun LoginFormCard(
     onDismissRequest: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val busy = sent?.busy == true
-    val send = { if (form.complete && !busy) onSend(form.take(), form.remember) }
-    DialogSurface(width = 420.dp, padding = PaddingValues(start = 22.dp, end = 22.dp, top = 20.dp, bottom = 18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SiteTileBox(card)
-            LoginHeading(card, Modifier.weight(1f))
-            CloseButton(onClose, Modifier.offset(x = 7.dp))
-        }
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 16.dp)) { LoginFields(card, form, sent, send) }
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-            Nadi2Button(
-                stringResource(Res.string.secret_dismiss_request), onDismissRequest, Modifier.offset(x = (-8).dp),
-                variant = ButtonVariant.GHOST, enabled = !busy, ink = Nadi2Theme.colors.mutedForeground,
-            )
-            Spacer(Modifier.weight(1f))
-            Nadi2Button(stringResource(Res.string.card_cancel), onClose, variant = ButtonVariant.OUTLINE)
-            Nadi2Button(saveLabel(form), send, enabled = form.complete && !busy)
-        }
-    }
+    val actions = loginActions(form, sent, onSend, onDismissRequest, onClose)
+    FormDialog(card, actions) { LoginFields(card, form, sent, actions.onSave) }
 }
 
 @Composable
@@ -260,33 +275,83 @@ fun LoginFormSheet(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val actions = loginActions(form, sent, onSend, onDismissRequest, onClose)
+    FormSheet(card, actions, modifier) { LoginFields(card, form, sent, actions.onSave) }
+}
+
+@Composable
+private fun loginActions(form: LoginFormState, sent: CardSend?, onSend: (List<LoginValue>, remember: Boolean) -> Unit, onDismissRequest: () -> Unit, onClose: () -> Unit): FormActions {
     val busy = sent?.busy == true
-    val send = { if (form.complete && !busy) onSend(form.take(), form.remember) }
+    return FormActions(
+        saveLabel = stringResource(if (form.remember) Res.string.secret_save else Res.string.secret_continue), ready = form.complete && !busy, busy = busy,
+        onSave = { if (form.complete && !busy) onSend(form.take(), form.remember) }, onDismissRequest = onDismissRequest, onClose = onClose,
+    )
+}
+
+// ---- the frames of the forms ----
+
+/** The buttons around a form that a card opens. */
+internal class FormActions(
+    val saveLabel: String,
+    /** All that is needed is filled in. */
+    val ready: Boolean,
+    val busy: Boolean,
+    val onSave: () -> Unit,
+    val onDismissRequest: () -> Unit,
+    val onClose: () -> Unit,
+    /** What became of the last send, always in sight; null leaves it to the fields. */
+    val status: (@Composable () -> Unit)? = null,
+)
+
+/** A form's card on a computer. Its fields scroll between the title and the buttons. */
+@Composable
+internal fun FormDialog(card: MessagePart.Secret, actions: FormActions, fields: @Composable () -> Unit) {
+    DialogSurface(width = 420.dp, padding = PaddingValues(start = 22.dp, end = 22.dp, top = 20.dp, bottom = 18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FormTile(card)
+            FormHeading(card, Modifier.weight(1f))
+            CloseButton(actions.onClose, Modifier.offset(x = 7.dp))
+        }
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 16.dp)) { fields() }
+        actions.status?.let { Box(Modifier.padding(top = 12.dp)) { it() } }
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+            Nadi2Button(
+                stringResource(Res.string.secret_dismiss_request), actions.onDismissRequest, Modifier.offset(x = (-8).dp),
+                variant = ButtonVariant.GHOST, enabled = !actions.busy, ink = Nadi2Theme.colors.mutedForeground,
+            )
+            Spacer(Modifier.weight(1f))
+            Nadi2Button(stringResource(Res.string.card_cancel), actions.onClose, variant = ButtonVariant.OUTLINE)
+            Nadi2Button(actions.saveLabel, actions.onSave, enabled = actions.ready)
+        }
+    }
+}
+
+/** A form's sheet on a phone. Cancel and Save stay at its top, over the keyboard. */
+@Composable
+internal fun FormSheet(card: MessagePart.Secret, actions: FormActions, modifier: Modifier, fields: @Composable () -> Unit) {
     Column(modifier.fillMaxWidth().imePadding()) {
         Row(Modifier.fillMaxWidth().height(50.dp).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Nadi2Button(stringResource(Res.string.card_cancel), onClose, variant = ButtonVariant.GHOST, height = 44.dp, plain = true)
+            Nadi2Button(stringResource(Res.string.card_cancel), actions.onClose, variant = ButtonVariant.GHOST, height = 44.dp, plain = true)
             Spacer(Modifier.weight(1f))
-            Nadi2Button(saveLabel(form), send, size = ButtonSize.SMALL, enabled = form.complete && !busy, pill = true, height = 36.dp)
+            Nadi2Button(actions.saveLabel, actions.onSave, size = ButtonSize.SMALL, enabled = actions.ready, pill = true, height = 36.dp)
         }
+        actions.status?.let { Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 8.dp)) { it() } }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             Row(Modifier.padding(top = 4.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                SiteTileBox(card)
-                LoginHeading(card, Modifier.weight(1f))
+                FormTile(card)
+                FormHeading(card, Modifier.weight(1f))
             }
-            LoginFields(card, form, sent, send)
+            fields()
             Nadi2Button(
-                stringResource(Res.string.secret_dismiss_request), onDismissRequest, Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp, bottom = Nadi2Spacing.lg),
-                variant = ButtonVariant.GHOST, size = ButtonSize.SMALL, enabled = !busy, height = 44.dp, plain = true, ink = Nadi2Theme.colors.mutedForeground,
+                stringResource(Res.string.secret_dismiss_request), actions.onDismissRequest, Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp, bottom = Nadi2Spacing.lg),
+                variant = ButtonVariant.GHOST, size = ButtonSize.SMALL, enabled = !actions.busy, height = 44.dp, plain = true, ink = Nadi2Theme.colors.mutedForeground,
             )
         }
     }
 }
 
 @Composable
-private fun saveLabel(form: LoginFormState) = stringResource(if (form.remember) Res.string.secret_save else Res.string.secret_continue)
-
-@Composable
-private fun LoginHeading(card: MessagePart.Secret, modifier: Modifier) {
+private fun FormHeading(card: MessagePart.Secret, modifier: Modifier) {
     Column(modifier) {
         Text(
             card.text, Modifier.semantics { heading() }, color = Nadi2Theme.colors.foreground,
@@ -355,7 +420,6 @@ private fun SecretField(
     enabled: Boolean,
     maxLength: Int,
     modifier: Modifier = Modifier,
-    placeholder: String = "",
     last: Boolean = true,
     onSubmit: () -> Unit,
 ) {
@@ -405,7 +469,6 @@ private fun SecretField(
             .alpha(if (enabled) 1f else 0.6f),
         contentAlignment = Alignment.CenterStart,
     ) {
-        if (state.text.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = colors.faintForeground, style = Nadi2Theme.type.body, maxLines = 1)
         if (hidden) {
             BasicSecureTextField(
                 state, input, enabled = enabled, inputTransformation = limit,
@@ -441,23 +504,29 @@ private fun TextFieldState.forget() {
     undoState.clearHistory()
 }
 
+/**
+ * The value as pasted, each line ending in LF. The field keeps the breaks, and draws a dot for each.
+ * A single line goes without the breaks around it, which a copied token often brings along.
+ */
+private fun TextFieldState.asPasted(): String {
+    val lines = text.toString().replace("\r\n", "\n").replace('\r', '\n')
+    return if ('\n' in lines.trim()) lines else oneLine()
+}
+
 /** A pasted value without its line breaks, which a one-line field cannot show. */
 private fun TextFieldState.oneLine(): String = text.filterNot { it == '\n' || it == '\r' }.toString()
 
-@Composable
-private fun LockNote(text: String) {
-    val colors = Nadi2Theme.colors
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Nadi2Icon(Nadi2Icons.Lock, if (Nadi2Theme.isDesktop) 12.dp else 14.dp, colors.mutedForeground, Modifier.padding(top = 1.dp))
-        Text(text, color = colors.mutedForeground, style = Nadi2Theme.type.caption)
-    }
-}
-
 private val SiteGreen = Color(0xFF1F7A5C)
 
+/** The tile beside a form's title: the site's initials, or the icon of a Vault item. */
 @Composable
-private fun SiteTileBox(card: MessagePart.Secret) {
-    Box(Modifier.size(if (Nadi2Theme.isDesktop) 30.dp else 34.dp).clip(RoundedCornerShape(9.dp))) { SiteTile(card) }
+private fun FormTile(card: MessagePart.Secret) {
+    val colors = Nadi2Theme.colors
+    val item = card.kind.vaultKind != null
+    Box(
+        Modifier.size(if (Nadi2Theme.isDesktop) 30.dp else 34.dp).clip(RoundedCornerShape(9.dp)).then(if (item) Modifier.background(colors.muted) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) { if (item) Nadi2Icon(card.kind.icon, 17.dp, colors.mutedForeground) else SiteTile(card) }
 }
 
 /** A site's initials on green, filling the icon tile. */

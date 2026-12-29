@@ -15,7 +15,9 @@ import com.nadi2.client.data.thread.FileUploader
 import com.nadi2.client.data.thread.MentionApp
 import com.nadi2.client.data.thread.ReplyQuote
 import com.nadi2.client.data.thread.Skill
+import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.ThreadStores
+import com.nadi2.client.data.thread.UnsentMessage
 import com.nadi2.client.ui.quotes.CiteDraft
 import kotlinx.coroutines.CoroutineScope
 
@@ -59,27 +61,87 @@ class ChatDraft(val files: ComposerFiles? = null) {
 
 /**
  * The drafts of every chat opened since signing in, so going to another chat and back finds the
- * composer as it was left. Uploads run in [scope], which outlives the open chat.
+ * composer as it was left. Uploads run in [scope], which outlives the open chat. When the session gives way to
+ * another of the same account they [end] with it and [goOn] with the next, see [DraftsKeeper].
  */
 @Stable
-class ChatDrafts(private val scope: CoroutineScope, private val uploader: (ChatRow) -> FileUploader) {
-    private val drafts = HashMap<ChatKey, ChatDraft>()
-    private val sides = HashMap<String, ChatDraft>()
+class ChatDrafts(private var scope: CoroutineScope, private var uploader: (ChatRow) -> FileUploader) {
+    private class Kept(val row: ChatRow, val draft: ChatDraft)
+
+    private val drafts = HashMap<ChatKey, Kept>()
+    private val sides = HashMap<String, Kept>()
+    private val uploaders = HashMap<ChatKey, FileUploader>()
+    private val all get() = drafts.values + sides.values
+
+    /** The scope of the session in use, asked for anew by every upload. */
+    private val uploads = object : CoroutineScope {
+        override val coroutineContext get() = scope.coroutineContext
+    }
 
     /** The open chats, and those left with a message not sent yet. */
-    val stores = ThreadStores(scope)
+    var stores = ThreadStores(scope)
+        private set
+
+    /** What was not sent as the session ended, by chat. */
+    private var unsent: Map<Any, List<UnsentMessage>> = emptyMap()
+
+    /** The id of the account that writes these; null until the server or the device has said it. */
+    internal var owner: String? = null
 
     /** The server's limits for attached files. */
     var limits: AttachmentLimits = AttachmentLimits()
         set(value) {
             field = value
-            (drafts.values + sides.values).forEach { it.files?.refreshLimits() }
+            all.forEach { it.draft.files?.refreshLimits() }
         }
 
-    fun of(row: ChatRow): ChatDraft = drafts.getOrPut(row.key) { draft(row) }
+    fun of(row: ChatRow): ChatDraft = drafts.getOrPut(row.key) { Kept(row, draft(row)) }.draft
 
     /** The draft of a side chat beside [row]'s chat. */
-    fun ofSide(row: ChatRow, sideChatId: String): ChatDraft = sides.getOrPut(sideChatId) { draft(row) }
+    fun ofSide(row: ChatRow, sideChatId: String): ChatDraft = sides.getOrPut(sideChatId) { Kept(row, draft(row)) }.draft
 
-    private fun draft(row: ChatRow) = ChatDraft(ComposerFiles(row.target, scope, uploader(row), limits = { limits }))
+    private fun draft(row: ChatRow) = ChatDraft(
+        ComposerFiles(
+            row.target, uploads,
+            { target, file, mimeType, nonce, onProgress -> uploaders.getOrPut(row.key) { uploader(row) }.upload(target, file, mimeType, nonce, onProgress) },
+            limits = { limits },
+        ),
+    )
+
+    /** The session is over: nothing more is sent or uploaded. */
+    internal fun end() {
+        unsent = stores.close()
+    }
+
+    /** Another session of the same account goes on, in [scope]. Files that were not uploaded yet start again. */
+    internal fun goOn(scope: CoroutineScope, uploader: (ChatRow) -> FileUploader) {
+        this.scope = scope
+        this.uploader = uploader
+        uploaders.clear()
+        stores = ThreadStores(scope, unsent)
+        unsent = emptyMap()
+        all.forEach { it.draft.files?.goOn() }
+    }
+
+    /** Sends what an earlier session had not, also in chats that are not open. [make] is a store for a chat, or for a side chat of it. */
+    internal fun sendWaiting(make: (row: ChatRow, sideChatId: String?, draft: ChatDraft, life: CoroutineScope) -> ThreadStore) {
+        for (kept in drafts.values.toList()) stores.sendWaiting(storeKey(kept.row)) { make(kept.row, null, kept.draft, it) }
+        for ((id, kept) in sides.toList()) stores.sendWaiting(sideStoreKey(id)) { make(kept.row, id, kept.draft, it) }
+    }
+
+    /** Nobody will go on with these: the app's copies of the files go. */
+    internal fun clear() {
+        all.forEach { it.draft.files?.clear() }
+        unsent.values.flatten().forEach { it.discard() }
+        unsent = emptyMap()
+        drafts.clear()
+        sides.clear()
+    }
+
+    internal companion object {
+        /** What names a chat's store in [stores]. An archived chat has one of its own. */
+        fun storeKey(row: ChatRow, readOnly: Boolean = false): Any = row.key to readOnly
+
+        fun sideStoreKey(sideChatId: String): Any = "side-$sideChatId"
+    }
 }

@@ -1,9 +1,9 @@
 package com.nadi2.client.ui.pages
 
-import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.nadi2.client.ui.appWindow
 import com.nadi2.client.ui.artifacts.htmlPreviewAllows
 import com.nadi2.client.ui.computers.SCREEN_BRIDGE
 import com.nadi2.client.ui.files.MacSharePicker
@@ -17,7 +17,6 @@ import com.sun.jna.Native
 import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import java.awt.Desktop
-import java.awt.Window
 import java.io.File
 import java.net.URI
 import kotlinx.coroutines.CompletableDeferred
@@ -42,8 +41,11 @@ internal class MacWebView(
     private val talks: Boolean = false,
     private val holder: () -> Pointer? = { send(window(), "contentView") },
 ) {
-    /** A live page, which may load what it [holds]. [script] runs before its own; what it posts to the app comes to [onMessage], on the event thread like [onFailed]. */
-    class Screen(val holds: (url: String) -> Boolean, val script: String, val onMessage: (String) -> Unit, val onFailed: () -> Unit)
+    /**
+     * A live page, which may load what it [holds]. [script] runs before its own; what it posts to the app comes to [onMessage], on the event thread like [onFailed].
+     * The person's Paste and Copy reach it only while it is [controlled], which is asked on the main thread.
+     */
+    class Screen(val holds: (url: String) -> Boolean, val script: String, val controlled: () -> Boolean, val onMessage: (String) -> Unit, val onFailed: () -> Unit)
 
     @Volatile
     var onHeard: (String) -> Unit = {}
@@ -169,10 +171,13 @@ internal class MacWebView(
             send(controller, "addScriptMessageHandler:name:", links, nsString(SCREEN_BRIDGE))
         }
         if (talks) send(send(configuration, "userContentController"), "addScriptMessageHandler:name:", links, nsString(PageBridge.NAME))
-        val web = o.objc_msgSend(send(cls("WKWebView"), "alloc"), sel("initWithFrame:configuration:"), NSRect.ByValue(), configuration)
+        val web = o.objc_msgSend(send(if (screen != null) screenView else cls("WKWebView"), "alloc"), sel("initWithFrame:configuration:"), NSRect.ByValue(), configuration)
         send(configuration, "release")
         web ?: return null
-        if (screen != null) screens[web] = screen
+        if (screen != null) {
+            screens[web] = screen
+            watchKeys
+        }
         if (talks) talking[web] = this
         send(web, "setNavigationDelegate:", links)
         if (preview) o.objc_msgSend(web, sel("setAccessibilityHidden:"), 1)
@@ -225,7 +230,7 @@ internal class MacWebView(
 
         /** The app's window; main thread only. */
         internal fun window(): Pointer? =
-            Window.getWindows().filterIsInstance<ComposeWindow>().firstOrNull { it.isShowing }?.windowHandle?.takeIf { it != 0L }?.let(::Pointer)
+            appWindow()?.windowHandle?.takeIf { it != 0L }?.let(::Pointer)
 
         /** What [work] answers from the main thread; null when it fails or WebKit stays silent. */
         private suspend fun <T> answer(wait: Long = ANSWER_MS, work: (done: (T?) -> Unit) -> Unit): T? = withTimeoutOrNull(wait) {
@@ -379,6 +384,67 @@ internal class MacWebView(
             }
         }
 
+        /**
+         * Command-V and Command-C on a live screen. Java's view offers a Command key to no view inside
+         * it, and its menus leave a pressed key to Java, which has no field here. So the press is taken
+         * before Java sees it. For Paste, WebKit reads the clipboard for the page, this once. Copy is
+         * the page's own work: it gets the key, and asks the computer for the text.
+         */
+        private val keyPressed = object : KeyPressed {
+            override fun invoke(block: Pointer?, event: Pointer?): Pointer? {
+                val taken = runCatching {
+                    val web = send(send(event, "window"), "firstResponder")
+                    val letter = if (web in screens && controlled(web)) commandLetter(event) else null
+                    val again = (Pointer.nativeValue(send(event, "isARepeat")) and 0xff) != 0L
+                    when (letter) {
+                        "v" -> if (!again) send(web, "paste:", null)
+                        "c" -> if (!again) send(web, "keyDown:", event)
+                        else -> return event
+                    }
+                    true
+                }.getOrDefault(false)
+                return if (taken) null else event
+            }
+        }
+
+        /** Has [keyPressed] see every key of this app first, from the first live screen on. */
+        private val watchKeys: Unit by lazy {
+            o.objc_msgSend(cls("NSEvent"), sel("addLocalMonitorForEventsMatchingMask:handler:"), KEY_DOWN_MASK, keyBlock)
+            Unit
+        }
+
+        private val keyBlock: Pointer by lazy { globalBlock(keyPressed) }
+
+        /** `NSEventMaskKeyDown`. */
+        private const val KEY_DOWN_MASK = 1L shl 10
+
+        private val pasted = object : Pasted {
+            override fun invoke(self: Pointer?, selector: Pointer?, sender: Pointer?) {
+                if (runCatching { controlled(self) }.getOrDefault(false)) asWebKitDoes(self, selector, sender)
+            }
+        }
+
+        private fun controlled(web: Pointer?): Boolean = screens[web]?.controlled?.invoke() == true
+
+        /** The letter pressed with Command and no other modifier. */
+        private fun commandLetter(event: Pointer?): String? =
+            if (Pointer.nativeValue(send(event, "modifierFlags")) and MODIFIERS == COMMAND) text(send(event, "characters"))?.lowercase() else null
+
+        /** Shift, Control, Option and Command of `NSEventModifierFlags`. */
+        private const val MODIFIERS = 0xFL shl 17
+        private const val COMMAND = 1L shl 20
+
+        private fun asWebKitDoes(self: Pointer?, selector: Pointer?, argument: Pointer?): Pointer? =
+            com.sun.jna.Function.getFunction(o.class_getMethodImplementation(cls("WKWebView"), selector)).invokePointer(arrayOf(self, selector, argument))
+
+        /** The class of a live screen's view: a WKWebView that pastes only while the person controls its screen. */
+        private val screenView: Pointer? by lazy {
+            val type = o.objc_allocateClassPair(cls("WKWebView"), "NadiScreenView", 0) ?: return@lazy null
+            for (name in listOf("paste:", "pasteAsPlainText:")) o.class_addMethod(type, sel(name), pasted, "v@:@")
+            o.objc_registerClassPair(type)
+            type
+        }
+
         /** The one delegate of every view, an object of a class made here. */
         private val links: Pointer? by lazy {
             val type = o.objc_allocateClassPair(cls("NSObject"), "Nadi2PageLinks", 0) ?: return@lazy null
@@ -392,11 +458,7 @@ internal class MacWebView(
         }
     }
 
-    /**
-     * An Objective-C block that takes an NSImage and an NSError, for a snapshot. A block is a struct:
-     * its class, its flags, its function and its description. A global block is never copied or let
-     * go of, so this holds its memory until it has been called.
-     */
+    /** The block of a snapshot, which takes an NSImage and an NSError. It holds its memory until it has been called. */
     private class PictureBlock(private val work: (Pointer?) -> Unit) {
         private val function = object : PictureTaken {
             override fun invoke(block: Pointer?, image: Pointer?, error: Pointer?) {
@@ -407,28 +469,13 @@ internal class MacWebView(
                 }
             }
         }
-        private val description = Memory(16).apply {
-            setLong(0, 0)
-            setLong(8, BLOCK_BYTES)
-        }
-        val pointer = Memory(BLOCK_BYTES).apply {
-            setPointer(0, NativeLibrary.getInstance("System").getGlobalVariableAddress("_NSConcreteGlobalBlock"))
-            setInt(8, GLOBAL_BLOCK)
-            setInt(12, 0)
-            setPointer(16, CallbackReference.getFunctionPointer(function))
-            setPointer(24, description)
-        }
+        val pointer = globalBlock(function)
 
         init {
             waiting += this
         }
 
         private companion object {
-            const val BLOCK_BYTES = 32L
-
-            /** `BLOCK_IS_GLOBAL`. */
-            const val GLOBAL_BLOCK = 1 shl 28
-
             // Main thread only.
             val waiting = HashSet<PictureBlock>()
         }
@@ -448,6 +495,14 @@ internal class MacWebView(
 
     internal interface DecidePolicy : Callback {
         fun invoke(self: Pointer?, selector: Pointer?, web: Pointer?, action: Pointer?, handler: Pointer?)
+    }
+
+    internal interface KeyPressed : Callback {
+        fun invoke(block: Pointer?, event: Pointer?): Pointer?
+    }
+
+    internal interface Pasted : Callback {
+        fun invoke(self: Pointer?, selector: Pointer?, sender: Pointer?)
     }
 
     internal interface LoadFailed : Callback {
@@ -471,6 +526,8 @@ internal class MacWebView(
 
         fun objc_registerClassPair(type: Pointer)
 
+        fun class_getMethodImplementation(type: Pointer?, selector: Pointer?): Pointer?
+
         fun objc_msgSend(receiver: Pointer?, selector: Pointer): Pointer?
 
         fun objc_msgSend(receiver: Pointer?, selector: Pointer, argument: Pointer?): Pointer?
@@ -482,6 +539,8 @@ internal class MacWebView(
         fun objc_msgSend(receiver: Pointer?, selector: Pointer, a: Pointer?, b: Pointer?, c: Pointer?, d: Pointer?): Pointer?
 
         fun objc_msgSend(receiver: Pointer?, selector: Pointer, a: Pointer?, b: Long, c: Int): Pointer?
+
+        fun objc_msgSend(receiver: Pointer?, selector: Pointer, number: Long, block: Pointer?): Pointer?
 
         fun objc_msgSend(receiver: Pointer?, selector: Pointer, number: Double): Pointer?
 
@@ -496,3 +555,23 @@ internal class MacWebView(
 /** A message that answers a rectangle. JNA overloads cannot differ by what they return alone. */
 private fun MacWebView.WebObjC.bounds(receiver: Pointer?, selector: Pointer): NSRect =
     NativeLibrary.getInstance("objc").getFunction("objc_msgSend").invoke(NSRect.ByValue::class.java, arrayOf(receiver, selector)) as NSRect
+
+/**
+ * An Objective-C block that runs [function]. A block is a struct: its class, its flags, its function
+ * and its description, which follows it here. A global block is never copied or let go of, so
+ * whoever makes one holds it, and [function], for as long as it may be called.
+ */
+private fun globalBlock(function: Callback): Memory = Memory(BLOCK_BYTES + 16).apply {
+    setPointer(0, NativeLibrary.getInstance("System").getGlobalVariableAddress("_NSConcreteGlobalBlock"))
+    setInt(8, GLOBAL_BLOCK)
+    setInt(12, 0)
+    setPointer(16, CallbackReference.getFunctionPointer(function))
+    setPointer(24, share(BLOCK_BYTES))
+    setLong(BLOCK_BYTES, 0)
+    setLong(BLOCK_BYTES + 8, BLOCK_BYTES)
+}
+
+private const val BLOCK_BYTES = 32L
+
+/** `BLOCK_IS_GLOBAL`. */
+private const val GLOBAL_BLOCK = 1 shl 28

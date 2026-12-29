@@ -3,7 +3,7 @@
     <string name="files_open_picture">Open picture %1$s</string>
     <string name="files_more_pictures">%1$d more pictures</string>
     <string name="files_open_file">Open %1$s</string>
-    <string name="files_save_file">Save %1$s</string>
+    <string name="files_save_file">Download %1$s</string>
     <string name="files_loading">Loading</string>
     <string name="files_picture_failed">Picture did not load. Tap to try again</string>
     <string name="files_open_failed">Could not open %1$s.</string>
@@ -11,7 +11,24 @@
     <string name="files_saved">Saved %1$s</string>
     <string name="files_saved_photos">Saved to Photos</string>
     <string name="files_photos_denied">Allow Nadi Bot to add photos in Settings to save pictures.</string>
+    <!-- In the menu of a picture, and in the viewer. -->
+    <string name="picture_copy">Copy image</string>
+    <string name="picture_copy_failed">Could not copy the picture.</string>
+    <string name="picture_download">Download</string>
+    <!-- For a message with several pictures. -->
+    <string name="picture_download_all">Download all</string>
     <string name="files_save_title">Save file</string>
+    <string name="files_save_all_title">Choose a folder for the pictures</string>
+    <plurals name="files_saved_pictures">
+        <item quantity="one">Saved %1$d picture</item>
+        <item quantity="other">Saved %1$d pictures</item>
+    </plurals>
+    <plurals name="files_saved_pictures_photos">
+        <item quantity="one">Saved %1$d picture to Photos</item>
+        <item quantity="other">Saved %1$d pictures to Photos</item>
+    </plurals>
+    <string name="files_saved_some">Saved %1$d of %2$d pictures. The others could not be saved.</string>
+    <string name="files_saved_none">Could not save the pictures.</string>
     <string name="table_cut_rows">Showing the first %1$s rows. Open the file in another app to see them all.</string>
     <string name="table_cut_columns">Showing the first %1$s columns. Open the file in another app to see them all.</string>
     <string name="table_cut_both">Showing the first %1$s rows and %2$s columns. Open the file in another app to see them all.</string>
@@ -19,7 +36,6 @@
     <string name="table_unreadable">This file cannot be shown as a table. Open it in another app.</string>
     <string name="viewer_count">%1$d of %2$d</string>
     <string name="viewer_close">Close</string>
-    <string name="viewer_save">Save</string>
     <string name="viewer_share">Share</string>
     <string name="viewer_open">Open</string>
     <string name="viewer_zoom_in">Zoom in</string>

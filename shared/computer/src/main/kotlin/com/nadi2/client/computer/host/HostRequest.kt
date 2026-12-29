@@ -211,7 +211,7 @@ internal sealed interface HostRequest {
 
     @Serializable
     @SerialName("screenObserve")
-    data class ScreenObserve(override val botId: String, override val runId: String? = null, val app: String, val liveGrant: String? = null, val query: String? = null) : HostRequest {
+    data class ScreenObserve(override val botId: String, override val runId: String? = null, val app: String, val liveGrant: String? = null, val query: String? = null, val liveCall: LiveCallRef? = null) : HostRequest {
         override val deadlineMillis get() = SCREEN_MILLIS
         override fun fits() = app.isApp() && (query ?: "x").trim().length in 1..200
     }
@@ -225,23 +225,68 @@ internal sealed interface HostRequest {
         val liveGrant: String? = null,
         val snapshot: String? = null,
         val actions: List<ScreenAction>,
+        /** What the server wants the person asked about before the action is done: "buying" or "card". */
+        val ask: String? = null,
+        val liveCall: LiveCallRef? = null,
     ) : HostRequest {
         override val deadlineMillis get() = SCREEN_MILLIS
         override fun fits() = app.isApp() && actions.size in 1..24 && actions.all { it.fits() }
     }
 
-    /** Live control of an app the person chose in the app itself. This app has no way to choose one. */
+    /** Whether the permission a person gave for a live session still holds. [cannotSwitchTo] is where the server just refused to let the bot go. */
     @Serializable
     @SerialName("screenCheck")
-    data class ScreenCheck(override val botId: String, override val runId: String? = null) : HostRequest
+    data class ScreenCheck(
+        override val botId: String,
+        override val runId: String? = null,
+        val app: String? = null,
+        val liveGrant: String? = null,
+        val cannotSwitchTo: String? = null,
+        val liveCall: LiveCallRef? = null,
+    ) : HostRequest {
+        override fun fits() = liveGrant.isGrant()
+    }
 
+    /** Starts the session, or with [switchTo] asks for another app in it. */
     @Serializable
     @SerialName("screenSession")
-    data class ScreenSession(override val botId: String, override val runId: String? = null) : HostRequest
+    data class ScreenSession(
+        override val botId: String,
+        override val runId: String? = null,
+        val liveGrant: String? = null,
+        val switchTo: JsonElement? = null,
+        val liveCall: LiveCallRef? = null,
+    ) : HostRequest {
+        override fun fits() = liveGrant.isGrant()
+    }
 
+    /** Waits for the person's answer to the question [needsYes], which an action was refused with. */
+    @Serializable
+    @SerialName("screenAnswer")
+    data class ScreenAnswer(
+        override val botId: String,
+        override val runId: String? = null,
+        val liveGrant: String? = null,
+        val needsYes: String,
+        val liveCall: LiveCallRef? = null,
+    ) : HostRequest {
+        override val deadlineMillis get() = SCREEN_MILLIS
+        override fun fits() = liveGrant.isGrant() && needsYes.length in 1..64
+    }
+
+    /** Pictures while the server looks at the view [snapshot]. */
     @Serializable
     @SerialName("screenWatch")
-    data class ScreenWatch(override val botId: String, override val runId: String? = null) : HostRequest
+    data class ScreenWatch(
+        override val botId: String,
+        override val runId: String? = null,
+        val app: String? = null,
+        val liveGrant: String? = null,
+        val snapshot: String? = null,
+        val liveCall: LiveCallRef? = null,
+    ) : HostRequest {
+        override fun fits() = liveGrant.isGrant() && (snapshot ?: "x").length in 1..512
+    }
 
     /** The bot's own browser over this computer's connection, which this app does not have yet. */
     @Serializable
@@ -252,6 +297,10 @@ internal sealed interface HostRequest {
     @SerialName("browserEgressStatus")
     data class BrowserEgressStatus(override val botId: String, override val runId: String? = null) : HostRequest
 }
+
+/** Which live call a request is of. The server does not send it yet. */
+@Serializable
+internal data class LiveCallRef(val callId: String, val spaceId: String? = null)
 
 @Serializable
 internal data class HostCommand(
@@ -380,6 +429,8 @@ private val DIRECTIONS = setOf("up", "down", "left", "right")
 private fun String.isPath() = length in 1..MAX_PATH
 
 private fun String.isTransfer() = TRANSFER.matches(this)
+
+private fun String?.isGrant() = this == null || length in 1..64
 
 private fun String.isApp() = trim().length in 1..200
 

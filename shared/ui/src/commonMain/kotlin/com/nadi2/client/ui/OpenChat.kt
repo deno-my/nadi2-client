@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -35,24 +36,30 @@ import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.approvals.AppApiApprovals
 import com.nadi2.client.data.apps.AppsApi
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.bots.BotRepository
+import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.offline.OfflineStore
 import com.nadi2.client.data.offline.offlineKey
 import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.thread.ChatApi
 import com.nadi2.client.data.thread.ChatMember
+import com.nadi2.client.data.thread.ComposerFiles
 import com.nadi2.client.data.thread.HelperStatus
 import com.nadi2.client.data.thread.LiveHelper
 import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.data.thread.PictureApi
 import com.nadi2.client.data.thread.PinsStore
 import com.nadi2.client.data.thread.SideChatsStore
 import com.nadi2.client.data.thread.SlashAction
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.ThreadStores
 import com.nadi2.client.data.thread.sideChatStart
+import com.nadi2.client.data.vault.savedContacts
 import com.nadi2.client.data.voice.MicrophoneTurn
 import com.nadi2.client.data.voice.MicrophoneUser
 import com.nadi2.client.data.voice.VoiceApi
@@ -104,6 +111,9 @@ import org.jetbrains.compose.resources.stringResource
 /** Where the open chats' stores are kept. */
 internal val LocalThreadStores = staticCompositionLocalOf<ThreadStores> { error("No chats outside the home") }
 
+/** A message to show, in the bot's chat or in its side chat [sideChatId]. With [toCard] it has a card that waits for the person. */
+internal data class ChatJump(val messageId: String, val toCard: Boolean = false, val sideChatId: String? = null)
+
 /** One open chat: its store follows the chat live while it is shown. */
 @Composable
 internal fun OpenChat(
@@ -113,10 +123,13 @@ internal fun OpenChat(
     wide: Boolean,
     onBack: () -> Unit,
     onOpenProfile: (() -> Unit)?,
+    /** The chat list this chat is in, which counts nothing in it as unread while it is open; null for a chat that is in none. */
+    inbox: ChatListStore? = null,
     /** What waits in the composer; null for a chat that can only be read. */
     draft: ChatDraft? = null,
     readOnlyBanner: (@Composable () -> Unit)? = null,
     unreadElsewhere: Int = 0,
+    needsYouElsewhere: Boolean = false,
     canReadPages: Boolean = false,
     /** The routes the server has, for what the chat offers. */
     routes: Set<ServerRoute> = emptySet(),
@@ -136,7 +149,7 @@ internal fun OpenChat(
     bots: BotRepository? = null,
     commands: AppCommands? = null,
     /** A message to show as the chat opens; [onJumpHandled] clears it. */
-    jumpRequest: String? = null,
+    jumpRequest: ChatJump? = null,
     onJumpHandled: () -> Unit = {},
     /** Does what the `/` menu's Chat Settings and Settings lines say. */
     onSlashAction: ((SlashAction) -> Unit)? = null,
@@ -156,25 +169,26 @@ internal fun OpenChat(
         // Of an archived chat nothing is kept.
         val offline = LocalOfflineStore.current.takeIf { readOnlyBanner == null }
         val fill = LocalOfflineFill.current.takeIf { readOnlyBanner == null }
+        val canReact = ServerRoute.REACT in routes && readOnlyBanner == null
         val store = remember {
-            stores.open(row.key to (readOnlyBanner != null)) { life -> ThreadStore(
-                session.appApi { row.spaceId }, row.target, life,
-                onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = draft?.files, readOnly = readOnlyBanner != null,
-                onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
-                reactions = ServerRoute.REACT in routes && readOnlyBanner == null,
-                chat = ChatApi(session.appTransport { row.spaceId }), kept = offline?.chat(row.offlineKey),
-            ) }
+            stores.open(ChatDrafts.storeKey(row, readOnly = readOnlyBanner != null)) { life ->
+                chatStore(session, signedIn, row, sideChatId = null, life, draft?.files, offline, readOnly = readOnlyBanner != null, reactions = canReact)
+            }
         }
+        SideEffect { store.reactions = canReact }
         DisposableEffect(store) {
             fill?.opened(row.offlineKey)
+            inbox?.opened(row)
+            store.markReadInList = inbox?.let { { it.read(row) } }
             store.start()
             onDispose {
                 stores.leave(store)
+                inbox?.closed(row)
                 fill?.left(row.offlineKey)
             }
         }
         AppInSight(store::left, store::returned, store::reconnect)
-        val pins = remember { if (ServerRoute.PINS in routes) PinsStore(session.appApi { row.spaceId }, row.target) else null }
+        val pins = remember(ServerRoute.PINS in routes) { if (ServerRoute.PINS in routes) PinsStore(session.appApi { row.spaceId }, row.target) else null }
         DisposableEffect(pins) {
             onPins(pins)
             onDispose { onPins(null) }
@@ -191,17 +205,33 @@ internal fun OpenChat(
         )
         val pages = LocalPageHost.current
         DisposableEffect(pages) { onDispose { pages?.chatLeft(row.key) } }
-        val sideChats = remember {
+        val sideChats = remember(ServerRoute.SIDE_CHATS in routes) {
             row.target.botId?.takeIf { ServerRoute.SIDE_CHATS in routes && readOnlyBanner == null }
                 ?.let { SideChatHost(SideChatsStore(ChatApi(session.appTransport { row.spaceId }), it)) }
+        }
+        // A card that waits in a side chat, which opens with it in sight.
+        var sideJump by remember { mutableStateOf<ChatJump?>(null) }
+        val openSideCard: ((String, String) -> Unit)? = remember(sideChats) {
+            sideChats?.let { host ->
+                { sideChatId, messageId ->
+                    sideJump = ChatJump(messageId, toCard = true, sideChatId)
+                    host.open(sideChatId)
+                }
+            }
+        }
+        LaunchedEffect(jumpRequest) {
+            val sideChatId = jumpRequest?.sideChatId ?: return@LaunchedEffect
+            openSideCard?.invoke(sideChatId, jumpRequest.messageId)
+            onJumpHandled()
         }
         val openWeb = appCards?.let { { botId: String -> it.openWeb(botId) } }
         val latestAddRoutine by rememberUpdatedState(onAddRoutine)
         val latestOpenPlace by rememberUpdatedState(onOpenPlace)
         val cards = remember {
             if (readOnlyBanner != null) null
-            else ChatCards(ChatApi(session.appTransport { row.spaceId }), store, scope, routes, appCards?.model, { botId, routine -> latestAddRoutine(botId, routine) }, openWeb, { botId, place -> latestOpenPlace(botId, place) })
+            else ChatCards(ChatApi(session.appTransport { row.spaceId }), store, scope, routes, appCards?.model, { botId, routine -> latestAddRoutine(botId, routine) }, openWeb, { botId, place -> latestOpenPlace(botId, place) }, AppApiApprovals(session.appTransport { row.spaceId }))
         }
+        SideEffect { cards?.routes = routes }
         val readAloud = rememberReadAloud(session, routes, scope, row, sideThreadId = null)
         val dictation = if (readOnlyBanner != null) null else rememberDictation(session, routes, scope, row)
         val botId = row.target.botId
@@ -272,7 +302,7 @@ internal fun OpenChat(
         }
         val sideChat: @Composable (OpenSideChat, narrow: Boolean) -> Unit = { open, narrow ->
             key(open.id) {
-                SideChatPane(session, signedIn, row, open, sideChats!!, sideDraft(open.id), wide, narrow, offers, routes, knownBots, onAddCredit, onResubscribe, onOpenBot, chooseModel = onOpenProfile?.let { { _: String? -> it() } }, onConnectModel, onAddRoutine, onOpenPlace)
+                SideChatPane(session, signedIn, row, open, sideChats!!, sideDraft(open.id), wide, narrow, offers, routes, knownBots, onAddCredit, onResubscribe, onOpenBot, chooseModel = onOpenProfile?.let { { _: String? -> it() } }, onConnectModel, onAddRoutine, onOpenPlace, sideJump?.takeIf { it.sideChatId == open.id }, onJumpHandled = { sideJump = null })
             }
         }
         val openPage: ((String, String) -> Unit)? = if (pages != null && canReadPages) ({ id, title -> pages.open(PageRequest(id, title, row.spaceId)) }) else null
@@ -296,10 +326,10 @@ internal fun OpenChat(
                         val chatDraft = draft ?: remember { ChatDraft() }
                         WithBotModels(row, bots, commands) { modelButton, modelMenu, modelNotice, pickModel ->
                             ChatScreen(
-                                store, row.header(), wide, onBack, unreadElsewhere, chatDraft,
+                                store, row.header(), wide, onBack, unreadElsewhere, needsYouElsewhere, chatDraft,
                                 onOpenProfile = onOpenProfile, showHeader = !wide, narrow = beside && fits, readOnlyBanner = readOnlyBanner,
                                 modelButton = modelButton, modelMenu = modelMenu, modelNotice = modelNotice, commands = commands,
-                                canReact = ServerRoute.REACT in routes && readOnlyBanner == null,
+                                canReact = canReact,
                                 pins = pins,
                                 canStopHelpers = ServerRoute.STOP_HELPER in routes,
                                 onOpenHelper = { openHelper = it },
@@ -312,7 +342,9 @@ internal fun OpenChat(
                                 // The picker, or the profile where the message box has none. In a group, the bot's own chat.
                                 onChooseModel = (pickModel ?: onOpenProfile)?.let { { _: String? -> it() } } ?: onOpenBot?.let { { id: String? -> if (id != null) it(id) } },
                                 onConnectModel = onConnectModel,
-                                jumpRequest = jumpRequest ?: showMessage,
+                                jumpRequest = jumpRequest?.takeIf { it.sideChatId == null }?.messageId ?: showMessage,
+                                jumpToCard = jumpRequest?.toCard == true,
+                                onOpenSideCard = openSideCard,
                                 onJumpHandled = {
                                     showMessage = null
                                     onJumpHandled()
@@ -324,6 +356,7 @@ internal fun OpenChat(
                                 onVoiceSettings = LocalOpenVoiceSettings.current,
                                 sideChats = sideChats,
                                 onConnectApp = { message, card -> appCards?.connect(card.appId, message.botId ?: row.target.botId, message.id) },
+                                billingContacts = { savedContacts(session.appTransport { row.spaceId }) },
                             )
                         }
                     }
@@ -385,22 +418,22 @@ private fun SideChatPane(
     onConnectModel: (() -> Unit)?,
     onAddRoutine: (botId: String, NewRoutine) -> Unit,
     onOpenPlace: (botId: String, CardPlace) -> Unit,
+    jump: ChatJump?,
+    onJumpHandled: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val appCards = LocalAppCards.current
     val stores = LocalThreadStores.current
+    val canReact = ServerRoute.REACT in routes
     val store = remember {
-        stores.open("side-${open.id}") { life -> ThreadStore(
-            session.appApi(open.id) { row.spaceId }, row.target, life,
-            onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = draft.files,
-            onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
-            reactions = ServerRoute.REACT in routes,
-            chat = ChatApi(session.appTransport(open.id) { row.spaceId }),
-        ) }
+        stores.open(ChatDrafts.sideStoreKey(open.id)) { life -> chatStore(session, signedIn, row, open.id, life, draft.files, offline = null, reactions = canReact) }
     }
+    SideEffect { store.reactions = canReact }
     val cards = remember(store) {
+        // No rules from cards: the server looks for the card in the bot's main chat only.
         ChatCards(ChatApi(session.appTransport(open.id) { row.spaceId }), store, scope, routes, appCards?.model, onAddRoutine, appCards?.let { { botId: String -> it.openWeb(botId) } }, onOpenPlace)
     }
+    SideEffect { cards.routes = routes }
     DisposableEffect(store) {
         store.start()
         onDispose { stores.leave(store) }
@@ -417,9 +450,11 @@ private fun SideChatPane(
     }
     ChatScreen(
         store, row.header(), wide, onBack = host::close, draft = draft, narrow = narrow,
-        canReact = ServerRoute.REACT in routes, canStopHelpers = ServerRoute.STOP_HELPER in routes,
+        canReact = canReact, canStopHelpers = ServerRoute.STOP_HELPER in routes,
         onOpenBot = onOpenBot, knownBots = knownBots, onAddCredit = onAddCredit, onResubscribe = onResubscribe,
-        onChooseModel = chooseModel, onConnectModel = onConnectModel, offers = offers, cards = cards, readAloud = rememberReadAloud(session, routes, scope, row, open.id), dictation = rememberDictation(session, routes, scope, row), onVoiceSettings = LocalOpenVoiceSettings.current, sidePane = SidePane(host::close),
+        onChooseModel = chooseModel, onConnectModel = onConnectModel, offers = offers, cards = cards, readAloud = rememberReadAloud(session, routes, scope, row, open.id), dictation = rememberDictation(session, routes, scope, row), onVoiceSettings = LocalOpenVoiceSettings.current, sidePane = SidePane(host::close, open.id),
+        jumpRequest = jump?.messageId, jumpToCard = true, onJumpHandled = onJumpHandled,
+        billingContacts = { savedContacts(session.appTransport { row.spaceId }) },
     )
 }
 
@@ -492,3 +527,26 @@ private fun rememberReadAloud(session: SessionManager, routes: Set<ServerRoute>,
     DisposableEffect(aloud) { onDispose { aloud.stop() } }
     return aloud
 }
+
+/**
+ * The store of [row]'s chat, or of the side chat [sideChatId] beside it, of which the device keeps nothing. One made
+ * to send a message is also the one the chat opens with.
+ */
+internal fun chatStore(
+    session: SessionManager,
+    signedIn: SessionState.SignedIn,
+    row: ChatRow,
+    sideChatId: String?,
+    life: CoroutineScope,
+    files: ComposerFiles?,
+    offline: OfflineStore?,
+    readOnly: Boolean = false,
+    reactions: Boolean = false,
+) = ThreadStore(
+    session.appApi(sideChatId) { row.spaceId }, row.target, life,
+    onSessionRefused = { session.onSessionRefused(signedIn.token) }, files = files, readOnly = readOnly,
+    onboarding = AppApiOnboarding(session.appTransport { row.spaceId }),
+    reactions = reactions,
+    chat = ChatApi(session.appTransport(sideChatId) { row.spaceId }), kept = if (sideChatId == null) offline?.chat(row.offlineKey) else null,
+    pictures = if (sideChatId == null) PictureApi(session.appTransport { row.spaceId }) else null,
+)

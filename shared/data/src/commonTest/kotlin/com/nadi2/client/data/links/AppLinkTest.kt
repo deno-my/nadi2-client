@@ -52,6 +52,7 @@ class AppLinkTest {
             "nadi2://sso?nonce=a&returnTo=/", "nadi2://sso/", "nadi2://sign-in?token=x", "nadi2://pair?code=1", "nadi2://mcp-oauth?code=1&state=2",
             "nadi2://join/abc", "nadi2://invite/abc", "nadi2://invite?token=abc", "nadi2://add-credit", "nadi2://paywall",
             "nadi2://api/auth/verify-email?token=x", "nadi2:///api/auth/verify-email?token=x", "nadi2://share", "nadi2://expo-sharing",
+            "nadi2://live", "nadi2://live-assist", "nadi2://live/start?bot=b1", "nadi2://assist", "nadi2://screen", "nadi2:///live/allow",
             "nadi2app://auth/callback?code=1", "https://nadi.bot/api/auth/verify-email?token=x", "https://nadi.bot/join/abc", "https://nadi.bot/app/b1",
         )) assertNull(AppLink.of(link), link)
     }

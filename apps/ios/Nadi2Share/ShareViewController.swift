@@ -289,7 +289,12 @@ private struct ShareSheet: View {
     @ViewBuilder
     private func state(_ bot: HomeShelf.Bot) -> some View {
         switch bot.doing {
-        case .needsYou: Text(words("Needs you")).font(.system(size: 15, weight: .semibold)).foregroundStyle(Paint.warning)
+        case .needsYou:
+            HStack(spacing: 4) {
+                Image(systemName: "hand.raised").accessibilityHidden(true)
+                Text(words("Needs you"))
+            }
+            .font(.system(size: 15, weight: .semibold)).foregroundStyle(Paint.needsYou)
         case .working: Text(words("Working")).font(.system(size: 15)).foregroundStyle(Paint.success)
         default:
             if let at = bot.updatedAt { Text(day(Date(timeIntervalSince1970: at))).font(.system(size: 15)).foregroundStyle(Paint.muted) }
@@ -322,7 +327,7 @@ private enum Paint {
     static let field = pair(0xEDEDEF, 0x3B3B3E)
     static let line = pair(0xDCDCDE, 0x414144)
     static let success = pair(0x006A3C, 0x4BAD70)
-    static let warning = pair(0x7F5303, 0xDB941E)
+    static let needsYou = pair(0xB51721, 0xFF9592)
     static let dot = pair(0x3FA266, 0x3FA266)
 
     private static func pair(_ light: Int, _ dark: Int) -> Color {

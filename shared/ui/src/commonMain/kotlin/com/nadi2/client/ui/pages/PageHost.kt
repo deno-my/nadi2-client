@@ -57,6 +57,9 @@ class PageHost(private val reads: PageReads) {
     /** Where a quote from the page goes; null with no chat beside it that can be written in. */
     internal var messageBox: PageMessageBox? by mutableStateOf(null)
 
+    /** The comment being written on the open page, by the page's id. */
+    private var written: Pair<String, WrittenComment>? = null
+
     /** Said once the page is there again. */
     internal var reloadNotice: PageNotice? = null
 
@@ -81,6 +84,7 @@ class PageHost(private val reads: PageReads) {
         chat = beside
         next = then
         if (page == request) return
+        if (page.pageId != request?.pageId) written = null
         request = page
         show(null)
     }
@@ -93,6 +97,9 @@ class PageHost(private val reads: PageReads) {
 
     /** What was kept of the page is out of date. */
     internal fun forget(request: PageRequest) = reads.forget(request)
+
+    /** What was written on the page [pageId] before it loaded again, or nothing yet. */
+    internal fun writtenOn(pageId: String): WrittenComment = written?.takeIf { it.first == pageId }?.second ?: WrittenComment().also { written = pageId to it }
 
     private fun show(read: Nadi2Result<SavedPage>?) {
         talk?.close()
@@ -114,6 +121,7 @@ class PageHost(private val reads: PageReads) {
 
     fun close() {
         request = null
+        written = null
         chat = null
         show(null)
         fullSize = false

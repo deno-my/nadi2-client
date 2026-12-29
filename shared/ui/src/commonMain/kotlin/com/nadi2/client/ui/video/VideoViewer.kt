@@ -92,7 +92,7 @@ import com.nadi2.client.ui.resources.video_speed
 import com.nadi2.client.ui.resources.video_time
 import com.nadi2.client.ui.resources.video_unmute
 import com.nadi2.client.ui.resources.viewer_close
-import com.nadi2.client.ui.resources.viewer_save
+import com.nadi2.client.ui.resources.picture_download
 import com.nadi2.client.ui.resources.viewer_share
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.delay
@@ -294,7 +294,7 @@ private fun VideoHeader(name: String, onSave: (() -> Unit)?, onShare: ((Rect?) -
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(name, Modifier.weight(1f), color = Color.White, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (onSave != null) BarButton(Nadi2Icons.Download, stringResource(Res.string.viewer_save), labelled = desktop, onClick = onSave)
+        if (onSave != null) BarButton(Nadi2Icons.Download, stringResource(Res.string.picture_download), labelled = desktop, onClick = onSave)
         if (onShare != null) {
             BarButton(
                 Nadi2Icons.Share, stringResource(Res.string.viewer_share), labelled = desktop,

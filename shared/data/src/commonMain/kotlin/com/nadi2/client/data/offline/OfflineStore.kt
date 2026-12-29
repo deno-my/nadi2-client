@@ -186,6 +186,12 @@ class OfflineStore(
         return if (disk.has(path)) OpenedFile(disk, path) else null
     }
 
+    /** The account the device keeps things of for this session, also without a connection; null when it has nothing of it yet. */
+    suspend fun user(): String? {
+        opened.await()
+        return folder?.user?.ifEmpty { null }
+    }
+
     /** What is kept as [name], such as the chat list as the server last gave it. */
     suspend fun value(name: String): JsonElement? = read { value(name) }
 

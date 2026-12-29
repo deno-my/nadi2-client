@@ -96,6 +96,13 @@ class ChatListTest {
         assertEquals("sec-work", space.rows.single { it.name == "Otto" }.sectionId)
     }
 
+    @Test
+    fun aBotSaysWhetherEachPersonHasAChatOfTheirOwn() {
+        fun privateChat(mode: String) = ChatList.from(Nadi2Json.decodeFromString(SpacesListResponse.serializer(), spacesWith("idle").replace("\"status\":\"idle\"", "\"status\":\"idle\"$mode")))
+            .spaces.flatMap { it.rows }.first { it.id == "b1" }.privateChat
+        assertEquals(listOf(true, false, false), listOf(privateChat(",\"conversationMode\":\"private\""), privateChat(",\"conversationMode\":\"shared\""), privateChat("")))
+    }
+
     private fun spacesWith(status: String) = """
         {"current":{"id":"work","name":"Work","bots":[],"groups":[],"externalConversations":[],"botSections":[]},
          "spaces":[${space("work", "Work", listOf(bot("b1", "Nadi", "2026-12-09T07:42:00Z").replace("\"idle\"", "\"$status\"")), listOf(group("g1", "Launch team", "2026-12-09T08:00:00Z")))}]}
@@ -161,6 +168,22 @@ class ChatListTest {
         runCurrent()
         assertEquals(0, heard, "the first connection is no change")
         for (type in listOf("collections", "pins", "runs", "somethingNew")) {
+            events.writeStringUtf8("data: {\"type\":\"$type\"}\n\n")
+            runCurrent()
+        }
+        assertEquals(2, heard)
+        store.stop()
+    }
+
+    @Test
+    fun aCardThatMayWaitOrBeAnsweredIsPassedOn() = runTest {
+        val (store, events) = liveStore { spacesWith("idle") }
+        var heard = 0
+        backgroundScope.launch { store.cardChanges.collect { heard++ } }
+        store.start()
+        runCurrent()
+        assertEquals(0, heard, "the first connection is no change")
+        for (type in listOf("runs", "alert", "collections", "somethingNew")) {
             events.writeStringUtf8("data: {\"type\":\"$type\"}\n\n")
             runCurrent()
         }

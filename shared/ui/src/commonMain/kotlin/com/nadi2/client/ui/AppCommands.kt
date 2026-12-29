@@ -30,6 +30,9 @@ sealed interface AppCommand {
 
     data object Settings : AppCommand
 
+    /** Open the settings of Point and Ask, which say what it still needs. */
+    data object PointAskSettings : AppCommand
+
     /** Open the App Connect page. */
     data object ConnectApps : AppCommand
 

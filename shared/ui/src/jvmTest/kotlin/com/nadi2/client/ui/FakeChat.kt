@@ -12,6 +12,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Parameters
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
@@ -42,6 +43,8 @@ internal class FakeChat(
 ) {
     /** What other paths answer, in place of `{"ok":true}`; a status other than 200 is a refusal. */
     val answers = java.util.concurrent.ConcurrentHashMap<String, Pair<HttpStatusCode, String>>()
+    /** What a path answers by what it is asked, before [answers]. */
+    val answering = java.util.concurrent.ConcurrentHashMap<String, suspend (Parameters) -> Pair<HttpStatusCode, String>>()
     /** Paths that never answer. */
     val silent = CopyOnWriteArrayList<String>()
     val pinCalls = CopyOnWriteArrayList<JsonObject>()
@@ -92,7 +95,7 @@ internal class FakeChat(
             else -> {
                 (request.body as? OutgoingContent.ByteArrayContent)?.let { posted += request.url.encodedPath to it.bytes().decodeToString() }
                 if (request.url.encodedPath in silent) kotlinx.coroutines.awaitCancellation()
-                val (status, body) = answers[request.url.encodedPath] ?: (HttpStatusCode.OK to """{"ok":true}""")
+                val (status, body) = answering[request.url.encodedPath]?.invoke(request.url.parameters) ?: answers[request.url.encodedPath] ?: (HttpStatusCode.OK to """{"ok":true}""")
                 respond(body, status, json)
             }
         }

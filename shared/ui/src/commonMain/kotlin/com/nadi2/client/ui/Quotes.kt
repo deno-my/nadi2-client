@@ -1,5 +1,6 @@
 package com.nadi2.client.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,21 +9,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -30,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.MessagePart
@@ -41,12 +47,15 @@ import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.quotable
 import com.nadi2.client.ui.components.rememberQuotable
+import com.nadi2.client.ui.files.LocalChatFileHost
+import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.quotes.TextPlace
 import com.nadi2.client.ui.quotes.passagesOf
 import com.nadi2.client.ui.quotes.placed
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_remove_quote
+import com.nadi2.client.ui.resources.pins_picture
 import com.nadi2.client.ui.resources.quote_chip
 import com.nadi2.client.ui.resources.quote_closed
 import com.nadi2.client.ui.resources.quote_open
@@ -73,18 +82,35 @@ internal fun ChatMessage.quotes(selected: List<AnnotatedString>): List<ReplyQuot
     return passages.map { ReplyQuote(id, it) }.ifEmpty { listOfNotNull(quote()) }
 }
 
-/** Answers the message itself. Null when it says nothing. */
+/** Answers the message itself: its first line, or its first picture when it says nothing. Null when it has neither. */
 internal fun ChatMessage.quote(): ReplyQuote? {
     val said = parts.copyText().ifBlank { quotes.firstOrNull()?.let { it.comment ?: it.text }.orEmpty() }
         .ifBlank { parts.firstNotNullOfOrNull { it as? MessagePart.Helper }?.name.orEmpty() }
-    val line = said.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: return null
+    val line = said.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
+        ?: return parts.firstNotNullOfOrNull { it as? MessagePart.Image }?.let { ReplyQuote(id, "", whole = true, picture = it) }
     val shown = if (role == MessageRole.BOT) line.trimStart('#', '>', ' ').replace(LINK, "$1").replace(MARKS, "") else line
     return ReplyQuote(id, shown, whole = true)
 }
 
-/** The passage the next message answers, over the composer, with a button that takes it off. */
+/** The picture a quote is of, small, where it can be read. */
 @Composable
-internal fun ComposerQuote(text: String, onRemove: () -> Unit) {
+private fun QuotedPicture(picture: MessagePart.Image, size: Dp) {
+    val files = LocalChatFiles.current ?: return
+    val target = LocalChatFileHost.current?.target ?: return
+    val id = picture.artifactId.ifEmpty { return }
+    val small by produceState(files.cachedThumbnail(id), id) { if (value == null) value = files.thumbnail(id, target) }
+    Box(Modifier.size(size).clip(RoundedCornerShape(Nadi2Radius.mark)).background(Nadi2Theme.colors.accent)) {
+        small?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+    }
+}
+
+/** What the quote says: its text, or that it is a picture, as the pinned messages say it. */
+@Composable
+internal fun ReplyQuote.line(): String = if (picture == null) text else stringResource(Res.string.pins_picture)
+
+/** The passage or the picture the next message answers, over the composer, with a button that takes it off. */
+@Composable
+internal fun ComposerQuote(text: String, picture: MessagePart.Image? = null, onRemove: () -> Unit) {
     val colors = Nadi2Theme.colors
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Nadi2Radius.control)).background(colors.muted).height(IntrinsicSize.Min).padding(start = Nadi2Spacing.sm, top = 4.dp, bottom = 4.dp, end = 4.dp),
@@ -92,6 +118,7 @@ internal fun ComposerQuote(text: String, onRemove: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
     ) {
         Box(Modifier.padding(vertical = 4.dp).width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(colors.mutedForeground))
+        picture?.let { QuotedPicture(it, 32.dp) }
         Text(text, Modifier.weight(1f).testTag(QUOTE_TAG), color = colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.chat_remove_quote), onRemove, tint = colors.mutedForeground, iconSize = 15.dp, size = if (Nadi2Theme.isDesktop) 28.dp else 40.dp)
     }
@@ -136,12 +163,13 @@ internal fun QuotedPassages(quotes: List<QuotedPassage>, ink: Color, onShowInCha
 
 private val SPACES = Regex("""\s+""")
 
-/** Over a sent message: the passage it answers. */
+/** Over a sent message: the passage or the picture it answers. */
 @Composable
-internal fun AnsweredQuote(text: String, modifier: Modifier = Modifier) {
+internal fun AnsweredQuote(quote: ReplyQuote, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
-    Row(modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Nadi2Icon(Nadi2Icons.Reply, 14.dp, colors.faintForeground, Modifier.padding(top = 2.dp))
-        Text(text, color = colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Row(modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = if (quote.picture == null) Alignment.Top else Alignment.CenterVertically) {
+        Nadi2Icon(Nadi2Icons.Reply, 14.dp, colors.faintForeground, if (quote.picture == null) Modifier.padding(top = 2.dp) else Modifier)
+        quote.picture?.let { QuotedPicture(it, 28.dp) }
+        Text(quote.line(), color = colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -23,6 +23,7 @@ import com.nadi2.client.data.vault.VaultKind
 import com.nadi2.client.data.vault.VaultRules
 import com.nadi2.client.ui.LabelledField
 import com.nadi2.client.ui.LinkText
+import com.nadi2.client.ui.LockNote
 import com.nadi2.client.ui.ProviderField
 import com.nadi2.client.ui.SelectField
 import com.nadi2.client.ui.SelectOption
@@ -65,6 +66,7 @@ import com.nadi2.client.ui.resources.vault_full_name
 import com.nadi2.client.ui.resources.vault_header
 import com.nadi2.client.ui.resources.vault_hidden
 import com.nadi2.client.ui.resources.vault_hidden_of
+import com.nadi2.client.ui.resources.vault_hidden_unseen
 import com.nadi2.client.ui.resources.vault_label
 import com.nadi2.client.ui.resources.vault_label_example
 import com.nadi2.client.ui.resources.vault_name
@@ -84,6 +86,7 @@ import com.nadi2.client.ui.resources.vault_type
 import com.nadi2.client.ui.resources.vault_username
 import com.nadi2.client.ui.resources.vault_value
 import com.nadi2.client.ui.resources.vault_value_kept
+import com.nadi2.client.ui.resources.vault_value_unseen
 import com.nadi2.client.ui.resources.vault_variable_help
 import com.nadi2.client.ui.resources.vault_variable_name
 import com.nadi2.client.ui.resources.vault_variable_reserved
@@ -104,8 +107,8 @@ internal fun VaultEditorPage(viewModel: VaultViewModel, state: VaultState, edito
         else if (editing) Plain(editor.title, stringResource(Res.string.vault_name), on, VaultRules.MAX_TITLE)
         when (editor.kind) {
             VaultKind.LOGIN -> LoginForm(editor, on)
-            VaultKind.CARD -> CardForm(editor, state, on)
-            VaultKind.CONTACT -> ContactForm(editor, on)
+            VaultKind.CARD -> CardFields(editor, state.items.orEmpty().filter { it.auth?.kind == VaultKind.CONTACT }, on)
+            VaultKind.CONTACT -> ContactFields(editor, on)
             VaultKind.API_KEY -> KeyForm(editor, on)
             VaultKind.VARIABLE -> VariableForm(editor, on)
         }
@@ -122,19 +125,21 @@ internal fun VaultEditorPage(viewModel: VaultViewModel, state: VaultState, edito
 
 /** A field of plain words. */
 @Composable
-private fun Plain(state: TextFieldState, label: String, enabled: Boolean, max: Int, placeholder: String = "") = LabelledField(label) {
-    ProviderField(state, label, placeholder = placeholder, enabled = enabled, words = true, inputTransformation = InputTransformation.maxLength(max))
+private fun Plain(state: TextFieldState, label: String, enabled: Boolean, max: Int, placeholder: String = "", focuses: Boolean = false) = LabelledField(label) {
+    ProviderField(state, label, placeholder = placeholder, enabled = enabled, words = true, focuses = focuses, inputTransformation = InputTransformation.maxLength(max))
 }
 
 /** A field whose letters the keyboard leaves alone, and hides when it is [secret]. */
 @Composable
-private fun Exact(state: TextFieldState, label: String, enabled: Boolean, placeholder: String = "", secret: Boolean = false, number: Boolean = false, mono: Boolean = false, help: String? = null, error: String? = null) =
-    LabelledField(label, help = help, error = error) { ProviderField(state, label, placeholder = placeholder, secret = secret, enabled = enabled, number = number, mono = mono, failed = error != null) }
+private fun Exact(state: TextFieldState, label: String, enabled: Boolean, placeholder: String = "", secret: Boolean = false, pastes: Boolean = secret, number: Boolean = false, mono: Boolean = false, focuses: Boolean = false, help: String? = null, error: String? = null) =
+    LabelledField(label, help = help, error = error) { ProviderField(state, label, placeholder = placeholder, secret = secret, pastes = pastes, enabled = enabled, number = number, mono = mono, focuses = focuses, failed = error != null) }
 
 @Composable
 private fun LoginForm(editor: VaultEditor, on: Boolean) {
     Exact(editor.origin, stringResource(Res.string.vault_site), on && editor.item == null, "https://www.example.com")
     editor.login.forEachIndexed { index, field -> key(field) { LoginFieldRow(editor, index, field, on) } }
+    // Not of all of them: a bot can see a username.
+    LockNote(stringResource(Res.string.vault_hidden_unseen))
     if (editor.login.size < VaultRules.MAX_FIELDS) LinkText(stringResource(Res.string.vault_add_field), { editor.login += LoginFieldEditor("", "", hidden = true) })
     if (editor.keyShown) Exact(
         editor.key, stringResource(Res.string.vault_otp), on, secret = true,
@@ -184,32 +189,59 @@ private fun LoginFieldRow(editor: VaultEditor, index: Int, field: LoginFieldEdit
     }
 }
 
+/**
+ * The fields of a card. [asked] by a bot, in a chat, they are all blank: without examples or an offer
+ * to paste, and with no word for a billing address that was not chosen.
+ */
 @Composable
-private fun CardForm(editor: VaultEditor, state: VaultState, on: Boolean) {
-    Exact(editor.cardNumber, stringResource(Res.string.vault_card_number), on, "1234 5678 9012 3456", number = true, help = VaultRules.cardBrand(editor.cardDigits))
-    Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
-        Column(Modifier.weight(1f)) { Exact(editor.expiry, stringResource(Res.string.vault_expiry), on, "MM/YY", number = true) }
-        Column(Modifier.weight(1f)) { Exact(editor.code, stringResource(Res.string.vault_code), on, "123", secret = true) }
-    }
+internal fun CardFields(editor: VaultEditor, contacts: List<VaultItem>, on: Boolean, asked: Boolean = false, focuses: Boolean = false) {
+    fun example(text: String) = if (asked) "" else text
+    Exact(editor.cardNumber, stringResource(Res.string.vault_card_number), on, example("1234 5678 9012 3456"), number = true, focuses = focuses, help = VaultRules.cardBrand(editor.cardDigits))
+    SideBySide(
+        { Exact(editor.expiry, stringResource(Res.string.vault_expiry), on, example("MM/YY"), number = true) },
+        { Exact(editor.code, stringResource(Res.string.vault_code), on, example("123"), secret = true, pastes = !asked) },
+    )
     Plain(editor.cardName, stringResource(Res.string.vault_card_name), on, max = 200)
-    val contacts = state.items.orEmpty().filter { it.auth?.kind == VaultKind.CONTACT }
     if (contacts.isNotEmpty()) {
         val label = stringResource(Res.string.vault_billing)
         LabelledField(label) {
-            SelectField(label, listOf(SelectOption("", stringResource(Res.string.vault_none))) + contacts.map { SelectOption(it.name, it.shownTitle()) }, editor.billing.orEmpty(), { editor.billing = it.ifEmpty { null } }, enabled = on)
+            SelectField(
+                label, listOf(SelectOption("", stringResource(Res.string.vault_none))) + contacts.map { SelectOption(it.name, it.shownTitle()) },
+                editor.billing.orEmpty(), { editor.billing = it.ifEmpty { null } }, enabled = on, blankWhenEmpty = asked,
+            )
         }
     }
 }
 
+/** The fields of a contact. [asked] by a bot, in a chat, the short ones share a line, so that the form fits more screens. */
 @Composable
-private fun ContactForm(editor: VaultEditor, on: Boolean) {
+internal fun ContactFields(editor: VaultEditor, on: Boolean, asked: Boolean = false, focuses: Boolean = false) {
     val labels = mapOf(
         "name" to Res.string.vault_full_name, "line1" to Res.string.vault_address, "line2" to Res.string.vault_address_2, "city" to Res.string.vault_city, "region" to Res.string.vault_region,
         "postalCode" to Res.string.vault_postcode, "country" to Res.string.vault_country, "phone" to Res.string.vault_phone, "email" to Res.string.vault_email,
     )
-    for ((part, max) in VaultRules.CONTACT_PARTS) {
+    val field: @Composable (String) -> Unit = { part ->
         val label = stringResource(labels.getValue(part))
-        if (part == "email") Exact(editor.contact.getValue(part), label, on) else Plain(editor.contact.getValue(part), label, on, max)
+        if (part == "email") Exact(editor.contact.getValue(part), label, on)
+        else Plain(editor.contact.getValue(part), label, on, VaultRules.CONTACT_PARTS.getValue(part), focuses = focuses && part == "name")
+    }
+    val beside = when {
+        !asked -> emptyMap()
+        Nadi2Theme.isDesktop -> mapOf("region" to "postalCode", "phone" to "email")
+        // Half of a phone's width cuts most email addresses.
+        else -> mapOf("region" to "postalCode")
+    }
+    for (part in VaultRules.CONTACT_PARTS.keys - beside.values.toSet()) {
+        val next = beside[part]
+        if (next == null) field(part) else SideBySide({ field(part) }, { field(next) })
+    }
+}
+
+@Composable
+private fun SideBySide(first: @Composable () -> Unit, second: @Composable () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
+        Column(Modifier.weight(1f)) { first() }
+        Column(Modifier.weight(1f)) { second() }
     }
 }
 
@@ -241,7 +273,11 @@ private fun VariableForm(editor: VaultEditor, on: Boolean) {
 @Composable
 private fun ValueField(editor: VaultEditor, on: Boolean) {
     val saved = editor.item != null
-    Exact(editor.value, stringResource(Res.string.vault_value), on, if (saved) "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" else "", secret = true, help = if (saved) stringResource(Res.string.vault_value_kept) else null)
+    val label = stringResource(Res.string.vault_value)
+    LabelledField(label, help = if (saved) stringResource(Res.string.vault_value_kept) else null) {
+        ProviderField(editor.value, label, placeholder = if (saved) "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" else "", secret = true, enabled = on)
+        LockNote(stringResource(Res.string.vault_value_unseen))
+    }
 }
 
 /** Whether bots may use it, and which. */

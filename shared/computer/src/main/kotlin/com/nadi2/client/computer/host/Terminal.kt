@@ -22,12 +22,18 @@ internal class Terminal(
     private val userHome: Path,
     private val shellPath: ShellPath,
     private val environment: Map<String, String> = System.getenv(),
+    private val hold: BotHold = BotHold(),
 ) {
     private class Owned(val command: OwnedCommand, val botHome: Path, val runId: String?)
 
     private val owned = mutableSetOf<Owned>()
     private var refusing = false
     private var sweeper: Thread? = null
+    private val onHold: (Boolean) -> Unit = { still -> synchronized(owned) { owned.forEach { it.command.hold(still) } } }
+
+    init {
+        hold.follow(onHold)
+    }
 
     /**
      * Runs one command and hands on what it writes as it comes. A caller that takes it slowly slows the
@@ -39,7 +45,7 @@ internal class Terminal(
         Files.createDirectories(cwd)
         if (command.argv.first().isEmpty() || command.argv.any { '\u0000' in it }) return emit.end(1, "command rejected\n")
         val started = try {
-            start(command.argv, cwd, commandEnvironment(command), botHome, runId)
+            startOnceFree(command.argv, cwd, commandEnvironment(command), botHome, runId)
         } catch (e: IOException) {
             return emit.end(1, e.message.orEmpty())
         }
@@ -76,9 +82,18 @@ internal class Terminal(
         }
     }
 
-    private fun start(argv: List<String>, cwd: Path, env: Map<String, String>, botHome: Path, runId: String?): Owned = synchronized(owned) {
-        // Checked in the lock, so that none starts right after everything was stopped.
+    private suspend fun startOnceFree(argv: List<String>, cwd: Path, env: Map<String, String>, botHome: Path, runId: String?): Owned {
+        while (true) {
+            hold.free()
+            start(argv, cwd, env, botHome, runId)?.let { return it }
+        }
+    }
+
+    /** Null when nothing may start now. */
+    private fun start(argv: List<String>, cwd: Path, env: Map<String, String>, botHome: Path, runId: String?): Owned? = synchronized(owned) {
+        // Both checked in the lock, so that none starts right after everything was stopped or held.
         if (refusing) throw HostRefusal(STOPPED)
+        if (hold.held) return null
         sweep()
         if (owned.size >= MAX_OWNED) throw IllegalStateException("Too many commands in the background")
         Owned(OwnedCommand.start(argv, cwd, env), botHome, runId).also {
@@ -114,11 +129,12 @@ internal class Terminal(
     fun close() {
         synchronized(owned) { refusing = true }
         stopWhere { true }
+        hold.leave(onHold)
     }
 
     private fun stopWhere(which: (Owned) -> Boolean) = synchronized(owned) {
         val gone = owned.filter(which)
-        gone.forEach { it.command.kill() }
+        OwnedCommand.killAll(gone.map { it.command })
         owned -= gone.toSet()
     }
 

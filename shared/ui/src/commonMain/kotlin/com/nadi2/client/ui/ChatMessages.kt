@@ -1,6 +1,7 @@
 package com.nadi2.client.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -48,6 +49,7 @@ import com.nadi2.client.data.thread.LiveHelper
 import com.nadi2.client.data.thread.isPeerReceipt
 import com.nadi2.client.data.thread.namedBots
 import com.nadi2.client.data.thread.speech
+import com.nadi2.client.data.thread.waitsForPerson
 import com.nadi2.client.ui.apps.LocalChatBot
 import com.nadi2.client.ui.cards.ChannelMessageRow
 import com.nadi2.client.ui.cards.PointedAtCard
@@ -63,7 +65,9 @@ import com.nadi2.client.ui.components.BotBubble
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.LocalBubbleRing
+import com.nadi2.client.ui.components.LocalCardRing
 import com.nadi2.client.ui.components.LocalMessageActions
+import com.nadi2.client.ui.components.LocalMessageHover
 import com.nadi2.client.ui.components.LocalOnQuote
 import com.nadi2.client.ui.components.MessageActions
 import com.nadi2.client.ui.components.Nadi2Button
@@ -71,11 +75,13 @@ import com.nadi2.client.ui.components.PageCard
 import com.nadi2.client.ui.components.ReactionChips
 import com.nadi2.client.ui.components.SendingLine
 import com.nadi2.client.ui.components.UserBubble
+import com.nadi2.client.ui.files.pictureChoices
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.pages.LocalOpenPage
 import com.nadi2.client.ui.pages.LocalPagePreviews
 import com.nadi2.client.ui.pages.PagePreviewCard
 import com.nadi2.client.ui.quotes.LocalQuotePart
+import com.nadi2.client.ui.needsyou.needsYou
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_bot_fallback_name
 import com.nadi2.client.ui.resources.chat_delete
@@ -139,6 +145,9 @@ internal fun BotSteps(steps: List<ToolStep>, durationMillis: Long?, running: Boo
 /** The server has it and it is somebody's words, so the next message can answer it. */
 internal val ChatMessage.takesReply: Boolean get() = delivery == Delivery.SENT && role != MessageRole.SYSTEM && !isPeerReceipt && !LiveHelper.isLive(id)
 
+/** Why a message was jumped to, which is the ring it wears for a moment. */
+internal enum class JumpRing { JUMP, NEEDS_YOU }
+
 /** One message on its side, with its attachments. */
 @Composable
 internal fun MessageRow(
@@ -155,8 +164,8 @@ internal fun MessageRow(
     /** Pins or unpins a message; null where the chat takes no pins. */
     onPin: ((ChatMessage) -> Unit)? = null,
     pinned: Boolean = false,
-    /** Jumped to from the pinned list just now. */
-    ringed: Boolean = false,
+    /** Jumped to just now, from the pinned list or from the notice of what needs the person. */
+    ringed: JumpRing? = null,
     /** The side chats started at this message. */
     sideChats: List<SideChat> = emptyList(),
     onOpenSideChat: (String) -> Unit = {},
@@ -178,13 +187,19 @@ internal fun MessageRow(
     val featured = place?.takeIf { message.delivery == Delivery.SENT && !message.isPeerReceipt && !live }
     val picking = LocalMessagePicking.current?.takeIf { message.pickedText.isNotBlank() }
     val select = picking?.let { PlaceAction(stringResource(Res.string.select_messages), Nadi2Icons.CircleCheck) { it.start(message.id) } }
-    val more = listOfNotNull(select) + featured?.features?.flatMap { it.messageActions(featured, message) }.orEmpty()
+    val more = featured?.features?.flatMap { it.messageActions(featured, message) }.orEmpty()
     val pictureActions: @Composable (MessagePart.Image) -> List<PlaceAction> = { picture -> featured?.features?.flatMap { it.pictureActions(featured, message, picture, inViewer = false) }.orEmpty() }
-    val actions = remember(react != null, item.reactions, pin != null, pinned, message, read != null, reading, more) {
-        MessageActions(react, item.reactions.filter { it.mine }.mapTo(HashSet()) { it.emoji }, pin, pinned, read, reading, delete, more)
+    val images = remember(message) { message.parts.filterIsInstance<MessagePart.Image>() }
+    // Of one picture: what features add for it, then what they add for its message and it does not have.
+    val ofPictures = if (images.isEmpty()) null else pictureChoices(images, images.singleOrNull()?.let { pictureActions(it) }.orEmpty().let { own -> own + more.filter { m -> own.none { it.label == m.label } } })
+    val actions = remember(react != null, item.reactions, pin != null, pinned, message, read != null, reading, select, more, ofPictures) {
+        MessageActions(react, item.reactions.filter { it.mine }.mapTo(HashSet()) { it.emoji }, pin, pinned, read, reading, delete, select, more, ofPictures)
     }
+    val hover = remember { MutableInteractionSource() }.takeIf { images.isNotEmpty() }
+    val toCard = ringed == JumpRing.NEEDS_YOU && message.parts.any { it.waitsForPerson }
+    val ring = if (ringed == null || toCard) null else if (ringed == JumpRing.NEEDS_YOU) Nadi2Theme.colors.needsYou else Nadi2Theme.colors.ring
     val pull = if (item.tight) Nadi2Theme.dimens.messageGap - 2.dp else 0.dp
-    CompositionLocalProvider(LocalOnQuote provides quote, LocalMessageActions provides actions, LocalPictureActions provides pictureActions, LocalBubbleRing provides ringed) {
+    CompositionLocalProvider(LocalOnQuote provides quote, LocalMessageActions provides actions, LocalPictureActions provides pictureActions, LocalBubbleRing provides ring, LocalCardRing provides toCard, LocalMessageHover provides hover) {
         Column(Modifier.fillMaxWidth().pulledUp(pull)) {
             val peer = item.peer
             if (peer != null) {
@@ -254,7 +269,7 @@ internal fun FailedAction.text(): String = stringResource(
 
 /**
  * Under a message that did not reach the server: a tap sends it again. When the server refused it
- * the reason is under that. Delete is in the message's menu, or here when it has no text and so no menu.
+ * the reason is under that. Delete is in the message's menu, or here when it has neither text nor pictures and so no menu.
  */
 @Composable
 private fun NotSent(message: ChatMessage, onResend: (String) -> Unit, onDiscard: (String) -> Unit) {
@@ -270,7 +285,7 @@ private fun NotSent(message: ChatMessage, onResend: (String) -> Unit, onDiscard:
             style = Nadi2Theme.type.caption,
         )
         message.sendError?.let { Text(message.failedFile?.let { file -> stringResource(Res.string.chat_file_not_sent, file, it.userText()) } ?: it.userText(), Modifier.padding(end = 4.dp), color = colors.mutedForeground, style = Nadi2Theme.type.caption, textAlign = TextAlign.End) }
-        if (message.plainText.isBlank() && message.quotes.isEmpty()) {
+        if (message.plainText.isBlank() && message.quotes.isEmpty() && message.parts.none { it is MessagePart.Image }) {
             Nadi2Button(stringResource(Res.string.chat_delete), { onDiscard(message.id) }, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
         }
     }
@@ -280,7 +295,7 @@ private fun NotSent(message: ChatMessage, onResend: (String) -> Unit, onDiscard:
 internal fun UserMessage(message: ChatMessage, header: ChatHeader, bots: Collection<ChatMember>, onShowInChat: ((String) -> Unit)? = null) {
     val bubble = userBubbleColors(Nadi2Theme.colors, header.botColor, header.group)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        message.reply?.let { AnsweredQuote(it.text, Modifier.fillMaxWidth(Nadi2Theme.dimens.userBubbleMaxFraction).wrapContentWidth(Alignment.End).widthIn(max = Nadi2Theme.dimens.bubbleMaxWidth)) }
+        message.reply?.let { AnsweredQuote(it, Modifier.fillMaxWidth(Nadi2Theme.dimens.userBubbleMaxFraction).wrapContentWidth(Alignment.End).widthIn(max = Nadi2Theme.dimens.bubbleMaxWidth)) }
         val text = message.plainText
         message.parts.forEachIndexed { i, part ->
             when (part) {
@@ -289,7 +304,7 @@ internal fun UserMessage(message: ChatMessage, header: ChatHeader, bots: Collect
                 else -> Unit
             }
         }
-        Attachments(message.parts, Alignment.CenterEnd, arrow = text.isBlank() && message.quotes.isEmpty())
+        Attachments(message.parts, Alignment.CenterEnd, alone = text.isBlank() && message.quotes.isEmpty())
         val quotes = message.quotes
         val tags = remember(text, bots, header.group) { namedBots(text, bots, header.group) }
         val openBot = LocalRichCardHost.current.onOpenBot
@@ -347,7 +362,7 @@ internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, a
         // Charts, products, helpers and the other rich parts, each on its own.
         for (part in parts) if (part.isRich) RichCard(part, messageId)
         for (part in parts) if (part is MessagePart.Page) SavedPageCard(part, at)
-        Attachments(parts, Alignment.CenterStart, arrow = inBubble.isEmpty())
+        Attachments(parts, Alignment.CenterStart, alone = inBubble.isEmpty())
     }
 }
 

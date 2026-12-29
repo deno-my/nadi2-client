@@ -22,6 +22,10 @@ import com.nadi2.client.data.computer.MessagesChat
 import com.nadi2.client.data.computer.ReminderDue
 import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.ui.computers.LocalBotComputer
+import com.nadi2.client.ui.pointask.KeyChord
+import com.nadi2.client.ui.pointask.PointAsk
+import com.nadi2.client.ui.pointask.PointAskNeed
+import com.nadi2.client.ui.pointask.PointAskState
 import kotlin.time.Instant
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -121,6 +125,74 @@ internal fun computerShots(shot: (screen: String, malay: Boolean, computer: BotC
     page("computers-7-offline", on.copy(connected = false, problem = ComputerProblem.OFFLINE))
     page("computers-8-malay-warning", off, malay = true) { it.turn(0) }
     page("computers-9-malay-permissions", on, systemVersion = 27, malay = true)
+}
+
+/** Settings, Computers, Point and Ask, which the app itself still hides. */
+internal fun pointAskShots(shot: (screen: String, malay: Boolean, computer: BotComputer, pointAsk: PointAsk, interact: (ImageComposeScene) -> Unit) -> Unit) {
+    val on = PointAskState(on = true)
+    val controlP = KeyChord(35, "P", control = true, option = true)
+    val all = ComputerPermission.entries.toSet()
+    fun page(name: String, state: PointAskState, allowed: Set<ComputerPermission> = all, opens: Boolean = true) {
+        for (malay in listOf(false, true)) {
+            shot("point-ask-$name${if (malay) "-malay" else ""}", malay, ShownComputer(BotComputerState(on = false, allowed = allowed), 26), ShownPointAsk(state)) {
+                it.press(if (malay) "Komputer" else "Computers")
+                it.settle(millis = 400)
+                if (opens) it.press(if (malay) "Tunjuk dan Tanya" else "Point and Ask")
+            }
+        }
+    }
+    page("0-computers", on, opens = false)
+    page("1-off", PointAskState())
+    page("2-on", on.copy(inMenuBar = true))
+    page("3-arrived", on.copy(shortcut = controlP, arrived = true, inMenuBar = true))
+    page("4-refused", on.copy(shortcut = controlP, refused = true), allowed = emptySet())
+    page("5-choosing", on.copy(listening = true))
+    page("6-too-plain", on.copy(listening = true, tooPlain = true))
+    page("8-needs-accessibility", on.copy(needs = PointAskNeed.ACCESSIBILITY), allowed = emptySet())
+    page("9-needs-bot", on.copy(needs = PointAskNeed.BOT))
+    page("7-not-set", on.copy(shortcut = null), allowed = setOf(ComputerPermission.ACCESSIBILITY))
+}
+
+/** The offer beside the chats and the setup it opens, each step by step. */
+internal fun pointSetupShots(shot: (screen: String, malay: Boolean, computer: BotComputer, pointAsk: PointAsk, interact: (ImageComposeScene) -> Unit) -> Unit) {
+    val accessibility = setOf(ComputerPermission.ACCESSIBILITY)
+    val controlP = KeyChord(35, "P", control = true, option = true, shift = true)
+    fun step(name: String, allowed: Set<ComputerPermission>, then: PointAskState? = null, opens: Boolean = true, systemVersion: Int = 26) {
+        for (malay in listOf(false, true)) {
+            val pointAsk = ShownPointAsk(PointAskState(offered = true), then)
+            shot("point-setup-$name${if (malay) "-malay" else ""}", malay, ShownComputer(BotComputerState(on = false, allowed = allowed), systemVersion), pointAsk) {
+                it.settle(millis = 600)
+                if (opens) it.press(if (malay) "Sediakan" else "Set up")
+                it.settle(millis = 600)
+                if (then != null) it.press(if (malay) "Teruskan" else "Continue")
+                it.settle(millis = 600)
+            }
+        }
+    }
+    val on = PointAskState(on = true)
+    step("1-offer", emptySet(), opens = false)
+    step("2-permissions", emptySet())
+    step("2b-permissions-macos27", emptySet(), systemVersion = 27)
+    step("3-allowed", accessibility)
+    step("4-try", accessibility, on)
+    step("4b-choosing", accessibility, on.copy(listening = true, tooPlain = true))
+    step("4c-refused", accessibility, on.copy(shortcut = controlP, refused = true))
+    step("5-works", accessibility, on.copy(arrived = true))
+}
+
+/** Stands at [state], or [then] once it is turned on: no shortcut is registered. */
+private class ShownPointAsk(state: PointAskState, private val then: PointAskState? = null) : PointAsk {
+    override val state = MutableStateFlow(state)
+    override fun turn(on: Boolean) {
+        if (then != null) state.value = then
+    }
+    override fun putOff() = Unit
+    override fun showInMenuBar(shown: Boolean) = Unit
+    override fun use(shortcut: KeyChord?) = Unit
+    override fun listen() = Unit
+    override fun stopListening() = Unit
+    override fun check(on: Boolean) = Unit
+    override fun begin() = Unit
 }
 
 /** Presses the switch, or with -1 the last thing that can be ticked, which is the question's box. */

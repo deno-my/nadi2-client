@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.needsyou.NeedsYouWords
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.common_unread
 import com.nadi2.client.ui.resources.home_working
@@ -116,6 +117,8 @@ fun ChatRowItem(
     hoverAction: (@Composable () -> Unit)? = null,
     /** One line high: the name, with no time and no last message. */
     compact: Boolean = false,
+    /** A card in the chat waits for the person: the row says so in place of the last message, until it is answered. */
+    needsYou: Boolean = false,
     /** Where the chat is, after its name, in a list that mixes organizations. */
     origin: String? = null,
     /** The words searched for, brought out of [preview], which then takes two lines on a phone. */
@@ -175,8 +178,12 @@ fun ChatRowItem(
                 }
             }
             // A compact row keeps only the state that matters.
-            if (compact && !working) return@Column
+            if (compact && !working && !needsYou) return@Column
             if (!desktop) Spacer(Modifier.height(Nadi2Spacing.xxs))
+            if (needsYou) {
+                NeedsYouWords(type.secondary, if (desktop) 13.dp else 15.dp)
+                return@Column
+            }
             Text(
                 if (working) AnnotatedString(stringResource(Res.string.home_working)) else highlighted(preview, highlight, SpanStyle(color = colors.foreground, fontWeight = FontWeight.SemiBold)),
                 color = when {

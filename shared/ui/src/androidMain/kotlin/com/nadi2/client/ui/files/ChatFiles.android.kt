@@ -18,7 +18,7 @@ private object NoFileActions : FileActions {
 }
 
 @Composable
-actual fun rememberFileActions(): FileActions = NoFileActions
+internal actual fun rememberPlatformFileActions(): FileActions = NoFileActions
 
 internal actual fun whiteSystemBars(on: Boolean) = Unit
 

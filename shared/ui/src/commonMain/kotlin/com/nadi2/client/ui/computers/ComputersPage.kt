@@ -40,6 +40,8 @@ import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.pointask.PointAsk
+import com.nadi2.client.ui.pointask.PointAskPage
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.computers_accessibility
 import com.nadi2.client.ui.resources.computers_accessibility_detail
@@ -78,6 +80,8 @@ import com.nadi2.client.ui.resources.mac_apps_full_disk_detail
 import com.nadi2.client.ui.resources.mac_apps_messages
 import com.nadi2.client.ui.resources.mac_apps_messages_detail
 import com.nadi2.client.ui.resources.mac_apps_warning
+import com.nadi2.client.ui.resources.pointask_detail
+import com.nadi2.client.ui.resources.pointask_title
 import com.nadi2.client.ui.resources.server_connecting
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -99,34 +103,60 @@ class ComputersArea internal constructor(
     private val pairs: Boolean = true,
     /** The server lets bots ask for this computer's own apps. */
     appsServed: Boolean = false,
+    /** Null while it is not there. It needs [computer] for its permissions. */
+    pointAsk: PointAsk? = null,
+    /** The server takes its questions. Without that its page only opens to say so. */
+    private val pointAskServed: Boolean = true,
 ) : SettingsArea {
     constructor(computer: BotComputer) : this(computer, null)
 
     private val apps = appsServed && computer?.apps != null
 
+    private val pointAsk = pointAsk?.takeIf { computer != null }
+
     private var warns by mutableStateOf(false)
+
+    /** The page of Point and Ask is over the list. */
+    private var points by mutableStateOf(false)
 
     override fun open() {
         devices?.open()
     }
 
+    internal fun openPointAsk() {
+        points = true
+    }
+
     override fun leave() {
         warns = false
+        points = false
         devices?.leave()
     }
 
-    override fun back() = devices?.back() == true
+    override fun back(): Boolean {
+        if (!points) return devices?.back() == true
+        points = false
+        return true
+    }
 
     @Composable
     override fun pages(): List<SettingsAreaPage> = listOfNotNull(
         SettingsAreaPage(this, stringResource(Res.string.computers_title)) {
             Column(verticalArrangement = Arrangement.spacedBy(if (Nadi2Theme.isDesktop) 28.dp else 20.dp)) {
                 if (computer != null && pairs) ThisComputer(computer)
+                if (pointAsk != null && pointAskServed) PointAskRow { points = true }
                 devices?.Lists()
             }
         },
-        devices?.page(),
+        if (points && pointAsk != null && computer != null) SettingsAreaPage("point-ask", stringResource(Res.string.pointask_title)) { PointAskPage(pointAsk, computer) } else devices?.page(),
     )
+
+    @Composable
+    private fun PointAskRow(onOpen: () -> Unit) {
+        val title = stringResource(Res.string.pointask_title)
+        val detail = stringResource(Res.string.pointask_detail)
+        SettingsSection(null) { row(title, subtitle = detail, trailing = SettingsTrailing.Chevron, onClick = onOpen) }
+    }
 
     @Composable
     private fun ThisComputer(computer: BotComputer) {
@@ -196,15 +226,14 @@ fun ComputersPage(
         val allowed = state.allowed
         if (on && allowed != null) {
             val sees = ComputerPermission.SCREEN_RECORDING in allowed
-            val screen = stringResource(if (systemVersion >= 15) Res.string.computers_screen_audio_recording else Res.string.computers_screen_recording)
+            val screen = permissionName(ComputerPermission.SCREEN_RECORDING, systemVersion)
             val screenDetail = stringResource(if (sees) Res.string.computers_screen_detail else Res.string.computers_screen_detail_reopen)
-            val control = stringResource(if (systemVersion >= 27) Res.string.computers_device_control else Res.string.computers_accessibility)
+            val control = permissionName(ComputerPermission.ACCESSIBILITY, systemVersion)
             val controlDetail = stringResource(Res.string.computers_accessibility_detail)
-            val fullDisk = stringResource(Res.string.mac_apps_full_disk)
+            val fullDisk = permissionName(ComputerPermission.FULL_DISK_ACCESS, systemVersion)
             val fullDiskDetail = stringResource(Res.string.mac_apps_full_disk_detail)
             val open = stringResource(Res.string.computers_open)
-            fun trailing(permission: ComputerPermission) =
-                if (permission in allowed) SettingsTrailing.Custom { Allowed() } else SettingsTrailing.Button(open) { onOpen(permission) }
+            fun trailing(permission: ComputerPermission) = permissionTrailing(permission, allowed, open, onOpen)
             SettingsSection(stringResource(Res.string.computers_permissions), footer = stringResource(state.footer(allowed)), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                 row(screen, subtitle = screenDetail, trailing = trailing(ComputerPermission.SCREEN_RECORDING))
                 row(control, subtitle = controlDetail, trailing = trailing(ComputerPermission.ACCESSIBILITY))
@@ -213,6 +242,20 @@ fun ComputersPage(
         }
     }
 }
+
+/** What System Settings calls it, which differs between versions of macOS. */
+@Composable
+internal fun permissionName(permission: ComputerPermission, systemVersion: Int): String = stringResource(
+    when (permission) {
+        ComputerPermission.SCREEN_RECORDING -> if (systemVersion >= 15) Res.string.computers_screen_audio_recording else Res.string.computers_screen_recording
+        ComputerPermission.ACCESSIBILITY -> if (systemVersion >= 27) Res.string.computers_device_control else Res.string.computers_accessibility
+        ComputerPermission.FULL_DISK_ACCESS -> Res.string.mac_apps_full_disk
+    },
+)
+
+/** The end of a permission's row: that it is allowed, or [open], which leads to where the person allows it. */
+internal fun permissionTrailing(permission: ComputerPermission, allowed: Set<ComputerPermission>, open: String, onOpen: (ComputerPermission) -> Unit): SettingsTrailing =
+    if (permission in allowed) SettingsTrailing.Custom { Allowed() } else SettingsTrailing.Button(open) { onOpen(permission) }
 
 /** What bots need to use the screen. */
 private val SCREEN_NEEDS = setOf(ComputerPermission.SCREEN_RECORDING, ComputerPermission.ACCESSIBILITY)

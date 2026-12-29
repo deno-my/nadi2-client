@@ -50,6 +50,20 @@ data class JobQuote(val service: String, val credits: Double?)
 enum class RuleLimit { ALWAYS, NO_RULE }
 
 /**
+ * The [action] of a permission as the server describes it, sent back as it is for a rule to edit.
+ * Only the server knows whether one can be written from it.
+ */
+data class RuleDraft(val action: JsonObject) {
+    /** The computer the rule is for. */
+    val deviceId: String? get() = action.str("deviceId")
+
+    val isCommand: Boolean get() = action.str("command") != null
+}
+
+/** What became of a rule saved from a permission. */
+enum class SavedRule { NEW, ALREADY }
+
+/**
  * The routines a card's call is part of, which the person has yet to approve: the bot wrote or
  * changed them, [afterOutsideContent] after reading something from outside.
  */
@@ -252,7 +266,6 @@ internal fun askPart(o: JsonObject): MessagePart.Ask? {
         answeredByMessage = o.str("answerMessageId") != null,
         dismissed = o.bool("dismissed"),
         expired = o.bool("expired"),
-        staysOpen = o.bool("staysOpen"),
         instructionUpdate = instructions != null,
         draft = (o["outgoingDraft"] as? JsonObject)?.let(::draftOf),
         routine = (o["routineUpdate"] as? JsonObject)?.objects("changes").orEmpty().map {
@@ -279,8 +292,20 @@ internal fun askPart(o: JsonObject): MessagePart.Ask? {
         anySite = approval && ANSWER_ALWAYS in ids && o.bool("anySite"),
         newInstructions = instructions?.str("after"),
         existingRule = (o["existingRule"] as? JsonPrimitive)?.contentOrNull,
+        ruleDraft = if (approval && ANSWER_ALWAYS !in ids) ruleDraftOf(o) else null,
         email = if (approval) emailOf(o, detail) else null,
     )
+}
+
+/**
+ * What "Always allow..." starts from, under the web app's conditions: the server says the action can
+ * have a rule, rules can judge the command, and the person has approved the routines it is part of.
+ * The server leaves the draft out where the person has the rule already.
+ */
+private fun ruleDraftOf(o: JsonObject): RuleDraft? {
+    if (!o.bool("standingAllowed") || o["unapprovedRoutine"] is JsonObject) return null
+    if (o.bool("rulesCannotApprove") && o.bool("rulesCannotCover") && !o.bool("alwaysAsks")) return null
+    return (o["ruleDraft"] as? JsonObject)?.let(::RuleDraft)
 }
 
 /** Who an email goes to, and what it says. */
@@ -454,6 +479,9 @@ enum class CardAccess {
     /** Its reply is still getting ready to wait, or is going on after an answer. */
     BUSY,
 
+    /** The card before it in the message is answered first. */
+    HELD,
+
     /** It waits for another person, whose request it was. */
     SOMEONE_ELSE,
 
@@ -467,6 +495,15 @@ enum class CardAccess {
  */
 val MessagePart.Ask.isSettled: Boolean
     get() = answered && approval && draft == null && routine.isEmpty() && receipt == null && !instructionUpdate
+
+/** An answer to its message goes to a card before it. */
+val MessagePart.isHeld: Boolean
+    get() = this is MessagePart.Ask && held || this is MessagePart.Secret && held
+
+/** A card without an answer, on which a reply waits. Of several asks in a message only the first does. */
+val MessagePart.waitsForPerson: Boolean
+    get() = this is MessagePart.Ask && !answered && !held || this is MessagePart.Secret && !answered && !held ||
+        this is MessagePart.ToolQuestion && status == ToolQuestionStatus.PENDING || this is MessagePart.Computer && request == ComputerRequest.WAITING
 
 /** It ended in a yes: not denied, cancelled or expired. */
 val MessagePart.Ask.accepted: Boolean

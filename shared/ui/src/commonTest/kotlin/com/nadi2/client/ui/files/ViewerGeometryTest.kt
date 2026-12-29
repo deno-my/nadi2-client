@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -82,18 +83,69 @@ class ViewerGeometryTest {
 
     @Test
     fun zoomStaysWithinItsLimitsAndBackToOneResets() {
-        assertEquals(ViewerFrame.MAX_ZOOM, frame.zoomAt(ViewerTransform(), 50f, Offset.Zero).zoom)
+        assertEquals(frame.maxZoom, frame.zoomAt(ViewerTransform(), 50f, Offset.Zero).zoom)
         assertEquals(ViewerTransform(), frame.zoomAt(ViewerTransform(3f, Offset(40f, 10f)), 0.2f, Offset.Zero))
         assertEquals(ViewerTransform(), frame.pan(ViewerTransform(), Offset(300f, 0f)))
     }
 
+    /** On a screen of two pixels to a point: a 64 by 64 icon, and the 1600 by 1000 picture of the others. */
+    private val icon = ViewerFrame(Size(2400f, 1600f), Rect(0f, 128f, 2400f, 1400f), Size(64f, 64f), point = 2f)
+
     @Test
-    fun stepsGoUpAndDown() {
-        assertEquals(1.5f, ViewerFrame.stepIn(1f))
-        assertEquals(2.5f, ViewerFrame.stepIn(2.2f))
-        assertEquals(1f, ViewerFrame.stepOut(1.5f))
-        assertEquals(ViewerFrame.MAX_ZOOM, ViewerFrame.stepIn(8f))
-        assertEquals(ViewerFrame.MIN_ZOOM, ViewerFrame.stepOut(1f))
+    fun aSmallPictureOpensAtItsOwnSizeAndNoLarger() {
+        val bounds = icon.bounds(ViewerTransform())
+        near(128f, bounds.width) // 64 points
+        near(128f, bounds.height)
+        near(icon.area.center.x, bounds.center.x)
+        near(icon.area.center.y, bounds.center.y)
+        assertEquals(1f, icon.scale(1f))
+        // One that just fits is not enlarged to the edges either.
+        val near = ViewerFrame(Size(1200f, 800f), Rect(0f, 64f, 1200f, 700f), Size(1100f, 500f))
+        assertEquals(1f, near.scale(1f))
+    }
+
+    @Test
+    fun aLargePictureSaysHowMuchOfItsOwnSizeItOpenedAt() {
+        near(63.6f, frame.scale(1f) * 100)
+        // The same on a screen of two pixels to a point.
+        val dense = ViewerFrame(Size(2400f, 1600f), Rect(0f, 128f, 2400f, 1400f), Size(1600f, 1000f), point = 2f)
+        near(63.6f, dense.scale(1f) * 100)
+    }
+
+    @Test
+    fun aSmallPictureZoomsUntilItFillsTheWindow() {
+        val zoomed = icon.zoomAt(ViewerTransform(), 1_000f, icon.area.center)
+        val bounds = icon.bounds(zoomed)
+        assertTrue(bounds.left <= 0.5f && bounds.top <= 0.5f && bounds.right >= 2399.5f && bounds.bottom >= 1599.5f, "$bounds")
+    }
+
+    @Test
+    fun aHugePictureCanBeSeenAtItsOwnSize() {
+        val huge = ViewerFrame(Size(1200f, 800f), Rect(0f, 64f, 1200f, 700f), Size(24_000f, 16_000f))
+        assertTrue(huge.scale(huge.maxZoom) >= 1f)
+    }
+
+    @Test
+    fun aWindowWithNoRoomStillHasAZoom() {
+        val none = ViewerFrame(Size(80f, 60f), Rect(96f, 76f, -16f, -36f), Size(1600f, 1000f))
+        assertTrue(none.maxZoom >= ViewerFrame.MIN_ZOOM)
+        none.zoomAt(ViewerTransform(), 2f, Offset.Zero)
+    }
+
+    private fun percent(frame: ViewerFrame, zoom: Float) = (frame.scale(zoom) * 100).roundToInt()
+
+    @Test
+    fun theStepsArePartsOfThePicturesOwnSize() {
+        // Opened at 64%.
+        val up = generateSequence(1f) { frame.stepIn(it) }.take(5).toList()
+        assertEquals(listOf(64, 75, 100, 150, 200), up.map { percent(frame, it) })
+        val down = generateSequence(up.last()) { frame.stepOut(it) }.take(6).toList()
+        assertEquals(listOf(200, 150, 100, 75, 64, 64), down.map { percent(frame, it) })
+        assertEquals(1f, down.last())
+
+        assertEquals(listOf(100, 150, 200), generateSequence(1f) { icon.stepIn(it) }.take(3).map { percent(icon, it) }.toList())
+        assertEquals(1f, icon.stepOut(1f))
+        assertEquals(icon.maxZoom, icon.stepIn(icon.maxZoom))
     }
 
     @Test

@@ -175,3 +175,30 @@ fn a_line_that_is_too_long_ends_the_helper() {
     assert_eq!(rig.answer()["error"]["code"], "bad_request");
     assert!(rig.end());
 }
+
+#[test]
+fn the_app_is_told_at_once_what_the_person_does_while_a_live_window_is_open() {
+    let mut rig = Rig::new();
+    assert!(rig.demo.state().watching.is_none(), "not for other windows");
+    let open = json!({"window": TARGET, "pid": APP, "started_ms": STARTED, "live": true});
+    rig.ask(2, "open", open);
+    assert_eq!(rig.answer()["ok"]["target"], 2);
+    let (go, begun) = rig.hold_typing();
+    rig.ask(3, "type", json!({"target": 2, "text": "one"}));
+    begun.recv().unwrap();
+    // While an action runs.
+    let demo = rig.demo.clone();
+    let told = thread::spawn(move || {
+        let tell = demo.state().watching.clone().unwrap();
+        tell(crate::person::Person::Key);
+    });
+    drop(go);
+    let lines = [rig.answer(), rig.answer()];
+    told.join().unwrap();
+    let event = json!({"v": 1, "event": "person", "what": "key"});
+    assert!(lines.contains(&event), "{lines:?}");
+    rig.ask(4, "close", json!({}));
+    assert_eq!(code(&rig.answer()), (4, "ok"));
+    assert!(rig.demo.state().watching.is_none());
+    assert!(rig.end());
+}

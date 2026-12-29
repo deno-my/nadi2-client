@@ -43,7 +43,10 @@ class FakeBilling(var changed: PlanStatus = PlanStatus(true, "active"), var usag
     override suspend fun endTrial() = answer("end trial", changed)
     override suspend fun referral() = answer("referral", null as Referral?)
     override suspend fun usage(filter: UsageFilter) = answer("usage ${filter.range.wire} ${filter.botId}", usage)
-    override suspend fun planLimits() = Nadi2Result.Success(emptyList<PlanLimits>())
+
+    /** What reading the linked subscriptions answers. */
+    var limits: suspend () -> Nadi2Result<List<PlanLimits>> = { Nadi2Result.Success(emptyList()) }
+    override suspend fun planLimits() = limits()
     override suspend fun credit(filter: CreditFilter, cursor: String?, limit: Int?) = answer("credit ${filter.type?.wire} $cursor", pages.getValue(cursor))
     override suspend fun creditCalls(key: String) = answer("calls $key", CreditCalls(listOf(CreditCall("c1", at, 1200, 300, -50_000)), 1))
     override suspend fun creditCsv(filter: CreditFilter) = answer("csv", CreditCsv("credit.csv", "When,What\n"))

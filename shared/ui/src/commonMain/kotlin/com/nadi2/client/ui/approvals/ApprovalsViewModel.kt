@@ -1,6 +1,10 @@
 package com.nadi2.client.ui.approvals
 
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
@@ -30,11 +34,39 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** A rule being written: a new one, or [rule] in other words. */
-class RuleEditor(val rule: ApprovalRule?, sentence: String) {
+/** A rule being written: a new one, or [rule] in other words. [scope] runs the readings [api] gives of it. */
+@Stable
+class RuleEditor(val rule: ApprovalRule?, sentence: String, private val api: ApprovalsApi, private val scope: CoroutineScope, val deviceId: String? = rule?.deviceId) {
     val text = TextFieldState(sentence)
 
     val sentence: String get() = text.text.toString().trim()
+
+    private var lastCheck by mutableStateOf<RuleCheck?>(null)
+    private var checking: Job? = null
+
+    /** How what is written now is read; null until that is asked. A reading of older words would describe a rule that is no longer there. */
+    val check: RuleCheck? get() = lastCheck?.takeIf { it.sentence == sentence }
+
+    val tooBroad: Boolean get() = check?.reading?.tooBroad == true
+
+    /** Something is written, and nothing in how it is read stops it. */
+    val canSave: Boolean get() = sentence.isNotEmpty() && check?.reading?.blocksSaving != true
+
+    /** Asks how the model reads what is written, once the person has stopped for a moment. */
+    fun check() {
+        val sentence = sentence
+        if (rule?.editable == false || sentence == lastCheck?.sentence) return
+        checking?.cancel()
+        lastCheck = if (sentence.isEmpty()) null else RuleCheck(sentence)
+        if (sentence.isNotEmpty()) checking = scope.launch {
+            val reading = api.preview(sentence, deviceId)
+            if (lastCheck?.sentence == sentence) lastCheck = RuleCheck(sentence, reading.getOrNull(), failed = reading is Nadi2Result.Failure)
+        }
+    }
+
+    fun close() {
+        checking?.cancel()
+    }
 }
 
 /** How the model reads [sentence]; no [reading] yet while it is asked, and [failed] when it could not be. */
@@ -63,7 +95,6 @@ data class ApprovalsState(
     val noticeSeen: Boolean = false,
     val page: ApprovalsPage? = null,
     val editor: RuleEditor? = null,
-    val check: RuleCheck? = null,
     val spending: SpendingStatus? = null,
     val payments: List<SpendingPayment> = emptyList(),
     val limit: LimitEditor? = null,
@@ -90,8 +121,6 @@ class ApprovalsViewModel(
 
     val state: StateFlow<ApprovalsState> = mutableState.asStateFlow()
 
-    private var checking: Job? = null
-
     fun load() {
         scope.launch {
             val review = api.review()
@@ -115,8 +144,8 @@ class ApprovalsViewModel(
     }
 
     private fun close() {
-        checking?.cancel()
-        mutableState.update { it.copy(page = null, editor = null, check = null, limit = null, log = null, problem = null) }
+        state.value.editor?.close()
+        mutableState.update { it.copy(page = null, editor = null, limit = null, log = null, problem = null) }
     }
 
     fun setMode(mode: ApprovalMode) {
@@ -139,28 +168,14 @@ class ApprovalsViewModel(
     /** Opens a new rule, which may start with an [example], or [rule] to read, change or delete. */
     fun openRule(rule: ApprovalRule? = null, example: String = "") {
         if (state.value.saving) return
-        val editor = RuleEditor(rule, rule?.sentence ?: example)
-        mutableState.update { it.copy(page = ApprovalsPage.RULE, editor = editor, check = null, problem = null, alreadySaved = false) }
-    }
-
-    /** Asks how the model reads what is written, once the person has stopped for a moment. */
-    fun check() {
-        val editor = state.value.editor?.takeIf { it.rule?.editable != false } ?: return
-        val sentence = editor.sentence
-        if (sentence == state.value.check?.sentence) return
-        checking?.cancel()
-        mutableState.update { it.copy(check = if (sentence.isEmpty()) null else RuleCheck(sentence)) }
-        if (sentence.isNotEmpty()) checking = scope.launch {
-            val reading = api.preview(sentence, editor.rule?.deviceId)
-            // An answer about older words would describe a rule that is no longer there.
-            mutableState.update { if (it.check?.sentence == sentence) it.copy(check = RuleCheck(sentence, reading.getOrNull(), failed = reading is Nadi2Result.Failure)) else it }
-        }
+        val editor = RuleEditor(rule, rule?.sentence ?: example, api, scope)
+        mutableState.update { it.copy(page = ApprovalsPage.RULE, editor = editor, problem = null, alreadySaved = false) }
     }
 
     fun saveRule() {
         val editor = state.value.editor ?: return
         val sentence = editor.sentence
-        if (sentence.isEmpty() || state.value.check?.takeIf { it.sentence == sentence }?.reading?.blocksSaving == true) return
+        if (!editor.canSave) return
         val rule = editor.rule
         save(then = ::closed) {
             if (rule?.isSentence == true) return@save (api.update(rule.id, sentence) as? Nadi2Result.Failure)?.error

@@ -48,6 +48,7 @@ import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.needsyou.NeedsYouWords
 import com.nadi2.client.ui.resources.*
 import com.nadi2.client.ui.said
 import com.nadi2.client.ui.theme.Nadi2Layout
@@ -137,7 +138,8 @@ private fun InlineRun(run: RoutineRun, onOpen: () -> Unit) {
                 outcome == RunOutcome.REPLIED -> null
                 else -> outcomeText(outcome)
             }
-            if (note != null) Text(note, color = if (outcome == RunOutcome.FAILED) colors.destructive else colors.mutedForeground, style = Nadi2Theme.type.secondary)
+            if (outcome == RunOutcome.WAITING && lateMinutes(run) == null) NeedsYouWords(Nadi2Theme.type.secondary, if (Nadi2Theme.isDesktop) 13.dp else 15.dp)
+            else if (note != null) Text(note, color = if (outcome == RunOutcome.FAILED) colors.destructive else colors.mutedForeground, style = Nadi2Theme.type.secondary)
             if (run.messageId != null) Nadi2Icon(Nadi2Icons.ChevronRight, 14.dp, colors.faintForeground)
         }
         val error = run.error
@@ -209,7 +211,8 @@ fun RunHistoryPage(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(runTimeText(run), color = colors.foreground, style = Nadi2Theme.type.control)
-                            Text(runDetail(run), color = if (outcome == RunOutcome.FAILED) colors.destructive else colors.mutedForeground, style = Nadi2Theme.type.secondary)
+                            if (outcome == RunOutcome.WAITING && lateMinutes(run) == null) NeedsYouWords(Nadi2Theme.type.secondary, if (Nadi2Theme.isDesktop) 13.dp else 15.dp)
+                            else Text(runDetail(run), color = if (outcome == RunOutcome.FAILED) colors.destructive else colors.mutedForeground, style = Nadi2Theme.type.secondary)
                         }
                         Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
                     }

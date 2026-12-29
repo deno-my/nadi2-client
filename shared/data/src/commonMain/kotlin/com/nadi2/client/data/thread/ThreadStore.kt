@@ -7,6 +7,7 @@ import com.nadi2.client.api.app.ThreadsAnswerRequest
 import com.nadi2.client.api.app.ThreadsAnswerToolQuestionRequest
 import com.nadi2.client.api.app.ThreadsGetResponse
 import com.nadi2.client.api.app.ThreadsMarkReadRequest
+import com.nadi2.client.api.app.ThreadsMarkReadResponse
 import com.nadi2.client.api.app.ThreadsMessagesResponse
 import com.nadi2.client.api.app.ThreadsReactRequest
 import com.nadi2.client.api.app.ThreadsStopHelperRequest
@@ -15,6 +16,7 @@ import com.nadi2.client.api.app.ThreadsSendRequest
 import com.nadi2.client.api.app.ThreadsStopRequest
 import com.nadi2.client.api.app.ThreadsSubscribeEvent
 import com.nadi2.client.api.threadUpdates
+import com.nadi2.client.core.AppMessages
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.OfflineNotice
 import com.nadi2.client.data.answered
@@ -23,15 +25,23 @@ import com.nadi2.client.data.bots.isLogoAvatarSet
 import com.nadi2.client.data.offline.KeptChat
 import com.nadi2.client.data.offline.KeptLook
 import com.nadi2.client.data.onboarding.OnboardingApi
+import com.nadi2.client.data.point.PointPicture
+import com.nadi2.client.data.point.PointSource
+import com.nadi2.client.data.point.details
+import com.nadi2.client.data.point.refused
+import com.nadi2.client.data.point.toRequest
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.api.Nadi2Json
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.data.meetings.MeetingTranscript
 import com.nadi2.client.core.map
 import com.nadi2.client.core.secureRandomBytes
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -40,8 +50,10 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
@@ -91,6 +103,8 @@ data class LiveRun(
     val calls: LiveCalls = LiveCalls(),
     /** The newest event [calls] has counted, so a replayed one is not counted twice. */
     val stepsSeq: Long = -1,
+    /** The newest event whose result a load can have counted in [calls]; -1 while no load had any. */
+    val resultsSeq: Long = -1,
     /** It stopped at a question and goes on once that is answered. */
     val waiting: Boolean = false,
     /** Whose request it works on, when the server says. Only they can answer its cards. */
@@ -171,6 +185,8 @@ data class ThreadState(
     val notice: FailedAction? = null,
     /** Answers sent from cards, by message id. */
     val answers: Map<String, CardSend> = emptyMap(),
+    /** The rules saved from cards here, by message id. The server keeps such a card as allowed once. */
+    val savedRules: Map<String, SavedRule> = emptyMap(),
     /** The signed-in person, once a card needed to know. */
     val userId: String? = null,
     /**
@@ -215,9 +231,11 @@ data class ThreadState(
     private fun waitsOnForm(message: ChatMessage): Boolean =
         answers[message.id]?.busy != true && message.parts.any { it is MessagePart.ToolQuestion && it.status == ToolQuestionStatus.PENDING }
 
-    /** A request for permission, or for a login, key or code, waits for this person. */
-    val waitingForApproval: Boolean
-        get() = messages.any { m -> m.parts.any { ((it is MessagePart.Ask && it.approval && !it.answered) || (it is MessagePart.Secret && !it.answered) || (it is MessagePart.Computer && it.request == ComputerRequest.WAITING)) && cardAccess(m, it) == CardAccess.OPEN } }
+    /** The loaded messages with a card that waits for this person, oldest first. One whose reader is not known yet is left out. */
+    val needingYou: List<ChatMessage>
+        get() = messages.filter { m ->
+            m.parts.any { it.waitsForPerson && cardAccess(m, it) == CardAccess.OPEN } && runs.none { it.runId == m.runId && it.userId != null && it.userId != userId }
+        }
 
     /**
      * Whether [card], a part of [message] without an answer yet, can take one. A question waits
@@ -229,6 +247,7 @@ data class ThreadState(
         val run = runs.firstOrNull { it.runId == message.runId } ?: return CardAccess.CLOSED
         return when {
             run.userId != null && userId != null && run.userId != userId -> CardAccess.SOMEONE_ELSE
+            card.isHeld -> CardAccess.HELD
             run.waiting == (card !is MessagePart.ToolQuestion) -> CardAccess.OPEN
             else -> CardAccess.BUSY
         }
@@ -255,15 +274,28 @@ class ThreadStore(
     val files: ComposerFiles? = null,
     private val readOnly: Boolean = false,
     private val onboarding: OnboardingApi? = null,
-    /** The server takes reactions (`POST /thread/react`), so the chat learns who is signed in to mark their own. */
-    private val reactions: Boolean = false,
+    reactions: Boolean = false,
     /** Takes the answers to a helper at work; without it they go to the bot. */
     private val chat: ChatApi? = null,
     private val kept: KeptChat? = null,
+    /** Takes the pictures of things picked on the screen. */
+    private val pictures: PictureApi? = null,
 ) {
     private val mutableState = MutableStateFlow(ThreadState(opening = kept != null))
     private val loadLock = Mutex()
+    private val userLock = Mutex()
     private var olderCursor: Long? = null
+
+    /**
+     * The server takes reactions (`POST /thread/react`), so the chat learns who is signed in to mark
+     * their own. A chat can open before that is known, and is told here once it is.
+     */
+    var reactions: Boolean = reactions
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value && job?.isActive == true) scope.launch { askUser() }
+        }
 
     /** The server's id of this chat, known once it has loaded. */
     var threadId: String? = null
@@ -271,6 +303,14 @@ class ThreadStore(
     private var cursor: Long? = null
     private var job: Job? = null
     private var readJob: Job? = null
+    /** The chat is to be marked read, once the pause is over and the person has the app in front of them. */
+    @Volatile
+    private var readWaits = false
+    @Volatile
+    private var front = true
+
+    /** Marks the chat read where the chat list does it (`ChatListStore.read`); without it the chat asks the server itself. */
+    var markReadInList: (() -> Deferred<ThreadsMarkReadResponse?>)? = null
     private var settling: Job? = null
     /** The first answer of this visit says where the unread messages start; later ones do not. */
     private var readBoundaryKnown = false
@@ -282,8 +322,16 @@ class ThreadStore(
     private val outgoingFiles = HashMap<String, List<OutgoingFile>>()
     /** The connections and bots messages being sent name, by message id, until the server has the message. */
     private val outgoingMentions = HashMap<String, List<JsonObject>>()
+    /** The things picked on the screen that messages being sent are about, by message id, until the server has the message. */
+    private val outgoingPicks = HashMap<String, List<PointSource>>()
+    /** The files on the server of picked pictures that no message has yet. */
+    private val pictureFiles = HashMap<PointPicture, String>()
+    /** Messages the server may have though it did not say so: what they have with them has to stay. */
+    private val maybeThere = HashSet<String>()
     /** The messages being sent that are for a helper at work, by id. They never go to the bot instead. */
     private val toHelpers = HashSet<String>()
+    /** The messages the server did not take because it no longer took the session, by id. */
+    private val refusedWithSession = HashSet<String>()
     /** The messages to send again, by id, in the order they were written. One goes out after the other. */
     private val line = ArrayDeque<String>()
     private var lineJob: Job? = null
@@ -321,9 +369,7 @@ class ThreadStore(
     /** Loads the chat and follows it until [stop]. Calling it again does nothing while it runs. */
     fun start() {
         if (job?.isActive == true) return
-        if (reactions && state.value.userId == null) {
-            scope.launch { api.me().getOrNull()?.userId?.let { me -> mutableState.update { it.copy(userId = me) } } }
-        }
+        if (reactions) scope.launch { askUser() }
         job = scope.launch {
             if (state.value.opening) showKept()
             // Opened again: what came while it was away, and where that starts.
@@ -344,6 +390,9 @@ class ThreadStore(
     }
 
     fun stop() {
+        readNow()
+        // Opened again, the chat is marked read as it loads.
+        readWaits = false
         job?.cancel()
         job = null
         again?.cancel()
@@ -464,7 +513,8 @@ class ThreadStore(
         when (val result = loaded) {
             is Nadi2Result.Success -> {
                 val thread = result.value
-                if (cursor == null || thread.cursor > cursor!!) cursor = thread.cursor
+                val upToDate = cursor.let { it == null || thread.cursor >= it }
+                if (upToDate) cursor = thread.cursor
                 threadId = thread.threadId
                 val (atWork, stored) = thread.messages.partition { LiveHelper.isLive(it.id) }
                 val (live, saved) = stored.partition { LiveRow.isLive(it.id) }
@@ -492,7 +542,7 @@ class ThreadStore(
                         error = null,
                         members = thread.members.orEmpty().map { ChatMember(it.botId, it.name, it.color, isLogoAvatarSet(it.avatarSet)) },
                         runs = active.map { run ->
-                            caughtUp(s.runs.firstOrNull { it.runId == run.id }, LiveRun(run.id, run.botId), liveRows[LiveRow.idOf(run.id)], loaded, thread.cursor)
+                            caughtUp(s.runs.firstOrNull { it.runId == run.id }, LiveRun(run.id, run.botId), liveRows[LiveRow.idOf(run.id)], loaded, thread.cursor, upToDate)
                                 .copy(waiting = run.status in WAITING, userId = run.userId, queued = run.status in QUEUED, routineName = run.routineName.takeIf { run.trigger == ROUTINE })
                         },
                         failures = thread.run?.takeIf { it.status == "failed" }
@@ -531,16 +581,25 @@ class ThreadStore(
     private suspend fun learnUser() {
         val s = state.value
         if (s.userId != null || s.runs.none { it.userId != null } || s.messages.none { it.hasOpenCard }) return
-        val me = api.me().getOrNull()?.userId ?: return
+        askUser()
+    }
+
+    /** Asks who is signed in, one request at a time and none once it is known. */
+    private suspend fun askUser() = userLock.withLock {
+        if (state.value.userId != null) return@withLock
+        val me = api.me().getOrNull()?.userId ?: return@withLock
         mutableState.update { it.copy(userId = me) }
+        settleReactions()
     }
 
     /**
      * Makes sure [messageId] is loaded, reading older pages until it is, at most [maxPages] of
-     * them. Returns false when the chat no longer has it.
+     * them. Returns false when the chat no longer has it. A chat that is still opening, or a page
+     * already on its way, is waited for: until then nothing says what the chat has.
      */
     suspend fun reveal(messageId: String, maxPages: Int = 25): Boolean {
         repeat(maxPages) {
+            state.first { s -> s.messages.any { it.id == messageId } || (!s.loading && !s.loadingOlder) }
             if (state.value.messages.any { it.id == messageId }) return true
             if (!state.value.hasOlder) return false
             val before = olderCursor
@@ -600,13 +659,19 @@ class ThreadStore(
     }
 
     /**
-     * What a bot of this chat and [peerBotId] said to each other, to read on its own. It takes the whole
-     * chat, with other bots' runs, whatever this store has loaded.
+     * What a bot of this chat and [peerBotId] said to each other, to read on its own, whatever this
+     * store has loaded. The server has pages of it for a bot's own chat. For a group it has none, so
+     * there the whole chat is read, with other bots' runs, and [botId]'s part picked out.
      */
     fun peerChat(botId: String?, peerBotId: String): PeerChat = PeerChat(botId, peerBotId) { before ->
-        val page = api.threadsMessages(botId = target.botId, groupId = target.groupId, before = before, includePeerRuns = true)
+        val owner = target.botId
+        val page = if (owner != null) peerPageInTime { api.threadsPeerMessages(botId = owner, peerBotId = peerBotId, before = before).map { it.toPage() } }
+        else loadPeerHistory { from ->
+            api.threadsMessages(groupId = target.groupId, before = from, includePeerRuns = true)
+                .map { result -> PeerHistoryPage(result.messages.map { it.toChatMessage() }, result.olderCursor) }
+        }.map { it.exchange(botId, peerBotId) }
         if (page is Nadi2Result.Failure && page.error is Nadi2Error.Unauthorized) onSessionRefused()
-        page.map { result -> PeerHistoryPage(result.messages.map { it.toChatMessage() }, result.olderCursor) }
+        page
     }
 
     private suspend fun follow(from: Long) {
@@ -711,6 +776,9 @@ class ThreadStore(
                         q.string("quote")?.let { QuotedPassage(q.string("messageId").orEmpty(), it, q.string("comment")) }
                     },
                     preview = (payload["replyPreview"] as? JsonObject)?.let { ChatMessage.previewLine(it.string("text"), (it["attachment"] as? JsonObject)?.string("name"), it.bool("page")) },
+                    previewPicture = (payload["replyPreview"] as? JsonObject)?.let { preview ->
+                        (preview["attachment"] as? JsonObject)?.let { ChatMessage.previewPicture(preview.string("text"), it.string("kind"), it.string("artifactId"), it.string("name"), it.string("mimeType"), preview.bool("page")) }
+                    },
                 ).copy(createdAt = known?.createdAt ?: if (early) before else told)
                 mutableState.update { s ->
                     s.copy(
@@ -732,7 +800,7 @@ class ThreadStore(
             "thread.message.updated" -> {
                 val id = payload.string("messageId") ?: return
                 val blocks = ChatMessage.blocksOf(payload)
-                val parts = blocks.mapNotNull(ChatMessage::partOf)
+                val parts = ChatMessage.partsOf(blocks)
                 val facts = BlockFacts.of(blocks)
                 mutableState.update { s ->
                     s.copy(messages = s.messages.map { if (it.id == id) it.copy(parts = parts, blocks = facts) else it })
@@ -805,11 +873,11 @@ class ThreadStore(
                     // "paused": the call waits for an answer and has not ended.
                     else -> return
                 }
-                // Not checked against stepsSeq: a load can be ahead of the stream, and has no results.
+                // Checked against resultsSeq and not stepsSeq: a load can be ahead of the stream and have no results.
                 mutableState.update { s ->
                     if (runId in endedRuns) return@update s
                     val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
-                    val next = run.copy(calls = run.calls.ended(payload.string("name").orEmpty(), id, failed), justSaved = false)
+                    val next = run.copy(calls = run.calls.ended(payload.string("name").orEmpty(), id, failed, counted = event.seq <= run.resultsSeq), justSaved = false)
                     s.copy(runs = if (s.runs.any { it.runId == runId }) s.runs.map { if (it.runId == runId) next else it } else s.runs + next)
                 }
             }
@@ -874,7 +942,13 @@ class ThreadStore(
         connectionIds: List<String> = emptyList(),
         quotes: List<QuotedPassage> = emptyList(),
         botIds: List<String> = emptyList(),
-    ): Boolean = send(text, reply, connectionIds.map { mention("connector", it) } + botIds.map { mention("bot", it) }, quotes, withFiles = true)
+    ): Boolean = send(text, reply, connectionIds.map { mention("connector", it) } + botIds.map { mention("bot", it) }, quotes, withFiles = true) != null
+
+    /**
+     * Sends [text] with the things [picked] on the screen, and answers the nonce of the message, which it keeps. What is
+     * in the composer stays there. Null when there is neither.
+     */
+    fun ask(text: String, picked: List<PointSource>): String? = send(text, null, emptyList(), emptyList(), withFiles = false, picked)
 
     private fun mention(kind: String, id: String) = JsonObject(mapOf("kind" to JsonPrimitive(kind), "id" to JsonPrimitive(id)))
 
@@ -883,12 +957,12 @@ class ThreadStore(
         send(COMPACT_COMMAND, null, emptyList(), emptyList(), withFiles = false)
     }
 
-    private fun send(text: String, reply: ReplyQuote?, mentions: List<JsonObject>, quotes: List<QuotedPassage>, withFiles: Boolean): Boolean {
+    private fun send(text: String, reply: ReplyQuote?, mentions: List<JsonObject>, quotes: List<QuotedPassage>, withFiles: Boolean, picked: List<PointSource> = emptyList()): String? {
         // What the person wrote on the pictures they marked goes under what they wrote here.
         val notes = if (withFiles) files?.notes().orEmpty() else ""
         val body = listOf(text.trim(), notes).filter { it.isNotEmpty() }.joinToString("\n\n")
         val attached = if (!withFiles || files?.state?.value?.files.isNullOrEmpty()) emptyList() else files!!.take()
-        if (body.isEmpty() && attached.isEmpty() && quotes.isEmpty()) return false
+        if (body.isEmpty() && attached.isEmpty() && quotes.isEmpty() && picked.isEmpty()) return null
         val nonce = secureRandomBytes(16).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
         val toHelper = chat != null && quotes.isEmpty() && reply != null && isRunningHelper(reply.messageId)
         val message = ChatMessage(
@@ -897,7 +971,7 @@ class ThreadStore(
             role = MessageRole.USER,
             parts = attached.map { file ->
                 if (file.image) MessagePart.Image("", file.name, file.mimeType) else MessagePart.File("", file.name, file.mimeType, file.size)
-            } + listOfNotNull(body.takeIf { it.isNotEmpty() }?.let { MessagePart.Text(it) }),
+            } + picked.map { MessagePart.PointedAt(it.app, it.label, it.details) } + picked.mapNotNull { it.picture }.map { MessagePart.Image("", PICKED_NAME, PICKED_TYPE) } + listOfNotNull(body.takeIf { it.isNotEmpty() }?.let { MessagePart.Text(it) }),
             createdAt = Clock.System.now(),
             delivery = Delivery.SENDING,
             clientNonce = nonce,
@@ -906,13 +980,14 @@ class ThreadStore(
         )
         if (attached.isNotEmpty()) outgoingFiles[message.id] = attached
         if (mentions.isNotEmpty()) outgoingMentions[message.id] = mentions
+        if (picked.isNotEmpty()) outgoingPicks[message.id] = picked
         if (toHelper) toHelpers += message.id
         caughtUp()
         // After the messages that wait for the server, if any do.
         val behind = lineJob?.isActive == true || state.value.messages.any { it.unreached }
         mutableState.update { it.copy(messages = it.messages + message, notice = null) }
         if (behind) lineUp(message.id) else scope.launch { deliver(message) }
-        return true
+        return nonce
     }
 
     private fun isRunningHelper(messageId: String): Boolean =
@@ -989,9 +1064,55 @@ class ThreadStore(
         if (state.value.messages.any { it.id == messageId && it.delivery == Delivery.FAILED }) {
             outgoingFiles.remove(messageId)?.forEach { it.discard() }
             outgoingMentions.remove(messageId)
+            val picked = outgoingPicks.remove(messageId).orEmpty()
+            if (!maybeThere.remove(messageId)) removePictures(picked)
             toHelpers -= messageId
         }
         mutableState.update { s -> s.copy(messages = s.messages.filterNot { it.id == messageId && it.delivery == Delivery.FAILED }) }
+    }
+
+    /**
+     * What the server does not have yet, for another store of this chat to go on with ([goOnWith]). This one
+     * must have ended before. A message refused only because the session was over waits with the others.
+     */
+    internal fun unsent(): List<UnsentMessage> = state.value.messages.filter { it.beingSent || it.delivery == Delivery.FAILED }.map { message ->
+        val waits = message.beingSent || message.id in refusedWithSession
+        val picks = outgoingPicks[message.id]
+        UnsentMessage(
+            if (waits) message.notReached().copy(sendError = null, failedFile = null) else message, outgoingFiles[message.id], outgoingMentions[message.id], message.id in toHelpers,
+            picks, picks.orEmpty().mapNotNull { it.picture }.mapNotNull { picture -> pictureFiles[picture]?.let { picture to it } }.toMap(), message.id in maybeThere,
+        )
+    }
+
+    /** Takes over what another store of this chat had not sent, under the same nonces. Call it before [start]. */
+    internal fun goOnWith(unsent: List<UnsentMessage>) {
+        for (one in unsent) {
+            one.files?.let { outgoingFiles[one.message.id] = it }
+            one.mentions?.let { outgoingMentions[one.message.id] = it }
+            if (one.toHelper) toHelpers += one.message.id
+            one.picks?.let { outgoingPicks[one.message.id] = it }
+            pictureFiles += one.pictureFiles
+            if (one.maybeThere) maybeThere += one.message.id
+        }
+        mutableState.update { s -> s.copy(messages = s.messages + unsent.map { it.message }) }
+    }
+
+    /** Takes the pictures of [picked] off the server, but for those another message still wants. */
+    private fun removePictures(picked: List<PointSource>) {
+        val wanted = outgoingPicks.values.flatten().mapNotNull { it.picture }
+        val files = (picked.mapNotNull { it.picture } - wanted).mapNotNull(pictureFiles::remove).ifEmpty { return }
+        // The person may be leaving the chat, which ends its scope.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { files.forEach { pictures?.remove(it) } } }
+    }
+
+    /** The file of [picture] on the server, which gets it only once. */
+    private suspend fun pictureFile(picture: PointPicture, nonce: String): Nadi2Result<String> {
+        // The server takes it only for the chat as it is now, and the message with it, also one from an earlier session.
+        if (threadId == null) load()
+        val thread = threadId ?: return Nadi2Result.Failure(state.value.error ?: Nadi2Error.Network(AppMessages.NOT_REACHED))
+        pictureFiles[picture]?.let { return Nadi2Result.Success(it) }
+        val api = pictures ?: return Nadi2Result.Failure(Nadi2Error.Unexpected(""))
+        return api.addPicked(target, thread, picture, nonce).also { if (it is Nadi2Result.Success) pictureFiles[picture] = it.value }
     }
 
     private enum class Sent { ACCEPTED, REFUSED, UNREACHED }
@@ -1005,6 +1126,14 @@ class ThreadStore(
                 is Nadi2Result.Failure -> return notSent(message, uploaded.error, file.name)
             }
         }
+        val picked = outgoingPicks[message.id]
+        for ((index, picture) in picked.orEmpty().mapNotNull { it.picture }.withIndex()) {
+            when (val file = pictureFile(picture, "${message.clientNonce}:$index")) {
+                is Nadi2Result.Success -> fileIds += file.value
+                is Nadi2Result.Failure -> return notSent(message, file.error, PICKED_NAME)
+            }
+        }
+        refusedWithSession -= message.id
         val request = ThreadsSendRequest(
             botId = target.botId,
             groupId = target.groupId,
@@ -1014,14 +1143,19 @@ class ThreadStore(
             replyToMessageId = message.reply?.messageId,
             replyQuote = message.reply?.sent,
             replyQuotes = message.quotes.mapNotNull { q -> q.sent?.let { ThreadsSendRequest.ReplyQuotesItem(q.messageId, it, q.comment?.ifBlank { null }) } }.ifEmpty { null },
+            pointSources = picked?.map { it.toRequest(pictureFiles[it.picture]) },
+            expectedThreadId = threadId.takeIf { picked.orEmpty().any { it.picture != null } },
             clientNonce = message.clientNonce,
         )
         val toHelper = message.id in toHelpers
+        maybeThere += message.id
         when (val result = if (toHelper) chat!!.sendToHelper(request) else api.threadsSend(request)) {
             is Nadi2Result.Success -> {
                 missed = 0
                 outgoingFiles.remove(message.id)?.forEach { it.discard() }
                 outgoingMentions.remove(message.id)
+                outgoingPicks.remove(message.id)?.forEach { pictureFiles.remove(it.picture) }
+                maybeThere -= message.id
                 if (toHelper) {
                     // The helper works on, and the bot has nothing to do for it. The server's copy comes with the events.
                     toHelpers -= message.id
@@ -1042,7 +1176,10 @@ class ThreadStore(
                     )
                 }
             }
-            is Nadi2Result.Failure -> return notSent(message, result.error, file = null)
+            is Nadi2Result.Failure -> {
+                if (result.error.refused) maybeThere -= message.id
+                return notSent(message, result.error, file = null)
+            }
         }
         return Sent.ACCEPTED
     }
@@ -1063,7 +1200,10 @@ class ThreadStore(
                 },
             )
         }
-        if (error is Nadi2Error.Unauthorized) onSessionRefused()
+        if (error is Nadi2Error.Unauthorized) {
+            refusedWithSession += message.id
+            onSessionRefused()
+        }
         if (!unreached) return Sent.REFUSED
         sendUnsentSoon()
         return Sent.UNREACHED
@@ -1183,12 +1323,25 @@ class ThreadStore(
         api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, answer))
     }
 
+    /**
+     * Allows the request on message [messageId] together with a rule that [save] writes for it: it gets
+     * the reply's id, and answers whether the person had that rule already.
+     */
+    suspend fun allowWithRule(messageId: String, save: suspend (runId: String) -> Nadi2Result<Boolean>): Boolean = sendAnswer(messageId, ANSWER_ALLOW) { runId ->
+        save(runId).also { saved ->
+            if (saved is Nadi2Result.Success) mutableState.update { it.copy(savedRules = it.savedRules + (messageId to if (saved.value) SavedRule.ALREADY else SavedRule.NEW)) }
+        }
+    }
+
+    /** Forgets that the last answer from message [messageId] did not go through. */
+    fun forgetFailedAnswer(messageId: String) = mutableState.update { if (it.answers[messageId]?.busy == false) it.copy(answers = it.answers - messageId) else it }
+
     /** Turns down a question that can be dismissed. */
     suspend fun dismiss(messageId: String): Boolean = sendAnswer(messageId, "") { runId ->
         api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, answer = "", dismiss = true))
     }
 
-    /** Sends the key, password or code a card asked for. Returns whether the server took it. */
+    /** Sends the key, password, code, payment card or contact a card asked for. Returns whether the server took it. */
     suspend fun answerSecret(messageId: String, value: String): Boolean = sendAnswer(messageId, "", secret = true) { runId ->
         api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, value))
     }
@@ -1268,14 +1421,45 @@ class ThreadStore(
 
     private fun scheduleRead() {
         readJob?.cancel()
+        readWaits = true
+        if (!front) return
         readJob = scope.launch {
             delay(READ_DEBOUNCE_MILLIS)
             markRead()
         }
     }
 
+    /**
+     * Whether the person has the app in front of them. What they were shown before they left is
+     * read. While they are away nothing marks the chat read, and once they are back it is, after the pause.
+     */
+    fun inFront(active: Boolean) {
+        if (front == active) return
+        if (!active) readNow()
+        front = active
+        if (active && readWaits) scheduleRead()
+    }
+
+    /** The person looks away: what they were shown is marked read without the rest of the pause. */
+    private fun readNow() {
+        if (!front || !readWaits) return
+        readWaits = false
+        readJob?.cancel()
+        val read = markReadInList
+        if (read != null) read() else scope.launch { sendRead() }
+    }
+
     private suspend fun markRead() {
-        val answer = api.threadsMarkRead(ThreadsMarkReadRequest(botId = target.botId, groupId = target.groupId)).getOrNull() ?: return
+        // Set before asking, so a person who comes back in between finds it waiting.
+        readWaits = true
+        if (!front) return
+        readWaits = false
+        sendRead()
+    }
+
+    private suspend fun sendRead() {
+        val inList = markReadInList
+        val answer = (if (inList != null) inList().await() else api.threadsMarkRead(ThreadsMarkReadRequest(botId = target.botId, groupId = target.groupId)).getOrNull()) ?: return
         if (readBoundaryKnown) return
         readBoundaryKnown = true
         mutableState.update { it.copy(readUpTo = answer.unreadAfterSeq) }
@@ -1337,7 +1521,7 @@ class ThreadStore(
         val WAITING = setOf("waiting_input", "waiting_takeover")
 
         private val ChatMessage.hasOpenCard: Boolean
-            get() = parts.any { (it is MessagePart.Ask && !it.answered) || (it is MessagePart.Secret && !it.answered) || (it is MessagePart.ToolQuestion && it.status == ToolQuestionStatus.PENDING) || (it is MessagePart.Computer && it.request == ComputerRequest.WAITING) }
+            get() = parts.any { it.waitsForPerson }
 
         /** A card a tool posts while the reply is still written: the reply goes on under it. */
         private val ChatMessage.isMidTurnCard: Boolean get() = blocks.kinds.isNotEmpty() && blocks.kinds.all { it == "products" || it == "feedback_receipt" }
@@ -1348,12 +1532,19 @@ class ThreadStore(
          * A reply being written after a load: [known] is what the app showed, [row] what the
          * server holds of it at [cursor]. Text is taken only for a reply the app just learned of,
          * as the live connection carries on with the rest. The longer list of steps wins, since
-         * either side can be ahead.
+         * either side can be ahead. Its results count only when the row is [upToDate] with the stream.
          */
-        private fun caughtUp(known: LiveRun?, fresh: LiveRun, row: LiveRow?, loaded: List<ChatMessage>, cursor: Long): LiveRun {
+        private fun caughtUp(known: LiveRun?, fresh: LiveRun, row: LiveRow?, loaded: List<ChatMessage>, cursor: Long, upToDate: Boolean): LiveRun {
             val run = (known ?: fresh.copy(text = row?.text.orEmpty(), activity = row?.activity, wait = row?.wait, textAtStep = row?.textAtStep ?: 0, stepWaits = row?.stepWaits == true)).let { it.copy(heardSeq = maxOf(it.heardSeq, row?.seq ?: -1)) }
             return when {
-                row != null && row.calls.size >= run.calls.calls.size -> run.copy(calls = run.calls.caughtUp(row.calls), stepsSeq = maxOf(run.stepsSeq, cursor))
+                row != null && row.calls.size >= run.calls.calls.size -> {
+                    val calls = if (upToDate) row.calls else row.calls.map { it.copy(failed = null) }
+                    run.copy(
+                        calls = run.calls.caughtUp(calls),
+                        stepsSeq = maxOf(run.stepsSeq, cursor),
+                        resultsSeq = if (calls.any { it.failed != null }) maxOf(run.resultsSeq, cursor) else run.resultsSeq,
+                    )
+                }
                 // The reply is saved with its steps; the run only has to end.
                 row == null && loaded.any { it.runId == run.runId && it.hasSteps } -> run.copy(calls = LiveCalls())
                 else -> run
@@ -1452,10 +1643,10 @@ class ThreadStore(
 
         /**
          * Whether the server's [stored] message is the copy of [sending]: the same text, and as many
-         * files and quotes. A quote the server left out has its comment before the text instead.
+         * files, quotes and things picked on the screen. A quote the server left out has its comment before the text instead.
          */
         private fun sameMessage(sending: ChatMessage, stored: ChatMessage): Boolean {
-            if (sending.fileCount != stored.fileCount || sending.quotes.size < stored.quotes.size) return false
+            if (sending.fileCount != stored.fileCount || sending.pickCount != stored.pickCount || sending.quotes.size < stored.quotes.size) return false
             val kept = stored.quotes.mapTo(ArrayList()) { it.messageId to it.comment.orEmpty() }
             val leftOut = if (sending.quotes.size == kept.size) emptyList() else sending.quotes.filterNot { kept.remove(it.messageId to it.comment.orEmpty()) }
             val words = (leftOut.map { it.comment.orEmpty() } + sending.plainText).map { it.trim() }.filter { it.isNotEmpty() }
@@ -1463,6 +1654,7 @@ class ThreadStore(
         }
 
         private val ChatMessage.fileCount: Int get() = parts.count { it is MessagePart.Image || it is MessagePart.File }
+        private val ChatMessage.pickCount: Int get() = parts.count { it is MessagePart.PointedAt }
 
         /**
          * Sent messages by the server's time, and by seq where that is equal. The server gives the seqs one
@@ -1484,7 +1676,7 @@ class ThreadStore(
 }
 
 internal fun ThreadsGetResponse.MessagesItem.toChatMessage() =
-    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) })
+    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) }, previewPicture = replyPreview?.let { p -> p.attachment?.let { ChatMessage.previewPicture(p.text, it.kind, it.artifactId, it.name, it.mimeType, p.page == true) } })
 
 internal fun ThreadsMessagesResponse.MessagesItem.toChatMessage() =
-    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) })
+    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) }, previewPicture = replyPreview?.let { p -> p.attachment?.let { ChatMessage.previewPicture(p.text, it.kind, it.artifactId, it.name, it.mimeType, p.page == true) } })

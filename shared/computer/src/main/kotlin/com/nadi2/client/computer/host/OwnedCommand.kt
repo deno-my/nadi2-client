@@ -19,6 +19,10 @@ internal class CommandEnd(val code: Int, val signal: Int?)
  * One command and everything it started, in a process group of their own, so that [kill] reaches all of
  * them. Java can start a process but not in its own group. The command gets no input, and none of this
  * app's open files.
+ *
+ * A program can leave the group. [kill] still reaches it while the one that started it runs, and so on up to the
+ * group: only the command can have started those. One whose starter has ended belongs to nobody any more, and is
+ * left alone: a server such as tmux's or Gradle's may by then run what the person started in it.
  */
 internal class OwnedCommand private constructor(private val pid: Int, private val streams: List<Stream>) : AutoCloseable {
     private class Stream(val descriptor: Int, val errors: Boolean) {
@@ -44,8 +48,11 @@ internal class OwnedCommand private constructor(private val pid: Int, private va
     /** Whether the command or anything it started still runs. */
     fun groupAlive(): Boolean = c.kill(-pid, 0) == 0
 
-    fun kill() {
-        c.kill(-pid, SIGKILL)
+    fun kill() = killAll(listOf(this))
+
+    /** Has the command and everything in its group stand still, or go on. A [kill] reaches them either way. */
+    fun hold(still: Boolean) {
+        c.kill(-pid, if (still) SIGSTOP else SIGCONT)
     }
 
     /**
@@ -105,6 +112,13 @@ internal class OwnedCommand private constructor(private val pid: Int, private va
         private const val POLLIN: Short = 1
         private const val WNOHANG = 1
         private const val SIGKILL = 9
+
+        /** As macOS and the BSDs number them, and as Linux does. */
+        private val SIGSTOP get() = if (onMac) 17 else 19
+        private val SIGCONT get() = if (onMac) 19 else 18
+
+        /** Looks for programs that left a group. Each finds what was started before the last one held its starters. */
+        private const val MAX_LOOKS = 8
         private const val REAP_MILLIS = 10
 
         private const val SETPGROUP = 0x02
@@ -119,6 +133,40 @@ internal class OwnedCommand private constructor(private val pid: Int, private va
 
         private val c get() = CLibrary.instance
         private val onMac = System.getProperty("os.name").startsWith("Mac")
+
+        /** Ends [commands] with all they started. */
+        fun killAll(commands: Collection<OwnedCommand>) {
+            val groups = commands.filter { it.groupAlive() }.mapTo(HashSet()) { it.pid }
+            if (groups.isEmpty()) return
+            val left = LinkedHashSet<ProcessHandle>()
+            try {
+                // Held first, so that none starts another one while they are looked for.
+                groups.forEach { c.kill(-it, SIGSTOP) }
+                for (look in 1..MAX_LOOKS) {
+                    val found = leftGroups(groups) - left
+                    if (found.isEmpty()) break
+                    found.forEach { if (it.isAlive) c.kill(it.pid().toInt(), SIGSTOP) }
+                    left += found
+                }
+            } finally {
+                groups.forEach { c.kill(-it, SIGKILL) }
+                // A handle knows when its program started, so a number given out again is not taken for it.
+                left.forEach { it.destroyForcibly() }
+            }
+        }
+
+        /** The programs that are in none of [groups] and were started by one that is, or by one of these. */
+        private fun leftGroups(groups: Set<Int>): Set<ProcessHandle> {
+            val all = ProcessHandle.allProcesses().toList()
+            val startedBy = all.groupBy { it.parent().map(ProcessHandle::pid).orElse(0) }
+            val members = all.filter { c.getpgid(it.pid().toInt()) in groups }.toSet()
+            val left = LinkedHashSet<ProcessHandle>()
+            val next = ArrayDeque(members)
+            while (next.isNotEmpty()) {
+                for (child in startedBy[next.removeFirst().pid()].orEmpty()) if (child !in members && left.add(child)) next += child
+            }
+            return left
+        }
 
         /** Starts [argv] in [cwd] with exactly [env]. Throws [IOException] when it cannot be started. */
         fun start(argv: List<String>, cwd: Path, env: Map<String, String>): OwnedCommand {

@@ -63,7 +63,8 @@ sealed interface MessagePart {
 
     /**
      * A bot's question or request for permission, waiting for the person. An [approval] is answered
-     * with one of its [actions]; a question with one of its options or with typed words.
+     * with one of its [actions]; a question with one of its options or with typed words, or it is
+     * dismissed without an answer.
      */
     data class Ask(
         val text: String,
@@ -74,13 +75,13 @@ sealed interface MessagePart {
         /** The site "Always allow" covers, when it covers one. */
         val site: String? = null,
         val answered: Boolean = false,
+        /** Another ask of its message comes first: an answer now would go to that one. */
+        val held: Boolean = false,
         val answer: String? = null,
         /** The answer is a message of its own in the chat. */
         val answeredByMessage: Boolean = false,
         val dismissed: Boolean = false,
         val expired: Boolean = false,
-        /** A question that can be dismissed, and waits until it is answered or dismissed. */
-        val staysOpen: Boolean = false,
         val instructionUpdate: Boolean = false,
         val draft: OutgoingDraft? = null,
         val routine: List<RoutineChange> = emptyList(),
@@ -104,20 +105,22 @@ sealed interface MessagePart {
         val newInstructions: String? = null,
         /** Why it asks although the person has an allowing rule for it, as the server names the reason. */
         val existingRule: String? = null,
+        /** What a rule for it can be drafted from; null where it takes none. */
+        val ruleDraft: RuleDraft? = null,
         /** An email to addresses the bot has not written to before; [detail] is its subject and text. */
         val email: EmailAsk? = null,
     ) : MessagePart
 
     /**
-     * A request for a login, an API key or a one-time code. What is typed goes only to the server's
-     * answer route: the chat and this app keep no copy.
+     * A request for a login, a key, a one-time code, a payment card or a contact. What is typed goes
+     * only to the server's answer route: the chat and this app keep no copy.
      */
     data class Secret(
         val kind: SecretKind,
         val text: String,
         /** The site it is for, such as `https://api.example.com`. */
         val origin: String? = null,
-        /** What a login asks for; empty for the other kinds, which are one masked value. */
+        /** What a login asks for; empty for the other kinds. */
         val fields: List<LoginField> = emptyList(),
         /** The bot's own words about a code, such as where it was sent. */
         val detail: String? = null,
@@ -126,6 +129,8 @@ sealed interface MessagePart {
         /** The site stays signed in for everyone in the bot's space. */
         val sharedBrowser: Boolean = false,
         val answered: Boolean = false,
+        /** Another ask of its message comes first: an answer now would go to that one. */
+        val held: Boolean = false,
         val dismissed: Boolean = false,
         /** False when a login was used once instead of saved. */
         val remembered: Boolean = true,
@@ -268,8 +273,11 @@ private fun productOf(element: JsonElement): Product? {
 /** Whether a message of yours reached the server. */
 enum class Delivery { SENT, SENDING, FAILED }
 
-/** What a message answers: the [text] of message [messageId], a passage picked in it or, when [whole], its first line. */
-data class ReplyQuote(val messageId: String, val text: String, val whole: Boolean = false) {
+/**
+ * What a message answers: the [text] of message [messageId], a passage picked in it or, when [whole], its first line.
+ * A message that is only pictures has no text; [picture] is its first one.
+ */
+data class ReplyQuote(val messageId: String, val text: String, val whole: Boolean = false, val picture: MessagePart.Image? = null) {
     /** [text] as the server takes it: at most 2,000 characters, and no half of a surrogate pair at the end. */
     internal val sent: String? get() = if (whole) null else quoted(text)
 }
@@ -352,17 +360,19 @@ data class ChatMessage(
             authorId: String? = null,
             /** What the server says the answered message is, from [previewLine]. */
             preview: String? = null,
+            /** The picture of the answered message, when it has no words. */
+            previewPicture: MessagePart.Image? = null,
         ): ChatMessage = ChatMessage(
             id = id,
             seq = seq,
             role = MessageRole.of(role),
-            parts = blocks.mapNotNull(::partOf).withoutComments(quotes),
+            parts = partsOf(blocks).withoutComments(quotes),
             createdAt = createdAt?.let { runCatching { Instant.parse(it) }.getOrNull() },
             botId = botId,
             authorName = authorName,
             authorId = authorId,
             runId = runId,
-            reply = replyOf(replyToMessageId.orEmpty(), replyQuote, quotes, preview),
+            reply = replyOf(replyToMessageId.orEmpty(), replyQuote, quotes, preview, previewPicture),
             quotes = quotes,
             replyToMessageId = replyToMessageId?.takeIf { it.isNotEmpty() },
             blocks = BlockFacts.of(blocks),
@@ -373,9 +383,10 @@ data class ChatMessage(
          * find in its message is left out of its copy; what is answered still shows then, as the
          * [preview] of that message.
          */
-        private fun replyOf(messageId: String, quote: String?, quotes: List<QuotedPassage>, preview: String?): ReplyQuote? = when {
+        private fun replyOf(messageId: String, quote: String?, quotes: List<QuotedPassage>, preview: String?, picture: MessagePart.Image?): ReplyQuote? = when {
             quotes.isNotEmpty() -> null
             !quote.isNullOrBlank() -> ReplyQuote(messageId, quote)
+            messageId.isNotEmpty() && picture != null -> ReplyQuote(messageId, "", whole = true, picture)
             messageId.isNotEmpty() && !preview.isNullOrBlank() -> ReplyQuote(messageId, preview, whole = true)
             else -> null
         }
@@ -383,7 +394,29 @@ data class ChatMessage(
         /** The line for an answered message from the server's preview of it: its [text], or the name of its [file]. A message sent from an open [page] shows none. */
         internal fun previewLine(text: String?, file: String?, page: Boolean): String? = if (page) null else text?.ifBlank { null } ?: file?.ifBlank { null }
 
+        /** The picture an answered message is, from the server's preview of it; null when it has words to show, or is no picture. */
+        internal fun previewPicture(text: String?, kind: String?, artifactId: String?, name: String?, mimeType: String?, page: Boolean): MessagePart.Image? =
+            if (page || !text.isNullOrBlank() || kind != "image" || artifactId.isNullOrEmpty()) null else MessagePart.Image(artifactId, name.orEmpty(), mimeType.orEmpty())
+
         /** One block as a part, or null for kinds the chat does not show (live progress, internals). */
+        /**
+         * A message's blocks as parts. The server gives an answer to the first ask that is open, also
+         * when this version cannot draw that one, so the asks after it are held until it is answered.
+         */
+        fun partsOf(blocks: List<JsonElement>): List<MessagePart> {
+            var asked = false
+            return blocks.mapNotNull { block ->
+                val held = asked
+                val o = block as? JsonObject
+                if ((o?.get("kind") as? JsonPrimitive)?.contentOrNull == "ask" && (o["status"] as? JsonPrimitive)?.contentOrNull != "answered") asked = true
+                when (val part = partOf(block)) {
+                    is MessagePart.Ask if held && !part.answered -> part.copy(held = true)
+                    is MessagePart.Secret if held && !part.answered -> part.copy(held = true)
+                    else -> part
+                }
+            }
+        }
+
         fun partOf(block: JsonElement): MessagePart? {
             val o = block as? JsonObject ?: return null
             fun str(key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
