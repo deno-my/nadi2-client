@@ -60,7 +60,7 @@ internal class LivePanels(private val settings: AppSettingsStore, keys: KeyGuard
 
     override fun tell(why: LiveRefusal) {
         val screen = screens().first()
-        val window = notice ?: pointWindow(screen, Dimension(NOTICE_WIDTH, NOTICE_HEIGHT)) { this.why?.let { Themed { Box(Modifier.fillMaxSize().padding(24.dp), Alignment.TopCenter) { LiveNotStarted(it) } } } }.also { notice = it }
+        val window = notice ?: pointWindow(screen, Dimension(NOTICE_WIDTH, NOTICE_HEIGHT)) { this.why?.let { LiveThemed(settings) { Box(Modifier.fillMaxSize().padding(24.dp), Alignment.TopCenter) { LiveNotStarted(it) } } } }.also { notice = it }
         this.why = why
         window.setLocation(screen.bounds.x + (screen.bounds.width - NOTICE_WIDTH) / 2, screen.bounds.y + NOTICE_TOP)
         window.isAutoRequestFocus = false
@@ -77,14 +77,6 @@ internal class LivePanels(private val settings: AppSettingsStore, keys: KeyGuard
     }
 
     @Composable
-    private fun Themed(content: @Composable () -> Unit) {
-        val chosen by settings.settings.collectAsState()
-        ProvideAppLanguage(chosen.language.tag) {
-            Nadi2Theme(darkTheme = chosen.appearance.isDark(isDeviceInDarkTheme()), formFactor = Nadi2FormFactor.DESKTOP, content = content)
-        }
-    }
-
-    @Composable
     private fun Layer(view: LiveView, screen: ScreenBox) {
         val here by remember(view) { derivedStateOf { view.pointer?.let { it in screen } == true } }
         val density = LocalDensity.current
@@ -93,7 +85,7 @@ internal class LivePanels(private val settings: AppSettingsStore, keys: KeyGuard
             // A hand that moves a little while it clicks still clicks.
             PointMouse({ at, _ -> click(at) }, { _, _ -> }, { at, _ -> click(at) }, {})
         }
-        Themed {
+        LiveThemed(settings) {
             Box(Modifier.fillMaxSize().then(if (view.asking != null) Modifier else Modifier.pointerHoverIcon(noCursor).onPick(mouse))) {
                 LiveLayer(view, screen, pointer = { view.pointer?.takeIf { it in screen }?.let { DpOffset((it.x - screen.x).dp, (it.y - screen.y).dp) } }, here, icons::of)
             }
@@ -105,5 +97,14 @@ internal class LivePanels(private val settings: AppSettingsStore, keys: KeyGuard
         const val NOTICE_WIDTH = 480
         const val NOTICE_HEIGHT = 160
         const val NOTICE_TOP = 40
+    }
+}
+
+/** In the look and the language that the person chose for the app. */
+@Composable
+internal fun LiveThemed(settings: AppSettingsStore, content: @Composable () -> Unit) {
+    val chosen by settings.settings.collectAsState()
+    ProvideAppLanguage(chosen.language.tag) {
+        Nadi2Theme(darkTheme = chosen.appearance.isDark(isDeviceInDarkTheme()), formFactor = Nadi2FormFactor.DESKTOP, content = content)
     }
 }

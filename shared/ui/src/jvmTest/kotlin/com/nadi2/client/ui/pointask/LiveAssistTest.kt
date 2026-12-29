@@ -21,6 +21,7 @@ class LiveAssistTest {
         assertEquals(true, sources.size > 200)
         assertEquals(listOf("LiveStart.kt", "MacLiveAssist.kt"), naming(Regex("\\bLiveYes\\(")), "who can say yes")
         assertEquals(listOf("LivePermissions.kt", "LiveStart.kt"), naming(Regex("\\bLiveGrant\\(")), "who makes a permission")
+        assertEquals(listOf("LiveSession.kt", "MacLiveBar.kt"), naming(Regex("\\bLiveOnce\\(")), "who can say yes to buying")
         assertEquals(listOf("MacComputer.kt", "MacLiveAssist.kt"), naming(Regex("\\bMacLiveAssist\\b")), "who can open it")
         assertEquals(listOf("Main.kt"), naming(Regex("\\blive\\.start\\(")), "who opens it")
     }

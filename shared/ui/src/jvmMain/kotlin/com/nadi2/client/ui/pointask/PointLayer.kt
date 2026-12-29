@@ -198,10 +198,10 @@ internal fun AppLabel(processId: Long?, app: String, detail: String?, box: Scree
 
 /** Nothing for an app that gives none. */
 @Composable
-internal fun AppIcon(processId: Long?, iconOf: suspend (Long) -> ImageBitmap?) {
+internal fun AppIcon(processId: Long?, iconOf: suspend (Long) -> ImageBitmap?, size: Dp = 18.dp) {
     var icon by remember(processId) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(processId) { icon = processId?.let { iconOf(it) } }
-    icon?.let { Image(it, null, Modifier.size(18.dp)) }
+    icon?.let { Image(it, null, Modifier.size(size)) }
 }
 
 /** A word for the kind where it helps to tell what is picked: a row is more than the words one points at. */

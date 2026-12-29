@@ -183,7 +183,7 @@ internal val systemVersion = System.getProperty("os.version").substringBefore('.
 internal val noCursor by lazy { PointerIcon(Toolkit.getDefaultToolkit().createCustomCursor(BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB), Point(0, 0), "none")) }
 
 /** What [work] answers on AppKit's thread; null when it fails or takes too long. */
-private suspend fun <T : Any> onMain(work: () -> T?): T? = withTimeoutOrNull(MAIN_MILLIS) {
+internal suspend fun <T : Any> onMain(work: () -> T?): T? = withTimeoutOrNull(MAIN_MILLIS) {
     val answer = CompletableDeferred<T?>()
     if (!MacSharePicker.runOnMain { answer.complete(runCatching(work).getOrNull()) }) return@withTimeoutOrNull null
     answer.await()

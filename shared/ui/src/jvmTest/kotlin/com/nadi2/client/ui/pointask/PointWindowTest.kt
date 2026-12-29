@@ -44,6 +44,30 @@ class PointWindowTest {
         }
     }
 
+    @Test
+    fun aWindowForTheBotsPointerLetsClicksThroughAndIsNotAskedForTheKeyboard() {
+        assumeTrue(MacSharePicker.available)
+        assumeTrue(System.getenv("CI") != null || !GraphicsEnvironment.isHeadless())
+        val screen = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
+        val made = CompletableFuture<Pointer>()
+        lateinit var window: ComposeWindow
+        SwingUtilities.invokeAndWait {
+            window = pointWindow(screen) {}.apply { focusableWindowState = false }
+            made.complete(window.native)
+        }
+        try {
+            val told = CompletableFuture<List<Boolean>>()
+            MacSharePicker.runOnMain {
+                val before = made.get().letsClicksThrough()
+                send(made.get(), "setIgnoresMouseEvents:", true)
+                told.complete(listOf(before, made.get().letsClicksThrough(), number(send(made.get(), "canBecomeKeyWindow")) and 0xFF != 0L))
+            }
+            assertEquals(listOf(false, true, false), told.get(20, TimeUnit.SECONDS), "before, after, and the keyboard")
+        } finally {
+            SwingUtilities.invokeAndWait { window.dispose() }
+        }
+    }
+
     private companion object {
         const val NON_ACTIVATING = 1L shl 7
         const val TITLED = 1L
