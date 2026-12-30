@@ -4,8 +4,10 @@ import com.nadi2.client.computer.helper.PointHelper
 import com.nadi2.client.computer.host.MacBotComputer
 import com.nadi2.client.computer.host.MacBotComputerFiles
 import com.nadi2.client.computer.host.MacSystem
+import com.nadi2.client.computer.sound.MacCallAudio
 import com.nadi2.client.data.auth.SecureStore
 import com.nadi2.client.data.auth.SessionManager
+import com.nadi2.client.data.calls.CallAudio
 import com.nadi2.client.data.computer.BotComputer
 import com.nadi2.client.data.computer.ComputerPermission
 import com.nadi2.client.data.prefs.LocalPreferences
@@ -60,6 +62,9 @@ internal fun macComputer(session: SessionManager, secrets: SecureStore, preferen
 
 /** The Mac's own speech recognition, for dictation; null in an app without its helper, as above. */
 internal fun macSpeech(): SystemSpeech? = MacUpdateSource.runningBundle()?.let { helperIn(it.toPath(), "nadi2-speech") }?.let(::MacSpeech)
+
+/** The sound of a call; null in an app without its helper, as above. */
+internal fun macCallAudio(): CallAudio? = MacUpdateSource.runningBundle()?.let { helperIn(it.toPath(), "nadi2-call-sound") }?.let(::MacCallAudio)
 
 /**
  * Point and Ask; null while it is hidden, and in an app without the helper, as above. What it needs of the person,

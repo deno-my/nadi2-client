@@ -171,7 +171,7 @@ if (System.getProperty("os.name").startsWith("Mac")) {
 }
 
 // The programs in Contents/Helpers: the one that sees and controls the screen, with the licences of what it is
-// made of, and those that reach the Mac's own apps and its speech recognition. All are copied in before the app is signed. The packager signs what is in the Java runtime and then the app,
+// made of, and those that reach the Mac's own apps and its speech recognition and do the sound of a call. All are copied in before the app is signed. The packager signs what is in the Java runtime and then the app,
 // so nothing would sign the helpers with the app's own certificate: they are signed here, with whatever the app was,
 // each with only what it needs of macOS, and then the app again, as its signature covers what is inside it.
 if (System.getProperty("os.name").startsWith("Mac")) {
@@ -205,7 +205,7 @@ if (System.getProperty("os.name").startsWith("Mac")) {
                 // Without a certificate, as in a development build, the signature names nobody.
                 val how = if (signedBy == null) listOf("--sign", "-") else listOf("--sign", signedBy, "--timestamp", "--options", "runtime") + signingKeychain?.let { listOf("--keychain", it) }.orEmpty()
                 val sign = listOf("codesign", "--force") + how
-                for ((program, name) in listOf("nadi2-computer-helper" to "computer-helper", "nadi2-mac-apps" to "mac-apps", "nadi2-speech" to "speech")) {
+                for ((program, name) in listOf("nadi2-computer-helper" to "computer-helper", "nadi2-mac-apps" to "mac-apps", "nadi2-speech" to "speech", "nadi2-call-sound" to "call-sound")) {
                     val needs = allowances.resolve("$name.plist").takeIf { it.exists() }?.let { listOf("--entitlements", it.path) }.orEmpty()
                     run(*(sign + listOf("--identifier", "com.nadi2.desktop.$name") + needs + "$bundle/Contents/Helpers/$program").toTypedArray())
                 }
@@ -250,9 +250,9 @@ compose.desktop {
                 bundleID = bundle
                 // Links that open a screen of the app. A dev build has a scheme of its own, so it takes no links from the installed app.
                 val linkScheme = if (bundle == "com.nadi2.desktop") "nadi2" else "nadi2dev"
-                // What macOS says when it asks for the microphone, the first time someone dictates a message.
+                // What macOS says when it asks for the microphone, the first time someone uses it.
                 infoPlist {
-                    extraKeysRawXml = "<key>NSMicrophoneUsageDescription</key><string>Hear what you say when you dictate a message or record a meeting.</string>" +
+                    extraKeysRawXml = "<key>NSMicrophoneUsageDescription</key><string>Hear what you say when you call a bot, dictate a message or record a meeting.</string>" +
                         // Why it asks for the rest, for its bots and for dictation.
                         macReasons.entries.joinToString("") { (key, words) -> "<key>$key</key><string>${words.first}</string>" } +
                         // The app takes updates of its own release line only (MacUpdateSource).
