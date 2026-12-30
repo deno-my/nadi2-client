@@ -7,9 +7,6 @@ import com.nadi2.client.core.getOrNull
 import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.onboarding.PlanInterval
 import com.nadi2.client.data.onboarding.PlanPrices
-import com.nadi2.client.data.onboarding.SurveyAnswers
-import com.nadi2.client.data.onboarding.SurveyUse
-import com.nadi2.client.data.onboarding.TeamSize
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -42,18 +39,6 @@ class OnboardingApiTest {
             },
         ),
     )
-
-    @Test
-    fun theSurveySendsOnlyWhatWasAnswered() = runTest {
-        val api = api("/onboarding/survey" to """{"ok":true}""")
-        api.saveSurvey(SurveyAnswers())
-        assertEquals("{}", sent.last().second)
-        api.saveSurvey(SurveyAnswers(SurveyUse.WORK, TeamSize.UP_TO_10, " A friend ", "  "))
-        assertEquals("""{"use":"work","teamSize":"2-10","source":"A friend"}""", sent.last().second)
-        // A team size belongs to work only.
-        api.saveSurvey(SurveyAnswers(SurveyUse.PERSONAL, TeamSize.UP_TO_10, "", "Trips"))
-        assertEquals("""{"use":"personal","reason":"Trips"}""", sent.last().second)
-    }
 
     @Test
     fun readsWhatAPlanCosts() = runTest {

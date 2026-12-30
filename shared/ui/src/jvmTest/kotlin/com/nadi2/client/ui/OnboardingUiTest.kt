@@ -10,7 +10,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -23,7 +22,6 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.data.onboarding.StoreCredit
-import com.nadi2.client.data.onboarding.SurveyUse
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlin.test.Test
@@ -34,9 +32,6 @@ import kotlin.test.assertEquals
 class OnboardingUiTest {
     private val pressed = mutableListOf<String>()
     private val actions = OnboardingActions(
-        chooseUse = { pressed += it.name },
-        chooseTeam = { pressed += it.name },
-        continueSurvey = { pressed += "continue" },
         choosePlan = { pressed += it.name },
         confirmPlan = { pressed += "confirm" },
         checkPayment = { pressed += "check" },
@@ -67,21 +62,6 @@ class OnboardingUiTest {
 
     @Composable
     private fun Page(form: Nadi2FormFactor, state: OnboardingUiState, store: Boolean) = Nadi2Theme(formFactor = form) { OnboardingContent(state, actions, soldInStore = store) }
-
-    @Test
-    fun theSurveyAsksForTheTeamOnlyWhenItIsForWork() {
-        page(OnboardingUiState(OnboardingStep.SURVEY)) {
-            for (text in listOf("Welcome to Nadi Bot", "Personal", "Work", "Both", "Optional", "Continue")) onNodeWithText(text).assertExists()
-            onNodeWithText("How big is your team?").assertDoesNotExist()
-            onNodeWithText("Work").performScrollTo().performClick()
-            onNodeWithText("Continue").performClick()
-        }
-        assertEquals(listOf("WORK", "continue", "WORK", "continue"), pressed)
-        page(OnboardingUiState(OnboardingStep.SURVEY, use = SurveyUse.WORK)) {
-            onNodeWithText("Work").assertIsSelected()
-            for (size in listOf("1", "2–10", "11–50", "51–200", "200+")) onNodeWithText(size).assertExists()
-        }
-    }
 
     @Test
     fun freeStartsFree() = page(OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.FREE)) {
