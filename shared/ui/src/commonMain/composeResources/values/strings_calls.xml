@@ -16,6 +16,15 @@
     <string name="call_ended">Call ended</string>
     <string name="call_lost">The connection was lost.</string>
     <string name="call_sound_lost">The call ended because its sound was interrupted.</string>
+    <string name="call_time_limit">The call reached its time limit.</string>
+    <string name="call_voice_changed">Your voice settings changed. Call again to use them.</string>
+    <string name="call_voice_ended">Your voice provider ended the call.</string>
+    <string name="call_server_restarts">The server is restarting. Call again in a moment.</string>
+    <string name="call_turns_two_calls">Turn by turn: you already have two live calls.</string>
+    <string name="call_turns_no_line">Turn by turn: no live call is free right now.</string>
+    <string name="call_turns_too_many">Turn by turn: too many requests right now.</string>
+    <string name="call_turns_no_credit">Turn by turn: your voice provider is out of credit.</string>
+    <string name="call_voice_no_credit">Your voice provider is out of credit.</string>
     <plurals name="call_silence">
         <item quantity="one">You said nothing for %1$d minute.</item>
         <item quantity="other">You said nothing for %1$d minutes.</item>

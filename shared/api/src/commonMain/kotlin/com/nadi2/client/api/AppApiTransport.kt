@@ -445,8 +445,10 @@ class AppApiTransport(
     } catch (_: CancellationException) {
         currentCoroutineContext().ensureActive()
         SocketAnswer.Unreached
-    } catch (_: Exception) {
-        SocketAnswer.Unreached
+    } catch (e: Exception) {
+        val said = e.message.orEmpty()
+        val status = NOT_SWITCHED.find(said)?.groupValues?.get(1)?.toIntOrNull()
+        if (status != null || BAD_ANSWER in said) SocketAnswer.Declined(status) else SocketAnswer.Unreached
     }
 
     fun close() {
@@ -504,6 +506,10 @@ class AppApiTransport(
         private const val DOWNLOAD_CHUNK = 64 * 1024
         private const val WAITING_FRAMES = 8
         private const val ONCE_WAIT_MILLIS = 5L * 60 * 1000
+
+        // How the systems word that a server answered a WebSocket with something else: OkHttp with the status, and Apple's without it (NSURLErrorBadServerResponse).
+        private val NOT_SWITCHED = Regex("HTTP 101 response but was '(\\d{3})")
+        private const val BAD_ANSWER = "NSURLErrorDomain Code=-1011"
 
         /** Where [bytes] may read: the bot photos the roster links to, and the logos of the apps catalog. */
         val FILE_PATHS: List<String> = listOf("/api/v1/bot-avatars/", "/api/app/apps/logos/", "/api/app/apps/more/logos/")

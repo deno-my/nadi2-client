@@ -446,6 +446,12 @@ class LiveLine(private val door: LineDoor, private val time: TimeSource.WithComp
 
         /** The error code of a ticket that the line did not take. */
         const val TICKET_REFUSED = "LINE_TICKET_REFUSED"
+
+        /** The error code when the person already has as many live calls as the server allows, which is two. */
+        const val TWO_CALLS = "LINE_TWO_CALLS"
+
+        /** The error code when the server opened no line and nothing says why. */
+        const val NO_LINE = "LINE_NOT_GIVEN"
         internal const val NOT_STARTED = "The call could not be started."
 
         /** Closes a connection of a call that goes on over another one. The usual codes end the call. */

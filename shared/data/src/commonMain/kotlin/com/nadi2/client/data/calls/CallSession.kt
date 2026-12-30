@@ -12,6 +12,7 @@ import com.nadi2.client.data.thread.speech
 import com.nadi2.client.data.voice.MicrophoneTurn
 import com.nadi2.client.data.voice.MicrophoneUser
 import com.nadi2.client.data.voice.VoiceRecording
+import kotlin.concurrent.Volatile
 import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -51,6 +52,21 @@ sealed interface CallNote {
     /** The bot can speak, and nothing here can hear. */
     data object CannotHear : CallNote
 
+    /** The voice could do a live call, and this one goes turn by turn. */
+    data class TurnByTurn(val why: Why) : CallNote {
+        enum class Why {
+            /** The person already has as many live calls as the server allows, which is two. */
+            TWO_CALLS,
+
+            /** The server gave no line and did not say why, which can also be that limit. */
+            NO_LINE,
+            TOO_MANY_REQUESTS,
+
+            /** The person's own voice provider has no credit left. */
+            OUT_OF_CREDIT,
+        }
+    }
+
     data class Problem(val error: Nadi2Error) : CallNote
 
     /** The bot could not answer. */
@@ -74,6 +90,9 @@ sealed interface CallEnd {
 
     /** The connection of a live call dropped and did not come back. */
     data object ConnectionLost : CallEnd
+
+    /** The server ended a live call, for a reason the app has words for. */
+    data class LineClosed(val why: LineReason) : CallEnd
 
     /** The microphone and the speaker stopped working, or never did. [why] says what happened to them. */
     data class SoundLost(val why: AudioEnd) : CallEnd
@@ -118,14 +137,14 @@ interface CallEars {
 
 /** The microphone and the speaker of a call. They are used together, and only while the call goes on. */
 interface CallDevice {
-    /**
-     * Opens both and keeps them until it is cancelled, or until they do not work. [open] is told when they can be
-     * used, and when something else, such as a phone call, has them for a while. It runs once.
-     */
-    suspend fun run(open: (Boolean) -> Unit): AudioEnd
+    /** Opens both and keeps them until it is cancelled, or until they do not work. [listener] gets all they hear and tell. It runs once. */
+    suspend fun run(listener: AudioListener): AudioEnd
 
     /** Nothing is heard while the person is [muted]. */
     fun mute(muted: Boolean)
+
+    /** Plays the ringing tone while [on]. */
+    fun ring(on: Boolean)
 }
 
 /** Plays what comes over the line of a live call. */
@@ -190,6 +209,17 @@ class CallSession(
 
         class DeviceOver(val end: AudioEnd) : Inside
 
+        /** It rang for long enough. */
+        data object Rang : Inside
+
+        /** The bot can be heard. */
+        data object Sounds : Inside
+
+        /** All that came over the line was heard, or that took too long. */
+        data object HeardOut : Inside
+
+        class Hushed(val number: Int) : Inside
+
         class StillWorking(val number: Int) : Inside
 
         class Silent(val number: Int) : Inside
@@ -215,9 +245,23 @@ class CallSession(
         inbox.trySend(Inside.Mute(muted))
     }
 
-    /** What the microphone of a live call heard. It goes no further while the call does not listen. */
+    /** What the microphone of a live call heard, on any thread. It goes no further while the call does not listen. */
     fun heard(pcm: ByteArray) {
-        if (mutableState.value.hearing) line?.say(pcm)
+        if (live && mutableState.value.hearing) line?.say(pcm)
+    }
+
+    private val ear = object : AudioListener {
+        override fun heard(pcm: ByteArray) = this@CallSession.heard(pcm)
+
+        override fun told(news: AudioNews) {
+            when (news) {
+                AudioNews.Open -> inbox.trySend(Inside.Device(open = true))
+                AudioNews.Held -> inbox.trySend(Inside.Device(open = false))
+                AudioNews.Finished -> inbox.trySend(Inside.HeardOut)
+                is AudioNews.Playing -> if (news.playing) inbox.trySend(Inside.Sounds)
+                AudioNews.Unplayable, is AudioNews.Gap -> Unit
+            }
+        }
     }
 
     // The microphone.
@@ -281,9 +325,27 @@ class CallSession(
     // The end.
     private var goodbye: Job? = null
     private var botEnded = false
+
+    // The live line.
+    @Volatile
     private var live = line != null
     private var lineJob: Job? = null
     private var ready = false
+    private var linePhase = CallPhase.LISTENING
+    private var away = false
+
+    /** The ringing tone was heard for long enough. */
+    private var rang = device == null
+
+    /** Sound of the line may still be playing. */
+    private var unheard = false
+
+    /** How the call ends once the last words of the bot were heard. */
+    private var leaving: CallEnd? = null
+    private var noises = 0
+
+    /** What the bot said over a line that is gone, and that the chat does not show yet. */
+    private val overLine = ArrayList<String>()
     private val beganAt: ComparableTimeMark? get() = mutableState.value.began
 
     /** Goes through the whole call, once. It ends with [CallState.end], after the server knows that. Cancelling it ends the call without a word to the server. */
@@ -297,7 +359,7 @@ class CallSession(
         var seconds = 0
         var sounds: Job? = null
         try {
-            sounds = device?.let { scope.launch { inbox.send(Inside.DeviceOver(it.run { open -> inbox.trySend(Inside.Device(open)) })) } }
+            sounds = device?.let { scope.launch { inbox.send(Inside.DeviceOver(it.run(ear))) } }
             scope.launch { chat.collect { inbox.send(Inside.Chat(it)) } }
             if (live) scope.startLine() else scope.startTurns(greeting)
             while (end == null) {
@@ -325,11 +387,22 @@ class CallSession(
 
     private fun CoroutineScope.startLine() {
         val line = checkNotNull(line)
+        device?.ring(true)
         lineJob = launch {
-            launch { for (event in line.events) inbox.send(Inside.Line(event)) }
+            val events = launch { for (event in line.events) inbox.send(Inside.Line(event)) }
             val end = line.run()
+            // The last words come before the end.
+            events.join()
             inbox.send(Inside.LineOver(end))
         }
+    }
+
+    /** The bot picks up, once the line and the sound are both there and it rang for a moment. */
+    private fun answerLine() {
+        if (!live || !ready || !deviceOpen || !rang || beganAt != null) return
+        device?.ring(false)
+        line?.playable()
+        mutableState.update { it.copy(began = time.markNow()) }
     }
 
     private fun CoroutineScope.startTurns(first: String) {
@@ -370,7 +443,23 @@ class CallSession(
                     opening = null
                     startTurns(it)
                 }
+                if (what.open && live && !rang) launch {
+                    delay(SHORTEST_RING)
+                    inbox.send(Inside.Rang)
+                }
+                answerLine()
             }
+            Inside.Rang -> {
+                rang = true
+                answerLine()
+            }
+            // After a gap, the end of what came before it can be told late.
+            Inside.Sounds -> unheard = live
+            Inside.HeardOut -> {
+                unheard = false
+                return leaving
+            }
+            is Inside.Hushed -> if (what.number == noises) personSpeaks = false
             is Inside.DeviceOver -> return CallEnd.SoundLost(what.end)
             is Inside.StillWorking -> if (what.number == workings) worksForLong = true
             is Inside.Silent -> if (what.number == silences) silentTooLong = true
@@ -394,7 +483,9 @@ class CallSession(
     /** After each thing that happened: what the call does now, and whether it listens. Answers the end when nobody has spoken for too long. */
     private fun CoroutineScope.settle(): CallEnd? {
         val phase = when {
-            live -> mutableState.value.phase
+            live && beganAt == null -> CallPhase.CONNECTING
+            live && away -> CallPhase.RECONNECTING
+            live -> linePhase
             opening != null -> CallPhase.CONNECTING
             speaking -> CallPhase.SPEAKING
             understanding || sending || awaited.isNotEmpty() -> CallPhase.THINKING
@@ -407,9 +498,9 @@ class CallSession(
         }
         val works = !live && phase == CallPhase.THINKING && !understanding && !sending && goodbye == null
         if (works) startWorking() else stopWorking()
-        val may = loaded && deviceOpen && !codeAsked && !now.muted && !botEnded
+        val may = loaded && deviceOpen && !codeAsked && !now.muted && !botEnded && leaving == null
         // A live call also listens while the bot speaks, and while its connection is away: the line keeps what is said.
-        val open = may && if (live) ready else ears != null && (phase == CallPhase.LISTENING || works && worksForLong)
+        val open = may && if (live) beganAt != null else ears != null && (phase == CallPhase.LISTENING || works && worksForLong)
         // What waits on the screen is told for as long as it waits.
         val note = when {
             codeAsked -> CallNote.EnterCode
@@ -608,6 +699,10 @@ class CallSession(
     private fun CoroutineScope.sayReplies(state: ThreadState) {
         for (message in state.messages) {
             if (message.id in done || message.role != MessageRole.BOT || message.isPeerReceipt || message.parts.any { it is MessagePart.VoiceCall }) continue
+            if (overLine.remove(message.speech.trim())) {
+                done += message.id
+                continue
+            }
             // Nothing says yet which reply the last words started, so whose this is has to wait.
             if (message.runId !in own && (sending || own.isNotEmpty())) continue
             done += message.id
@@ -688,36 +783,56 @@ class CallSession(
         quiets++
     }
 
-    private fun lineSaid(event: LineEvent) {
+    private fun CoroutineScope.lineSaid(event: LineEvent) {
         when (event) {
             LineEvent.Ready -> {
                 ready = true
-                mutableState.update { it.copy(phase = CallPhase.LISTENING, began = time.markNow()) }
+                answerLine()
             }
-            is LineEvent.Sound -> sound?.play(event)
-            LineEvent.Interrupted -> sound?.flush()
+            is LineEvent.Sound -> playLine(event)
+            LineEvent.Interrupted -> {
+                sound?.flush()
+                unheard = false
+                if (linePhase == CallPhase.SPEAKING) linePhase = CallPhase.LISTENING
+                // It may be a noise only, so it holds the end of a silent call up for no longer than a sentence takes.
+                personSpeaks = true
+                val number = ++noises
+                launch {
+                    delay(LONGEST_WORDLESS)
+                    inbox.send(Inside.Hushed(number))
+                }
+            }
             is LineEvent.Words -> {
                 if (event.byPerson && event.text.isNotBlank()) stopSilence()
+                if (event.byPerson && event.finished) personSpeaks = false
                 mutableState.update { state ->
                     val at = state.lines.indexOfLast { it.mine == event.byPerson && !it.finished }
                     val line = CallLine(event.byPerson, event.text, event.finished)
                     state.copy(lines = if (at < 0) state.lines + line else state.lines.toMutableList().also { it[at] = line })
                 }
             }
-            is LineEvent.Phase -> phase(
-                when (event.phase) {
-                    LinePhase.LISTENING -> CallPhase.LISTENING
-                    LinePhase.THINKING -> CallPhase.THINKING
-                    LinePhase.SPEAKING -> CallPhase.SPEAKING
-                },
-            )
-            LineEvent.Away -> phase(CallPhase.RECONNECTING)
-            LineEvent.Back -> phase(CallPhase.LISTENING)
+            is LineEvent.Phase -> linePhase = when (event.phase) {
+                LinePhase.LISTENING -> CallPhase.LISTENING
+                LinePhase.THINKING -> CallPhase.THINKING
+                LinePhase.SPEAKING -> CallPhase.SPEAKING
+            }
+            LineEvent.Away -> {
+                away = true
+                playLine(CallTones.away)
+            }
+            LineEvent.Back -> {
+                away = false
+                linePhase = CallPhase.LISTENING
+                playLine(CallTones.back)
+            }
             is LineEvent.Other -> Unit
         }
     }
 
-    private fun phase(phase: CallPhase) = mutableState.update { it.copy(phase = phase) }
+    private fun playLine(what: LineEvent.Sound) {
+        sound?.play(what)
+        unheard = device != null
+    }
 
     private fun CoroutineScope.lineOver(end: LineEnd): CallEnd? {
         val error = when (end) {
@@ -727,16 +842,55 @@ class CallSession(
             is LineEnd.Closed -> {
                 if (ready && end.error == null) {
                     botEnded = end.farewell != null
-                    return CallEnd.ByBot
+                    return onceHeard(CallEnd.ByBot)
                 }
                 Nadi2Error.Unexpected(end.error ?: LiveLine.NOT_STARTED)
             }
         }
+        val reason = LineReason.of(error.message)
+        if (reason == LineReason.OUT_OF_CREDIT) return goOnInTurns(CallNote.TurnByTurn.Why.OUT_OF_CREDIT)
+        if (ready && reason == LineReason.NOT_HELD) return CallEnd.ConnectionLost
+        if (ready && reason != null) return CallEnd.LineClosed(reason)
         if (ready || error is Nadi2Error.Unauthorized || error.isRefusedSharing || error is Nadi2Error.Http && error.status in setOf(400, 403, 404)) return CallEnd.Failed(error)
-        // The voice cannot do a live call now, and a call does not need one. The person may have spoken already, so it does not greet.
+        // The voice cannot do a live call now, and a call does not need one.
+        return goOnInTurns(
+            when {
+                error !is Nadi2Error.Http -> null
+                error.code == LiveLine.TWO_CALLS -> CallNote.TurnByTurn.Why.TWO_CALLS
+                error.code == LiveLine.NO_LINE -> CallNote.TurnByTurn.Why.NO_LINE
+                error.status == 429 -> CallNote.TurnByTurn.Why.TOO_MANY_REQUESTS
+                else -> null
+            },
+        )
+    }
+
+    /** Ends the call with [end] after what the bot is still saying. */
+    private fun CoroutineScope.onceHeard(end: CallEnd): CallEnd? {
+        if (!unheard) return end
+        leaving = end
+        linePhase = CallPhase.SPEAKING
+        away = false
+        launch {
+            delay(LONGEST_LAST_WORDS)
+            inbox.send(Inside.HeardOut)
+        }
+        return null
+    }
+
+    /** The same call without its line. Nothing is said again: the server has put the words of the line in the chat, and the person may have spoken already, so there is no greeting. */
+    private fun CoroutineScope.goOnInTurns(why: CallNote.TurnByTurn.Why?): CallEnd? {
         live = false
+        personSpeaks = false
+        device?.ring(false)
+        sound?.flush()
+        mutableState.value.lines.filter { !it.mine }.mapTo(overLine) { it.text.trim() }
+        if (loaded) {
+            chat.value.messages.mapTo(done) { it.id }
+            chat.value.failures.mapTo(done) { it.runId }
+            chat.value.messages.filter { it.callId == callId && it.role == MessageRole.BOT }.forEach { overLine.remove(it.speech.trim()) }
+        }
         startTurns(first = "")
-        note(if (ears == null) CallNote.CannotHear else CallNote.DidNotCatch)
+        note(if (ears == null) CallNote.CannotHear else why?.let { CallNote.TurnByTurn(it) })
         return look(chat.value)
     }
 
@@ -752,6 +906,11 @@ class CallSession(
 
         /** A call in which the person says nothing for this long ends, as Live Assist does. The only place with the number. */
         val LONGEST_SILENCE = 10.minutes
+
+        /** A live call rings for at least this long, as one that is picked up at once startles. */
+        val SHORTEST_RING = 2.seconds
+        private val LONGEST_WORDLESS = 15.seconds
+        private val LONGEST_LAST_WORDS = 15.seconds
         private val LAST_SEND = 60.seconds
         private val LAST_WORDS = 3.seconds
         private const val SILENT_TURNS = 2

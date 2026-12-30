@@ -22,6 +22,7 @@ import com.nadi2.client.data.offline.OfflineDisk
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.ui.calls.CallHost
+import com.nadi2.client.ui.calls.FakeLines
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.engine.mock.MockEngine
@@ -76,6 +77,9 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
     @Volatile
     var up = true
 
+    /** The live calls of the server. */
+    val lines = FakeLines()
+
     /** Holds back what the server says it can do, until this is completed. */
     @Volatile
     var routesHeld: CompletableDeferred<Unit>? = null
@@ -116,6 +120,10 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
 
     private val engine = MockEngine { request ->
         check(up) { "connection refused" }
+        if (request.url.encodedPath == "/api/voice/live") {
+            asked += "/api/voice/live"
+            return@MockEngine with(lines) { connect(request) }
+        }
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         val path = request.url.encodedPath.removePrefix("/api/app")
         val body = when (val sent = request.body) {

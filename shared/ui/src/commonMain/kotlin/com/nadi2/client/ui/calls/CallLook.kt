@@ -51,11 +51,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.calls.AudioEnd
 import com.nadi2.client.data.calls.CallEnd
 import com.nadi2.client.data.calls.CallNote
 import com.nadi2.client.data.calls.CallPhase
 import com.nadi2.client.data.calls.CallState
+import com.nadi2.client.data.calls.LineReason
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.needsyou.needsYou
@@ -71,11 +73,20 @@ import com.nadi2.client.ui.resources.call_muted
 import com.nadi2.client.ui.resources.call_not_allowed
 import com.nadi2.client.ui.resources.call_not_listening
 import com.nadi2.client.ui.resources.call_reconnecting
+import com.nadi2.client.ui.resources.call_server_restarts
 import com.nadi2.client.ui.resources.call_silence
 import com.nadi2.client.ui.resources.call_sound_lost
 import com.nadi2.client.ui.resources.call_speaking
 import com.nadi2.client.ui.resources.call_thinking
+import com.nadi2.client.ui.resources.call_time_limit
+import com.nadi2.client.ui.resources.call_turns_no_credit
+import com.nadi2.client.ui.resources.call_turns_no_line
+import com.nadi2.client.ui.resources.call_turns_too_many
+import com.nadi2.client.ui.resources.call_turns_two_calls
 import com.nadi2.client.ui.resources.call_unmute
+import com.nadi2.client.ui.resources.call_voice_changed
+import com.nadi2.client.ui.resources.call_voice_ended
+import com.nadi2.client.ui.resources.call_voice_no_credit
 import com.nadi2.client.ui.resources.dictate_no_microphone
 import com.nadi2.client.ui.resources.dictate_no_voice
 import com.nadi2.client.ui.resources.dictate_nothing
@@ -87,6 +98,7 @@ import com.nadi2.client.ui.userText
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -128,12 +140,25 @@ internal fun CallState.look(): CallLook {
         phase == CallPhase.THINKING -> CallLook(stringResource(Res.string.call_thinking))
         phase == CallPhase.SPEAKING -> CallLook(stringResource(Res.string.call_speaking), sounds = true)
         listens && note == CallNote.CannotHear -> CallLook(stringResource(Res.string.call_not_listening), Nadi2Icons.MicOff, CallTone.WARNING, help = stringResource(Res.string.dictate_no_voice), hears = false)
-        note is CallNote.Problem -> CallLook(note.error.userText(), Nadi2Icons.TriangleAlert, CallTone.WARNING)
+        note is CallNote.Problem -> CallLook(note.error.callText(), Nadi2Icons.TriangleAlert, CallTone.WARNING)
         muted -> CallLook(stringResource(Res.string.call_muted), Nadi2Icons.MicOff)
         note == CallNote.DidNotCatch -> CallLook(stringResource(Res.string.dictate_nothing))
+        note is CallNote.TurnByTurn -> CallLook(stringResource(Res.string.call_listening), sounds = true, help = stringResource(note.why.text))
         else -> CallLook(stringResource(Res.string.call_listening), sounds = true)
     }
 }
+
+private val CallNote.TurnByTurn.Why.text: StringResource
+    get() = when (this) {
+        CallNote.TurnByTurn.Why.TWO_CALLS -> Res.string.call_turns_two_calls
+        CallNote.TurnByTurn.Why.NO_LINE -> Res.string.call_turns_no_line
+        CallNote.TurnByTurn.Why.TOO_MANY_REQUESTS -> Res.string.call_turns_too_many
+        CallNote.TurnByTurn.Why.OUT_OF_CREDIT -> Res.string.call_turns_no_credit
+    }
+
+/** The words of this error in a call, where the credit of the person's own voice is not the one in Billing. */
+@Composable
+private fun Nadi2Error.callText(): String = if ((this as? Nadi2Error.Http)?.code == "VOICE_OUT_OF_CREDIT") stringResource(Res.string.call_voice_no_credit) else userText()
 
 @Composable
 private fun CallEnd.reason(): String? = when (this) {
@@ -148,7 +173,17 @@ private fun CallEnd.reason(): String? = when (this) {
             AudioEnd.INTERRUPTED, AudioEnd.FAILED, AudioEnd.CLOSED -> Res.string.call_sound_lost
         },
     )
-    is CallEnd.Failed -> error.userText()
+    is CallEnd.LineClosed -> stringResource(
+        when (why) {
+            LineReason.TIME_LIMIT -> Res.string.call_time_limit
+            LineReason.VOICE_CHANGED -> Res.string.call_voice_changed
+            LineReason.SERVER_RESTARTS -> Res.string.call_server_restarts
+            LineReason.VOICE_ENDED -> Res.string.call_voice_ended
+            LineReason.NOT_HELD -> Res.string.call_lost
+            LineReason.OUT_OF_CREDIT -> Res.string.call_voice_no_credit
+        },
+    )
+    is CallEnd.Failed -> error.callText()
 }
 
 private val CallTone.color: Color

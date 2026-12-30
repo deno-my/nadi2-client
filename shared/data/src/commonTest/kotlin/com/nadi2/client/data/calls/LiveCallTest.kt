@@ -9,18 +9,24 @@ import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
 import com.nadi2.client.data.thread.SecretKind
 import com.nadi2.client.data.thread.ThreadState
+import com.nadi2.client.data.calls.CallNote.TurnByTurn.Why
 import com.nadi2.client.data.voice.MicrophoneTurn
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TestTimeSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonPrimitive
@@ -139,14 +145,26 @@ class LiveCallTest {
 
     @Test
     fun aLineThatDoesNotOpenGoesOnTurnByTurn() = runTest {
-        for (error in listOf(Nadi2Error.Network("offline"), Nadi2Error.Http(402, "Plan", "SUBSCRIPTION_REQUIRED"), Nadi2Error.Http(503, "Busy"))) {
+        val reasons = listOf(
+            Nadi2Error.Network("offline") to null,
+            Nadi2Error.Http(402, "Plan", "SUBSCRIPTION_REQUIRED") to null,
+            Nadi2Error.Http(503, "Busy") to null,
+            Nadi2Error.Http(429, "", LiveLine.TWO_CALLS) to Why.TWO_CALLS,
+            Nadi2Error.Http(503, "", LiveLine.NO_LINE) to Why.NO_LINE,
+            Nadi2Error.Http(429, "Slow down", "RATE_LIMITED") to Why.TOO_MANY_REQUESTS,
+            Nadi2Error.Http(402, "OpenAI says this account is out of credit.", "VOICE_OUT_OF_CREDIT") to Why.OUT_OF_CREDIT,
+        )
+        for ((error, why) in reasons) {
             val call = CallSession("call-0001", chat, work, voice, ears, { "" }, LiveLine({ Nadi2Result.Failure(error) }, clock), sound, greeting = "Hello.", microphone = microphone, time = clock)
             val job = launch { call.run() }
             runCurrent()
             assertEquals(CallPhase.LISTENING to true, call.state.value.phase to ears.open)
             // The person may have begun to speak, so it does not start over with a greeting.
             assertEquals(emptyList(), voice.played)
-            assertEquals(CallNote.DidNotCatch, call.state.value.note)
+            assertEquals(why?.let { CallNote.TurnByTurn(it) }, call.state.value.note)
+            ears.hear("Hello")
+            runCurrent()
+            assertNull(call.state.value.note)
             call.hangUp()
             runCurrent()
             assertTrue(job.isCompleted)
@@ -155,11 +173,214 @@ class LiveCallTest {
 
     @Test
     fun aLineThatClosesBeforeItIsReadyGoesOnTurnByTurn() = runTest {
-        begin("""{"type":"closed","error":"Too many calls."}""")
+        begin("""{"type":"closed","error":"Could not start live voice."}""")
         ears.hear("Repeat this")
         runCurrent()
         assertEquals(listOf("send Repeat this"), work.sent)
+        // The microphone feeds the line no more.
+        call.heard(byteArrayOf(1))
+        assertEquals(0, audioSent())
         hangUp()
+    }
+
+    private fun said(id: String, text: String, run: String, by: MessageRole = MessageRole.BOT) = ChatMessage(id, 1, by, listOf(MessagePart.Text(text)), null, runId = run, callId = "call-0001")
+
+    @Test
+    fun aVoiceThatRunsOutOfCreditInTheMiddleGoesOnTurnByTurnAndSaysNothingTwice() = runTest {
+        begin(READY, """{"type":"transcript","speaker":"user","text":"Hello there."}""", """{"type":"transcript","speaker":"bot","text":"Hi."}""")
+        chat.value = ThreadState(loading = false, messages = listOf(said("m1", "Hello there.", "run-1", MessageRole.USER), said("m2", "Hi.", "run-1")))
+        runCurrent()
+        clock += 5_000.milliseconds
+        server("""{"type":"closed","error":"OpenAI says this account is out of credit."}""")
+        assertEquals(CallNote.TurnByTurn(Why.OUT_OF_CREDIT), state.note)
+        assertEquals(CallPhase.LISTENING to true, state.phase to ears.open)
+        assertEquals(emptyList<String>() to emptyList<String>(), work.sent to voice.played)
+        ears.hear("And now?")
+        runCurrent()
+        chat.value = chat.value.copy(messages = chat.value.messages + said("m3", "Still here.", "run-1"))
+        runCurrent()
+        assertEquals(listOf("Still here."), voice.played)
+        assertEquals(listOf("Hello there.", "Hi.", "And now?", "Still here."), state.lines.map { it.text })
+        hangUp()
+        assertEquals(listOf("send And now?", "end 5"), work.sent)
+    }
+
+    @Test
+    fun lastWordsOfTheLineThatTheChatShowsLaterAreNotSaidAgain() = runTest {
+        begin(READY, """{"type":"transcript","speaker":"bot","text":"One moment."}""", """{"type":"closed","error":"You exceeded your current quota."}""")
+        chat.value = ThreadState(loading = false, messages = listOf(said("m1", "One moment.", "run-1")))
+        runCurrent()
+        assertEquals(emptyList(), voice.played)
+        assertEquals(1, state.lines.size)
+        ears.hear("Well?")
+        runCurrent()
+        // The same words in an answer are an answer.
+        chat.value = chat.value.copy(messages = chat.value.messages + said("m2", "One moment.", "run-1"))
+        runCurrent()
+        assertEquals(listOf("One moment."), voice.played)
+        hangUp()
+    }
+
+    /** A device that opens and tells only when the test says so. */
+    private class FakeDevice : CallDevice {
+        var ear: AudioListener? = null
+        val asked = mutableListOf<String>()
+
+        override suspend fun run(listener: AudioListener): AudioEnd {
+            ear = listener
+            try {
+                awaitCancellation()
+            } finally {
+                ear = null
+                asked += "closed"
+            }
+        }
+
+        override fun mute(muted: Boolean) {
+            asked += "mute $muted"
+        }
+
+        override fun ring(on: Boolean) {
+            asked += "ring $on"
+        }
+    }
+
+    private val device = FakeDevice()
+
+    private fun TestScope.withDevice(): CallSession {
+        val call = CallSession("call-0001", chat, work, voice, ears, { "" }, LiveLine({ door(it) }, clock), sound, device, microphone = microphone, time = clock)
+        launch { call.run() }
+        runCurrent()
+        return call
+    }
+
+    private fun TestScope.told(vararg news: AudioNews) {
+        news.forEach { device.ear!!.told(it) }
+        runCurrent()
+    }
+
+    private fun TestScope.pass(time: Duration) {
+        clock += time
+        advanceTimeBy(time)
+        runCurrent()
+    }
+
+    @Test
+    fun itRingsForAMomentAndIsHeardOnlyOnceTheBotPickedUp() = runTest {
+        val call = withDevice()
+        assertEquals(listOf("ring true"), device.asked)
+        server(READY)
+        told(AudioNews.Open)
+        pass(CallSession.SHORTEST_RING - 1.milliseconds)
+        device.ear!!.heard(byteArrayOf(1))
+        assertEquals(CallPhase.CONNECTING to false, call.state.value.phase to call.state.value.hearing)
+        assertNull(call.state.value.began)
+        pass(1.milliseconds)
+        assertEquals(listOf("ring true", "ring false"), device.asked)
+        assertEquals(CallPhase.LISTENING to true, call.state.value.phase to call.state.value.hearing)
+        device.ear!!.heard(byteArrayOf(2))
+        runCurrent()
+        assertEquals(1, audioSent())
+        assertTrue(sockets.single().sent.any { it["type"]?.jsonPrimitive?.content == "playback_ready" })
+        // Siri has the sound for a moment.
+        told(AudioNews.Held)
+        device.ear!!.heard(byteArrayOf(3))
+        assertFalse(call.state.value.hearing)
+        told(AudioNews.Open)
+        assertTrue(call.state.value.hearing)
+        runCurrent()
+        assertEquals(1, audioSent())
+        call.hangUp()
+        runCurrent()
+        assertNull(device.ear)
+    }
+
+    @Test
+    fun theBotsLastWordsAreHeardToTheirEnd() = runTest {
+        for (howItEnds in listOf<TestScope.() -> Unit>({ told(AudioNews.Playing(false), AudioNews.Finished) }, { pass(15_000.milliseconds) })) {
+            work.sent.clear()
+            val call = withDevice()
+            told(AudioNews.Open)
+            server(READY)
+            pass(CallSession.SHORTEST_RING)
+            server("""{"type":"audio","payload":"AQI=","seq":1}""")
+            // An earlier sound ends only now, and this one goes on.
+            told(AudioNews.Finished, AudioNews.Playing(true))
+            server("""{"type":"closed","farewell":"Talk soon."}""")
+            assertNull(call.state.value.end)
+            assertEquals(CallPhase.SPEAKING to false, call.state.value.phase to call.state.value.hearing)
+            howItEnds()
+            assertEquals(CallEnd.ByBot, call.state.value.end)
+            assertNull(device.ear)
+            assertEquals(emptyList(), work.sent, "the server ended the call itself")
+        }
+    }
+
+    @Test
+    fun tonesTellThatTheConnectionIsAwayAndBack() = runTest {
+        begin(READY)
+        sockets.last().drop()
+        runCurrent()
+        server("""{"type":"returned","received":0}""")
+        assertEquals(listOf(CallTones.away, CallTones.back).map { "${it.pcm.size}" }, played)
+        for (tone in listOf(CallTones.away, CallTones.back)) {
+            val samples = tone.pcm.toList().chunked(2) { (it[0].toInt() and 0xff) or (it[1].toInt() shl 8) }
+            assertTrue(samples.max() in 4_000..6_000 && samples.min() in -6_000..-4_000)
+            // No step a person would hear as a click.
+            assertTrue(samples.zipWithNext { a, b -> kotlin.math.abs(a - b) }.max() < 1_000 && samples.first() == 0)
+        }
+        assertFalse(CallTones.away.pcm.contentEquals(CallTones.back.pcm))
+        hangUp()
+    }
+
+    @Test
+    fun theTenMinutesCountFromTheWordsTheLineReports() = runTest {
+        begin(READY)
+        pass(9.minutes)
+        // A noise is no word, and what was begun may still become one.
+        server("""{"type":"speech_started"}""")
+        pass(CallSession.LONGEST_SILENCE - 9.minutes - 1.milliseconds)
+        server("""{"type":"speech_started"}""")
+        pass(1.milliseconds)
+        assertNull(state.end)
+        server("""{"type":"caption","speaker":"user","text":"Wait"}""")
+        pass(CallSession.LONGEST_SILENCE - 1.milliseconds)
+        assertNull(state.end)
+        pass(1.milliseconds)
+        assertEquals(CallEnd.Silence(10), state.end)
+        assertEquals(1, work.sent.count { it.startsWith("end") })
+    }
+
+    @Test
+    fun aNoiseDoesNotKeepASilentCallOpen() = runTest {
+        begin(READY)
+        pass(CallSession.LONGEST_SILENCE - 1.milliseconds)
+        server("""{"type":"speech_started"}""")
+        pass(1.milliseconds)
+        assertNull(state.end)
+        pass(15_000.milliseconds)
+        assertEquals(CallEnd.Silence(10), state.end)
+    }
+
+    @Test
+    fun theServersReasonsAreKnownByTheirSentences() = runTest {
+        val sentences = listOf(
+            "Call duration limit reached." to CallEnd.LineClosed(LineReason.TIME_LIMIT),
+            "Your voice settings changed during the call. Start a new call to use them." to CallEnd.LineClosed(LineReason.VOICE_CHANGED),
+            "Server is restarting." to CallEnd.LineClosed(LineReason.SERVER_RESTARTS),
+            "The voice service ended the call." to CallEnd.LineClosed(LineReason.VOICE_ENDED),
+            "The call ended while you were disconnected. Anything still being worked on will appear in the chat." to CallEnd.ConnectionLost,
+            "Something new." to CallEnd.Failed(Nadi2Error.Unexpected("Something new.")),
+        )
+        for ((sentence, end) in sentences) {
+            val call = CallSession("call-0001", chat, work, voice, ears, { "" }, LiveLine({ door(it) }, clock), sound, microphone = microphone, time = clock)
+            launch { call.run() }
+            runCurrent()
+            server(READY)
+            server("""{"type":"closed","error":"$sentence"}""")
+            assertEquals(end, call.state.value.end)
+        }
+        assertEquals(0, ears.opened)
     }
 
     @Test

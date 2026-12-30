@@ -59,6 +59,7 @@ class CallApi(private val transport: AppApiTransport) {
         when (val answer = transport.openSocket("/api/voice/live", query, ticket.secret)) {
             is SocketAnswer.Open -> Nadi2Result.Success(answer.socket)
             SocketAnswer.Refused -> Nadi2Result.Failure(Nadi2Error.Http(401, LiveLine.NOT_STARTED, LiveLine.TICKET_REFUSED))
+            is SocketAnswer.Declined -> Nadi2Result.Failure(if (answer.status == 429) Nadi2Error.Http(429, LiveLine.NOT_STARTED, LiveLine.TWO_CALLS) else Nadi2Error.Http(503, LiveLine.NOT_STARTED, LiveLine.NO_LINE))
             SocketAnswer.Unreached -> Nadi2Result.Failure(Nadi2Error.Network(LiveLine.NOT_STARTED))
         }
 

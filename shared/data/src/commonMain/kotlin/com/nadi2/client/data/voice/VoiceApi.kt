@@ -55,11 +55,18 @@ data class VoiceSettings(
     val included: Boolean = false,
     /** A recording can be transcribed now. */
     val transcribe: Boolean = false,
+    /** The voice in use can hold a live call. False from a server that does not say. */
+    val realtime: Boolean = false,
     /** The connection in use; null when there is none. */
     val provider: String? = null,
     val voiceId: String = "",
     val providers: List<VoiceProvider> = emptyList(),
-)
+) {
+    /** A call is live only over a voice of the person's own that can do it. The included one goes turn by turn. */
+    val live: Boolean get() = realtime && provider in LIVE_PROVIDERS
+}
+
+private val LIVE_PROVIDERS = setOf("openai", "google", "xai")
 
 @Serializable
 private data class Transcript(val text: String = "")

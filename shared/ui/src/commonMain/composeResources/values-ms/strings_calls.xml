@@ -16,6 +16,15 @@
     <string name="call_ended">Panggilan tamat</string>
     <string name="call_lost">Sambungan terputus.</string>
     <string name="call_sound_lost">Panggilan tamat kerana bunyinya terganggu.</string>
+    <string name="call_time_limit">Panggilan ini mencapai had masanya.</string>
+    <string name="call_voice_changed">Tetapan suara anda berubah. Sila panggil semula.</string>
+    <string name="call_voice_ended">Penyedia suara anda menamatkan panggilan.</string>
+    <string name="call_server_restarts">Pelayan dimulakan semula. Cuba sebentar lagi.</string>
+    <string name="call_turns_two_calls">Bergilir: anda sudah ada dua panggilan langsung.</string>
+    <string name="call_turns_no_line">Bergilir: panggilan langsung tidak tersedia sekarang.</string>
+    <string name="call_turns_too_many">Bergilir: terlalu banyak permintaan sekarang.</string>
+    <string name="call_turns_no_credit">Bergilir: kredit penyedia suara anda sudah habis.</string>
+    <string name="call_voice_no_credit">Kredit penyedia suara anda sudah habis.</string>
     <plurals name="call_silence">
         <item quantity="other">Anda tidak berkata apa-apa selama %1$d minit.</item>
     </plurals>

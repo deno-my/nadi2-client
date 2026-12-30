@@ -32,6 +32,9 @@ sealed interface SocketAnswer {
     /** The server did not take the ticket. */
     data object Refused : SocketAnswer
 
+    /** The server answered, and opened nothing: it has no line to give. [status] is null where the system keeps it to itself, as an iPhone does. */
+    data class Declined(val status: Int?) : SocketAnswer
+
     /** No connection came about. */
     data object Unreached : SocketAnswer
 }

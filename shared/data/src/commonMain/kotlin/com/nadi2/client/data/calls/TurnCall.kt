@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
 /**
  * The ears and the voice of the call [callId] with [botId] that goes turn by turn, through the sound of this
  * device. It hears when the person has finished, has their words written down, and says the bot's answers.
+ * A live call has the same sound, and all of this ready for when it has to go on turn by turn.
  *
  * What the microphone gives outside of [listen] is dropped at once. What the person said is in memory only, and
  * nothing here holds on to it once it was handed on.
@@ -58,25 +59,25 @@ class TurnCall(
     @Volatile
     private var playing: Playing? = null
 
-    override suspend fun run(open: (Boolean) -> Unit): AudioEnd = coroutineScope {
+    override suspend fun run(listener: AudioListener): AudioEnd = coroutineScope {
         val following = launch { speed.collect(audio::speed) }
         try {
             audio.run(
                 object : AudioListener {
                     override fun heard(pcm: ByteArray) {
                         hearing?.trySend(pcm)
+                        listener.heard(pcm)
                     }
 
                     override fun told(news: AudioNews) {
                         when (news) {
-                            AudioNews.Open -> open(true)
-                            AudioNews.Held -> open(false)
                             // The end of what was stopped before can still arrive, and is not the end of this one.
                             is AudioNews.Playing -> if (news.playing) playing?.began = true
                             AudioNews.Finished -> playing?.takeIf { it.began }?.end?.complete(null)
                             AudioNews.Unplayable -> playing?.end?.complete(Nadi2Error.Unexpected(AppMessages.VOICE_CANNOT_PLAY))
-                            is AudioNews.Gap -> Unit
+                            AudioNews.Open, AudioNews.Held, is AudioNews.Gap -> Unit
                         }
+                        listener.told(news)
                     }
                 },
             )
@@ -86,6 +87,8 @@ class TurnCall(
     }
 
     override fun mute(muted: Boolean) = audio.mute(muted)
+
+    override fun ring(on: Boolean) = audio.ring(on)
 
     override suspend fun listen(began: () -> Unit): Nadi2Result<VoiceRecording?> = withContext(work) {
         // The one before may still be closing.

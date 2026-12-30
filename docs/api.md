@@ -181,7 +181,18 @@ A live call is one WebSocket at `/api/voice/live`, beside the App API. `CallApi`
    on the iPhone simulator reads that header from a real upgrade (`SignInHeaderTests`).
 
 Coming back after a drop takes a new ticket for the same `callId`, and the return code from the server's
-`ready` as the first message. Tickets and return codes are never logged, shown or kept.
+`ready` as the first message. All that was said meanwhile goes before the first `alive` of the new
+connection, as the server leaves out sound that comes much faster than speech after it. Tickets and return
+codes are never logged, shown or kept.
+
+`GET /voice/settings?scope=space` says with `realtime` whether the voice in use can hold a live call. The
+app makes one only over the person's own OpenAI, Gemini or xAI voice; without the field a call goes turn by
+turn. The server puts the words of a live call in the chat, so the app sends none of them.
+
+- A third live call of the same person is refused with status 429 at the upgrade. An iPhone's network
+  library does not tell the status, so there the app only knows that no line was given.
+- When the server ends a call it sends `closed` with an English sentence and no code. `LineReason` has the
+  sentences the app knows; any other is shown as it came.
 
 `POST /calls/follow-up` says more to a bot at work, and `POST /calls/end` leaves the card of a call in the
 chat. The pinned description leaves these routes out, so `CallApi` is written by hand.

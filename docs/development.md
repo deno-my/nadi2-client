@@ -156,6 +156,8 @@ Calls are hidden in every release (`CALLS` in `shared/ui`, `ui/calls/CallsShown.
 - Mac: build the app with `createDistributable` and open it from `apps/desktop/build/compose/binaries/main/app`. From Gradle there is no button, as the sound of a call is in a helper of the packaged app.
 - iPhone: run a Debug build from Xcode on a phone.
 
+A call is live when an OpenAI, Gemini or xAI voice of your own is chosen in Settings, Voice. With Nadi Bot Credit it goes turn by turn. The tests make up the server's end of a live call (`FakeLines` in `shared/ui`), so none of them needs an account.
+
 ### Trying the sound of a call
 
 A development build also has a sound check, which records and plays through the sound of a call alone, with no server and no account. It plays a test voice, and you can hear what the microphone heard, which shows whether echo cancelling works. It also shows when a call that goes turn by turn would think that you began and finished speaking. The numbers for that are in `SpeechNumbers` (`shared/data`, `calls/EndOfSpeech.kt`). What it hears stays in memory.

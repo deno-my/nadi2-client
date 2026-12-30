@@ -48,7 +48,11 @@ internal class MadeUpCallAudio(private val may: Boolean = true, private val open
         end.complete(AudioEnd.CLOSED)
     }
 
-    override fun play(sound: LineEvent.Sound) = Unit
+    /** The words of a made-up live voice are the letters of its sound. The tones of a call are real sound. */
+    override fun play(sound: LineEvent.Sound) {
+        played += if (sound.pcm.size > 1_000) "tone" else sound.pcm.decodeToString()
+        listener?.told(AudioNews.Playing(true))
+    }
 
     override fun play(clip: AudioClip) {
         played += clip.bytes.decodeToString()
@@ -73,7 +77,9 @@ internal class MadeUpCallAudio(private val may: Boolean = true, private val open
         done += "speed $speed"
     }
 
-    override fun ring(on: Boolean) = Unit
+    override fun ring(on: Boolean) {
+        done += "ring $on"
+    }
 
     private companion object {
         /** The bytes of 40 ms. */

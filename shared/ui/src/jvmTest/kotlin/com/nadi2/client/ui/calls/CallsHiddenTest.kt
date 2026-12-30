@@ -31,11 +31,14 @@ class CallsHiddenTest {
     fun resetMain() = Dispatchers.resetMain()
 
     private val sounds = mutableListOf<MadeUpCallAudio>()
+    private val home = FakeHome()
 
     /** The whole app as a build makes it, on a server that has calls. */
     private fun build(development: Boolean, test: androidx.compose.ui.test.ComposeUiTest.(CallHost?) -> Unit) {
         var host: CallHost? = null
-        FakeHome().openApp(calls = { session -> callsOf(session, development) { MadeUpCallAudio().also { sounds += it } }.also { host = it } }) {
+        // A person whose own voice can hold a live call.
+        home.answer("/voice/settings", """{"included":true,"transcribe":true,"realtime":true,"provider":"openai","providers":[]}""")
+        home.openApp(calls = { session -> callsOf(session, development) { MadeUpCallAudio().also { sounds += it } }.also { host = it } }) {
             onAllNodesWithText("Writer").onFirst().performClick()
             waitFor("Here is the plan")
             test(host)
@@ -52,6 +55,8 @@ class CallsHiddenTest {
             assertNull(host)
         }
         assertEquals(0, sounds.size)
+        assertEquals(0, home.lines.opened.size)
+        assertEquals(emptyList(), home.asked.filter { it.startsWith("/calls") || it.startsWith("/api/voice") })
     }
 
     @Test
@@ -74,6 +79,9 @@ class CallsHiddenTest {
         assertEquals(listOf("CallHost.kt", "CallsShown.kt"), naming("\\bCallHost\\("), "who makes the host")
         assertEquals(listOf("CallsShown.kt", "SessionCalls.kt"), naming("\\bSessionCalls\\("), "who makes the calls")
         assertEquals(listOf("CallsShown.kt", "MacComputer.kt", "MainViewController.kt"), naming("\\bcallsOf\\("), "who offers them")
+        assertEquals(listOf("CallSession.kt", "SessionCalls.kt"), naming("\\bCallSession\\("), "who makes a call")
+        assertEquals(listOf("LiveLine.kt", "SessionCalls.kt"), naming("\\bLiveLine\\("), "who makes the line of a live one")
+        assertEquals(listOf("AppApiTransport.kt", "CallApi.kt"), naming("\\bopenSocket\\("), "who opens its connection")
         assertEquals(listOf("CallsShown.kt"), naming("\\bCALLS\\b.*="), "where the switch is")
         // An iPhone's Release build is no debug binary, and a Mac's holds nothing of src/devTools (DevToolsTest).
         assertTrue(lines("\\bcallsOf\\(").single { it.first == "MainViewController.kt" }.second.contains("development = Platform.isDebugBinary)"))

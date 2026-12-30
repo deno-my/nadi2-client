@@ -4,6 +4,7 @@ import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.Nadi2Json
 import com.nadi2.client.api.SocketAnswer
 import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.core.Nadi2Error
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -93,6 +94,18 @@ abstract class SignInHeaderTests {
         val server = server { FakeAnswer(401, "") }
         val app = appOf(server)
         assertEquals(SocketAnswer.Refused, app.dial())
+        app.close()
+    }
+
+    @Test
+    fun aLineTheServerDoesNotGiveIsNotTakenForALostNetwork() = overNetwork {
+        val server = server { FakeAnswer(if (it.path == LINE) 429 else 200, if (it.path == LINE) "" else """{"ticket":"made-up-ticket"}""") }
+        val app = appOf(server)
+        val declined = assertIs<SocketAnswer.Declined>(app.dial())
+        // An iPhone does not say with which status.
+        assertTrue(declined.status == 429 || declined.status == null, "${declined.status}")
+        val refused = assertIs<LineEnd.Refused>(LiveLine(CallApi(app).door("bot", "home", CALL)).run())
+        assertEquals(if (declined.status == 429) LiveLine.TWO_CALLS else LiveLine.NO_LINE, assertIs<Nadi2Error.Http>(refused.error).code)
         app.close()
     }
 

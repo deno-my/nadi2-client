@@ -87,6 +87,24 @@ class VoiceApiTest {
     }
 
     @Test
+    fun onlyAVoiceOfThePersonsOwnThatCanDoItIsLive() = runTest {
+        for ((settings, live) in listOf(
+            """{"transcribe":true,"realtime":true,"provider":"openai"}""" to true,
+            """{"transcribe":false,"realtime":true,"provider":"google"}""" to true,
+            """{"transcribe":true,"realtime":true,"provider":"xai"}""" to true,
+            """{"transcribe":true,"realtime":false,"provider":"openai"}""" to false,
+            // A server that does not say.
+            """{"transcribe":true,"provider":"openai"}""" to false,
+            // The included voice, whatever the server says of it.
+            """{"included":true,"transcribe":true,"realtime":true,"provider":null}""" to false,
+            """{"transcribe":true,"realtime":true,"provider":"another"}""" to false,
+        )) {
+            answer = settings
+            assertEquals(live, api().settings(ofSpace = true).getOrNull()!!.live, settings)
+        }
+    }
+
+    @Test
     fun aBotGoesBackToTheAccountsVoice() {
         assertEquals("""{"botId":"b1","voiceId":"echo"}""", AppApiBotRepository.updateBody("b1", BotChanges(voice = BotVoice("echo"))).toString())
         assertEquals("""{"botId":"b1","voiceId":null}""", AppApiBotRepository.updateBody("b1", BotChanges(voice = BotVoice(null))).toString())
