@@ -10,7 +10,6 @@ import com.nadi2.client.data.point.PointedAt
 import com.nadi2.client.data.point.PointedElement
 import com.nadi2.client.data.point.ScreenBox
 import com.nadi2.client.data.point.ScreenPlace
-import java.nio.file.Path
 import kotlin.io.encoding.Base64
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -18,6 +17,7 @@ import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -32,32 +32,39 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
 /**
- * Pointing by way of a helper of its own, as one helper does one thing at a time and a bot at work would hold up
- * the pointer. It starts with the first time of pointing and ends with the app. Whoever asks sets the time limit:
- * an answer that comes later is left, and the next question waits until it came, so the helper never has two.
+ * Pointing by way of a session of its own of the app's helper, so a bot at work does not hold up the pointer. Whoever
+ * asks sets the time limit: an answer that comes later is left, and the next question waits until it came, so the
+ * session never has two.
  */
 class PointHelper internal constructor(
-    private val stuckAfter: Duration = 3.seconds,
-    private val start: suspend () -> HelperProcess,
+    private val stuckAfter: Duration,
+    private val shared: SharedHelper,
 ) : PointReader {
-    constructor(binary: Path) : this(start = { HelperProcess.start(listOf(binary.toString())) })
+    constructor(shared: SharedHelper) : this(3.seconds, shared)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val asking = Mutex()
-    private var helper: HelperProcess? = null
-    private var last: Deferred<HelperAnswer>? = null
-    private var asked = TimeSource.Monotonic.markNow()
+
+    // Changed only by who holds [asking], and read by [SharedHelper] too.
+    @Volatile private var helper: HelperSession? = null
+    @Volatile private var last: Deferred<HelperAnswer>? = null
+    @Volatile private var asked = TimeSource.Monotonic.markNow()
+
+    /** Nothing was asked for a while, as with an answer that is being read. All that is lost then is the app to go back to. */
+    private val isSpare: Boolean get() = last?.isActive != true && asked.elapsedNow() > SPARE_AFTER
 
     override suspend fun begin(): PointRefusal? {
-        val ran = helper != null
+        val ran = helper?.isAlive == true
         val refusal = front()
-        if (refusal != PointRefusal.NO_PERMISSION || !ran) return refusal
+        if (refusal != PointRefusal.NO_PERMISSION) return refusal
         // macOS tells a program that already runs the answer from when it started, so a new helper can know more.
-        asking.withLock { leave() }
-        return front()
+        // And one that may not read the screen is kept for nobody.
+        val wasNew = leave()?.isNew == true && !ran
+        if (wasNew) return refusal
+        return front(renew = true).also { if (it == PointRefusal.NO_PERMISSION) leave() }
     }
 
-    private suspend fun front(): PointRefusal? = ask("front", JsonObject(emptyMap())).let { if (it?.ok == null) refusalIn(it) else null }
+    private suspend fun front(renew: Boolean = false): PointRefusal? = ask("front", JsonObject(emptyMap()), renew).let { if (it?.ok == null) refusalIn(it) else null }
 
     override suspend fun at(place: ScreenPlace, layers: List<Long>): PointAnswer = withContext(Dispatchers.Default) {
         val answer = ask("point", buildJsonObject {
@@ -90,15 +97,20 @@ class PointHelper internal constructor(
     }
 
     override suspend fun restore() {
+        // Only the one that was asked at the beginning knows where to go back to.
+        if (helper?.isAlive != true) return
         ask("restore", JsonObject(emptyMap()))
     }
 
     /** Null when the helper could not be started or stopped by itself; the next question starts another. */
-    private suspend fun ask(method: String, params: JsonObject): HelperAnswer? = try {
+    private suspend fun ask(method: String, params: JsonObject, renew: Boolean = false): HelperAnswer? = try {
         asking.withLock {
-            if (last?.isActive == true && asked.elapsedNow() > stuckAfter) leave()
+            val stuck = helper.takeIf { last?.isActive == true && asked.elapsedNow() > stuckAfter }
+            if (stuck != null) last = null
             last?.join()
-            val running = helper?.takeIf { it.isAlive } ?: start().also { helper = it }
+            val running = helper?.takeIf { it.isAlive && it !== stuck } ?: join(renew)
+            // It gets a while to end by itself, which nobody waits for. One that cannot takes the helper with it.
+            if (stuck != null) scope.launch { stuck.stop() }
             asked = TimeSource.Monotonic.markNow()
             running.send(method, params).also { last = it }
         }.await()
@@ -106,12 +118,19 @@ class PointHelper internal constructor(
         null
     }
 
-    private fun leave() {
-        val old = helper ?: return
+    /** Kept before anything can be cancelled, as a session that nobody knows would hold the helper for good. */
+    private suspend fun join(renew: Boolean): HelperSession = withContext(NonCancellable) { shared.session(renew) { isSpare }.also { helper = it } }
+
+    /** Returns the one that ended, once it has. */
+    private suspend fun leave(): HelperSession? = asking.withLock {
+        val old = helper
         helper = null
         last = null
-        // It gets a while to end by itself, which nobody waits for.
-        scope.launch { old.stop() }
+        old?.also { it.stop() }
+    }
+
+    private companion object {
+        val SPARE_AFTER = 5.seconds
     }
 }
 

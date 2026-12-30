@@ -1,6 +1,7 @@
 package com.nadi2.client.desktop
 
 import com.nadi2.client.computer.helper.PointHelper
+import com.nadi2.client.computer.helper.SharedHelper
 import com.nadi2.client.computer.host.MacBotComputer
 import com.nadi2.client.computer.host.MacBotComputerFiles
 import com.nadi2.client.computer.host.MacSystem
@@ -70,7 +71,7 @@ internal fun macPointAsk(preferences: LocalPreferences, settings: AppSettingsSto
     // Its helper starts with the first time of pointing.
     var pointing: MacPointing? = null
     val pointAsk = MacPointAsk.orNull(preferences) { pointing?.toggle() } ?: return null
-    pointing = MacPointing.create(pointAsk.state.map { it.on }, PointHelper(helper), shell, settings, preferences, MacSystem::screenLocked, openApp = { bot ->
+    pointing = MacPointing.create(pointAsk.state.map { it.on }, PointHelper(SharedHelper(helper)), shell, settings, preferences, MacSystem::screenLocked, openApp = { bot ->
         window.show()
         if (bot != null) commands.send(AppCommand.OpenChat(bot.id, null, bot.spaceId))
     }, openSettings = { computer()?.openSettings(ComputerPermission.SCREEN_RECORDING) }) { need ->

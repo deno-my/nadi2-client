@@ -34,12 +34,13 @@ internal val helperJson = Json {
 }
 
 @Serializable
-internal data class HelperRequest(val id: Long, val method: String, val params: JsonObject, val v: Int = HELPER_PROTOCOL)
+internal data class HelperRequest(val id: Long, val session: Long, val method: String, val params: JsonObject, val v: Int = HELPER_PROTOCOL)
 
 @Serializable
 internal data class HelperAnswer(
     val v: Int,
     val id: Long? = null,
+    val session: Long? = null,
     val ok: JsonObject? = null,
     val error: HelperError? = null,
     /** Said without being asked: `person`, with what they did in [what], and for a `press` the process that made it in [by]. */

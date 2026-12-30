@@ -11,6 +11,7 @@ import kotlin.io.path.readLines
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -19,6 +20,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assume.assumeTrue
 
 /** Pointing through a stand-in for the helper, and through the real one on its made-up desktop. */
@@ -28,7 +30,7 @@ class PointHelperTest {
     private fun test(behaviour: String = "well", stuckAfter: Int = 60_000, check: suspend (PointHelper, Path) -> Unit) = runBlocking {
         val command = fakeHelper(behaviour)
         try {
-            check(PointHelper(stuckAfter.milliseconds) { HelperProcess.start(command).also { started += it } }, Path.of(command.last()))
+            check(PointHelper(stuckAfter.milliseconds, SharedHelper { HelperProcess.start(command).also { started += it } }), Path.of(command.last()))
         } finally {
             started.forEach { it.stop() }
         }
@@ -82,14 +84,44 @@ class PointHelperTest {
     }
 
     @Test
-    fun aQuestionThatTookTooLongHoldsUpTheNextOnlyUntilTheHelperIsReplaced() = test(stuckAfter = 300) { helper, log ->
+    fun aQuestionThatTookTooLongHoldsUpTheNextOnlyUntilThereIsAnotherSession() = test(stuckAfter = 300) { helper, log ->
         assertNull(helper.begin())
         assertNull(withTimeoutOrNull(100.milliseconds) { helper.at(-3) })
         assertNull(withTimeoutOrNull(50.milliseconds) { helper.at(-1) }, "it is still at the one before")
         assertEquals(2, log.readLines().size, "and is not asked two things")
         withTimeoutOrNull(300.milliseconds) { helper.at(-1) }
         assertIs<PointAnswer.Seen>(withTimeoutOrNull(1.minutes) { helper.at(-1) })
-        assertEquals(2, started.size)
+        assertEquals(1, started.size, "the others who use the helper keep it")
+    }
+
+    @Test
+    fun aHelperThatIsStuckForGoodIsReplaced() = test("deaf", stuckAfter = 300) { helper, _ ->
+        assertNull(withTimeoutOrNull(100.milliseconds) { helper.at(-3) })
+        while (started.size < 2) withTimeoutOrNull(500.milliseconds) { helper.at(-1) }
+        assertFalse(started.first().isAlive)
+        assertIs<PointAnswer.Seen>(withTimeoutOrNull(1.minutes) { helper.at(-1) })
+    }
+
+    @Test
+    fun aNewPermissionCountsAlsoWhenAnotherPartOfTheAppHadStartedTheHelper() = runBlocking<Unit> {
+        val command = fakeHelper("learns")
+        val shared = SharedHelper { HelperProcess.start(command).also { started += it } }
+        val other = shared.session { true }
+        // Its first look finds the file empty, so this one was told no.
+        while (Path.of(command.last()).readLines().isEmpty()) other.send("status", JsonObject(emptyMap())).await()
+        try {
+            assertNull(PointHelper(3.seconds, shared).begin())
+            assertEquals(2, started.size)
+        } finally {
+            started.forEach { it.stop() }
+        }
+    }
+
+    @Test
+    fun oneWithoutThePermissionIsNotKept() = test("denied") { helper, _ ->
+        repeat(2) { assertEquals(PointRefusal.NO_PERMISSION, helper.begin()) }
+        assertEquals(2, started.size, "one for each time")
+        assertTrue(started.none { it.isAlive })
     }
 
     @Test
@@ -119,7 +151,7 @@ class PointHelperTest {
     fun theRealHelperUnderstandsIt() = runBlocking {
         val binary = System.getenv("NADI2_HELPER_DEMO")
         assumeTrue("NADI2_HELPER_DEMO is not set", binary != null)
-        val helper = PointHelper(3.seconds) { HelperProcess.start(listOf(binary, "--demo")).also { started += it } }
+        val helper = PointHelper(3.seconds, SharedHelper { HelperProcess.start(listOf(binary, "--demo")).also { started += it } })
         try {
             assertNull(helper.begin())
             assertTrue(assertIs<PointAnswer.Seen>(helper.at(ScreenPlace(150.0, 130.0), listOf(5))).at.elements.isNotEmpty())

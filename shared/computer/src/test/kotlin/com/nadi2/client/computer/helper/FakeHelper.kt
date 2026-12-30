@@ -14,6 +14,12 @@ import kotlinx.serialization.json.jsonPrimitive
  * where it notes its requests.
  */
 internal object FakeHelperMain {
+    /** Whose request is being answered. */
+    private var session = 0L
+
+    /** These stop nothing that they do. */
+    private val DEAF = setOf("deaf", "blind")
+
     @JvmStatic
     fun main(args: Array<String>) {
         val behaviour = args[0]
@@ -25,12 +31,13 @@ internal object FakeHelperMain {
         if (behaviour == "silent") Thread.sleep(60_000)
         // It is told the answer it had when it started, as macOS does.
         val denied = behaviour == "denied" || behaviour == "learns" && log.readText().isEmpty()
-        var held: Long? = null
+        val held = mutableMapOf<Long, Long>()
         while (true) {
             val line = readlnOrNull() ?: break
             log.appendText(line + "\n")
             val request = helperJson.parseToJsonElement(line).jsonObject
             val id = request.getValue("id").jsonPrimitive.content.toLong()
+            session = request.getValue("session").jsonPrimitive.content.toLong() + if (behaviour == "mixes") 1 else 0
             when (val method = request.getValue("method").jsonPrimitive.content) {
                 "status" -> {
                     val protocol = if (behaviour == "newer") 2 else 1
@@ -40,11 +47,11 @@ internal object FakeHelperMain {
                 "open" -> ok(id, """{"target":7}""")
                 "screenshot" -> if (behaviour == "second") error(id, "busy") else if (behaviour != "blind") ok(id, "{}")
                 "cancel" -> {
-                    held?.let { error(it, "cancelled") }
-                    held = null
-                    if (behaviour != "deaf" && behaviour != "blind") ok(id, "{}")
+                    held.remove(session)?.let { error(it, "cancelled") }
+                    if (behaviour !in DEAF) ok(id, "{}")
                 }
-                "type" -> held = id
+                "end" -> if (behaviour !in DEAF) ok(id, "{}")
+                "type" -> held[session] = id
                 "hotkey" -> exitProcess(9)
                 "scroll" -> println("not an answer: secret")
                 "press" -> if (behaviour in NO_PICTURES) ok(id, "{}") else error(id, request.name())
@@ -77,9 +84,9 @@ internal object FakeHelperMain {
     /** The control's name is the code to answer with. */
     private fun JsonObject.name() = getValue("params").jsonObject.getValue("control").jsonObject.getValue("name").jsonPrimitive.content
 
-    private fun ok(id: Long, result: String) = println("""{"v":1,"id":$id,"ok":$result}""")
+    private fun ok(id: Long, result: String) = println("""{"v":1,"id":$id,"session":$session,"ok":$result}""")
 
-    private fun error(id: Long, code: String) = println("""{"v":1,"id":$id,"error":{"code":"$code","message":"why"}}""")
+    private fun error(id: Long, code: String) = println("""{"v":1,"id":$id,"session":$session,"error":{"code":"$code","message":"why"}}""")
 
     val POINT_CODES = listOf("protected", "private", "secret", "own_window", "locked", "no_permission", "ambiguous", "failed", "not_found", "bad_request")
 

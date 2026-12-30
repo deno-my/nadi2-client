@@ -5,6 +5,7 @@ import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.computer.helper.HelperBackend
 import com.nadi2.client.computer.helper.HelperProcess
 import com.nadi2.client.computer.helper.PointHelper
+import com.nadi2.client.computer.helper.SharedHelper
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.point.PointBot
 import com.nadi2.client.data.point.PointChat
@@ -86,7 +87,7 @@ class PickedWindowTest {
 
     /** Marks a part of the window of App 100 with one button in it, and asks about that. The helper for pointing stays, as it does behind the answer. */
     private suspend fun askAboutTheButton() = withTimeout(20.seconds) {
-        val helper = PointHelper(3.seconds) { HelperProcess.start(listOf(binary!!, "--demo")).also { pointing = it } }
+        val helper = PointHelper(3.seconds, SharedHelper { HelperProcess.start(listOf(binary!!, "--demo")).also { pointing = it } })
         val asked = CompletableDeferred<PointQuestion>()
         withContext(scope.coroutineContext) {
             val pointer = Pointing(scope, listOf(PointBot("bot", "Shop helper", "s")), { helper.at(it, listOf(5)) }, { helper.take(it, listOf(5)) }, ask = asked::complete)
