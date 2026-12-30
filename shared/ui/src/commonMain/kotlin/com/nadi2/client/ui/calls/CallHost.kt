@@ -136,8 +136,8 @@ internal class CallHome(
     val wide: Boolean,
     /** What helps when the bot cannot answer. */
     val fixes: RunErrorFixes,
-    /** Null where the server has no voice settings. */
-    val onVoiceSettings: (() -> Unit)?,
+    /** Opens the settings of the voice that applies in a space. Null where the server has none. */
+    val onVoiceSettings: ((spaceId: String?) -> Unit)?,
     val onOpenPlace: (botId: String, CardPlace) -> Unit,
     val contacts: suspend (ChatRow) -> List<VaultItem>,
     val needs: CallNeeds,
@@ -204,7 +204,7 @@ class CallHost(private val scope: CoroutineScope, private val starter: CallStart
             close()
             when (start) {
                 CallStart.NoMicrophone -> problem = CallProblem(CallProblem.Why.NOT_ALLOWED, bot.key)
-                CallStart.NoVoice -> home.onVoiceSettings?.invoke() ?: run { problem = CallProblem(CallProblem.Why.NO_VOICE, bot.key) }
+                CallStart.NoVoice -> home.onVoiceSettings?.invoke(bot.spaceId) ?: run { problem = CallProblem(CallProblem.Why.NO_VOICE, bot.key) }
                 is CallStart.Refused -> problem = CallProblem(CallProblem.Why.REFUSED, bot.key, start.error)
                 is CallStart.Began -> Unit
             }

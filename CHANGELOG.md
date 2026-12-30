@@ -284,6 +284,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The Voice, Models and Approvals pages of a Space that has its own show and change that Space's settings. They showed your account's, and a change there changed your account and every Space that follows it. A bot's voices are now those of its Space, and dictating without a voice leads to the settings that apply there.
 - Dictating in a Space with its own voice setting asks for that voice, where the server writes the words down. The app looked at the account's voice, so it could say that none was connected.
 - On a computer, scrolling the chat list past its top no longer leaves the refresh circle standing over the chats. The list updates by itself there; on a phone and a tablet you still pull it down to load it again.
 - A comment you are typing on a page stays when the page loads again, with the words or section it is about.

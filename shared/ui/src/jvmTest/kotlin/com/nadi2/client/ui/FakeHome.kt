@@ -23,9 +23,12 @@ import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.ui.calls.CallHost
 import com.nadi2.client.ui.calls.FakeLines
+import com.nadi2.client.ui.spaces.FakeOwnSettings
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
+import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.ContentType
@@ -38,6 +41,8 @@ import io.ktor.utils.io.writeStringUtf8
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -45,7 +50,7 @@ import kotlinx.coroutines.runBlocking
  * [without]. A test says what a path answers, and reads what was [posted].
  */
 @OptIn(ExperimentalTestApi::class)
-internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
+internal class FakeHome(private val without: Set<ServerRoute> = emptySet(), answersOn: CoroutineDispatcher = Dispatchers.IO) {
     /** What a path answers: a status and a body, from the body it was sent. One asked in a space can have its own answer there, at `space:path`. */
     val answers = ConcurrentHashMap<String, (String) -> Pair<Int, String>>()
 
@@ -68,6 +73,9 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
 
     /** What speaks, by the space it is asked in and for. */
     val voices = FakeVoices()
+
+    /** The settings the account and its spaces have apart, for tests of their pages. */
+    var ownSettings: FakeOwnSettings? = null
 
     /** The spaces a path was asked in, in order. */
     fun askedIn(path: String): List<String?> = askedInSpaces.filter { it.first == path }.map { it.second }
@@ -126,11 +134,11 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         news.flush()
     }
 
-    private val engine = MockEngine { request ->
+    private val handler: MockRequestHandler = handler@{ request ->
         check(up) { "connection refused" }
         if (request.url.encodedPath == "/api/voice/live") {
             asked += "/api/voice/live"
-            return@MockEngine with(lines) { connect(request) }
+            return@handler with(lines) { connect(request) }
         }
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         val path = request.url.encodedPath.removePrefix("/api/app")
@@ -145,7 +153,7 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         if (request.method.value == "POST") posted += path to body
         val space = request.headers["x-nadi2-space-id"]
         askedInSpaces += path to space
-        val answer = space?.let { answers["$it:$path"] } ?: answers[path]
+        val answer = space?.let { answers["$it:$path"] } ?: answers[path] ?: ownSettings?.answer(request.method.value, path, request.url.parameters::get, body, space)?.let { said -> { _: String -> 200 to said } }
         when {
             path == "/openapi.json" -> routesHeld?.await().let { respond(
                 (ServerRoute.entries - without).groupBy({ it.path }, { it.method.lowercase() }).entries.joinToString(",", """{"openapi":"3.1.0","paths":{""", "}}") { (route, methods) -> methods.distinct().joinToString(",", "\"$route\":{", "}") { "\"$it\":${described(route, it, without)}" } },
@@ -167,6 +175,13 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
             else -> respond("""{"code":"NOT_FOUND","status":404,"message":"Not found"}""", HttpStatusCode.NotFound, json)
         }
     }
+
+    private val engine = MockEngine(
+        MockEngineConfig().apply {
+            dispatcher = answersOn
+            addHandler(handler)
+        },
+    )
 
     /** Opens the app, and the chat of [chat] in it. [shown] is a text to wait for, [offlineDisk] is what the device keeps, [size] is a computer's window and [touchSize] the screen of anything else, [still] leaves out the motion, and [around] goes around the home. */
     fun open(form: Nadi2FormFactor, chat: String? = "a", shown: String = if (chat == null) "Writer" else "Here is the plan", destination: Destination = Destination.CHATS, start: HomeStart = HomeStart(chatWithBot = chat), offlineDisk: OfflineDisk? = null, size: DpSize = DpSize(1000.dp, 700.dp), touchSize: DpSize = DpSize(390.dp, 700.dp), preferences: LocalPreferences = InMemoryLocalPreferences(), commands: AppCommands = AppCommands(), notifications: AppNotifications = AppNotifications.None, still: Boolean = true, around: @Composable (@Composable () -> Unit) -> Unit = { it() }, test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(maxOf(1024, size.width.value.toInt()), maxOf(768, size.height.value.toInt())) {

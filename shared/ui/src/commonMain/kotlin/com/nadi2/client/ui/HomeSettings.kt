@@ -126,9 +126,9 @@ internal fun rememberSettingsAreas(
                     areasOf = { id, setting ->
                         val transport = session.appTransport { id }
                         when (setting) {
-                            SpacesApi.OWN_MODELS -> SpaceModelsArea(ProvidersViewModel(AppApiProviderRepository(session.appTransport { id }, currentClientKind().removeSuffix("-native")), scope = scope), spaceModels(scope), id)
-                            SpacesApi.OWN_APPROVALS -> ApprovalsArea(ApprovalsViewModel(AppApiApprovals(transport), preferences, scope))
-                            SpacesApi.OWN_VOICE -> VoiceArea(VoiceSettingsViewModel(VoiceApi(transport), { ReadAloud(ChatApi(transport), it, speechSpeed::value) }, onChanged = { session.consent.forget() }, scope), speechSpeed)
+                            SpacesApi.OWN_MODELS -> SpaceModelsArea(AppApiProviderRepository(transport, currentClientKind().removeSuffix("-native"), ofSpace = true), spaceModels(scope), id, scope)
+                            SpacesApi.OWN_APPROVALS -> ApprovalsArea(ApprovalsViewModel(AppApiApprovals(transport, ofSpace = true), preferences, scope))
+                            SpacesApi.OWN_VOICE -> VoiceArea(VoiceSettingsViewModel(VoiceApi(transport, ofSpace = true), { ReadAloud(ChatApi(transport), it, speechSpeed::value) }, onChanged = { session.consent.forget() }, scope), speechSpeed)
                             else -> null
                         }
                     },

@@ -365,7 +365,7 @@ internal fun OpenChat(
                                 cards = cards,
                                 readAloud = readAloud,
                                 dictation = dictation,
-                                onVoiceSettings = LocalOpenVoiceSettings.current,
+                                onVoiceSettings = LocalOpenVoiceSettings.current?.let { open -> { open(row.spaceId) } },
                                 sideChats = sideChats,
                                 onConnectApp = { message, card -> appCards?.connect(card.appId, message.botId ?: row.target.botId, message.id) },
                                 billingContacts = { savedContacts(session.appTransport { row.spaceId }) },
@@ -466,7 +466,7 @@ private fun SideChatPane(
         store, row.header(), wide, onBack = host::close, draft = draft, narrow = narrow,
         canReact = canReact, canStopHelpers = ServerRoute.STOP_HELPER in routes,
         onOpenBot = onOpenBot, knownBots = knownBots, onAddCredit = onAddCredit, onResubscribe = onResubscribe,
-        onChooseModel = chooseModel, onConnectModel = onConnectModel, offers = offers, cards = cards, readAloud = rememberReadAloud(session, routes, scope, row, open.id), dictation = rememberDictation(session, routes, scope, row), onVoiceSettings = LocalOpenVoiceSettings.current, sidePane = SidePane(host::close, open.id),
+        onChooseModel = chooseModel, onConnectModel = onConnectModel, offers = offers, cards = cards, readAloud = rememberReadAloud(session, routes, scope, row, open.id), dictation = rememberDictation(session, routes, scope, row), onVoiceSettings = LocalOpenVoiceSettings.current?.let { open -> { open(row.spaceId) } }, sidePane = SidePane(host::close, open.id),
         jumpRequest = jump?.messageId, jumpToCard = true, onJumpHandled = onJumpHandled,
         billingContacts = { savedContacts(session.appTransport { row.spaceId }) },
     )

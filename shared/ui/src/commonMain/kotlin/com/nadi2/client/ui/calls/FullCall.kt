@@ -192,7 +192,7 @@ private fun ColumnScope.FullCall(calls: CallHost, call: OpenCall, home: CallHome
         )
         if (!ended) Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             SpeedMenu()
-            home.onVoiceSettings?.let { Nadi2IconButton(Nadi2Icons.Settings, stringResource(Res.string.settings_title), leavingTo(it), tint = tint, iconSize = if (desktop) 16.dp else 22.dp, square = desktop) }
+            home.onVoiceSettings?.let { Nadi2IconButton(Nadi2Icons.Settings, stringResource(Res.string.settings_title), leavingTo { it(call.bot.spaceId) }, tint = tint, iconSize = if (desktop) 16.dp else 22.dp, square = desktop) }
         }
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {

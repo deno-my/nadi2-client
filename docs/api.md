@@ -177,6 +177,23 @@ asks `GET /space-settings` in the call's space, and reads `scope=space` only whe
 start and says why, as it is not known whose voice it is. Dictating in a chat asks in the same way. Speaking,
 transcribing and the ticket of a live call take no scope: there the server uses the one that applies.
 
+## Settings of one Space
+
+A Space can have a voice, models and approvals of its own. The pages in Settings and those of a Space are the same
+screens over the same classes, `VoiceApi`, `AppApiModelRoles`, `AppApiApprovals` and `AppApiProviderRepository`, which
+name whose settings they mean in `scope`: the account's, or with `ofSpace = true` those of the Space the transport
+acts in. A `scope` that is named wins on the server. Left out, `/voice/...` takes the account's, and the models and
+approvals routes take the one that applies in the Space.
+
+Some things have only one copy, for the account and every Space, also on a Space's page:
+
+- Connections and their keys. `POST /voice/disconnect` takes a `scope` for its answer alone: it removes the key from
+  the account and from every Space. `POST /models/credentials/{credentialId}/remove` does the same for a model provider.
+- `/approvals/spending-limit`, `/approvals/payments` and `/approvals/uses`, and rules for one computer.
+
+The models page of a Space asks `GET /approvals/mode` without a `scope`, as the Space can still follow the account's
+approvals.
+
 ## Live calls
 
 A live call is one WebSocket at `/api/voice/live`, beside the App API. `CallApi` opens it in two steps:

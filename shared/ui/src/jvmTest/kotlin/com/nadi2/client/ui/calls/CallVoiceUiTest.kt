@@ -38,12 +38,20 @@ internal class CallVoiceUiTest : WholeCallTesting() {
         assertEquals(1, home.sentTo("/calls/ticket").size)
     }
 
-    private fun leadsToVoiceSettings() = app {
-        assertFalse(shows("Voice"))
-        press("Call")
-        until("the call is off") { host.call == null }
-        see("Voice")
-        assertNothingBegan()
+    /** To the space's own page where it has that setting, as the account's would change nothing for the call. */
+    private fun leadsToVoiceSettings(ofSpace: Boolean) {
+        val leads: ComposeUiTest.() -> Unit = {
+            assertFalse(shows("Voice"))
+            press("Call")
+            until("the call is off") { host.call == null }
+            see("Voice")
+            if (ofSpace) see("Use account settings")
+            see("Voice provider")
+            assertEquals(ofSpace, shows("Use account settings"))
+            assertNothingBegan()
+        }
+        app(leads)
+        phone(leads)
     }
 
     private fun ComposeUiTest.assertNothingBegan() {
@@ -85,19 +93,19 @@ internal class CallVoiceUiTest : WholeCallTesting() {
     fun aSpaceThatHasItsOwnSettingAndNothingConnectedHasNoVoice() {
         home.voices.account = FakeVoices.own("openai")
         home.voices.ofSpaces["home"] = FakeVoices.NONE
-        leadsToVoiceSettings()
+        leadsToVoiceSettings(ofSpace = true)
     }
 
     @Test
     fun aSpacesOwnVoiceThatWritesNothingDownIsNotEnough() {
         home.voices.ofSpaces["home"] = FakeVoices.own("elevenlabs", realtime = false, transcribe = false)
-        leadsToVoiceSettings()
+        leadsToVoiceSettings(ofSpace = true)
     }
 
     @Test
     fun noVoiceAnywhere() {
         home.voices.account = FakeVoices.NONE
-        leadsToVoiceSettings()
+        leadsToVoiceSettings(ofSpace = false)
     }
 
     /** It is not known then whose voice applies, which is not the same as none. */

@@ -31,7 +31,7 @@ import kotlin.test.assertNull
 class ModelRolesTest {
     private val sent = mutableListOf<String>()
 
-    private suspend fun TestScope.api(answer: String): AppApiModelRoles {
+    private suspend fun TestScope.api(answer: String, ofSpace: Boolean = false): AppApiModelRoles {
         val config = Nadi2Config("https://example.test")
         val tokens = SessionTokenStore(InMemorySecureStore())
         tokens.saveToken(config, "token")
@@ -43,7 +43,7 @@ class ModelRolesTest {
                 respond(answer, headers = headersOf(HttpHeaders.ContentType, "application/json"))
             }
         }
-        return AppApiModelRoles(SessionManager(tokens, { null }, config, engine).also { it.restore() }.appTransport { "work" })
+        return AppApiModelRoles(SessionManager(tokens, { null }, config, engine).also { it.restore() }.appTransport { "work" }, ofSpace)
     }
 
     private val sonnet = BotModel("anthropic", "sonnet", creditOfferingId = "o1", thinking = "high")
@@ -104,6 +104,24 @@ class ModelRolesTest {
         assertEquals("""POST /models/media/image {"scope":"account","credentialId":"c1","modelId":"img"}""", sent.last())
         api.setMedia(MediaKind.IMAGE, null)
         assertEquals("""POST /models/media/image {"scope":"account","credentialId":null,"modelId":null}""", sent.last())
+    }
+
+    @Test
+    fun aSpacesOwnModelsAreReadAndSavedThere() = runTest {
+        val api = api("""{"primary":null,"backups":[],"mode":"auto","image":{"options":[],"selected":null},"video":{"options":[],"selected":null}}""", ofSpace = true)
+        api.role(ModelRole.MAIN)
+        api.save(ModelRole.MAIN, BotModels(sonnet), BotModels(null))
+        api.media()
+        api.setMedia(MediaKind.VIDEO, null)
+        // It can still follow the account's approvals, so this asks for those that apply.
+        assertEquals(true, api.approvesByModel().getOrNull())
+        assertEquals(
+            listOf(
+                "GET /models/roles/main?scope=space", """POST /models/roles/main {"scope":"space","primary":null}""",
+                "GET /models/media?scope=space", """POST /models/media/video {"scope":"space","credentialId":null,"modelId":null}""", "GET /approvals/mode",
+            ),
+            sent,
+        )
     }
 
     private val connected = ConnectedProviders(setOf("openrouter"), known = true, connections = listOf(ConnectedAccount("c1", "openrouter", "Work")))
