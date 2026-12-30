@@ -79,6 +79,30 @@ class SectionDragUiTest {
     }
 
     @Test
+    fun aGroupIsDraggedTooByItsOwnRoutes() {
+        val server = server()
+        fun list(section: String?) = server.answer("/spaces", FakeHome.spaces(listOf(FakeHome.bot("a", "Writer", "trips"), FakeHome.bot("b", "Researcher", "work")), sections = "$trips,$work", groups = listOf(FakeHome.group("g", "Penang", "a" to "Writer", "b" to "Researcher", section = section))))
+        list("trips")
+        server.answers["/bot-sections/work/members"] = {
+            list("work")
+            200 to """{"ok":true}"""
+        }
+        server.open(Nadi2FormFactor.DESKTOP, chat = null) {
+            waitFor("Work")
+            take("Penang")
+            waitForIdle()
+            val to = middle("Work")
+            onRoot().performMouseInput { moveTo(to) }
+            waitFor("Move to Work")
+            onRoot().performMouseInput { release() }
+            waitUntil(timeoutMillis = 5_000) { server.sentTo("/bot-sections/work/members").isNotEmpty() }
+            assertEquals(listOf("""{"groupId":"g"}"""), server.sentTo("/bot-sections/work/members"))
+            waitUntil(timeoutMillis = 5_000) { middle("Penang").y > middle("Work").y }
+            assertTrue(server.posted.none { it.first.startsWith("/bots/") })
+        }
+    }
+
+    @Test
     fun letGoInItsOwnSectionNothingChanges() {
         val server = server()
         server.open(Nadi2FormFactor.DESKTOP, chat = null) {

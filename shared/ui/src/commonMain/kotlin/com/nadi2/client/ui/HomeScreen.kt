@@ -1260,6 +1260,8 @@ private fun HomeContent(
             }
         }
     }
+    // Each has a question of its own, so that no group is taken for a bot.
+    val askToDelete: (ChatRow) -> Unit = { if (it.kind == ChatRow.Kind.GROUP) deletingGroup = it else deleting = it }
     val openNewBot: () -> Unit = { newBot = true }
     var newGroup by remember { mutableStateOf(false) }
     val openNewGroup: (() -> Unit)? = if (ServerRoute.CREATE_GROUP in routes) ({ newGroup = true }) else null
@@ -1959,7 +1961,7 @@ private fun HomeContent(
                                         },
                                         onArchived = { onArchived(it.id) },
                                         onCleared = onCleared,
-                                        onDelete = { deleting = it },
+                                        onDelete = askToDelete,
                                         features = listFeatures,
                                         lead = needsYouButton,
                                         needsYou = needsYouState,
@@ -2086,7 +2088,7 @@ private fun HomeContent(
                             onOpenArchived = openArchived,
                             onArchived = { onArchived(it.id) },
                             onCleared = onCleared,
-                            onDelete = { deleting = it },
+                            onDelete = askToDelete,
                             features = listFeatures,
                             lead = needsYouButton,
                             needsYou = needsYouState,

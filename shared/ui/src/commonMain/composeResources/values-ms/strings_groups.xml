@@ -24,4 +24,7 @@
     <string name="group_delete_title">Padam %1$s?</string>
     <string name="group_delete_body">Chat, fail dan memorinya akan dipadam secara kekal. Botnya kekal.</string>
     <string name="group_delete_body_shared">Chat, fail dan memorinya akan dipadam secara kekal, untuk semua orang dalam Ruang ini. Botnya kekal.</string>
+    <string name="group_clear_title">Kosongkan perbualan dalam %1$s?</string>
+    <string name="group_clear_body">Semua mesej dipadam selama-lamanya. Kumpulan dan botnya kekal.</string>
+    <string name="group_clear_body_shared">Semua mesej dipadam selama-lamanya, untuk semua orang dalam Ruang ini. Kumpulan dan botnya kekal.</string>
 </resources>

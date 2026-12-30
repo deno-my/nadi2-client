@@ -25,4 +25,7 @@
     <string name="group_delete_title">Delete %1$s?</string>
     <string name="group_delete_body">Its chat, files and memory will be deleted for good. The bots stay.</string>
     <string name="group_delete_body_shared">Its chat, files and memory will be deleted for good, for everyone in this Space. The bots stay.</string>
+    <string name="group_clear_title">Clear the conversation in %1$s?</string>
+    <string name="group_clear_body">Every message is deleted for good. The group and its bots stay.</string>
+    <string name="group_clear_body_shared">Every message is deleted for good, for everyone in this Space. The group and its bots stay.</string>
 </resources>
