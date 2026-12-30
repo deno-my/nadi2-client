@@ -17,6 +17,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +79,7 @@ internal fun NewGroupFlow(store: ChatListStore, space: ChatSpace, onDismiss: () 
     var error by remember { mutableStateOf<BotMessage?>(null) }
     val bots = rememberInPlace(space.rows.filter { it.kind == ChatRow.Kind.BOT })
     val picked = picks.of(bots)
+    LaunchedEffect(space.spaceId) { store.readBots(space.spaceId) }
     val ownName = GroupLimits.nameOf(picked.map { it.name })
     GroupFormHost(
         title = stringResource(Res.string.group_new),

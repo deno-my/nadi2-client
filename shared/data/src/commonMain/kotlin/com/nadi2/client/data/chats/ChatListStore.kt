@@ -49,6 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -130,6 +131,8 @@ class ChatListStore(
     /** Previews read from bots' chats, by bot id, with the [ChatRow.updatedAt] they were read at. */
     private val questions = HashMap<String, Pair<Instant?, String>>()
     private val questionLock = Mutex()
+    /** What [readBots] read, by bot id. */
+    private var details = emptyMap<String, BotDetail>()
     /** Ends the live connection's wait between tries. */
     private val wake = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -314,11 +317,30 @@ class ChatListStore(
             }
             is Nadi2Result.Failure -> {
                 if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
-                if (result.error.refusesBots) refresh()
+                if (result.error.refusesBots) {
+                    refresh()
+                    readBots(spaceId)
+                }
             }
         }
         result
     }.await()
+
+    /** What the list leaves out of a bot: whether only some people can use it, and what it does. */
+    @Serializable
+    private class BotDetail(val id: String, val access: String? = null, val title: String = "")
+
+    /**
+     * Reads from a space's own bots (`GET /bots`) what a group's forms need of them and the list may
+     * leave out: [ChatRow.restricted] and [ChatRow.about]. Without an answer the list stays as it is.
+     */
+    suspend fun readBots(spaceId: String?) {
+        val bots = transport(spaceId).get("/bots", emptyList(), ListSerializer(BotDetail.serializer())).getOrNull() ?: return
+        loadLock.withLock {
+            details = details + bots.associateBy { it.id }
+            showList()
+        }
+    }
 
     suspend fun renameGroup(row: ChatRow, name: String): GroupOutcome = changeGroup(row, GroupsUpdateRequest(name = name.trim()))
 
@@ -341,7 +363,10 @@ class ChatListStore(
                 val error = result.error
                 if (error is Nadi2Error.Unauthorized) onSessionRefused()
                 val now = if (error.isNotFound) readGroup(row) else null
-                if (change.botIds != null && error.refusesBots) refresh()
+                if (change.botIds != null && error.refusesBots) {
+                    refresh()
+                    readBots(row.spaceId)
+                }
                 when {
                     now is GroupOutcome.Gone -> now
                     now is GroupOutcome.Done && change.botIds != null -> GroupOutcome.BotsChanged
@@ -519,7 +544,7 @@ class ChatListStore(
             // Read on another device, once no change of this one is on its way.
             if (edits.value.isEmpty()) open.keptUnread = false
         }
-        val list = edits.value.fold(serverList.withQuestions()) { list, edit -> edit.apply(list) }
+        val list = edits.value.fold(serverList.withQuestions().withDetails()) { list, edit -> edit.apply(list) }
         val inSight = open?.takeIf { front && it.caughtUp && !it.keptUnread }
         return inSight?.readIn(list) ?: list
     }
@@ -529,6 +554,15 @@ class ChatListStore(
             space.copy(rows = space.rows.map { row ->
                 val read = questions[row.id]?.takeIf { row.kind == ChatRow.Kind.BOT && row.preview.isBlank() && it.first == row.updatedAt }
                 if (read == null) row else row.copy(preview = read.second)
+            })
+        },
+    )
+
+    private fun ChatList.withDetails(): ChatList = if (details.isEmpty()) this else copy(
+        spaces = spaces.map { space ->
+            space.copy(rows = space.rows.map { row ->
+                val read = details[row.id].takeIf { row.kind == ChatRow.Kind.BOT }
+                if (read == null) row else row.copy(restricted = read.access == ChatList.SELECTED_PEOPLE, about = read.title.oneLine())
             })
         },
     )

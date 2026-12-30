@@ -120,6 +120,20 @@ class NewGroupUiTest {
         }
     }
 
+    /** The list of all Spaces has neither this nor what a bot does: the Space's own bots do. */
+    @Test
+    fun aRestrictedBotTheListDoesNotTellOfSaysSoToo() {
+        for (form in Nadi2FormFactor.entries) home((1..3).map { bot("b$it", "Bot $it.") }).apply {
+            answer("/bots", "[${bot("b1", "Bot 1.", extra = ""","access":"selected"""")},${bot("b2", "Bot 2.", extra = ""","access":"space"""").replace("\"title\":\"\"", "\"title\":\"Plans trips\"")}]")
+        }.open(form, chat = null, shown = "Bot 1.") {
+            openForm()
+            waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("Bot 1.") and hasText("Restricted access") and isToggleable()).fetchSemanticsNodes().isNotEmpty() }
+            choice("Bot 1.").assertIsNotEnabled()
+            choice("Bot 2.").assertIsEnabled()
+            if (form == Nadi2FormFactor.DESKTOP) choice("Bot 2.").assertTextContains("Plans trips")
+        }
+    }
+
     @Test
     fun aRefusalKeepsWhatWasTypedAndPicked() {
         for (form in Nadi2FormFactor.entries) home().run {

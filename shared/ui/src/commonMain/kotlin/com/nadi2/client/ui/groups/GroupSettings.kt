@@ -131,6 +131,7 @@ internal fun GroupSettingsPane(
     val canChange = ServerRoute.CHANGE_GROUP in routes
     val bots = space?.rows.orEmpty().filter { it.kind == ChatRow.Kind.BOT }
     var adding by remember { mutableStateOf(false) }
+    LaunchedEffect(group.spaceId) { store.readBots(group.spaceId) }
     Column(modifier.fillMaxSize().background(colors.background)) {
         ProfileBar(stringResource(Res.string.group_settings), wide, onClose, onBack = if (wide) null else onClose)
         Column(

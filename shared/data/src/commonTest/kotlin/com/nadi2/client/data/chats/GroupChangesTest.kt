@@ -62,6 +62,7 @@ class GroupChangesTest {
                 when {
                     status != null -> respond("""{"code":"X","status":$status,"message":"No"}""", HttpStatusCode.fromValue(status), json)
                     path == "/spaces" -> respond(spaces, HttpStatusCode.OK, json)
+                    path == "/bots" -> respond(bots, HttpStatusCode.OK, json)
                     path == "/groups" -> respond(madeGroup.also { made = true }, HttpStatusCode.OK, json)
                     path == "/groups/g1" && method == "GET" -> respond(group("g1", members), HttpStatusCode.OK, json)
                     path == "/groups/g1" -> respond(group("g1", listOf("writer", "nadi"), "Renamed"), HttpStatusCode.OK, json)
@@ -206,6 +207,30 @@ class GroupChangesTest {
         assertIs<Nadi2Result.Success<Unit>>(store.removeGroup(store.group()!!))
         assertNull(store.group())
         assertNotNull(store.state.value.list.row(ChatRow.Kind.BOT, "writer"))
+    }
+
+    /** What `/bots` answers. */
+    private var bots = "[]"
+
+    @Test
+    fun whatTheListLeavesOutOfABotIsReadFromItsSpace() = runTest {
+        val store = store().apply { refresh() }
+        fun bot(id: String) = store.state.value.list.row(ChatRow.Kind.BOT, id)!!
+        bots = "[${bot("nadi", ""","access":"selected"""").replace("Helps", "Plans trips")}]"
+        assertFalse(bot("nadi").restricted)
+        store.readBots("home")
+        assertEquals("home", calls.last { it.path == "/bots" }.space)
+        assertTrue(bot("nadi").restricted)
+        assertEquals("Plans trips", bot("nadi").about)
+        // It stays with the lists loaded after it.
+        store.refresh()
+        assertTrue(bot("nadi").restricted)
+        assertFalse(bot("writer").restricted)
+        // A refusal of the bots reads them again.
+        bots = "[${bot("nadi", ""","access":"space"""")},${bot("coach", ""","access":"selected"""")}]"
+        refused["POST /groups"] = 409
+        assertIs<Nadi2Result.Failure>(store.createGroup("home", "Trip", listOf("writer", "coach")))
+        assertEquals(listOf(false, true), listOf(bot("nadi").restricted, bot("coach").restricted))
     }
 
     @Test

@@ -182,7 +182,7 @@ data class ChatList(val spaces: List<ChatSpace>) {
         private val WAITING_STATUSES = setOf("waiting_input", "waiting_takeover")
 
         /** The access of a bot that only some people can use. */
-        private const val SELECTED_PEOPLE = "selected"
+        internal const val SELECTED_PEOPLE = "selected"
 
         /** A group as the list shows it. Its own status says what goes on in it: a member's is about all of that bot's chats. */
         internal fun SpacesListResponse.SpacesItem.GroupsItem.toChatRow() = ChatRow(
