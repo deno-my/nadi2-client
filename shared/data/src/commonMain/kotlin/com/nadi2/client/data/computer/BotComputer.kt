@@ -76,6 +76,9 @@ interface BotComputer {
     /** Has the system list this app, and opens the page of its settings where the person allows it. */
     fun openSettings(permission: ComputerPermission)
 
-    /** Keeps [BotComputerState.allowed] up to date until it is cancelled. */
-    suspend fun watchPermissions()
+    /**
+     * Keeps [BotComputerState.allowed] up to date until it is cancelled. The system can keep it from an app that runs that
+     * it may now record the screen. With [screen] that is found out all the same, which takes longer.
+     */
+    suspend fun watchPermissions(screen: Boolean = true)
 }

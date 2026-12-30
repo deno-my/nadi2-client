@@ -2,7 +2,13 @@ package com.nadi2.client.desktop.screenshots
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -31,7 +37,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** A computer that only looks like one: nothing runs, and nothing asks the system. */
-private class ShownComputer(state: BotComputerState, override val systemVersion: Int = 14, override val apps: ComputerApps? = null) : BotComputer {
+private class ShownComputer(state: BotComputerState, override val systemVersion: Int = 14, override val apps: ComputerApps? = null, /** The app's window, where a shot has the person leave it and come back. */ val window: ShownWindow? = null) : BotComputer {
     override val state = MutableStateFlow(state)
     override fun turnOn() = Unit
     override fun turnOff() = Unit
@@ -39,7 +45,36 @@ private class ShownComputer(state: BotComputerState, override val systemVersion:
     override fun refuse(question: ComputerQuestion) = Unit
     override fun putOff(question: ComputerQuestion) = Unit
     override fun openSettings(permission: ComputerPermission) = Unit
-    override suspend fun watchPermissions() = awaitCancellation()
+    override suspend fun watchPermissions(screen: Boolean) = awaitCancellation()
+}
+
+/** A window that is in front, or not. */
+private class ShownWindow {
+    private var front by mutableStateOf(true)
+
+    @Composable
+    fun In(content: @Composable () -> Unit) {
+        val window = LocalWindowInfo.current
+        val shown = remember(window) {
+            object : WindowInfo by window {
+                override val isWindowFocused get() = front
+            }
+        }
+        CompositionLocalProvider(LocalWindowInfo provides shown, content = content)
+    }
+
+    /** The person opens the system's settings for the last permission shown, and comes back without having allowed it. */
+    fun openAndComeBack(scene: ImageComposeScene, malay: Boolean) {
+        val open = if (malay) "Buka" else "Open"
+        scene.nodes().last { node -> SemanticsActions.OnClick in node.config && node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == open } }
+            .config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+        scene.settle(millis = 300)
+        front = false
+        scene.settle(millis = 300)
+        front = true
+        // Longer than the app waits for the system's answer.
+        scene.settle(millis = 2_600)
+    }
 }
 
 /** A bot asks [question] of the apps, of which there are none. */
@@ -132,16 +167,23 @@ internal fun pointAskShots(shot: (screen: String, malay: Boolean, computer: BotC
     val on = PointAskState(on = true)
     val controlP = KeyChord(35, "P", control = true, option = true)
     val all = ComputerPermission.entries.toSet()
-    fun page(name: String, state: PointAskState, allowed: Set<ComputerPermission> = all, opens: Boolean = true) {
+    fun page(name: String, state: PointAskState, allowed: Set<ComputerPermission> = all, opens: Boolean = true, bots: Boolean = false, systemVersion: Int = 26, comesBack: Boolean = false) {
         for (malay in listOf(false, true)) {
-            shot("point-ask-$name${if (malay) "-malay" else ""}", malay, ShownComputer(BotComputerState(on = false, allowed = allowed), 26), ShownPointAsk(state)) {
+            val window = if (comesBack) ShownWindow() else null
+            shot("point-ask-$name${if (malay) "-malay" else ""}", malay, ShownComputer(BotComputerState(on = bots, connected = bots, allowed = allowed), systemVersion, window = window), ShownPointAsk(state)) {
                 it.press(if (malay) "Komputer" else "Computers")
                 it.settle(millis = 400)
                 if (opens) it.press(if (malay) "Tunjuk dan Tanya" else "Point and Ask")
+                it.settle(millis = 400)
+                window?.openAndComeBack(it, malay)
             }
         }
     }
     page("0-computers", on, opens = false)
+    page("0a-computers-on", on, opens = false, bots = true, systemVersion = 27)
+    page("0b-computers-off", on, opens = false, systemVersion = 27)
+    page("0c-computers-off-missing", on, allowed = emptySet(), opens = false, systemVersion = 27)
+    page("0d-computers-hint", on, allowed = emptySet(), opens = false, systemVersion = 27, comesBack = true)
     page("1-off", PointAskState())
     page("2-on", on.copy(inMenuBar = true))
     page("3-arrived", on.copy(shortcut = controlP, arrived = true, inMenuBar = true))
@@ -149,6 +191,7 @@ internal fun pointAskShots(shot: (screen: String, malay: Boolean, computer: BotC
     page("5-choosing", on.copy(listening = true))
     page("6-too-plain", on.copy(listening = true, tooPlain = true))
     page("8-needs-accessibility", on.copy(needs = PointAskNeed.ACCESSIBILITY), allowed = emptySet())
+    page("8b-hint", on, allowed = emptySet(), systemVersion = 27, comesBack = true)
     page("9-needs-bot", on.copy(needs = PointAskNeed.BOT))
     page("7-not-set", on.copy(shortcut = null), allowed = setOf(ComputerPermission.ACCESSIBILITY))
 }
@@ -157,14 +200,22 @@ internal fun pointAskShots(shot: (screen: String, malay: Boolean, computer: BotC
 internal fun pointSetupShots(shot: (screen: String, malay: Boolean, computer: BotComputer, pointAsk: PointAsk, interact: (ImageComposeScene) -> Unit) -> Unit) {
     val accessibility = setOf(ComputerPermission.ACCESSIBILITY)
     val controlP = KeyChord(35, "P", control = true, option = true, shift = true)
-    fun step(name: String, allowed: Set<ComputerPermission>, then: PointAskState? = null, opens: Boolean = true, systemVersion: Int = 26) {
+    /** With [allows] the permission is missing at first, and the person allows it while the setup is open. */
+    fun step(name: String, allowed: Set<ComputerPermission>, then: PointAskState? = null, opens: Boolean = true, systemVersion: Int = 26, allows: Boolean = false, comesBack: Boolean = false) {
         for (malay in listOf(false, true)) {
             val pointAsk = ShownPointAsk(PointAskState(offered = true), then)
-            shot("point-setup-$name${if (malay) "-malay" else ""}", malay, ShownComputer(BotComputerState(on = false, allowed = allowed), systemVersion), pointAsk) {
+            val window = if (comesBack) ShownWindow() else null
+            val computer = ShownComputer(BotComputerState(on = false, allowed = allowed), systemVersion, window = window)
+            shot("point-setup-$name${if (malay) "-malay" else ""}", malay, computer, pointAsk) {
                 it.settle(millis = 600)
                 if (opens) it.press(if (malay) "Sediakan" else "Set up")
                 it.settle(millis = 600)
-                if (then != null) it.press(if (malay) "Teruskan" else "Continue")
+                window?.openAndComeBack(it, malay)
+                if (allows) {
+                    computer.state.value = BotComputerState(on = false, allowed = accessibility)
+                    it.settle(millis = 600)
+                    if (then != null) it.press(if (malay) "Teruskan" else "Continue")
+                }
                 it.settle(millis = 600)
             }
         }
@@ -173,8 +224,10 @@ internal fun pointSetupShots(shot: (screen: String, malay: Boolean, computer: Bo
     step("1-offer", emptySet(), opens = false)
     step("2-permissions", emptySet())
     step("2b-permissions-macos27", emptySet(), systemVersion = 27)
-    step("3-allowed", accessibility)
+    step("2c-hint-macos27", emptySet(), systemVersion = 27, comesBack = true)
+    step("3-allowed", emptySet(), allows = true)
     step("4-try", accessibility, on)
+    step("4a-try-after-permission", emptySet(), on, allows = true)
     step("4b-choosing", accessibility, on.copy(listening = true, tooPlain = true))
     step("4c-refused", accessibility, on.copy(shortcut = controlP, refused = true))
     step("5-works", accessibility, on.copy(arrived = true))
@@ -203,7 +256,9 @@ private fun ImageComposeScene.turn(index: Int) {
 }
 
 @Composable
-internal fun WithComputer(computer: BotComputer, content: @Composable () -> Unit) = CompositionLocalProvider(LocalBotComputer provides computer, content = content)
+internal fun WithComputer(computer: BotComputer, content: @Composable () -> Unit) = CompositionLocalProvider(LocalBotComputer provides computer) {
+    (computer as? ShownComputer)?.window?.In(content) ?: content()
+}
 
 /** The made-up bot that asks, with the purple of the chat it works in. */
 internal const val ASKING_BOT = "Rexi"

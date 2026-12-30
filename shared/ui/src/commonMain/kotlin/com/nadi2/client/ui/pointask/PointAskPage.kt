@@ -32,14 +32,13 @@ import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
+import com.nadi2.client.ui.computers.NeededPermission
 import com.nadi2.client.ui.computers.permissionName
-import com.nadi2.client.ui.computers.permissionTrailing
+import com.nadi2.client.ui.computers.rememberPermissionHelp
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.common_cancel
-import com.nadi2.client.ui.resources.computers_open
 import com.nadi2.client.ui.resources.computers_permissions
-import com.nadi2.client.ui.resources.pointask_accessibility_detail
 import com.nadi2.client.ui.resources.pointask_arrived
 import com.nadi2.client.ui.resources.pointask_change
 import com.nadi2.client.ui.resources.pointask_clash_macos
@@ -55,8 +54,6 @@ import com.nadi2.client.ui.resources.pointask_needs_server
 import com.nadi2.client.ui.resources.pointask_not_set
 import com.nadi2.client.ui.resources.pointask_plain
 import com.nadi2.client.ui.resources.pointask_refused
-import com.nadi2.client.ui.resources.pointask_screen_detail
-import com.nadi2.client.ui.resources.pointask_screen_detail_reopen
 import com.nadi2.client.ui.resources.pointask_set
 import com.nadi2.client.ui.resources.pointask_shortcut
 import com.nadi2.client.ui.resources.pointask_shortcut_detail
@@ -66,7 +63,7 @@ import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
 
-/** Settings, Computers, Point and Ask. The permissions are this app's own, which [computer] knows. */
+/** Settings, Computers, Point and Ask. The permission it needs is this app's own, which [computer] knows. */
 @Composable
 internal fun PointAskPage(pointAsk: PointAsk, computer: BotComputer) {
     val state by pointAsk.state.collectAsStateWithLifecycle()
@@ -96,7 +93,7 @@ internal fun PointAskPage(pointAsk: PointAsk, computer: BotComputer) {
         if (state.on) {
             if (state.needs == PointAskNeed.BOT) Missing(stringResource(Res.string.pointask_needs_bot))
             if (state.needs == PointAskNeed.SERVER) Missing(stringResource(Res.string.pointask_needs_server))
-            Permissions(computer, asked = state.needs == PointAskNeed.ACCESSIBILITY)
+            Permission(computer, asked = state.needs == PointAskNeed.ACCESSIBILITY)
         }
     }
 }
@@ -161,7 +158,7 @@ internal fun ShortcutNotes(state: PointAskState, modifier: Modifier, /** Also wh
 }
 
 @Composable
-private fun Note(icon: ImageVector, tint: Color, text: String, ink: Color) = Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+internal fun Note(icon: ImageVector, tint: Color, text: String, ink: Color, modifier: Modifier = Modifier) = Row(modifier, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
     Nadi2Icon(icon, 14.dp, tint, Modifier.padding(top = 1.dp))
     Text(text, color = ink, style = Nadi2Theme.type.caption)
 }
@@ -172,22 +169,15 @@ private fun Missing(text: String) = Column(Modifier.semantics { liveRegion = Liv
     Note(Nadi2Icons.TriangleAlert, Nadi2Theme.colors.warning, text, Nadi2Theme.colors.foreground)
 }
 
-/** Only Accessibility is needed, which is said when the person [asked] to point without it. Without Screen Recording there are no pictures of an area. */
+/** The one permission it needs, while that is missing, which is said when the person [asked] to point without it. */
 @Composable
-private fun Permissions(computer: BotComputer, asked: Boolean) {
-    LaunchedEffect(computer) { computer.watchPermissions() }
+private fun Permission(computer: BotComputer, asked: Boolean) {
+    LaunchedEffect(computer) { computer.watchPermissions(screen = false) }
     val state by computer.state.collectAsStateWithLifecycle()
     // Nothing is said before the system has answered, or an allowed one would flash as missing.
-    val allowed = state.allowed ?: return
-    val sees = ComputerPermission.SCREEN_RECORDING in allowed
-    val screen = permissionName(ComputerPermission.SCREEN_RECORDING, computer.systemVersion)
-    val screenDetail = stringResource(if (sees) Res.string.pointask_screen_detail else Res.string.pointask_screen_detail_reopen)
-    val control = permissionName(ComputerPermission.ACCESSIBILITY, computer.systemVersion)
-    val controlDetail = stringResource(Res.string.pointask_accessibility_detail)
-    val open = stringResource(Res.string.computers_open)
-    if (asked && ComputerPermission.ACCESSIBILITY !in allowed) Missing(stringResource(Res.string.pointask_needs_accessibility, control))
-    SettingsSection(stringResource(Res.string.computers_permissions), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-        row(screen, subtitle = screenDetail, trailing = permissionTrailing(ComputerPermission.SCREEN_RECORDING, allowed, open, computer::openSettings))
-        row(control, subtitle = controlDetail, trailing = permissionTrailing(ComputerPermission.ACCESSIBILITY, allowed, open, computer::openSettings))
-    }
+    val missing = state.allowed?.contains(ComputerPermission.ACCESSIBILITY) == false
+    val help = rememberPermissionHelp(missing)
+    if (!missing) return
+    if (asked) Missing(stringResource(Res.string.pointask_needs_accessibility, permissionName(ComputerPermission.ACCESSIBILITY, computer.systemVersion)))
+    NeededPermission(computer.systemVersion, state.allowed.orEmpty(), help, onOpen = { computer.openSettings(ComputerPermission.ACCESSIBILITY) }, title = stringResource(Res.string.computers_permissions))
 }

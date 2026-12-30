@@ -623,14 +623,27 @@ class MacBotComputerTest {
         permissions.screen = false
         permissions.accessibility = false
         val computer = signedIn()
-        val watching = scope.launch { computer.watchPermissions() }
+        val watching = scope.launch { computer.watchPermissions(screen = false) }
         eventually("it is known") { computer.state.value.allowed == emptySet<ComputerPermission>() }
-        // No helper while it is off, not even to ask.
-        assertTrue(helpers.isEmpty())
         permissions.accessibility = true
         eventually("one is allowed") { computer.state.value.allowed == setOf(ComputerPermission.ACCESSIBILITY) }
         permissions.screen = true
         eventually("both are") { computer.state.value.allowed == setOf(ComputerPermission.SCREEN_RECORDING, ComputerPermission.ACCESSIBILITY) }
+        assertTrue(helpers.isEmpty(), "a helper was asked about the screen, which nobody wanted to know")
+        watching.cancel()
+    }
+
+    @Test
+    fun aFreshHelperTellsOfTheScreenAlsoWhileItIsOff() = runBlocking<Unit> {
+        // As in an app that runs since before the person allowed it.
+        permissions.screen = false
+        permissions.accessibility = false
+        val computer = signedIn()
+        val watching = scope.launch { computer.watchPermissions() }
+        eventually("the helper told") { computer.state.value.allowed == setOf(ComputerPermission.SCREEN_RECORDING) }
+        eventually("the helper is gone again") { !runs(helpers.single().processId.toString()) }
+        assertEquals(false, computer.state.value.on)
+        assertFalse(server.isOpen)
         watching.cancel()
     }
 

@@ -37,28 +37,25 @@ import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Dialog
-import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.computers.LocalBotComputer
-import com.nadi2.client.ui.computers.permissionName
-import com.nadi2.client.ui.computers.permissionTrailing
+import com.nadi2.client.ui.computers.NeededPermission
+import com.nadi2.client.ui.computers.rememberPermissionHelp
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.common_cancel
-import com.nadi2.client.ui.resources.computers_open
 import com.nadi2.client.ui.resources.keys_done
 import com.nadi2.client.ui.resources.mac_apps_continue
 import com.nadi2.client.ui.resources.pointask_change
 import com.nadi2.client.ui.resources.pointask_listening
 import com.nadi2.client.ui.resources.pointask_offer
 import com.nadi2.client.ui.resources.pointask_plain
-import com.nadi2.client.ui.resources.pointask_screen_detail
 import com.nadi2.client.ui.resources.pointask_set_up
 import com.nadi2.client.ui.resources.pointask_setup_about
-import com.nadi2.client.ui.resources.pointask_setup_accessibility
 import com.nadi2.client.ui.resources.pointask_setup_refuses
 import com.nadi2.client.ui.resources.pointask_setup_title
 import com.nadi2.client.ui.resources.pointask_title
 import com.nadi2.client.ui.resources.pointask_try
+import com.nadi2.client.ui.resources.pointask_try_sends
 import com.nadi2.client.ui.resources.pointask_try_title
 import com.nadi2.client.ui.resources.pointask_try_worked
 import com.nadi2.client.ui.resources.sharing_not_now
@@ -86,46 +83,52 @@ internal fun PointAskOffer(modifier: Modifier = Modifier) {
     if (settingUp) PointAskSetup(pointAsk, state, computer) { settingUp = false }
 }
 
-/** What it does and needs, then the shortcut to try. It is on from there. Closed before that, it is offered again. */
+/**
+ * The shortcut to try, and before it what it does and the permission it needs, only where that is missing. It is on
+ * from the shortcut. Closed before that, it is offered again.
+ */
 @Composable
 private fun PointAskSetup(pointAsk: PointAsk, state: PointAskState, computer: BotComputer, onClose: () -> Unit) {
     var trying by remember { mutableStateOf(false) }
-    if (trying) TestsShortcut(pointAsk) else LaunchedEffect(computer) { computer.watchPermissions() }
-    Nadi2Dialog(onClose) {
-        if (trying) return@Nadi2Dialog TryShortcut(pointAsk, state, onClose)
-        Permissions(computer, onContinue = {
-            pointAsk.turn(true)
-            trying = true
-        }, onLater = {
-            pointAsk.putOff()
-            onClose()
-        })
+    // The permission was missing. From then on the person goes on by themselves, once they have seen that it is allowed.
+    var asks by remember { mutableStateOf(false) }
+    val allowed = computer.state.collectAsStateWithLifecycle().value.allowed
+    val ready = allowed?.contains(ComputerPermission.ACCESSIBILITY)
+    val help = rememberPermissionHelp(missing = !trying && ready == false)
+    val goOn = {
+        pointAsk.turn(true)
+        trying = true
     }
-}
-
-@Composable
-private fun Permissions(computer: BotComputer, onContinue: () -> Unit, onLater: () -> Unit) {
-    val state by computer.state.collectAsStateWithLifecycle()
-    val allowed = state.allowed
-    val open = stringResource(Res.string.computers_open)
-    val accessibility = permissionName(ComputerPermission.ACCESSIBILITY, computer.systemVersion)
-    val accessibilityDetail = stringResource(Res.string.pointask_setup_accessibility)
-    val screen = permissionName(ComputerPermission.SCREEN_RECORDING, computer.systemVersion)
-    val screenDetail = stringResource(Res.string.pointask_screen_detail)
-    ConfirmContent(
-        stringResource(Res.string.pointask_setup_title), stringResource(Res.string.pointask_setup_about), stringResource(Res.string.mac_apps_continue), onContinue, onLater,
-        confirmEnabled = allowed?.contains(ComputerPermission.ACCESSIBILITY) == true, dismissLabel = stringResource(Res.string.sharing_not_now),
-    ) {
-        SettingsSection(null, Modifier.padding(top = Nadi2Spacing.md).semantics { liveRegion = LiveRegionMode.Polite }, footer = stringResource(Res.string.pointask_setup_refuses)) {
-            // Nothing is said before the system has answered, or an allowed one would flash as missing.
-            row(accessibility, subtitle = accessibilityDetail, trailing = allowed?.let { permissionTrailing(ComputerPermission.ACCESSIBILITY, it, open, computer::openSettings) })
-            row(screen, subtitle = screenDetail, trailing = allowed?.let { permissionTrailing(ComputerPermission.SCREEN_RECORDING, it, open, computer::openSettings) })
+    if (trying) TestsShortcut(pointAsk) else LaunchedEffect(computer) { computer.watchPermissions(screen = false) }
+    LaunchedEffect(ready) {
+        if (ready == false) asks = true else if (ready == true && !asks && !trying) goOn()
+    }
+    // Nothing shows before the system has answered, or a step that is not needed would flash.
+    if (trying) {
+        Nadi2Dialog(onClose) { TryShortcut(pointAsk, state, saysWhatIsSent = !asks, onClose) }
+    } else if (allowed != null && (ready == false || asks)) {
+        Nadi2Dialog(onClose) {
+            ConfirmContent(
+                stringResource(Res.string.pointask_setup_title), stringResource(Res.string.pointask_setup_about), stringResource(Res.string.mac_apps_continue), goOn,
+                onDismiss = {
+                    pointAsk.putOff()
+                    onClose()
+                },
+                confirmEnabled = ready == true, dismissLabel = stringResource(Res.string.sharing_not_now),
+            ) {
+                NeededPermission(
+                    computer.systemVersion, allowed, help,
+                    onOpen = { computer.openSettings(ComputerPermission.ACCESSIBILITY) },
+                    Modifier.padding(top = Nadi2Spacing.md), footer = stringResource(Res.string.pointask_setup_refuses),
+                )
+            }
         }
     }
 }
 
+/** With [saysWhatIsSent] also what a bot gets, where no step before this one said it. */
 @Composable
-private fun TryShortcut(pointAsk: PointAsk, state: PointAskState, onDone: () -> Unit) = ConfirmContent(
+private fun TryShortcut(pointAsk: PointAsk, state: PointAskState, saysWhatIsSent: Boolean, onDone: () -> Unit) = ConfirmContent(
     stringResource(Res.string.pointask_try_title), null, stringResource(Res.string.keys_done), onDone,
     onDismiss = if (state.listening) pointAsk::stopListening else pointAsk::listen,
     dismissLabel = stringResource(if (state.listening) Res.string.common_cancel else Res.string.pointask_change),
@@ -152,4 +155,5 @@ private fun TryShortcut(pointAsk: PointAsk, state: PointAskState, onDone: () -> 
         }
     }
     if (state.hasNote) ShortcutNotes(state, Modifier.padding(top = Nadi2Spacing.sm), warns = false)
+    if (saysWhatIsSent) Text(stringResource(Res.string.pointask_try_sends), Modifier.padding(top = Nadi2Spacing.md), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
 }
