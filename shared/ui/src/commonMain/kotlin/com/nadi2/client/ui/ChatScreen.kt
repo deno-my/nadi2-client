@@ -211,6 +211,7 @@ import com.nadi2.client.ui.resources.pins_gone
 import com.nadi2.client.ui.resources.quote_too_long
 import com.nadi2.client.ui.resources.quote_too_many
 import com.nadi2.client.ui.resources.read_cannot_play
+import com.nadi2.client.ui.resources.read_in_call
 import com.nadi2.client.ui.resources.read_no_credit
 import com.nadi2.client.ui.resources.read_no_voice
 import com.nadi2.client.ui.resources.read_offline
@@ -1170,6 +1171,7 @@ private fun DictationProblems(dictation: Dictation, onVoiceSettings: (() -> Unit
 private fun readAloudProblem(problem: ReadAloudProblem): String = when (problem) {
     ReadAloudProblem.NoVoice -> stringResource(Res.string.read_no_voice)
     ReadAloudProblem.CannotPlay -> stringResource(Res.string.read_cannot_play)
+    ReadAloudProblem.InCall -> stringResource(Res.string.read_in_call)
     is ReadAloudProblem.Refused -> when (val error = problem.error) {
         is Nadi2Error.Network -> stringResource(Res.string.read_offline)
         else -> if ((error as? Nadi2Error.Http)?.code == "VOICE_OUT_OF_CREDIT") stringResource(Res.string.read_no_credit) else error.userText()

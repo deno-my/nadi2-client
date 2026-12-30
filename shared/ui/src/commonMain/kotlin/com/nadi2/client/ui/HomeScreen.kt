@@ -175,7 +175,9 @@ import com.nadi2.client.ui.boards.phoneBoardsPages
 import com.nadi2.client.ui.calls.CallBarUnder
 import com.nadi2.client.ui.calls.CallHome
 import com.nadi2.client.ui.calls.CallLayer
+import com.nadi2.client.ui.calls.CallNeeds
 import com.nadi2.client.ui.calls.LocalCalls
+import com.nadi2.client.ui.calls.failuresAloud
 import com.nadi2.client.ui.cards.CardPlace
 import com.nadi2.client.ui.cards.NewRoutine
 import com.nadi2.client.ui.chat.LocalMarkHost
@@ -583,6 +585,7 @@ private fun HomeContent(
     val openPointAsk = remember(signedIn) { arrayOf({}) }
     val shownSpaceId = { preferences.string(SPACE_KEY) }
     val recorder = LocalMeetings.current
+    val calls = LocalCalls.current
     val settingsModel = viewModel {
         SettingsViewModel(
             settings,
@@ -590,10 +593,11 @@ private fun HomeContent(
             loadAccount = {
                 val inSeveral = (session.appApi().organizationsList() as? Nadi2Result.Success)?.value?.organizations.orEmpty().size > 1
                 val newer = NewerChatSwitches(session.appTransport()).read()
-                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, pictureUrl = it.image, timeZone = it.timezone, language = it.locale, id = it.userId, chat = it.chatPreferences?.let { chat -> AccountChat(chat.composerModelPicker, chat.streamReplies, chat.notificationSounds, chat.unifiedInbox.takeIf { inSeveral }, newer.openLinks, newer.shortReplies) }) }
+                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, pictureUrl = it.image, timeZone = it.timezone, language = it.locale, id = it.userId, chat = it.chatPreferences?.let { chat -> AccountChat(chat.composerModelPicker, chat.streamReplies, chat.notificationSounds, chat.unifiedInbox.takeIf { inSeveral }, newer.openLinks, newer.shortReplies) }, calls = it.phoneCallsEnabled) }
             },
-            // What is recorded is saved while the app is still theirs.
+            // What is recorded is saved, and a call ended, while the app is still theirs.
             signOut = {
+                calls?.signingOut()
                 recorder?.signedOut()
                 session.signOut()
             },
@@ -1084,10 +1088,15 @@ private fun HomeContent(
             onJumpHandled = { jumpToMessage = null },
         ) } } }
     }
-    val calls = LocalCalls.current
+    val callLanguage by rememberUpdatedState(LocalAppLanguage.current)
+    val tellFailure by rememberUpdatedState(failuresAloud())
+    val callSpeed = LocalSpeechSpeed.current
+    val callNeeds = remember(callSpeed) { CallNeeds(snapshotFlow { callSpeed.value }, { callLanguage.substringBefore('-') }, { tellFailure(it) }) }
     val threads = LocalThreadStores.current
     val keptChats = LocalOfflineStore.current
     SideEffect {
+        // A server without calls has no route for them. One that has them can have them off, and says so.
+        calls?.offered = account.calls != false
         calls?.home = CallHome(
             wide,
             RunErrorFixes(
@@ -1101,6 +1110,7 @@ private fun HomeContent(
             ),
             onVoiceSettings = openVoice, onOpenPlace = openCardPlace,
             contacts = { bot -> savedContacts(session.appTransport { bot.spaceId }) },
+            needs = callNeeds,
             openChat = { bot ->
                 threads.beside(ChatDrafts.storeKey(bot, readOnly = false)) { life ->
                     chatStore(session, signedIn, bot, sideChatId = null, life, drafts.of(bot).files, keptChats, reactions = ServerRoute.REACT in routes)

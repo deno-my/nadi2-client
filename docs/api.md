@@ -162,6 +162,14 @@ A chat shows sent messages by the server's `createdAt`, then by `seq` (`ThreadSt
 `createdAt` is its own, a little off its message's, so a live message is never put above one with a
 lower `seq` until a page has told its time. The device's clock orders nothing the server has.
 
+## Calls
+
+A call that goes turn by turn uses the routes of a chat and of its voice. Before it, `POST /voice/prepare`
+tells whether the bot has a voice, and `GET /voice/settings?scope=space` whether the server writes down
+what is said. Then each turn goes to `POST /voice/transcribe` with the `callId`, its words to
+`POST /thread/send` with the `clientNonce` `call:<callId>:<id>`, and the answer through `/voice/prepare`
+and `POST /voice/speak`. `phoneCallsEnabled` of `GET /me` is false on a server that has calls off.
+
 ## Live calls
 
 A live call is one WebSocket at `/api/voice/live`, beside the App API. `CallApi` opens it in two steps:

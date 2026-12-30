@@ -23,7 +23,7 @@ internal class FakeCalls(val microphone: MicrophoneTurn = MicrophoneTurn(), firs
     var allowed = true
     var next = first
 
-    val host = CallHost(CoroutineScope(Dispatchers.Unconfined), { bot, _ ->
+    val host = CallHost(CoroutineScope(Dispatchers.Unconfined), { bot, _, _ ->
         done += "call ${bot.id}"
         if (!allowed) CallStart.NoMicrophone else {
             val made = MutableStateFlow(next).also { state = it }

@@ -12,11 +12,14 @@ import com.nadi2.client.data.thread.AudioClip
 import com.nadi2.client.data.thread.ChatApi
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.speech
+import com.nadi2.client.data.voice.MicrophoneTurn
+import com.nadi2.client.data.voice.MicrophoneUser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Why a message could not be read aloud. */
@@ -25,6 +28,9 @@ sealed interface ReadAloudProblem {
     data object NoVoice : ReadAloudProblem
 
     data object CannotPlay : ReadAloudProblem
+
+    /** A call has the sound. */
+    data object InCall : ReadAloudProblem
 
     data class Refused(val error: Nadi2Error) : ReadAloudProblem
 }
@@ -37,6 +43,7 @@ class ReadAloud(
     speed: () -> Float = { 1f },
     private val play: suspend (AudioClip) -> ClipEnd = { playClip(it, speed) },
     private val ended: () -> Unit = ::speechEnded,
+    private val microphone: MicrophoneTurn = MicrophoneTurn.device,
 ) {
     /** A voice is set up for the chat's bot. Until that is known, nothing offers to read. */
     var ready by mutableStateOf(false)
@@ -65,10 +72,19 @@ class ReadAloud(
     fun say(id: String, text: String, botId: String?) {
         stop()
         if (text.isEmpty()) return
+        if (microphone.user.value == MicrophoneUser.CALL) {
+            problem = ReadAloudProblem.InCall
+            return
+        }
         problem = null
         messageId = id
         reading = scope.launch {
+            val call = launch {
+                microphone.user.first { it == MicrophoneUser.CALL }
+                stop()
+            }
             val failure = read(text, botId)
+            call.cancel()
             messageId = null
             problem = failure
             ended()

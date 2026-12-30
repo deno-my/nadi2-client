@@ -70,6 +70,7 @@ import com.nadi2.client.ui.resources.call_muted
 import com.nadi2.client.ui.resources.call_not_allowed
 import com.nadi2.client.ui.resources.call_not_listening
 import com.nadi2.client.ui.resources.call_reconnecting
+import com.nadi2.client.ui.resources.call_silence
 import com.nadi2.client.ui.resources.call_sound_lost
 import com.nadi2.client.ui.resources.call_speaking
 import com.nadi2.client.ui.resources.call_thinking
@@ -85,6 +86,7 @@ import com.nadi2.client.ui.userText
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /*
@@ -135,6 +137,7 @@ internal fun CallState.look(): CallLook {
 @Composable
 private fun CallEnd.reason(): String? = when (this) {
     CallEnd.HungUp, CallEnd.ByBot -> null
+    is CallEnd.Silence -> pluralStringResource(Res.plurals.call_silence, minutes, minutes)
     CallEnd.ConnectionLost -> stringResource(Res.string.call_lost)
     CallEnd.MicrophoneTaken -> stringResource(Res.string.meeting_in_use)
     is CallEnd.SoundLost -> stringResource(

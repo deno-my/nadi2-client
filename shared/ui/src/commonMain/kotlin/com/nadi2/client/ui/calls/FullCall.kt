@@ -106,8 +106,12 @@ import com.nadi2.client.ui.resources.call_not_allowed
 import com.nadi2.client.ui.resources.call_transcript
 import com.nadi2.client.ui.resources.common_close
 import com.nadi2.client.ui.resources.dictate_open_settings
+import com.nadi2.client.ui.resources.meeting_in_use
 import com.nadi2.client.ui.resources.pins_you
+import com.nadi2.client.ui.resources.read_no_voice
+import com.nadi2.client.ui.resources.run_error_credits_not_chosen
 import com.nadi2.client.ui.resources.run_error_no_credit_text
+import com.nadi2.client.ui.resources.run_error_plan_ended
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.sharing_not_now
 import com.nadi2.client.ui.resources.speech_speed_button
@@ -116,7 +120,9 @@ import com.nadi2.client.ui.speech.microphoneSettings
 import com.nadi2.client.ui.text
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.nadi2DialogProperties
+import com.nadi2.client.ui.userText
 import com.nadi2.client.ui.video.SPEEDS
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -311,15 +317,40 @@ private fun MicrophoneQuestion(calls: CallHost) {
     }
 }
 
+/**
+ * What the call says aloud when the bot cannot answer: that, and why where the person can do something about it. The
+ * rest is on the screen, as words of the server's own can hold what nobody should hear.
+ */
+@Composable
+internal fun failuresAloud(): (RunFailure) -> String {
+    val cannot = stringResource(Res.string.call_cannot_answer)
+    val reasons = mapOf(
+        RunErrorSummary.CREDITS_EXHAUSTED to stringResource(Res.string.run_error_no_credit_text),
+        RunErrorSummary.CREDITS_NOT_CHOSEN to stringResource(Res.string.run_error_credits_not_chosen),
+        RunErrorSummary.PLAN_ENDED to stringResource(Res.string.run_error_plan_ended),
+    )
+    return { failure -> listOfNotNull(cannot, reasons[runErrorOf(failure.message).summary]).joinToString(" ") }
+}
+
+/** How long the reason for a call that did not start stays over the message box. */
+private const val REASON_MS = 8_000L
+
 /** Why the button of the chat [chat] started no call, for the line over its message box; null when there is nothing to say. */
 @Composable
 internal fun callProblem(chat: Any): String? {
     val calls = LocalCalls.current ?: return null
     val problem = calls.problem?.takeIf { it.chat == chat } ?: return null
     val user by calls.microphoneUser.collectAsStateWithLifecycle()
+    if (problem.error != null) LaunchedEffect(problem) {
+        delay(REASON_MS)
+        if (calls.problem === problem) calls.problem = null
+    }
     return when (problem.why) {
         // It has done its work once the meeting has stopped.
         CallProblem.Why.IN_MEETING -> if (user == MicrophoneUser.MEETING) stringResource(Res.string.call_in_meeting) else null
+        CallProblem.Why.IN_USE -> if (user != null && user != MicrophoneUser.CALL) stringResource(Res.string.meeting_in_use) else null
+        CallProblem.Why.NO_VOICE -> stringResource(Res.string.read_no_voice)
+        CallProblem.Why.REFUSED -> problem.error?.userText()
         CallProblem.Why.NOT_ALLOWED -> if (microphoneSettings == null) stringResource(Res.string.call_not_allowed) else null
     }
 }

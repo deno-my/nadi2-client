@@ -250,7 +250,7 @@ internal fun OpenChat(
             onDispose { computers?.chatLeft(row, store, wideNow) }
         }
         val computerOpen = computers?.beside?.id == row.id
-        val calls = LocalCalls.current?.takeIf { row.kind == ChatRow.Kind.BOT && readOnlyBanner == null }
+        val calls = LocalCalls.current?.takeIf { row.kind == ChatRow.Kind.BOT && readOnlyBanner == null && ServerRoute.CALL_BOT in routes && it.offered }
         val callGoesOn = calls?.call?.whether { it.end == null } == true
         val onCall: (() -> Unit)? = if (calls != null && !callGoesOn && !calls.full) ({ calls.start(row, full = !wide) }) else null
         LaunchedEffect(computerOpen, wide) {

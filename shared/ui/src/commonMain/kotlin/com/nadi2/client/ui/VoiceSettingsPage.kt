@@ -41,6 +41,7 @@ import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.read_cannot_play
+import com.nadi2.client.ui.resources.read_in_call
 import com.nadi2.client.ui.resources.read_no_credit
 import com.nadi2.client.ui.resources.read_stop
 import com.nadi2.client.ui.resources.settings_voice
@@ -356,6 +357,7 @@ private fun Sample(viewModel: VoiceSettingsViewModel) {
             when (problem) {
                 ReadAloudProblem.NoVoice -> stringResource(Res.string.voice_none_yet)
                 ReadAloudProblem.CannotPlay -> stringResource(Res.string.read_cannot_play)
+                ReadAloudProblem.InCall -> stringResource(Res.string.read_in_call)
                 is ReadAloudProblem.Refused -> problem.error.voiceText()
             },
         )

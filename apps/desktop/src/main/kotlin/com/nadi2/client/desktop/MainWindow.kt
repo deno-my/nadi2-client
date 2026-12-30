@@ -60,6 +60,9 @@ class MainWindow(private val preferences: LocalPreferences, private val commands
     /** Whether quitting has to wait for the person, who is asked in the window; what it is given then quits. */
     var asksBeforeQuit: (quit: () -> Unit) -> Boolean = { false }
 
+    /** Whether something has to end before the app does; it then quits by itself, a moment later. */
+    var endsBeforeQuit: (quit: () -> Unit) -> Boolean = { false }
+
     private val zoom = WindowZoom(preferences)
     private var scale by mutableStateOf(zoom.scale)
     private var shown by mutableStateOf(true)
@@ -134,7 +137,7 @@ class MainWindow(private val preferences: LocalPreferences, private val commands
                 response.cancelQuit()
             } else {
                 save()
-                response.performQuit()
+                if (!endsBeforeQuit(response::performQuit)) response.performQuit()
             }
         }
     }
@@ -221,7 +224,7 @@ class MainWindow(private val preferences: LocalPreferences, private val commands
 
     private fun end() {
         save()
-        onQuit()
+        if (!endsBeforeQuit { onQuit() }) onQuit()
     }
 
     private companion object {

@@ -149,9 +149,16 @@ These builds use the bundle id `com.nadi2.desktop.dev`, so they sit beside an in
 
 These builds are not signed or notarized, so macOS may warn when you open them. Official signed builds are described in [releasing.md](releasing.md).
 
+### Trying a call
+
+Calls are hidden in every release (`CALLS` in `shared/ui`, `ui/calls/CallsShown.kt`). A development build has them: a chat with one bot shows the call button in the empty message box, when the server has the call routes.
+
+- Mac: build the app with `createDistributable` and open it from `apps/desktop/build/compose/binaries/main/app`. From Gradle there is no button, as the sound of a call is in a helper of the packaged app.
+- iPhone: run a Debug build from Xcode on a phone.
+
 ### Trying the sound of a call
 
-Nothing in the apps starts a call yet. A development build has a sound check, which records and plays through the sound of a call alone, with no server and no account. It plays a test voice, and you can hear what the microphone heard, which shows whether echo cancelling works. It also shows when a call that goes turn by turn would think that you began and finished speaking. The numbers for that are in `SpeechNumbers` (`shared/data`, `calls/EndOfSpeech.kt`). What it hears stays in memory.
+A development build also has a sound check, which records and plays through the sound of a call alone, with no server and no account. It plays a test voice, and you can hear what the microphone heard, which shows whether echo cancelling works. It also shows when a call that goes turn by turn would think that you began and finished speaking. The numbers for that are in `SpeechNumbers` (`shared/data`, `calls/EndOfSpeech.kt`). What it hears stays in memory.
 
 - Mac: build the app with `createDistributable`, quit it if it is open, and start it with `open "apps/desktop/build/compose/binaries/main/app/Nadi Bot.app" --args sound-check`. From Gradle there is no sound, as macOS would ask for the microphone in the name of the terminal.
 - iPhone: run a Debug build from Xcode and open the link `nadi2dev://sound-check`, for example by typing it in Safari's address field.

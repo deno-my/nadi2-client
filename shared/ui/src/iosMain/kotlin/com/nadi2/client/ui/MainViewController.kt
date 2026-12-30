@@ -9,6 +9,9 @@ import com.nadi2.client.data.auth.IosSocialSignIn
 import com.nadi2.client.data.auth.KeychainSecureStore
 import com.nadi2.client.data.auth.WebAuthSessionLauncher
 import com.nadi2.client.data.prefs.UserDefaultsLocalPreferences
+import com.nadi2.client.ui.calls.CallSoundEngine
+import com.nadi2.client.ui.calls.callsOf
+import com.nadi2.client.ui.calls.phoneCallAudio
 import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.meetings.MeetingHost
 import com.nadi2.client.ui.phone.IosPhone
@@ -22,7 +25,7 @@ import kotlin.experimental.ExperimentalNativeApi
  * the Xcode scheme's environment to start with another one, such as http://127.0.0.1:3100.
  */
 @OptIn(ExperimentalNativeApi::class)
-private fun environment(shop: StoreKitBridge): Nadi2Environment {
+private fun environment(shop: StoreKitBridge, callSound: () -> CallSoundEngine): Nadi2Environment {
     return Nadi2Environment(
         secureStore = KeychainSecureStore(),
         browser = WebAuthSessionLauncher(),
@@ -36,6 +39,8 @@ private fun environment(shop: StoreKitBridge): Nadi2Environment {
         browserSignInAvailable = Platform.isDebugBinary,
         canChangeServer = Platform.isDebugBinary,
         meetings = { session -> MeetingHost.create(session).also { IosPhone.meetings = it } },
+        // TestFlight and the App Store get Release builds.
+        calls = { session -> callsOf(session, development = Platform.isDebugBinary) { phoneCallAudio(callSound()) } },
     )
 }
 
@@ -47,12 +52,12 @@ internal fun defaultConfig(): Nadi2Config {
 
 private var started: Nadi2Environment? = null
 
-/** Entry point for the SwiftUI shell in apps/ios, which brings the App Store as [shop]. */
+/** Entry point for the SwiftUI shell in apps/ios, which brings the App Store as [shop], and in [callSound] what makes the sound of one call. */
 @OptIn(ExperimentalFoundationApi::class)
-fun MainViewController(shop: StoreKitBridge): UIViewController {
+fun MainViewController(shop: StoreKitBridge, callSound: () -> CallSoundEngine): UIViewController {
     // The text fields' newer menu takes items of our own: Paste for a copied picture or file (see PasteMenuAttaches).
     ComposeFoundationFlags.isNewContextMenuEnabled = true
-    val environment = started ?: environment(shop).also { started = it }
+    val environment = started ?: environment(shop, callSound).also { started = it }
     return ComposeUIViewController {
         CompositionLocalProvider(LocalPhoneSystem provides IosPhone.system, LocalWindowChrome provides IosWindowChrome) { Nadi2App(environment) }
     }

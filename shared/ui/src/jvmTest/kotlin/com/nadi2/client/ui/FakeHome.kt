@@ -21,6 +21,7 @@ import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.offline.OfflineDisk
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
+import com.nadi2.client.ui.calls.CallHost
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.engine.mock.MockEngine
@@ -99,10 +100,18 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
     /** Whether the open chat is followed, so that [reply] reaches it. */
     val followed: Boolean get() = chatNews != null
 
+    /** The live events of each bot's chat, by the bot, on the connection opened last. */
+    private val chats = ConcurrentHashMap<String, ByteChannel>()
+
     /** Tells the open chat of a new message of the bot's. */
-    fun reply(id: String, seq: Int, text: String) = runBlocking {
-        chatNews!!.writeStringUtf8("event: message\ndata: {\"id\":\"e$id\",\"spaceId\":\"home\",\"threadId\":\"t\",\"botId\":\"a\",\"seq\":$seq,\"type\":\"thread.message.created\",\"runId\":\"r$id\",\"createdAt\":\"2026-12-24T01:20:00.000Z\",\"payload\":{\"messageId\":\"$id\",\"seq\":$seq,\"role\":\"bot\",\"blocks\":[{\"kind\":\"text\",\"text\":\"$text\"}]}}\n\n")
-        chatNews!!.flush()
+    fun reply(id: String, seq: Int, text: String) = happened(chatNews!!, "a", "thread.message.created", seq, "r$id", said(id, seq, "bot", """{"kind":"text","text":"$text"}"""))
+
+    /** Tells those who follow the chat of [bot] that something of [type] happened. */
+    fun happens(bot: String, type: String, seq: Int, runId: String?, payload: String) = happened(chats.getValue(bot), bot, type, seq, runId, payload)
+
+    private fun happened(news: ByteChannel, bot: String, type: String, seq: Int, runId: String?, payload: String) = runBlocking {
+        news.writeStringUtf8("event: message\ndata: {\"id\":\"e$seq\",\"spaceId\":\"home\",\"threadId\":\"t\",\"botId\":\"$bot\",\"seq\":$seq,\"type\":\"$type\",\"runId\":${runId?.let { "\"$it\"" }},\"createdAt\":\"2026-12-24T01:20:00.000Z\",\"payload\":$payload}\n\n")
+        news.flush()
     }
 
     private val engine = MockEngine { request ->
@@ -127,7 +136,13 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
             "/files/" in path -> respond(files[path.substringAfterLast('/')] ?: ByteArray(0), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
             answer != null -> answer(body).let { (status, said) -> respond(said, HttpStatusCode.fromValue(status), json) }
             path == "/notifications/events" -> respond(ByteChannel().also { news = it }, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
-            path == "/thread/events" -> respond(ByteChannel().also { chatNews = it }, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            path == "/thread/events" -> respond(
+                ByteChannel().also { news ->
+                    chatNews = news
+                    request.url.parameters["botId"]?.let { chats[it] = news }
+                },
+                HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"),
+            )
             path.endsWith("/events") -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             else -> respond("""{"code":"NOT_FOUND","status":404,"message":"Not found"}""", HttpStatusCode.NotFound, json)
         }
@@ -155,7 +170,7 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
     }
 
     /** Opens the whole app with the token `t`, past its first steps. */
-    fun openApp(preferences: LocalPreferences = InMemoryLocalPreferences(mapOf(ONBOARDED to true)), test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(1024, 768) {
+    fun openApp(preferences: LocalPreferences = InMemoryLocalPreferences(mapOf(ONBOARDED to true)), calls: (SessionManager) -> CallHost? = { null }, test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(1024, 768) {
         val config = Nadi2Config("https://example.test")
         val tokens = SessionTokenStore(InMemorySecureStore())
         session = SessionManager(tokens, browser = { null }, defaultConfig = config, engine = engine)
@@ -163,12 +178,17 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
             tokens.saveToken(config, "t")
             tokens.saveLastServer(config)
         }
-        setContent { Nadi2App(session, browserSignInAvailable = false, preferences = preferences) }
+        val host = calls(session)
+        setContent { Nadi2App(session, browserSignInAvailable = false, preferences = preferences, calls = host) }
         waitFor("Writer")
         test()
     }
 
     companion object {
+        /** What the server says of a new message; one said in a call has its id. */
+        fun said(id: String, seq: Int, role: String, block: String, callId: String? = null) =
+            """{"messageId":"$id","seq":$seq,"role":"$role",${callId?.let { "\"callId\":\"$it\"," }.orEmpty()}"blocks":[$block]}"""
+
         fun bot(id: String, name: String, section: String? = null, extra: String = "") =
             """{"id":"$id","spaceId":"home","name":"$name","title":"","color":"#2A92FE","notifyOnFinish":true,"pinned":false,"sectionId":${section?.let { "\"$it\"" }},"unread":false,"parentBotId":null,"preview":"hi $name","status":"idle","updatedAt":"2026-12-24T01:00:00Z"$extra}"""
 
