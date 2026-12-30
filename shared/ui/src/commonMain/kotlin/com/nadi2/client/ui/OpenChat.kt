@@ -522,7 +522,7 @@ private fun rememberDictation(session: SessionManager, routes: Set<ServerRoute>,
         val transport = session.appTransport { row.spaceId }
         val voice = VoiceApi(transport)
         Dictation(
-            scope, ready = { if (transcribes) voice.settings().map { it.transcribe } else Nadi2Result.Success(false) }, consent = { session.consent.check(transport, row.spaceId, "POST", "/voice/transcribe", JsonObject(emptyMap())) },
+            scope, ready = { if (transcribes) voice.settingsInUse().map { it.transcribe } else Nadi2Result.Success(false) }, consent = { session.consent.check(transport, row.spaceId, "POST", "/voice/transcribe", JsonObject(emptyMap())) },
             transcribe = { voice.transcribe(it, language.substringBefore('-')) }, recorder, speech, { language },
         )
     }

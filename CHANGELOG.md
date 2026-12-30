@@ -284,6 +284,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Dictating in a Space with its own voice setting asks for that voice, where the server writes the words down. The app looked at the account's voice, so it could say that none was connected.
 - On a computer, scrolling the chat list past its top no longer leaves the refresh circle standing over the chats. The list updates by itself there; on a phone and a tablet you still pull it down to load it again.
 - A comment you are typing on a page stays when the page loads again, with the words or section it is about.
 - On a Mac, turning off "Let bots use this computer" also ends programs that a bot's command started in a group of their own, as long as what started them still runs. A server that cut every tie to the command goes on, as you may be using it by then.
