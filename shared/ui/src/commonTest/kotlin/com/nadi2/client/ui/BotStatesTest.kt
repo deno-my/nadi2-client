@@ -1,5 +1,6 @@
 package com.nadi2.client.ui
 
+import androidx.compose.runtime.snapshots.Snapshot
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.thread.LiveCall
 import com.nadi2.client.data.thread.LiveCalls
@@ -78,6 +79,18 @@ class BotStatesTest {
         assertEquals(mood(BotState.WAITING, true), states.of("a"))
         advanceTimeBy(3_000)
         assertEquals(BotState.WAITING, states.of("a").state)
+    }
+
+    @Test
+    fun aBotThatIsNewWhileAScreenIsDrawnCanBeReadThere() = runTest {
+        val states = states()
+        val drawing = Snapshot.takeSnapshot()
+        try {
+            states.list(listOf(row("a", working = true)), news = false)
+            assertEquals(BotState.THINKING, drawing.enter { states.of("a") }.state)
+        } finally {
+            drawing.dispose()
+        }
     }
 
     @Test

@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
@@ -44,7 +45,8 @@ internal class BotStates(private val scope: CoroutineScope, private val time: Ti
     /** What the bot [id] is doing. Read while composing. */
     fun of(id: String): BotMood = mood(id).value
 
-    private fun mood(id: String) = moods.getOrPut(id) { mutableStateOf(BotMood(known(id), news = false)) }
+    // Made in a snapshot of its own: one made outside of any cannot be read by a composition that began before it.
+    private fun mood(id: String) = moods.getOrPut(id) { Snapshot.withMutableSnapshot { mutableStateOf(BotMood(known(id), news = false)) } }
 
     // In a call the end of an answer is no news: the bot still speaks it, and then listens.
     private fun known(id: String): BotState = when (val call = calls[id]) {
