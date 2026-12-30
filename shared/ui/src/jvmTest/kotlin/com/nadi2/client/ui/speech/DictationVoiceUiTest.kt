@@ -3,10 +3,13 @@ package com.nadi2.client.ui.speech
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.nadi2.client.data.chats.SearchTarget
 import com.nadi2.client.data.voice.VoiceRecording
 import com.nadi2.client.ui.FakeHome
 import com.nadi2.client.ui.FakeVoices
+import com.nadi2.client.ui.HomeStart
 import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.waitFor
@@ -42,10 +45,10 @@ class DictationVoiceUiTest {
     @AfterTest
     fun resetMain() = Dispatchers.resetMain()
 
-    private fun dictate(then: androidx.compose.ui.test.ComposeUiTest.() -> Unit) {
+    private fun dictate(start: HomeStart = HomeStart(chatWithBot = "a"), then: androidx.compose.ui.test.ComposeUiTest.() -> Unit) {
         // Only there does the app record on a computer.
         if (!recordingAvailable) return
-        home.open(Nadi2FormFactor.DESKTOP, around = { content -> CompositionLocalProvider(LocalVoiceRecorder provides recorder, content = content) }) {
+        home.open(Nadi2FormFactor.DESKTOP, start = start, around = { content -> CompositionLocalProvider(LocalVoiceRecorder provides recorder, content = content) }) {
             waitFor("Dictate")
             onNodeWithContentDescription("Dictate").performClick()
             then()
@@ -79,5 +82,28 @@ class DictationVoiceUiTest {
             assertFalse(shows("Stop dictating"))
             assertEquals(emptyList(), home.sentTo("/voice/transcribe"))
         }
+    }
+
+    private fun inAGroupWithoutAVoice(then: androidx.compose.ui.test.ComposeUiTest.() -> Unit) {
+        home.answer("/spaces", FakeHome.spaces(listOf(FakeHome.bot("a", "Writer"), FakeHome.bot("b", "Researcher")), groups = listOf(FakeHome.group("g", "Penang trip", "a" to "Writer", "b" to "Researcher"))))
+        dictate(HomeStart(found = SearchTarget("home", "", groupId = "g"))) {
+            waitFor("Open Voice")
+            onNodeWithText("Open Voice").performClick()
+            waitFor("Voice provider")
+            then()
+        }
+    }
+
+    @Test
+    fun aGroupLeadsToTheVoiceOfItsSpace() {
+        home.voices.account = FakeVoices.INCLUDED
+        home.voices.ofSpaces["home"] = FakeVoices.NONE
+        inAGroupWithoutAVoice { waitFor("Use account settings") }
+    }
+
+    @Test
+    fun aGroupLeadsToTheAccountsVoiceWhereItsSpaceFollowsIt() {
+        home.voices.account = FakeVoices.NONE
+        inAGroupWithoutAVoice { assertFalse(shows("Use account settings")) }
     }
 }
