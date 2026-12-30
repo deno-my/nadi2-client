@@ -9,6 +9,9 @@ import com.nadi2.client.core.Nadi2Result
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.timeout
+import io.ktor.client.plugins.websocket.WebSocketException
+import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.client.plugins.websocket.webSocketSession
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareRequest
@@ -22,8 +25,10 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.URLProtocol
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
+import io.ktor.http.isSecure
 import io.ktor.http.isSuccess
 import io.ktor.http.takeFrom
 import io.ktor.utils.io.ByteWriteChannel
@@ -31,8 +36,11 @@ import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.readLine
 import io.ktor.utils.io.readRemaining
 import io.ktor.utils.io.writeFully
+import io.ktor.websocket.ChannelOverflow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.emitAll
@@ -406,7 +414,45 @@ class AppApiTransport(
         }
     }
 
-    fun close() = client.close()
+    private val sockets = lazy {
+        client.config {
+            install(WebSockets) {
+                // A slow network holds up whoever sends, so that they see it.
+                channels { outgoing = bounded(WAITING_FRAMES, ChannelOverflow.SUSPEND) }
+            }
+            followRedirects = false
+        }
+    }
+
+    /**
+     * Opens the WebSocket at [path] of the server, beside the App API. The one-time [ticket] is its sign-in:
+     * the session's own token and space do not go with it. No redirect is followed, so the ticket reaches
+     * no other server, and nothing it answers repeats the ticket. A browser cannot send it this way.
+     */
+    suspend fun openSocket(path: String, query: List<Pair<String, String?>>, ticket: String): SocketAnswer = try {
+        val session = sockets.value.webSocketSession {
+            url {
+                takeFrom(config.baseUrl.trimEnd('/') + path)
+                protocol = if (protocol.isSecure()) URLProtocol.WSS else URLProtocol.WS
+                for ((name, value) in query) if (value != null) parameters.append(name, value)
+            }
+            header(ClientBuild.HEADER, clientBuild)
+            header(HttpHeaders.Authorization, "Bearer $ticket")
+        }
+        SocketAnswer.Open(KtorLiveSocket(session))
+    } catch (_: WebSocketException) {
+        SocketAnswer.Refused
+    } catch (_: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        SocketAnswer.Unreached
+    } catch (_: Exception) {
+        SocketAnswer.Unreached
+    }
+
+    fun close() {
+        if (sockets.isInitialized()) sockets.value.close()
+        client.close()
+    }
 
     private suspend fun <B> stopped(method: String, path: String, body: B, serializer: SerializationStrategy<B>): Nadi2Error? =
         before?.invoke(this, method, path, Nadi2Json.encodeToJsonElement(serializer, body) as? JsonObject ?: JsonObject(emptyMap()))
@@ -456,6 +502,7 @@ class AppApiTransport(
         const val SPACE_HEADER: String = "x-nadi2-space-id"
         const val DEFAULT_IDLE_TIMEOUT_MILLIS: Long = 45_000
         private const val DOWNLOAD_CHUNK = 64 * 1024
+        private const val WAITING_FRAMES = 8
         private const val ONCE_WAIT_MILLIS = 5L * 60 * 1000
 
         /** Where [bytes] may read: the bot photos the roster links to, and the logos of the apps catalog. */

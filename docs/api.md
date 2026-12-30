@@ -162,6 +162,21 @@ A chat shows sent messages by the server's `createdAt`, then by `seq` (`ThreadSt
 `createdAt` is its own, a little off its message's, so a live message is never put above one with a
 lower `seq` until a page has told its time. The device's clock orders nothing the server has.
 
+## Live calls
+
+A live call is one WebSocket at `/api/voice/live`, beside the App API. `CallApi` opens it in two steps:
+
+1. `POST /api/app/calls/ticket` with `{ botId, spaceId, callId }` answers a ticket. The app chooses the
+   `callId`, 8 to 64 letters, digits, `_` or `-`. A ticket works once and for 60 seconds.
+2. `AppApiTransport.openSocket` sends it as `Authorization: Bearer <ticket>` with the upgrade. The app's
+   own token and `x-nadi2-space-id` do not go along, and no redirect is followed. A test on the JVM and
+   on the iPhone simulator reads that header from a real upgrade (`SignInHeaderTests`).
+
+Coming back after a drop takes a new ticket for the same `callId`, and the return code from the server's
+`ready` as the first message. Tickets and return codes are never logged, shown or kept.
+
+The pinned description leaves the ticket route out, so `CallApi` is written by hand.
+
 ## REST API v1 client
 
 `Nadi2Api` is a small hand-written client for the REST API (`/api/v1`). It reads `info.version`
