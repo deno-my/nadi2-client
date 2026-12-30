@@ -94,7 +94,7 @@ data class MediaModels(val image: MediaChoice, val video: MediaChoice) {
     fun with(kind: MediaKind, choice: MediaChoice) = if (kind == MediaKind.IMAGE) copy(image = choice) else copy(video = choice)
 }
 
-/** The account's default models, which its spaces use. */
+/** The default models of the account, which its spaces use, or those a space has of its own. */
 interface ModelRolesApi {
     /** Whether a model decides which actions need the person, which is all the approval model is for. */
     suspend fun approvesByModel(): Nadi2Result<Boolean>
@@ -113,32 +113,36 @@ interface ModelRolesApi {
     suspend fun setMedia(kind: MediaKind, model: MediaModel?): Nadi2Result<MediaModels>
 }
 
-class AppApiModelRoles(private val transport: AppApiTransport) : ModelRolesApi {
-    /** Left out, the server answers and changes the space's own choice where it has one. */
-    private val account = listOf("scope" to "account")
+/** With [ofSpace] these are the own models of the space [transport] acts in, and not the account's. */
+class AppApiModelRoles(private val transport: AppApiTransport, private val ofSpace: Boolean = false) : ModelRolesApi {
+    private val whose = if (ofSpace) "space" else "account"
 
-    override suspend fun approvesByModel() = transport.get("/approvals/mode", account, ApprovalMode.serializer()).map { it.mode == "auto" }
+    /** Left out, the server answers and changes whichever of the two applies in the space. */
+    private val scope = listOf("scope" to whose)
 
-    override suspend fun role(role: ModelRole) = transport.get("/models/roles/${role.wire}", account, RoleView.serializer()).map { it.toModels() }
+    /** A space with models of its own can still follow the account's approvals, so there it is the mode that applies. */
+    override suspend fun approvesByModel() = transport.get("/approvals/mode", if (ofSpace) emptyList() else scope, ApprovalMode.serializer()).map { it.mode == "auto" }
+
+    override suspend fun role(role: ModelRole) = transport.get("/models/roles/${role.wire}", scope, RoleView.serializer()).map { it.toModels() }
 
     override suspend fun options(role: ModelRole) =
         transport.get("/models/roles/${role.wire}/options", emptyList(), ListSerializer(ModelsListItem.serializer())).map { it.toChoices(decisions = role == ModelRole.APPROVAL) }
 
     override suspend fun save(role: ModelRole, before: BotModels, after: BotModels): Nadi2Result<RoleModels> {
         val body = buildJsonObject {
-            put("scope", "account")
+            put("scope", whose)
             if (after.main != before.main) put("primary", after.main?.toJson() ?: JsonNull)
             if (after.backups != before.backups) put("backups", JsonArray(after.backups.map { it.toJson() }))
         }
         return transport.send("POST", "/models/roles/${role.wire}", emptyList(), body, JsonObject.serializer(), RoleView.serializer()).map { it.toModels() }
     }
 
-    override suspend fun media() = transport.get("/models/media", account, MediaModels.serializer())
+    override suspend fun media() = transport.get("/models/media", scope, MediaModels.serializer())
 
     override suspend fun setMedia(kind: MediaKind, model: MediaModel?): Nadi2Result<MediaModels> {
         // Both are sent even when null, which is what clears it.
         val body = buildJsonObject {
-            put("scope", "account")
+            put("scope", whose)
             put("credentialId", model?.credentialId)
             put("modelId", model?.modelId)
         }

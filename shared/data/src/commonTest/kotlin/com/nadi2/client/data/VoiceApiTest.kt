@@ -31,7 +31,13 @@ class VoiceApiTest {
     private var answer = "{}"
     private var hangs = false
 
-    private fun TestScope.api() = VoiceApi(
+    /** What the space keeps of its own, as `/space-settings` answers it. */
+    private var kept = 200 to "[]"
+
+    /** What the space's own copy answers; [answer] is the account's. */
+    private var ofSpace = "{}"
+
+    private fun TestScope.api(space: Boolean = false) = VoiceApi(
         AppApiTransport(
             Nadi2Config("https://example.test"), token = { "t" },
             engine = MockEngine.create {
@@ -40,10 +46,16 @@ class VoiceApiTest {
                     val body = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
                     sent += "${request.method.value} ${request.url.encodedPathAndQuery.removePrefix("/api/app")} $body".trim()
                     if (hangs) awaitCancellation()
-                    respond(answer, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                    val (status, said) = when {
+                        request.url.encodedPath.endsWith("/space-settings") -> kept
+                        request.url.parameters["scope"] == "space" -> 200 to ofSpace
+                        else -> 200 to answer
+                    }
+                    respond(said, HttpStatusCode.fromValue(status), headersOf(HttpHeaders.ContentType, "application/json"))
                 }
             },
         ),
+        ofSpace = space,
     )
 
     @Test
@@ -65,25 +77,66 @@ class VoiceApiTest {
     @Test
     fun theSettingsAreReadAndChanged() = runTest {
         answer = """{"included":true,"transcribe":true,"provider":"openai","voiceId":"alloy","providers":[{"id":"openai","name":"OpenAI","connected":true,"voiceId":"alloy","minKeyLength":8,"later":1}]}"""
-        val api = api()
-        val read = api.settings().getOrNull()!!
-        assertEquals("OpenAI", read.providers.single().name)
+        ofSpace = answer
+        for ((space, scope) in listOf(false to "account", true to "space")) {
+            sent.clear()
+            val api = api(space)
+            val read = api.settings().getOrNull()!!
+            assertEquals("OpenAI", read.providers.single().name)
+            changesAll(api, scope)
+        }
+    }
+
+    private suspend fun changesAll(api: VoiceApi, scope: String) {
         api.connect("google", " key12345 ")
         api.connectWith("google", VoiceConnection("c1", "Gemini"))
         api.setVoice("openai", "echo")
         api.setSpeechModel("openai", "")
         api.disconnect("openai")
+        api.voices("openai")
+        api.speechModels("openai")
+        api.lookup("xai", " v1 ")
         assertEquals(
             listOf(
-                "GET /voice/settings",
-                """POST /voice/connect {"provider":"google","apiKey":"key12345"}""",
-                """POST /voice/connect {"provider":"google","modelConnectionId":"c1"}""",
-                """POST /voice/voice {"provider":"openai","voiceId":"echo"}""",
-                """POST /voice/speech-model {"provider":"openai","speechModel":""}""",
-                """POST /voice/disconnect {"provider":"openai"}""",
+                "GET /voice/settings?scope=$scope",
+                """POST /voice/connect {"provider":"google","apiKey":"key12345","scope":"$scope"}""",
+                """POST /voice/connect {"provider":"google","modelConnectionId":"c1","scope":"$scope"}""",
+                """POST /voice/voice {"provider":"openai","voiceId":"echo","scope":"$scope"}""",
+                """POST /voice/speech-model {"provider":"openai","speechModel":"","scope":"$scope"}""",
+                """POST /voice/disconnect {"provider":"openai","scope":"$scope"}""",
+                "GET /voice/voices?provider=openai&scope=$scope",
+                "GET /voice/speech-models?provider=openai&scope=$scope",
+                "GET /voice/lookup?provider=xai&voiceId=v1&scope=$scope",
             ),
             sent,
         )
+    }
+
+    @Test
+    fun theVoiceInUseIsTheAccountsUnlessTheSpaceHasItsOwn() = runTest {
+        answer = """{"included":true,"transcribe":true}"""
+        ofSpace = """{"transcribe":true,"realtime":true,"provider":"openai"}"""
+        // What the space does not keep, its own copy does not know.
+        for ((keeps, provider) in listOf("[]" to null, """["models","credentials"]""" to null, """["models","voice"]""" to "openai")) {
+            kept = 200 to keeps
+            assertEquals(provider, api().settingsInUse().getOrNull()!!.provider, keeps)
+        }
+        assertEquals(listOf("GET /space-settings", "GET /voice/settings?scope=space"), sent.takeLast(2))
+        api().voicesInUse()
+        assertEquals(listOf("GET /space-settings", "GET /voice/voices?scope=space"), sent.takeLast(2))
+        kept = 200 to "[]"
+        api().voicesInUse()
+        assertEquals("GET /voice/voices?scope=account", sent.last())
+        // An older server, where a space has no voice of its own.
+        kept = 404 to """{"code":"NOT_FOUND","status":404,"message":"Not found"}"""
+        assertEquals(true, api().settingsInUse().getOrNull()!!.included)
+    }
+
+    @Test
+    fun withoutKnowingWhoseVoiceItIsNoneIsRead() = runTest {
+        kept = 503 to """{"code":"X","status":503,"message":"Try later"}"""
+        assertEquals(503, assertIs<Nadi2Error.Http>(assertIs<Nadi2Result.Failure>(api().settingsInUse()).error).status)
+        assertEquals(listOf("GET /space-settings"), sent)
     }
 
     @Test
@@ -100,7 +153,7 @@ class VoiceApiTest {
             """{"transcribe":true,"realtime":true,"provider":"another"}""" to false,
         )) {
             answer = settings
-            assertEquals(live, api().settings(ofSpace = true).getOrNull()!!.live, settings)
+            assertEquals(live, api().settings().getOrNull()!!.live, settings)
         }
     }
 

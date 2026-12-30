@@ -159,7 +159,7 @@ fun parseSpendingAmount(typed: String): Long? {
     return ((whole.ifEmpty { "0" }).toLong() * 100 + cents.toLong()).takeIf { it in 1..SpendingLimit.MAX }
 }
 
-/** The account's approvals: the mode, the rules, what they approved, and the spending limit. */
+/** Approvals: the mode and the rules, of the account or of one space, and what rules approved and the spending limit, which only the account has. */
 interface ApprovalsApi {
     suspend fun review(): Nadi2Result<ApprovalReview>
 
@@ -192,9 +192,14 @@ interface ApprovalsApi {
     suspend fun payments(): Nadi2Result<List<SpendingPayment>>
 }
 
-/** [ApprovalsApi] over the App API, on a server with [com.nadi2.client.data.ServerRoute.APPROVAL_RULES]. */
-class AppApiApprovals(private val transport: AppApiTransport) : ApprovalsApi {
-    private val account = listOf("scope" to "account")
+/**
+ * [ApprovalsApi] over the App API, on a server with [com.nadi2.client.data.ServerRoute.APPROVAL_RULES]. With [ofSpace]
+ * the mode and the rules are the own ones of the space [transport] acts in, and not the account's.
+ */
+class AppApiApprovals(private val transport: AppApiTransport, ofSpace: Boolean = false) : ApprovalsApi {
+    private val whose = if (ofSpace) "space" else "account"
+    private val scope = listOf("scope" to whose)
+    private val inBody: Map<String, JsonElement> = mapOf("scope" to JsonPrimitive(whose))
 
     @Serializable
     private class Review(val mode: String, val checkerAvailable: Boolean = true) {
@@ -213,18 +218,19 @@ class AppApiApprovals(private val transport: AppApiTransport) : ApprovalsApi {
     @Serializable
     private class Allowed(val rule: Saved)
 
-    override suspend fun review() = transport.get("/approvals/mode", account, Review.serializer()).map { it.toReview() }
+    override suspend fun review() = transport.get("/approvals/mode", scope, Review.serializer()).map { it.toReview() }
 
-    override suspend fun setMode(mode: ApprovalMode) = post("/approvals/mode", ACCOUNT + ("mode" to JsonPrimitive(mode.wire)), Review.serializer()).map { it.toReview() }
+    override suspend fun setMode(mode: ApprovalMode) = post("/approvals/mode", inBody + ("mode" to JsonPrimitive(mode.wire)), Review.serializer()).map { it.toReview() }
 
-    override suspend fun rules() = transport.get("/approvals/rules", account, Rules.serializer()).map { it.rules }
+    override suspend fun rules() = transport.get("/approvals/rules", scope, Rules.serializer()).map { it.rules }
 
-    override suspend fun create(sentence: String, deviceId: String?) = post("/approvals/rules", ACCOUNT + words(sentence, deviceId), Saved.serializer()).map { it.alreadySaved }
+    override suspend fun create(sentence: String, deviceId: String?) = post("/approvals/rules", inBody + words(sentence, deviceId), Saved.serializer()).map { it.alreadySaved }
 
+    /** The [id] says whose rule it is; the route takes no scope. */
     override suspend fun update(id: String, sentence: String) = post("/approvals/rules/${id.encodeURLPathPart()}", words(sentence, null), JsonElement.serializer()).map { }
 
     override suspend fun remove(rule: ApprovalRule) =
-        post("/approvals/rules/${rule.id.encodeURLPathPart()}/remove", ACCOUNT + ("kind" to JsonPrimitive(rule.kind)), JsonElement.serializer()).map { }
+        post("/approvals/rules/${rule.id.encodeURLPathPart()}/remove", inBody + ("kind" to JsonPrimitive(rule.kind)), JsonElement.serializer()).map { }
 
     override suspend fun preview(sentence: String, deviceId: String?) = post("/approvals/rules/preview", words(sentence, deviceId), RuleReading.serializer())
 
@@ -253,7 +259,6 @@ class AppApiApprovals(private val transport: AppApiTransport) : ApprovalsApi {
         transport.send("POST", path, emptyList(), JsonObject(body), JsonObject.serializer(), answer)
 
     private companion object {
-        val ACCOUNT: Map<String, JsonElement> = mapOf("scope" to JsonPrimitive("account"))
         const val PAGE = "50"
     }
 }

@@ -13,6 +13,7 @@ import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.calls.CallSession
 import com.nadi2.client.data.voice.MicrophoneTurn
 import com.nadi2.client.ui.FakeHome
+import com.nadi2.client.ui.FakeVoices
 import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.waitFor
@@ -60,8 +61,8 @@ internal abstract class WholeCallTesting {
 
     protected val home = FakeHome().apply {
         // A person without credit and without a plan: the included voice speaks and hears for them.
-        answer("/voice/settings", """{"included":true,"transcribe":true,"provider":null,"voiceId":"","providers":[]}""")
-        answers["/voice/prepare"] = { 200 to """{"ready":true,"utterances":["${it.field("text")}"]}""" }
+        voices.account = FakeVoices.INCLUDED
+        answers["/voice/prepare"] = { 200 to if (voices.speaks("home")) """{"ready":true,"utterances":["${it.field("text")}"]}""" else """{"ready":false,"utterances":[]}""" }
         answers["/voice/speak"] = { 200 to it.field("text") }
         answers["/voice/transcribe"] = { 200 to """{"text":"${words.poll().orEmpty()}"}""" }
         answers["/thread/send"] = { 200 to """{"ok":true,"taskId":"t","runId":"run-${sentTo("/thread/send").size}","seq":${++seq}}""" }

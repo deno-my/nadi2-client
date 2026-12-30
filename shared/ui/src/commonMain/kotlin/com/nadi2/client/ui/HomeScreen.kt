@@ -138,6 +138,7 @@ import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.data.spaces.InviteLink
 import com.nadi2.client.data.spaces.InviteLinksApi
+import com.nadi2.client.data.spaces.SpacesApi
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.ChatTarget
@@ -289,6 +290,7 @@ import com.nadi2.client.ui.resources.split_resize_item
 import com.nadi2.client.ui.resources.team_asks_close
 import com.nadi2.client.ui.spaces.JoinQuestion
 import com.nadi2.client.ui.spaces.Organizations
+import com.nadi2.client.ui.spaces.SpacesArea
 import com.nadi2.client.ui.spaces.SwitchFailed
 import com.nadi2.client.ui.speech.LocalSpeechSpeed
 import com.nadi2.client.ui.speech.LocalSystemSpeech
@@ -497,7 +499,7 @@ private fun OrganizationHome(
     val drawingsScope = rememberCoroutineScope()
     val drawings = remember(webs) { webs?.let { MessageDrawings(it, drawingsScope) } }
     val menus = remember(signedIn) { MenuHost() }
-    val connect = remember(signedIn) { ProviderConnect(AppApiProviderRepository(session.appTransport(), currentClientKind().removeSuffix("-native"))) }
+    val connect = remember(signedIn) { ProviderConnect(AppApiProviderRepository(session.appTransport(), currentClientKind().removeSuffix("-native"), ofSpace = false)) }
     // App Connect: the person's apps and accounts, and the catalog's logos kept on disk.
     val appsScope = rememberCoroutineScope()
     val browser = LocalUriHandler.current
@@ -756,6 +758,7 @@ private fun HomeContent(
         val spaces = HashMap<String?, BotRepository>();
         { space: String? -> spaces.getOrPut(space) { AppApiBotRepository(session.appTransport { space }) } }
     }
+    // With a scope of its own these are the models one space has instead of the account's.
     val spaceModelsIn: (CoroutineScope?) -> SpaceModelsViewModel = { own ->
         SpaceModelsViewModel(
             loadCatalog = { botsIn(it).models() },
@@ -765,7 +768,7 @@ private fun HomeContent(
                 }
             },
             clearModel = { space, botId -> botsIn(space).saveModels(botId, BotModels(main = null)) },
-            rolesIn = { space -> AppApiModelRoles(session.appTransport { space }) },
+            rolesIn = { space -> AppApiModelRoles(session.appTransport { space }, ofSpace = own != null) },
             onMainChanged = { for (space in store.state.value.list.spaces.map { it.spaceId } + null) botsIn(space).mainModelChanged() },
             scope = own ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         )
@@ -1040,9 +1043,14 @@ private fun HomeContent(
     val links = remember(signedIn, trusted, opensAll, routes) {
         ChatLinks(signedIn.config.baseUrl, trusted, openAll = opensAll, onInvite = { link: InviteLink -> joining = link }.takeIf { ServerRoute.PREVIEW_INVITE in routes })
     }
-    val openVoice: (() -> Unit)? = if (ServerRoute.VOICE_SETTINGS in routes) ({
-        settingsModel.openPage(SettingsPage.VOICE)
-        destination = Destination.SETTINGS
+    // Shows the voice a space has of its own, where there is a page for it. Set further down, where the pages of Settings are known.
+    val showSpaceVoice = remember { arrayOf<(String) -> Boolean>({ false }) }
+    val openVoice: ((String?) -> Unit)? = if (ServerRoute.VOICE_SETTINGS in routes) ({ spaceId ->
+        scope.launch {
+            val ownVoice = spaceId?.takeIf { SpacesApi.OWN_VOICE in store.spaces.ownSettings(it).getOrNull().orEmpty() }
+            settingsModel.openPage(if (ownVoice != null && showSpaceVoice[0](ownVoice)) SettingsPage.SPACES else SettingsPage.VOICE)
+            destination = Destination.SETTINGS
+        }
     }) else null
     val selecting = remember { TextSelecting() }
     val askingLinks: @Composable (@Composable () -> Unit) -> Unit = { content ->
@@ -1238,7 +1246,7 @@ private fun HomeContent(
                 }
             },
             routes = routes,
-            readVoices = if (ServerRoute.VOICE_SETTINGS in routes) ({ VoiceApi(session.appTransport()).voices().getOrNull().orEmpty() }) else null,
+            readVoices = if (ServerRoute.VOICE_SETTINGS in routes) state.list.botRow(botId)?.let { row -> { VoiceApi(session.appTransport { row.spaceId }).voicesInUse().getOrNull().orEmpty() } } else null,
             sharedSpace = state.list.spaces.firstOrNull { it.spaceId == state.list.botRow(botId)?.spaceId }?.shared != false,
             access = if (ServerRoute.BOT_ACCESS in routes) state.list.botRow(botId)?.let { row -> BotAccessApi(session.appTransport { row.spaceId }) } else null,
             spaceName = state.list.spaces.firstOrNull { it.spaceId == state.list.botRow(botId)?.spaceId }?.title.orEmpty(),
@@ -1753,6 +1761,7 @@ private fun HomeContent(
     )
     LaunchedEffect(settingsAreas) { settingsModel.serve(settingsAreas.keys) }
     SideEffect {
+        showSpaceVoice[0] = { id -> (settingsAreas[SettingsPage.SPACES] as? SpacesArea)?.showVoice(id) == true }
         openPointAsk[0] = {
             settingsModel.openPage(SettingsPage.COMPUTERS)
             computers?.openPointAsk()

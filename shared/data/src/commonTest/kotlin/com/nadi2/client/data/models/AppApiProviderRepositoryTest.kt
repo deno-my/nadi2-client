@@ -27,7 +27,9 @@ class AppApiProviderRepositoryTest {
     private val bodies = mutableListOf<JsonObject>()
     private val routes = mutableMapOf<String, Pair<HttpStatusCode, String>>()
 
-    private val repository = AppApiProviderRepository(
+    private val repository = repository(ofSpace = null)
+
+    private fun repository(ofSpace: Boolean?) = AppApiProviderRepository(
         AppApiTransport(
             Nadi2Config("https://example.test"),
             { "t" },
@@ -40,6 +42,7 @@ class AppApiProviderRepositoryTest {
             },
         ),
         surface = "desktop",
+        ofSpace = ofSpace,
     )
 
     private fun answer(route: String, body: String, status: HttpStatusCode = HttpStatusCode.OK) {
@@ -87,6 +90,19 @@ class AppApiProviderRepositoryTest {
         assertEquals(JsonNull, body["credentialId"])
         assertEquals(JsonPrimitive(false), body["makeDefault"])
         assertEquals(JsonPrimitive("desktop"), body["surface"])
+    }
+
+    @Test
+    fun aNewConnectionSaysWhoseMainModelItCanBecome() = runTest {
+        answer("POST /models/credentials", """{"id":"c9"}""")
+        answer("POST /models/sign-in", """{"loginId":"l1","verificationUri":"https://example.test/device"}""")
+        for ((ofSpace, scope) in listOf(null to null, false to "account", true to "space")) {
+            bodies.clear()
+            val repository = repository(ofSpace)
+            repository.connect(ConnectRequest("openrouter", connectionId = null, apiKey = FAKE_KEY, makeDefault = true))
+            repository.beginSignIn("openai-codex", null, null, null, makeDefault = true)
+            assertEquals(listOf(scope, scope), bodies.map { (it["scope"] as? JsonPrimitive)?.content })
+        }
     }
 
     @Test

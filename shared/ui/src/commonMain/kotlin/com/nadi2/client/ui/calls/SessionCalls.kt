@@ -49,7 +49,7 @@ internal class SessionCalls(
             is Nadi2Result.Success -> if (word.value == null) return CallStart.NoVoice
         }
         // Read for each call, so that a voice chosen meanwhile is the voice of the next one.
-        val settings = when (val read = voice.settings(ofSpace = true)) {
+        val settings = when (val read = voice.settingsInUse()) {
             is Nadi2Result.Failure -> return CallStart.Refused(read.error)
             is Nadi2Result.Success -> read.value
         }

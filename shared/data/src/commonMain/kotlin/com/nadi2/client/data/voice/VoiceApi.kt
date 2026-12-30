@@ -4,6 +4,8 @@ import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
+import com.nadi2.client.data.spaces.SpacesApi
+import com.nadi2.client.data.spaces.spaceHasOwn
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Duration.Companion.seconds
@@ -71,17 +73,36 @@ private val LIVE_PROVIDERS = setOf("openai", "google", "xai")
 @Serializable
 private data class Transcript(val text: String = "")
 
-/** The App API's voice: what is connected, and a recording as words. */
-class VoiceApi(private val transport: AppApiTransport) {
-    /** What speaks for the account, or with [ofSpace] in the space, which can have a voice of its own. */
-    suspend fun settings(ofSpace: Boolean = false): Nadi2Result<VoiceSettings> =
-        transport.get("/voice/settings", if (ofSpace) listOf("scope" to "space") else emptyList(), VoiceSettings.serializer())
+/**
+ * The App API's voice: what is connected, and a recording as words. The settings read and changed are the account's,
+ * or with [ofSpace] the own ones of the space [transport] acts in. A connection itself is always the account's.
+ */
+class VoiceApi(private val transport: AppApiTransport, ofSpace: Boolean = false) {
+    private val whose = if (ofSpace) SPACE else ACCOUNT
+
+    /** What speaks for the account, or for the space. For the one of them that applies in a space, see [settingsInUse]. */
+    suspend fun settings(): Nadi2Result<VoiceSettings> = settings(whose)
+
+    /** What speaks in the space: its own voice when it has that setting, also with nothing connected, and else the account's. */
+    suspend fun settingsInUse(): Nadi2Result<VoiceSettings> = inUse(::settings)
+
+    /** The voices to choose from for a bot of the space, of the provider [settingsInUse] names. */
+    suspend fun voicesInUse(): Nadi2Result<List<VoiceOption>> = inUse { voices(null, it) }
+
+    private suspend fun <T> inUse(read: suspend (scope: String) -> Nadi2Result<T>): Nadi2Result<T> = when (val own = transport.spaceHasOwn(SpacesApi.OWN_VOICE)) {
+        is Nadi2Result.Failure -> own
+        is Nadi2Result.Success -> read(if (own.value) SPACE else ACCOUNT)
+    }
+
+    private suspend fun settings(scope: String): Nadi2Result<VoiceSettings> =
+        transport.get("/voice/settings", listOf("scope" to scope), VoiceSettings.serializer())
 
     /** Connects [provider] and uses it, or replaces its key. Every change answers the settings after it. */
     suspend fun connect(provider: String, apiKey: String): Nadi2Result<VoiceSettings> = change("connect", "provider" to provider, "apiKey" to apiKey.trim())
 
     suspend fun connectWith(provider: String, connection: VoiceConnection): Nadi2Result<VoiceSettings> = change("connect", "provider" to provider, "modelConnectionId" to connection.id)
 
+    /** Removes the connection from the account and from every space, also with [ofSpace]: the server has no other way. */
     suspend fun disconnect(provider: String): Nadi2Result<VoiceSettings> = change("disconnect", "provider" to provider)
 
     /** Speaks with this voice of a connected provider, from now on. */
@@ -91,13 +112,17 @@ class VoiceApi(private val transport: AppApiTransport) {
     suspend fun setSpeechModel(provider: String, model: String): Nadi2Result<VoiceSettings> = change("speech-model", "provider" to provider, "speechModel" to model)
 
     /** The voices of a connected provider, or of the one in use. */
-    suspend fun voices(provider: String? = null): Nadi2Result<List<VoiceOption>> = transport.get("/voice/voices", listOf("provider" to provider), ListSerializer(VoiceOption.serializer()))
+    suspend fun voices(provider: String? = null): Nadi2Result<List<VoiceOption>> = voices(provider, whose)
 
-    suspend fun speechModels(provider: String): Nadi2Result<List<VoiceOption>> = transport.get("/voice/speech-models", listOf("provider" to provider), ListSerializer(VoiceOption.serializer()))
+    private suspend fun voices(provider: String?, scope: String): Nadi2Result<List<VoiceOption>> =
+        transport.get("/voice/voices", listOf("provider" to provider, "scope" to scope), ListSerializer(VoiceOption.serializer()))
+
+    suspend fun speechModels(provider: String): Nadi2Result<List<VoiceOption>> =
+        transport.get("/voice/speech-models", listOf("provider" to provider, "scope" to whose), ListSerializer(VoiceOption.serializer()))
 
     /** Checks a pasted voice id with its provider. */
     suspend fun lookup(provider: String, voiceId: String): Nadi2Result<VoiceOption> =
-        transport.get("/voice/lookup", listOf("provider" to provider, "voiceId" to voiceId.trim()), VoiceOption.serializer())
+        transport.get("/voice/lookup", listOf("provider" to provider, "voiceId" to voiceId.trim(), "scope" to whose), VoiceOption.serializer())
 
     /** The words in [recording], empty when it holds none. [language] is the one to expect, such as `ms`, and [callId] the call it was said in. */
     @OptIn(ExperimentalEncodingApi::class)
@@ -109,12 +134,14 @@ class VoiceApi(private val transport: AppApiTransport) {
     }
 
     private suspend fun change(path: String, vararg fields: Pair<String, String>): Nadi2Result<VoiceSettings> =
-        transport.send("POST", "/voice/$path", emptyList(), json(fields.toList()), JsonObject.serializer(), VoiceSettings.serializer())
+        transport.send("POST", "/voice/$path", emptyList(), json(fields.toList() + ("scope" to whose)), JsonObject.serializer(), VoiceSettings.serializer())
 
     private fun json(fields: List<Pair<String, String>>) = JsonObject(fields.associate { (name, value) -> name to JsonPrimitive(value) })
 
     companion object {
         const val TIMED_OUT = "TRANSCRIPTION_TIMED_OUT"
+        private const val ACCOUNT = "account"
+        private const val SPACE = "space"
         private val ANSWER_TIME = 70.seconds
     }
 }

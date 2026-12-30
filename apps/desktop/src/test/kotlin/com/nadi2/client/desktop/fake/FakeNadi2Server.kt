@@ -332,7 +332,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
             }
             chatFiles.picture(request.url.encodedPath.removePrefix("/api/app/files/"))?.let { return@addHandler respond(it, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png")) }
             phone.answer(request.url.encodedPath.removePrefix("/api/app"), bodyText(request))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
-            voice.answer(request.url.encodedPath.removePrefix("/api/app/"))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
+            voice.answer(request.url.encodedPath.removePrefix("/api/app/"), ofSpace = query["scope"] == "space")?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             val space = request.headers["x-nadi2-space-id"]
             val fileId = request.url.encodedPath.removePrefix("/api/app/files/")
             if (showcase && (request.url.encodedPath == "/api/app/artifacts" || FakeArtifacts.isOne(fileId))) {

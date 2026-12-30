@@ -84,7 +84,7 @@ class VoiceSettingsUiTest {
             onNode(hasSetTextAction()).performTextInput("key-12345")
             onNodeWithText("Connect").performClick()
             waitUntilExactlyOneExists(hasText("Alloy"), timeoutMillis = 10_000)
-            assertEquals(listOf("""{"provider":"openai","apiKey":"key-12345"}"""), posted("connect"))
+            assertEquals(listOf("""{"provider":"openai","apiKey":"key-12345","scope":"account"}"""), posted("connect"))
         }
     }
 
@@ -99,7 +99,7 @@ class VoiceSettingsUiTest {
             onNodeWithText("Alloy").performClick()
             onNodeWithText("Echo").performClick()
             waitUntil { posted("voice").isNotEmpty() }
-            assertEquals(listOf("""{"provider":"openai","voiceId":"echo"}"""), posted("voice"))
+            assertEquals(listOf("""{"provider":"openai","voiceId":"echo","scope":"account"}"""), posted("voice"))
             waitUntilExactlyOneExists(hasText("Echo"), timeoutMillis = 10_000)
             if (speechPlaybackAvailable) {
                 onNodeWithText("Hear a sample").performScrollTo().performClick()
