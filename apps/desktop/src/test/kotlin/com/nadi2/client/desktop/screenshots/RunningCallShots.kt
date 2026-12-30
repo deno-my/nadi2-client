@@ -13,6 +13,7 @@ import com.nadi2.client.data.calls.AudioEnd
 import com.nadi2.client.data.calls.AudioListener
 import com.nadi2.client.data.calls.AudioNews
 import com.nadi2.client.data.calls.CallAudio
+import com.nadi2.client.data.calls.CallPhase
 import com.nadi2.client.data.calls.LineEvent
 import com.nadi2.client.data.calls.LiveLine
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
@@ -104,6 +105,52 @@ internal fun runningCallShots(phone: Boolean, add: (CallShot) -> Unit) {
         pressNamed("Hang up")
         until("it is over") { host?.call == null }
     }
+
+    fun live(name: String, setup: () -> Unit = {}, interact: ImageComposeScene.() -> Unit) = picture("live-$name", setup = {
+        server.voice.reset()
+        server.voice.realtime = true
+        setup()
+    }, interact = interact)
+
+    fun ImageComposeScene.wideTranscript() {
+        if (!phone) pressNamed("Travel planner. ")
+        settle(millis = 900)
+    }
+
+    live("1-calling") {
+        press("Call")
+        until("it rings") { host?.call?.state?.value?.phase == CallPhase.CONNECTING && sound?.rings == true }
+    }
+    live("2-listening") {
+        call()
+        check(server.voice.line != null)
+    }
+    live("3-speaking") {
+        call()
+        server.voice.line!!.run {
+            writes("Can we leave the hotel later on Sunday?", byPerson = true)
+            say("""{"type":"phase","phase":"speaking"}""")
+            writes("Yes. Check out is at noon, so the beach still fits.", byPerson = false)
+        }
+        until("the bot speaks") { host?.call?.state?.value?.let { it.phase == CallPhase.SPEAKING && it.lines.size == 2 } == true }
+        wideTranscript()
+    }
+    live("4-reconnecting") {
+        call()
+        server.voice.lineRefusal = 503
+        server.voice.line!!.drop()
+        until("the line is away") { host?.call?.state?.value?.phase == CallPhase.RECONNECTING }
+    }
+    live("5-two-live-calls", setup = { server.voice.lineRefusal = 429 }) { call() }
+    live("6-own-voice-without-credit", setup = { server.voice.lineEnds = "OpenAI says this account is out of credit." }) {
+        call()
+        wideTranscript()
+    }
+    live("7-time-limit") {
+        call()
+        server.voice.line!!.say("""{"type":"closed","error":"Call duration limit reached."}""")
+        until("it is over") { host?.call?.state?.value?.end != null }
+    }
 }
 
 /** A microphone and a speaker made of numbers. */
@@ -114,6 +161,10 @@ private class MadeUpSound(private val may: Boolean) : CallAudio {
 
     @Volatile
     var speaks = false
+        private set
+
+    @Volatile
+    var rings = false
         private set
 
     override suspend fun allowed() = may
@@ -151,5 +202,7 @@ private class MadeUpSound(private val may: Boolean) : CallAudio {
     override fun flush() = Unit
     override fun mute(muted: Boolean) = Unit
     override fun speed(speed: Float) = Unit
-    override fun ring(on: Boolean) = Unit
+    override fun ring(on: Boolean) {
+        rings = on
+    }
 }

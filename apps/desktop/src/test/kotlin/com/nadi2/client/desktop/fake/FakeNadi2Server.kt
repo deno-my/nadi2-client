@@ -296,6 +296,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 eventsAsked.incrementAndGet()
                 throw java.io.IOException("The server is down.")
             }
+            if (request.url.encodedPath == "/api/voice/live") return@addHandler with(FakeCallLine) { connect(voice) }
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             val query = request.url.parameters
             organization.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }

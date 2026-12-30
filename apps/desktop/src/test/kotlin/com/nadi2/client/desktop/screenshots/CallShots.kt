@@ -12,6 +12,7 @@ import com.nadi2.client.data.calls.CallLine
 import com.nadi2.client.data.calls.CallNote
 import com.nadi2.client.data.calls.CallPhase
 import com.nadi2.client.data.calls.CallState
+import com.nadi2.client.data.calls.LineReason
 import com.nadi2.client.data.meetings.ChatPrivacy
 import com.nadi2.client.data.thread.RunFailure
 import com.nadi2.client.data.voice.MicrophoneTurn
@@ -109,6 +110,12 @@ internal fun callShots(phone: Boolean, dark: Boolean, add: (CallShot) -> Unit) {
     both("05-reconnecting") { going(it).copy(phase = CallPhase.RECONNECTING) }
     both("06-ended", { callThread(it).replace("\"durationSeconds\":252", "\"durationSeconds\":42") }) { going(it).copy(end = CallEnd.ConnectionLost, seconds = 42) }
     for (large in listOf(false, true)) picture("17-silence-" + if (large) "full" else "bar", { going(it).copy(end = CallEnd.Silence(10), seconds = 642) }, everyLook = true) { call(it, large) }
+    for (why in CallNote.TurnByTurn.Why.entries) bar("18-turn-by-turn-" + why.name.lowercase().replace('_', '-'), everyLook = true) { going(it, lines = 1).copy(note = CallNote.TurnByTurn(why)) }
+    full("18-turn-by-turn", everyLook = true) { going(it, lines = 1).copy(note = CallNote.TurnByTurn(CallNote.TurnByTurn.Why.OUT_OF_CREDIT)) }
+    for (why in listOf(LineReason.TIME_LIMIT, LineReason.VOICE_CHANGED, LineReason.SERVER_RESTARTS, LineReason.VOICE_ENDED)) {
+        bar("19-ended-" + why.name.lowercase().replace('_', '-'), everyLook = true) { going(it).copy(end = CallEnd.LineClosed(why), seconds = 42) }
+    }
+    full("19-ended", everyLook = true) { going(it).copy(end = CallEnd.LineClosed(LineReason.VOICE_CHANGED), seconds = 42) }
     // An invented call without a state is one whose microphone was refused.
     picture("07-microphone-refused") { press(it.call) }
     val unanswered = { _: Boolean -> CardScreen(FakeBots.TRAVEL, "Can we leave the hotel later on Sunday?", emptyList(), status = "failed", error = NO_CREDIT).json() }
