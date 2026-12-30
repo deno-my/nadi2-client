@@ -149,7 +149,10 @@ class LiveLine(private val door: LineDoor, private val time: TimeSource.WithComp
         }
     }
 
-    private class Kept(val number: Long, val message: JsonObject)
+    private class Kept(val number: Long, val message: JsonObject, val bytes: Int)
+
+    /** Something the person said that was not sent yet. [away] is set for what was said while the connection was. */
+    private class Unsent(val pcm: ByteArray, val away: Boolean)
 
     private val inbox = Channel<Inside>(Channel.UNLIMITED)
     private val told = Channel<LineEvent>(Channel.UNLIMITED)
@@ -157,7 +160,11 @@ class LiveLine(private val door: LineDoor, private val time: TimeSource.WithComp
     /** What happens on the line, in order. It ends with the line. */
     val events: ReceiveChannel<LineEvent> get() = told
 
-    /** Sends what the microphone heard: PCM16, little-endian, one channel at [SAMPLE_RATE]. Kept while the connection is away. */
+    /**
+     * Sends what the microphone heard: PCM16, little-endian, one channel at [SAMPLE_RATE]. Kept while the
+     * connection is away. Behind a network that is too slow for speech the oldest is left out, so that the
+     * bot never hears the person more than some seconds late.
+     */
     fun say(pcm: ByteArray) {
         inbox.trySend(Inside.Say(pcm))
     }
@@ -201,6 +208,7 @@ class LiveLine(private val door: LineDoor, private val time: TimeSource.WithComp
     private var received = 0L
     private var lastSaid = 0L
     private val unconfirmed = ArrayDeque<Kept>()
+    private val unsent = ArrayDeque<Unsent>()
     private var heardAt = time.markNow()
     private var aliveAt = time.markNow()
     private var beatAt = time.markNow()
@@ -272,12 +280,13 @@ class LiveLine(private val door: LineDoor, private val time: TimeSource.WithComp
             launch { socket.close(CONNECTION_LOST) }
             return null
         }
-        connection = Connection(what.number, socket, this).also { new ->
-            val code = returnCode ?: return@also
-            new.send(message("return", "token" to JsonPrimitive(code), "received" to JsonPrimitive(received)))
-            unconfirmed.forEach { new.send(it.message) }
-            new.sendAlive()
-        }
+        val new = Connection(what.number, socket, this)
+        connection = new
+        val code = returnCode ?: return null
+        new.send(message("return", "token" to JsonPrimitive(code), "received" to JsonPrimitive(received)))
+        unconfirmed.forEach { new.send(it.message) }
+        sendUnsent()
+        new.sendAlive()
         return null
     }
 
@@ -344,20 +353,44 @@ class LiveLine(private val door: LineDoor, private val time: TimeSource.WithComp
     @OptIn(ExperimentalEncodingApi::class)
     private fun sayNow(pcm: ByteArray) {
         if (!ready) return
-        val payload = "payload" to JsonPrimitive(Base64.encode(pcm))
         if (returnCode == null) {
             // Nothing says what arrived. Behind a slow network, new words are better than old ones.
-            connection?.takeIf { it.backlog < MOST_WAITING }?.send(message("audio", payload))
+            connection?.takeIf { it.backlog < MOST_WAITING }?.send(message("audio", "payload" to JsonPrimitive(Base64.encode(pcm))))
             return
         }
-        val kept = Kept(++lastSaid, message("audio", payload, "seq" to JsonPrimitive(lastSaid)))
-        unconfirmed += kept
-        connection?.send(kept.message)
+        unsent += Unsent(pcm, away = awaySince != null)
+        sendUnsent()
+        leaveOutOldest()
+    }
+
+    /**
+     * The network library takes any amount and does not say what is still with it. So no more goes to it
+     * than the server can confirm soon, and the rest waits here, where the oldest can still be left out.
+     * A number is given only to what is sent, so the server sees no hole.
+     */
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun sendUnsent() {
+        val to = connection ?: return
+        var under = unconfirmed.sumOf { it.bytes }
+        while (under < MOST_UNCONFIRMED) {
+            val next = unsent.removeFirstOrNull() ?: return
+            val kept = Kept(++lastSaid, message("audio", "payload" to JsonPrimitive(Base64.encode(next.pcm)), "seq" to JsonPrimitive(lastSaid)), next.pcm.size)
+            unconfirmed += kept
+            under += kept.bytes
+            to.send(kept.message)
+        }
+    }
+
+    /** What was said while the connection was away is still due once it is back, however long that takes to send. */
+    private fun leaveOutOldest() {
+        while (unsent.sumOf { if (it.away) 0 else it.pcm.size } > MOST_LATE) unsent.removeAt(unsent.indexOfFirst { !it.away })
+        while (unsent.sumOf { it.pcm.size } > MOST_UNSENT) unsent.removeFirst()
     }
 
     private fun confirmed(message: JsonObject) {
         val last = message.number("received") ?: return
         while (unconfirmed.firstOrNull()?.let { it.number <= last } == true) unconfirmed.removeFirst()
+        sendUnsent()
     }
 
     private fun heard(text: String): LineEnd? {
@@ -429,6 +462,14 @@ class LiveLine(private val door: LineDoor, private val time: TimeSource.WithComp
         private val LAST_WORDS = 1.seconds
         private const val LONGEST_SPEAKER_PAUSE = 1_000L
         private const val MOST_WAITING = 1_000_000L
+
+        // In bytes, two for each sample.
+        private const val SECOND = SAMPLE_RATE * 2
+        private const val MOST_UNCONFIRMED = 5 * SECOND
+        private const val MOST_LATE = 10 * SECOND
+
+        /** Longer than a server holds a call, for a connection that drops again before all was sent. */
+        private const val MOST_UNSENT = 60 * SECOND
 
         /** Another try would get the same answer: the person signed out, may not call, or has to allow it first. */
         private val Nadi2Error.isFinal: Boolean

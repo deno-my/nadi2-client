@@ -175,6 +175,42 @@ class LiveLineTest {
         run.andHangUp()
     }
 
+    /** The seconds that went over the line, each of which begins with its own number, in the order of their numbers. */
+    private fun FakeSocket.seconds() = sent.filter { it["type"]?.jsonPrimitive?.content == "audio" }.map { it.getValue("seq").jsonPrimitive.content.toInt() to Base64.decode(it.getValue("payload").jsonPrimitive.content)[0].toInt() }
+
+    private fun TestScope.saySeconds(numbers: IntRange) {
+        for (number in numbers) line.say(ByteArray(LiveLine.SAMPLE_RATE * 2).also { it[0] = number.toByte() })
+        runCurrent()
+    }
+
+    @Test
+    fun aNetworkTooSlowForSpeechLeavesOutTheOldest() = runTest {
+        val run = ready()
+        // The library takes all it is given, and the server confirms nothing.
+        saySeconds(1..40)
+        assertEquals((1..5).map { it to it }, sockets.single().seconds(), "no more goes to the library than the server can confirm soon")
+        server("""{"type":"alive","received":5}""")
+        assertEquals((1..5).map { it to it } + (6..10).map { it to it + 25 }, sockets.single().seconds(), "the last ten seconds, with numbers that go on")
+        server("""{"type":"alive","received":8}""")
+        assertEquals((11..13).map { it to it + 25 }, sockets.single().seconds().drop(10))
+        run.andHangUp()
+    }
+
+    @Test
+    fun allThatWasSaidWhileTheConnectionWasAwayIsSentAfterIt() = runTest {
+        val run = ready()
+        doors = { null }
+        dropConnection()
+        saySeconds(1..29)
+        doors = { Nadi2Result.Success(FakeSocket(it).also { sockets += it }) }
+        pass(4.seconds)
+        server("""{"type":"returned","received":0}""")
+        saySeconds(30..32)
+        for (received in 5..30 step 5) server("""{"type":"alive","received":$received}""")
+        assertEquals((1..32).map { it to it }, sockets.last().seconds())
+        run.andHangUp()
+    }
+
     @Test
     fun soundThatComesAgainOrLateIsPlayedOnce() = runTest {
         val run = ready()
