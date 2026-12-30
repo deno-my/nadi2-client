@@ -28,7 +28,7 @@ sealed interface WorkingLine {
 
 /** The kinds of tool the working row has words for. */
 enum class StepKind {
-    WEB_SEARCH, WEB_PAGE, BROWSER, FILES, COMMAND, OTHER;
+    WEB_SEARCH, WEB_PAGE, BROWSER, FILE_READ, FILE_WRITE, COMMAND, OTHER;
 
     companion object {
         /** The kind of the tool a step is labelled with, such as "Web search" for `web_search`. */
@@ -36,7 +36,8 @@ enum class StepKind {
             "web_search" -> WEB_SEARCH
             "web_fetch" -> WEB_PAGE
             "browser_navigate", "browser_snapshot", "browser_act" -> BROWSER
-            "read_file", "write_file", "list_files" -> FILES
+            "read_file", "list_files" -> FILE_READ
+            "write_file" -> FILE_WRITE
             "shell", "user_computer_shell" -> COMMAND
             else -> OTHER
         }

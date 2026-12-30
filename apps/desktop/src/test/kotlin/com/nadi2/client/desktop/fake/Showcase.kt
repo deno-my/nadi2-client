@@ -41,6 +41,7 @@ internal object Showcase {
         bot(PLANNER, "Planner", "#00C972::shape_3", "", 2.minutes, status = "running"),
         bot(OTTO, "Otto", "#5E5CE6::shape_5", "The disk is 62% full.", 5.hours, section = "writing", parent = PLANNER),
         bot(SCOUT, "Scout", "#FF2D55::shape_6", "Two flats match your list.", 3.hours),
+        // The server still puts some bots in an avatar set of its own. The app draws them like the rest.
         bot(GUIDE, "Guide", "#2A92FE", "Ask me how anything works.", 40.days, extra = "\"avatarSet\":\"nadi2\","),
         bot(OPS, "Ops", "#FF9500::shape_2", "Run on your computer?", 1.minutes, status = "waiting_input"),
     )

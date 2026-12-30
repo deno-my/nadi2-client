@@ -37,7 +37,7 @@ data class KeptLook(
     val triggers: Map<String, String> = emptyMap(),
 ) {
     @Serializable
-    data class Member(val botId: String, val name: String, val color: String, val logo: Boolean = false)
+    data class Member(val botId: String, val name: String, val color: String)
 
     @Serializable
     data class Run(val runId: String, val botId: String? = null, val userId: String? = null, val routineName: String? = null)

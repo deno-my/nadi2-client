@@ -58,7 +58,8 @@ class WorkingLineTest {
             StepKind.WEB_SEARCH to listOf("web_search", "Web search", " Web  search "),
             StepKind.WEB_PAGE to listOf("web_fetch", "Web fetch"),
             StepKind.BROWSER to listOf("Browser navigate", "Browser snapshot", "Browser act"),
-            StepKind.FILES to listOf("Read file", "Write file", "List files"),
+            StepKind.FILE_READ to listOf("Read file", "List files"),
+            StepKind.FILE_WRITE to listOf("Write file"),
             StepKind.COMMAND to listOf("Shell", "User computer shell"),
             StepKind.OTHER to listOf("Gmail send email", "Save page", "Web"),
         )
@@ -98,7 +99,7 @@ class WorkingLineTest {
         store.tool(4, "read_file")
         store.activity(5, "Retrying the model request…", more = ""","modelRetry":true""")
         store.on(6, "thread.progress", """{"reset":true}""")
-        assertEquals(step(StepKind.FILES), store.line)
+        assertEquals(step(StepKind.FILE_READ), store.line)
         store.on(7, "thread.progress", """{"reset":true,"text":"Checking","activity":true}""")
         assertEquals(WorkingLine.Activity("Checking"), store.line)
     }
@@ -157,7 +158,7 @@ class WorkingLineTest {
         assertEquals(WorkingLine.Activity("Searching the web: ferries"), store.line)
         // It has no words of its own, so its step is told, not the other's words.
         store.tool(5, "write_file", runId = "r3")
-        assertEquals(step(StepKind.FILES), store.line)
+        assertEquals(step(StepKind.FILE_WRITE), store.line)
         store.on(6, "thread.progress", """{"thinkingDelta":"Hmm"}""", runId = "r4")
         assertEquals(WorkingLine.Thinking, store.line)
         for ((seq, id) in listOf(7L to "r4", 8L to "r3", 9L to "r1")) store.on(seq, "run.completed", runId = id)

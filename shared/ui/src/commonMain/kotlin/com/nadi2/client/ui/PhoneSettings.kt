@@ -95,6 +95,7 @@ import com.nadi2.client.ui.resources.settings_storage
 import com.nadi2.client.ui.resources.settings_time_zone
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.settings_vault
+import com.nadi2.client.ui.resources.settings_licences
 import com.nadi2.client.ui.resources.settings_version
 import com.nadi2.client.ui.resources.settings_voice
 import com.nadi2.client.ui.resources.sharing_title
@@ -268,6 +269,7 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
                         }
                     },
                 )
+                GeneralPage.LICENCES -> add(PhonePage(GeneralPage.LICENCES) { SheetPage(stringResource(Res.string.settings_licences), onBack = back, onClose = close) { LicencesPage() } })
                 null -> Unit
             }
             if (meetings?.listInSettings == true) {

@@ -284,7 +284,7 @@ internal fun BotAtWork(bot: ChatRow, state: BotComputerState, work: BotWork, mod
     val colors = Nadi2Theme.colors
     val asks = state.status?.needsPerson == true
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        BotAvatar(bot.color, bot.id, avatar, working = work.working && !asks && !state.controls, logo = bot.logoAvatar)
+        BotAvatar(bot.color, bot.id, avatar, working = work.working && !asks && !state.controls)
         Column(Modifier.weight(1f, fill = false)) {
             Text(standing(bot, state, work), color = colors.foreground, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val line = if (asks) work.asked else work.line.takeIf { work.working && !state.controls }

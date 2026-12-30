@@ -36,12 +36,12 @@ import androidx.compose.ui.unit.height
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.MentionApp
+import com.nadi2.client.ui.bots.BotColor
 import com.nadi2.client.ui.components.botLook
 import com.nadi2.client.ui.quotes.Passage
 import com.nadi2.client.ui.quotes.citeInto
 import com.nadi2.client.ui.theme.DarkColors
 import com.nadi2.client.ui.theme.LightColors
-import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.contrastRatio
@@ -238,26 +238,26 @@ class BotMentionsUiTest {
         return drawn
     }
 
-    /** One bot of each colour, and two of a dark colour that is not on the list. */
-    private val ofEveryColour = (Nadi2Brand.botColorValues + "#1B2A6B" + "#101014").mapIndexed { i, hex -> ChatMember("c$i", "Bot${'a' + i}", hex) }
+    /** One bot of each colour, of some from before, and of some a person could pick. */
+    private val ofEveryColour = (BotColor.entries.map { it.hex } + listOf("#FFFFFF", "#A97EFE", "#FF3E51", "#94A3B8", "#1B2A6B", "#101014", "#FFFF00")).mapIndexed { i, hex -> ChatMember("c$i", "Bot${'a' + i}", hex) }
 
     @Test
-    fun inDarkModeANameInEveryBotsColourIsEasyToReadInTheBox() {
-        for (form in Nadi2FormFactor.entries) {
-            val (names, box) = namesInTheBox(ofEveryColour, form, dark = true)
-            assertEquals(DarkColors.composerFill, box)
+    fun aNameInEveryBotsColourIsEasyToReadInTheBox() {
+        for (form in Nadi2FormFactor.entries) for (dark in listOf(true, false)) {
+            val (names, box) = namesInTheBox(ofEveryColour, form, dark)
+            assertEquals((if (dark) DarkColors else LightColors).composerFill, box)
             val faint = ofEveryColour.zip(names).filter { (_, name) -> contrastRatio(name, box) < 4.5 }
             assertEquals(emptyList(), faint.map { (bot, name) -> "$form ${bot.color} ${contrastRatio(name, box)}" })
         }
     }
 
     @Test
-    fun aBotsColourThatReadsAsItIsStaysAndLightModeDoesNotChange() {
+    fun aBotsColourThatReadsAsItIsStays() {
         fun own(bot: ChatMember) = botLook(bot.color, bot.botId).color
-        val (dark, box) = namesInTheBox(ofEveryColour, Nadi2FormFactor.DESKTOP, dark = true)
-        for ((bot, name) in ofEveryColour.zip(dark)) if (contrastRatio(own(bot), box) >= 4.5) assertEquals(own(bot), name, bot.color)
-        val (light, _) = namesInTheBox(ofEveryColour, Nadi2FormFactor.DESKTOP, dark = false)
-        assertEquals(ofEveryColour.map { if (it.color == "#FFFFFF") LightColors.foreground else own(it) }, light)
+        for (dark in listOf(true, false)) {
+            val (names, box) = namesInTheBox(ofEveryColour, Nadi2FormFactor.DESKTOP, dark)
+            for ((bot, name) in ofEveryColour.zip(names)) if (contrastRatio(own(bot), box) >= 4.5) assertEquals(own(bot), name, bot.color)
+        }
     }
 
     @Test

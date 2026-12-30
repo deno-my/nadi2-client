@@ -263,7 +263,7 @@ private fun ColumnScope.PhoneControl(computers: BotComputers, bot: ChatRow, stat
     Column(Modifier.fillMaxWidth().background(colors.background).padding(start = 16.dp, end = 16.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         failedText(state)?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.foreground, style = Nadi2Theme.type.secondary) }
         if (asks) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BotAvatar(bot.color, bot.id, 34.dp, logo = bot.logoAvatar)
+            BotAvatar(bot.color, bot.id, 34.dp)
             Column(Modifier.weight(1f)) {
                 Text(stringResource(Res.string.botpc_needs_you, bot.name), color = colors.foreground, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.SemiBold))
                 botWork(computers, bot).asked?.let { Text(it, color = colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 4, overflow = TextOverflow.Ellipsis) }

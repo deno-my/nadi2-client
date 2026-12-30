@@ -9,6 +9,12 @@ enum SenderPicture {
     private static let filled = 0.88
     private static let side = 240
 
+    /// [data] when it is a photo, which fills its picture. Nil for a drawn bot, which has nothing around it, and for what cannot be read.
+    static func photo(_ data: Data) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        return outline(of: image) == nil ? data : nil
+    }
+
     /// A drawn bot smaller and in the middle, so that none of its corners is cut off.
     /// A photo fills its picture and is meant to be cut, so it comes back as it is, as does what cannot be read.
     static func fitted(_ data: Data) -> Data {

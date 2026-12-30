@@ -22,7 +22,6 @@ internal fun workingBots(runs: List<LiveRun>, header: ChatHeader, members: Map<S
     AvatarMember(
         run.botId ?: run.runId,
         member?.color ?: header.botColor,
-        logo = member?.logoAvatar ?: (!header.group && header.logoAvatar),
     )
 }
 

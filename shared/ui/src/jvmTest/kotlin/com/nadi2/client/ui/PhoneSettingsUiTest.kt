@@ -344,6 +344,16 @@ class PhoneSettingsUiTest {
     }
 
     @Test
+    fun generalEndsWithTheLicences() = phone {
+        openSettings()
+        onNodeWithText("General").performClick()
+        waitForIdle()
+        onNodeWithText("Licences").performScrollTo().performClick()
+        waitForIdle()
+        for (part in listOf("Botijo", BOTIJO_COPYRIGHT) + MIT_LICENSE) onNodeWithText(part).assertExists()
+    }
+
+    @Test
     fun theLanguageAndTheTimeZoneOpenTheirPagesAndAreSaved() {
         zone = if (TimeZone.currentSystemDefault().id == "Asia/Tokyo") "Europe/Paris" else "Asia/Tokyo"
         phone {

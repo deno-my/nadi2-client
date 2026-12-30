@@ -18,6 +18,11 @@ sealed interface ProfileStep {
 
     data object Routines : ProfileStep
 
+    /** What the bot is told to do, and what other bots read about it. */
+    data object Instructions : ProfileStep
+
+    data object InstructionHistory : ProfileStep
+
     /** The apps the bot can use. */
     data object Apps : ProfileStep
 

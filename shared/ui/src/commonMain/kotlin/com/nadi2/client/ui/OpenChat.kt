@@ -66,6 +66,7 @@ import com.nadi2.client.data.voice.VoiceApi
 import com.nadi2.client.ui.apps.LocalAppCards
 import com.nadi2.client.ui.apps.LocalChatBot
 import com.nadi2.client.ui.apps.toastText
+import com.nadi2.client.ui.bots.FollowBots
 import com.nadi2.client.ui.artifacts.ArtifactNotice
 import com.nadi2.client.ui.cards.CardPlace
 import com.nadi2.client.ui.cards.ChatCards
@@ -176,6 +177,7 @@ internal fun OpenChat(
             }
         }
         SideEffect { store.reactions = canReact }
+        FollowBots(store, row.target.botId)
         DisposableEffect(store) {
             fill?.opened(row.offlineKey)
             inbox?.opened(row)
@@ -429,6 +431,7 @@ private fun SideChatPane(
         stores.open(ChatDrafts.sideStoreKey(open.id)) { life -> chatStore(session, signedIn, row, open.id, life, draft.files, offline = null, reactions = canReact) }
     }
     SideEffect { store.reactions = canReact }
+    FollowBots(store, row.target.botId)
     val cards = remember(store) {
         // No rules from cards: the server looks for the card in the bot's main chat only.
         ChatCards(ChatApi(session.appTransport(open.id) { row.spaceId }), store, scope, routes, appCards?.model, onAddRoutine, appCards?.let { { botId: String -> it.openWeb(botId) } }, onOpenPlace)

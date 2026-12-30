@@ -69,7 +69,7 @@ internal fun PeerLineRow(exchange: PeerExchange, peer: ChatMember?, onOpen: () -
         ) {
             val style = type.secondary.copy(color = colors.mutedForeground)
             if (parts.before.isNotEmpty()) Text(parts.before, style = style, maxLines = 1)
-            BotAvatar(peer?.color, exchange.peerBotId, 16.dp, logo = peer?.logoAvatar == true)
+            BotAvatar(peer?.color, exchange.peerBotId, 16.dp)
             if (parts.name.isNotEmpty()) {
                 Text(parts.name, Modifier.weight(1f, fill = false), style = style.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

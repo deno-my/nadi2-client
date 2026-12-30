@@ -21,7 +21,6 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.OfflineNotice
 import com.nadi2.client.data.answered
 import com.nadi2.client.data.artifacts.ArtifactsApi
-import com.nadi2.client.data.bots.isLogoAvatarSet
 import com.nadi2.client.data.offline.KeptChat
 import com.nadi2.client.data.offline.KeptLook
 import com.nadi2.client.data.onboarding.OnboardingApi
@@ -89,7 +88,7 @@ data class ChatTarget(val botId: String? = null, val groupId: String? = null, va
 }
 
 /** A bot in a group chat, for its messages' name and avatar. */
-data class ChatMember(val botId: String, val name: String, val color: String, val logoAvatar: Boolean = false)
+data class ChatMember(val botId: String, val name: String, val color: String)
 
 /**
  * A bot at work on a reply. [text] is the reply so far as it streams in; [activity] is what the
@@ -150,6 +149,9 @@ private fun endsSentence(text: String): Boolean = text.isBlank() || SENTENCE_END
 
 /** A reply that failed, shown as an error card; [retryable] (as the server marked it) offers Try again. */
 data class RunFailure(val runId: String, val botId: String?, val message: String, val retryable: Boolean = false)
+
+/** A reply that just came to its end: it is written, or it [failed]. */
+data class RunEnd(val botId: String?, val failed: Boolean)
 
 /** What a chat screen shows. */
 data class ThreadState(
@@ -363,6 +365,11 @@ class ThreadStore(
     /** Tells each time the server took a message or an answer from here, or a reply finished while the chat was followed. */
     val done: SharedFlow<Unit> = mutableDone.asSharedFlow()
 
+    private val mutableEndings = MutableSharedFlow<RunEnd>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Tells of each reply that finished or failed while the chat was followed, and not of one that was stopped or that ended meanwhile. */
+    val endings: SharedFlow<RunEnd> = mutableEndings.asSharedFlow()
+
     /** Replies that finished up to here may have done so while the connection was down; [Long.MAX_VALUE] until known. */
     private var missedUpTo = Long.MAX_VALUE
 
@@ -434,7 +441,7 @@ class ThreadStore(
                 messages = sortForShow(page.messages + s.messages),
                 opening = false,
                 hasOlder = page.older,
-                members = look.members.map { ChatMember(it.botId, it.name, it.color, it.logo) },
+                members = look.members.map { ChatMember(it.botId, it.name, it.color) },
                 runs = look.waiting.map { LiveRun(it.runId, it.botId, waiting = true, userId = it.userId, routineName = it.routineName) },
                 failures = look.failures.map { RunFailure(it.runId, it.botId, it.message, it.retryable) },
                 runTriggers = look.triggers,
@@ -543,7 +550,7 @@ class ThreadStore(
                         opening = false,
                         hasOlder = olderCursor != null,
                         error = null,
-                        members = thread.members.orEmpty().map { ChatMember(it.botId, it.name, it.color, isLogoAvatarSet(it.avatarSet)) },
+                        members = thread.members.orEmpty().map { ChatMember(it.botId, it.name, it.color) },
                         runs = active.map { run ->
                             caughtUp(s.runs.firstOrNull { it.runId == run.id }, LiveRun(run.id, run.botId), liveRows[LiveRow.idOf(run.id)], loaded, thread.cursor, upToDate)
                                 .copy(waiting = run.status in WAITING, userId = run.userId, queued = run.status in QUEUED, routineName = run.routineName.takeIf { run.trigger == ROUTINE })
@@ -886,7 +893,11 @@ class ThreadStore(
             }
             "run.completed", "run.cancelled", "run.failed" -> {
                 val runId = event.runId ?: return
-                if (endedRuns.add(runId) && event.type == "run.completed") {
+                val first = endedRuns.add(runId)
+                if (first && event.type != "run.cancelled" && event.seq > missedUpTo) {
+                    mutableEndings.tryEmit(RunEnd(state.value.runs.firstOrNull { it.runId == runId }?.botId ?: event.botId, failed = event.type == "run.failed"))
+                }
+                if (first && event.type == "run.completed") {
                     if (event.seq > missedUpTo) mutableDone.tryEmit(Unit) else if (missedUpTo == Long.MAX_VALUE) finishedMeanwhile += event.seq
                 }
                 mutableState.update { s ->
@@ -1511,7 +1522,7 @@ class ThreadStore(
         private const val KEPT_TRIGGERS = 60
 
         private fun lookOf(state: ThreadState) = KeptLook(
-            members = state.members.map { KeptLook.Member(it.botId, it.name, it.color, it.logoAvatar) },
+            members = state.members.map { KeptLook.Member(it.botId, it.name, it.color) },
             waiting = state.runs.filter { it.waiting }.map { KeptLook.Run(it.runId, it.botId, it.userId, it.routineName) },
             failures = state.failures.map { KeptLook.Failure(it.runId, it.botId, it.message, it.retryable) },
             triggers = state.runTriggers.entries.toList().takeLast(KEPT_TRIGGERS).associate { it.key to it.value },
@@ -1519,7 +1530,7 @@ class ThreadStore(
 
         /** How a chat nobody has open looks besides its messages. */
         fun lookOf(thread: ThreadsGetResponse) = KeptLook(
-            members = thread.members.orEmpty().map { KeptLook.Member(it.botId, it.name, it.color, isLogoAvatarSet(it.avatarSet)) },
+            members = thread.members.orEmpty().map { KeptLook.Member(it.botId, it.name, it.color) },
             waiting = thread.activeRuns.orEmpty().filter { it.status in WAITING }.map { run -> KeptLook.Run(run.id, run.botId, run.userId, run.routineName.takeIf { run.trigger == ROUTINE }) },
             failures = listOfNotNull(thread.run?.takeIf { it.status == "failed" }?.let { KeptLook.Failure(it.id, it.botId, it.error ?: FAILED_REPLY, it.retryable == true) }),
             triggers = (listOfNotNull(thread.run?.let { it.id to it.trigger }) + thread.activeRuns.orEmpty().map { it.id to it.trigger }).toMap(),

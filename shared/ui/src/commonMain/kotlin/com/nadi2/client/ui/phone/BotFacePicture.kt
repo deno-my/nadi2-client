@@ -12,10 +12,10 @@ import com.nadi2.client.ui.BotFace
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.theme.Nadi2Theme
 
-/** The bot at rest as the chat list draws it, for a picture shown outside the app. */
+/** The bot at rest as the chat list draws it, for a picture shown outside the app. It cannot follow the page it ends up on, so it is the one for a dark page, which is as clear on a light one. */
 @Composable
-fun BotFacePicture(face: BotFace, size: Dp) = Nadi2Theme(darkTheme = false) {
+fun BotFacePicture(face: BotFace, size: Dp) = Nadi2Theme(darkTheme = true) {
     val photo = face.photo
     if (photo != null) Image(photo, null, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
-    else BotAvatar(face.color, face.id, size, logo = face.logo)
+    else BotAvatar(face.color, face.id, size)
 }

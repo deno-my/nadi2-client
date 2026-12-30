@@ -126,7 +126,7 @@ internal fun BotColumn(group: Boolean, showAuthor: Boolean, member: ChatMember?,
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (group && showAuthor) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                BotAvatar(member?.color, botId, 24.dp, logo = member?.logoAvatar == true)
+                BotAvatar(member?.color, botId, 24.dp)
                 Text(
                     member?.name?.takeIf { it.isNotBlank() } ?: authorName ?: stringResource(Res.string.chat_bot_fallback_name),
                     color = Nadi2Theme.colors.mutedForeground,

@@ -24,16 +24,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nadi2.client.data.bots.isBotPhoto
+import com.nadi2.client.ui.bots.BotDrawing
+import com.nadi2.client.ui.bots.BotFigure
+import com.nadi2.client.ui.bots.BotState
+import com.nadi2.client.ui.bots.LocalBotStates
+import com.nadi2.client.ui.bots.botTraits
+import com.nadi2.client.ui.bots.movedAs
 import com.nadi2.client.ui.cards.LocalRemoteImages
 import com.nadi2.client.ui.photo.LocalBotPhotos
 import com.nadi2.client.ui.theme.Nadi2Theme
 
 /**
- * A bot as the other Nadi2 apps draw it, from its stored avatar value [color] (see [botLook]): the
- * body of this [id] or a chosen shape in the bot's colour, with two bar eyes. A [working] bot moves, as on the web: its body and outline shift and its eyes
- * look around. A photo moves as that body does. Either has the small green dot at the bottom right.
- * A resting bot holds still, but a drawn one turns toward the pointer while its row is hovered
- * (see [followedByAvatars]). With Reduce Motion on nothing moves.
+ * A bot, from its stored avatar value [color] (see [botLook]): its shape in its colour, with a face,
+ * or its photo. A bot at work moves: a drawn one shows on its face what it does ([LocalBotStates]), and
+ * a photo moves as that body does. A [working] one has the small green dot at the bottom right. A resting bot holds still,
+ * but turns toward the pointer while its row is hovered (see [followedByAvatars]). With Reduce Motion on nothing moves.
  */
 @Composable
 fun BotAvatar(
@@ -42,13 +47,14 @@ fun BotAvatar(
     size: Dp,
     modifier: Modifier = Modifier,
     working: Boolean = false,
-    /** The bot is in the logo avatar set: the logo's tile in its colour, unless it has a shape or photo. */
-    logo: Boolean = false,
     /** The green dot of a [working] bot; off where one dot stands for several bots. */
     dot: Boolean = working,
 ) {
-    val colors = Nadi2Theme.colors
-    val look = remember(color, id, logo) { botLook(color, id, logo) }
+    val look = remember(color, id) { botLook(color, id) }
+    // What is known of the bot shows wherever it is. A bot said to work of which nothing is known thinks.
+    val known = LocalBotStates.current?.of(id)
+    val state = known?.state?.takeIf { it != BotState.REST } ?: if (working) BotState.THINKING else BotState.REST
+    val news = known?.news != false
     // A photo replaces the body once it has loaded; the body shows until then, or if it fails.
     val photos = LocalBotPhotos.current
     val photoValue = color?.takeIf(::isBotPhoto)
@@ -58,9 +64,9 @@ fun BotAvatar(
     Box(modifier.size(size)) {
         val image = photo
         if (image != null) {
-            Image(image, contentDescription = null, Modifier.size(size).movedAtWork(id, working).clip(CircleShape), contentScale = ContentScale.Crop)
+            Image(image, contentDescription = null, Modifier.size(size).movedAs(id, state, news).clip(CircleShape), contentScale = ContentScale.Crop)
         } else {
-            DrawnBot(look, id, size, working)
+            BotFigure(remember(id, look) { BotDrawing(botTraits(id), look.shape, look.body) }, id, size, state, news = news)
         }
         if (dot) WorkingDot(size)
     }
@@ -82,7 +88,7 @@ private fun BoxScope.WorkingDot(size: Dp) {
 }
 
 /** One member of a group, for [GroupAvatar]. */
-data class AvatarMember(val id: String, val color: String?, val logo: Boolean = false)
+data class AvatarMember(val id: String, val color: String?)
 
 /**
  * A group: two members on a diagonal, three in a triangle, and past three the first two beside a
@@ -95,7 +101,7 @@ fun GroupAvatar(members: List<AvatarMember>, size: Dp, modifier: Modifier = Modi
     @Composable
     fun member(index: Int, sub: Dp, place: Modifier) {
         val member = members[index]
-        BotAvatar(member.color, member.id, sub, place, working = working, logo = member.logo, dot = false)
+        BotAvatar(member.color, member.id, sub, place, working = working, dot = false)
     }
     Box(modifier.size(size)) {
         when {

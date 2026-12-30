@@ -23,7 +23,7 @@ internal fun ChatRow.isOf(alert: ChatAlert): Boolean = !alert.elsewhere && if (a
 
 /** How the bots of a space look, for a chat that another of them works in. */
 internal fun ChatList.botsOf(spaceId: String?): List<ChatMember> = spaces.firstOrNull { it.spaceId == spaceId }?.rows.orEmpty()
-    .filter { it.kind == ChatRow.Kind.BOT }.map { ChatMember(it.id, it.name, it.color.orEmpty(), it.logoAvatar) }
+    .filter { it.kind == ChatRow.Kind.BOT }.map { ChatMember(it.id, it.name, it.color.orEmpty()) }
 
 /** An archived bot as a chat row, for its read-only chat. */
 internal fun ArchivedBot.toChatRow() = ChatRow(
@@ -37,7 +37,6 @@ internal fun ArchivedBot.toChatRow() = ChatRow(
     pinned = false,
     unread = false,
     spaceId = spaceId,
-    logoAvatar = logoAvatar,
 )
 
 /** A chat row for a bot a template just made, which the list may not have yet. */
@@ -52,7 +51,6 @@ internal fun TemplateBot.toChatRow() = ChatRow(
     pinned = false,
     unread = false,
     spaceId = spaceId,
-    logoAvatar = logoAvatar,
 )
 
 /** A chat row for a bot the list may not have yet, such as one just created. */
@@ -66,5 +64,4 @@ internal fun BotProfile.toChatRow() = ChatRow(
     memberColors = emptyList(),
     pinned = false,
     unread = false,
-    logoAvatar = logoAvatar,
 )

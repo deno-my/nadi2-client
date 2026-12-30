@@ -6,11 +6,14 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
+import com.nadi2.client.ui.organization.press
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -146,5 +149,54 @@ class KeptDraftsUiTest {
         assertEquals(0, drafts(this))
         assertEquals(0, sentAs("t2"))
         assertEquals(0, onAllNodes(hasText("Book the ferry")).fetchSemanticsNodes().size)
+    }
+
+    private val instructions = hasSetTextAction() and hasContentDescription("Instructions")
+
+    private fun ComposeUiTest.openInstructions() {
+        onAllNodes(hasContentDescription("Bot profile")).onLast().performClick()
+        waitFor("Write in a warm voice.")
+        press("Write in a warm voice.")
+        waitUntil(timeoutMillis = 8_000) { onAllNodes(instructions).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun ComposeUiTest.typeInstructions() {
+        home.answer(
+            "/bots/a",
+            """{"id":"a","spaceId":"home","name":"Writer","title":"","description":"","instructions":"Write in a warm voice.","color":"#2A92FE","pinned":false,"sectionId":null,"archivedAt":null,"unread":false,
+                "parentBotId":null,"memoryScope":null,"threadId":"t","preview":"","status":"idle","updatedAt":"2026-12-10T08:15:00Z","createdAt":"2026-12-01T08:15:00Z","voiceId":null,"autoSpeak":false,
+                "thinkingLevel":null,"teamChatAmbientEnabled":false,"teamChatRules":"","webhookConfigured":false,"modelProvider":null,"modelId":null,"notifyOnFinish":true,"computerMode":"team"}""",
+        )
+        openWriter()
+        openInstructions()
+        onNode(instructions).performTextReplacement("Keep it short.")
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.instructionsAre(text: String) = onNode(instructions and hasText(text)).assertExists()
+
+    @Test
+    fun instructionsNotSavedStayWithTheirAccount() = home.openApp(preferences) {
+        typeInstructions()
+        refused()
+        signIn("me", "t2")
+        openWriter()
+        openInstructions()
+        instructionsAre("Keep it short.")
+    }
+
+    @Test
+    fun anotherAccountNeverGetsInstructionsNotSaved() = home.openApp(preferences) {
+        typeInstructions()
+        refused()
+        signIn("someone-else", "t2")
+        openWriter()
+        openInstructions()
+        instructionsAre("Write in a warm voice.")
+        refused("t2")
+        signIn("me", "t3")
+        openWriter()
+        openInstructions()
+        instructionsAre("Write in a warm voice.")
     }
 }

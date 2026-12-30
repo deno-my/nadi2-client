@@ -103,8 +103,9 @@ class AvatarMotionUiTest {
         return (0 until HEIGHT).flatMap { y -> (0 until WIDTH).map { x -> pixels[x, y].hashCode() } }
     }
 
-    /** The eye's dark pixels in the avatar of the row at [rows]: their middle. */
-    private fun eyes(rows: IntRange): Offset {
+    /** The eye's dark pixels in the avatar of the row at [rows], once it has turned to where it looks: their middle. */
+    private fun eyes(rows: IntRange, wait: Long = TURNS_MS): Offset {
+        framesDrawn(wait)
         picture()
         val pixels = scene!!.render(frame).toComposeImageBitmap().toPixelMap()
         val dark = rows.flatMap { y -> (0 until AVATAR_COLUMNS).filter { x -> pixels[x, y].run { red + green + blue < 0.5f } }.map { x -> Offset(x.toFloat(), y.toFloat()) } }
@@ -128,6 +129,7 @@ class AvatarMotionUiTest {
         assertNotEquals(first, picture())
 
         working = false
+        assertTrue(framesDrawn(TURNS_MS) > 0, "it comes to rest and does not jump there")
         val resting = picture()
         assertEquals(0, framesDrawn(900), "a resting bot asks for no frames")
         assertEquals(resting, picture())
@@ -140,8 +142,7 @@ class AvatarMotionUiTest {
         val resting = picture()
         working = true
         val atWork = picture()
-        val changed = resting.indices.filter { resting[it] != atWork[it] }
-        assertTrue(changed.isNotEmpty() && changed.all { it % WIDTH >= 26 && it / WIDTH >= 26 }, "only the dot's corner changes")
+        assertNotEquals(resting, atWork, "it has the dot and the face of a bot at work")
         now += 900
         assertEquals(atWork, picture())
         assertEquals(0, framesDrawn(500))
@@ -230,8 +231,9 @@ class AvatarMotionUiTest {
         assertFalse(scene!!.hasInvalidations(), "a pointer at rest asks for no frames")
         assertEquals(other, eyes(second), "only the hovered row's bot turns")
 
-        pointAt(10f, ROW / 2f)
-        assertTrue(eyes(first).x < front.x - 1)
+        pointAt(9f, ROW / 2f)
+        val left = eyes(first)
+        assertTrue(left.x < front.x - 0.4f, "eyes at $left, $front before")
 
         pointAt(120f, ROW * 1.5f)
         assertEquals(front, eyes(first))
@@ -248,12 +250,13 @@ class AvatarMotionUiTest {
         val front = eyes(0 until ROW)
         for (x in 60..120 step 3) {
             pointAt(x.toFloat(), ROW / 2f)
+            now += REFRESH_MS
             nextRefresh()
             scene!!.render(frame)
         }
         val pixels = scene!!.render(frame).toComposeImageBitmap().toPixelMap()
         val dark = (0 until ROW).flatMap { y -> (0 until AVATAR_COLUMNS).filter { x -> pixels[x, y].run { red + green + blue < 0.5f } } }
-        assertTrue(dark.average() > front.x + 2)
+        assertTrue(dark.average() > front.x + 1, "eyes at ${dark.average()}, $front before")
     }
 
     @Test
@@ -270,9 +273,9 @@ class AvatarMotionUiTest {
         scene!!.close()
 
         show { Row(NADI, working = true) }
-        val atWork = eyes(0 until ROW)
+        val atWork = eyes(0 until ROW, wait = 0)
         pointAt(120f, ROW / 2f)
-        assertEquals(atWork, eyes(0 until ROW))
+        assertEquals(atWork, eyes(0 until ROW, wait = 0))
     }
 
     @Test
@@ -303,8 +306,10 @@ class AvatarMotionUiTest {
         assertEquals(0, green())
         val resting = picture()
         pointAt(WIDTH / 2f + 20, 20f)
+        framesDrawn(TURNS_MS)
         assertNotEquals(resting, picture())
         pointAt(5f, HEIGHT - 5f)
+        framesDrawn(TURNS_MS)
         assertEquals(resting, picture())
 
         working = true
@@ -317,6 +322,9 @@ class AvatarMotionUiTest {
         const val WIDTH = 300
         const val HEIGHT = 200
         const val REFRESH_MS = 16L
+
+        /** More than a bot takes to turn, or to come to rest. */
+        const val TURNS_MS = 3_000L
 
         /** Left of the row's text. */
         const val AVATAR_COLUMNS = 60

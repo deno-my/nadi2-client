@@ -119,8 +119,8 @@ val DesktopSettingsPages: List<SettingsPage> = SettingsPage.entries - setOf(Sett
 /** The sections only some servers or some apps have; [SettingsUiState.served] are those shown. */
 val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.SPACES, SettingsPage.ORGANIZATION, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.COMPUTERS, SettingsPage.STORAGE, SettingsPage.ACTIVITY_LOG, SettingsPage.IMPORT, SettingsPage.UPDATES)
 
-/** A page over a phone's General. */
-enum class GeneralPage { LANGUAGE, TIME_ZONE }
+/** A page over General. A computer has only the licences; it chooses the others in their rows. */
+enum class GeneralPage { LANGUAGE, TIME_ZONE, LICENCES }
 
 /** Everything the Settings screen shows. */
 @Immutable

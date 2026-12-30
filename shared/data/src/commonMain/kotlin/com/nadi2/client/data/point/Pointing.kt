@@ -17,8 +17,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** A bot that can be asked about something on the screen. [color] and [logo] are as in [ChatRow]. */
-data class PointBot(val id: String, val name: String, val spaceId: String?, val color: String? = null, val logo: Boolean = false)
+/** A bot that can be asked about something on the screen. [color] is as in [ChatRow]. */
+data class PointBot(val id: String, val name: String, val spaceId: String?, val color: String? = null)
 
 /**
  * The bots of [list] that can be asked, the one of [lastChat] first and then those with the newest news. What is
@@ -28,7 +28,7 @@ data class PointBot(val id: String, val name: String, val spaceId: String?, val 
 fun pointBots(list: ChatList, lastChat: String?): List<PointBot> = list.spaces
     .flatMap { space -> space.rows.filter { it.kind == ChatRow.Kind.BOT && (it.privateChat || space.shared == false) }.map { space to it } }
     .sortedWith(compareByDescending<Pair<ChatSpace, ChatRow>> { (_, row) -> row.id == lastChat }.thenByDescending { (_, row) -> row.updatedAt ?: Instant.DISTANT_PAST })
-    .map { (space, row) -> PointBot(row.id, row.name, row.spaceId ?: space.spaceId, row.color, row.logoAvatar) }
+    .map { (space, row) -> PointBot(row.id, row.name, row.spaceId ?: space.spaceId, row.color) }
 
 /** What the pointer is over. */
 sealed interface PointHover {

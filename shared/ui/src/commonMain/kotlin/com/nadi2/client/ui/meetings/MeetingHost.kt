@@ -301,7 +301,7 @@ internal class MeetingFeature(private val host: MeetingHost, private val spaceOf
         return listOf(
             PlaceAction(stringResource(Res.string.meeting_record), Nadi2Icons.AudioLines) {
                 if (host.meetings.recording) back()
-                else host.openNew(MeetingChat(row.id, row.name, row.color, row.logoAvatar, spaceOf(row)))
+                else host.openNew(MeetingChat(row.id, row.name, row.color, spaceOf(row)))
             },
         )
     }

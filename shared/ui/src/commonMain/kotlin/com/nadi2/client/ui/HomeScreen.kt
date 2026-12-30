@@ -164,6 +164,9 @@ import com.nadi2.client.ui.artifacts.ArtifactsViewModel
 import com.nadi2.client.ui.artifacts.PhoneArtifactViewer
 import com.nadi2.client.ui.artifacts.PhoneArtifactsContent
 import com.nadi2.client.ui.artifacts.PhoneBotArtifactsPage
+import com.nadi2.client.ui.bots.BotStates
+import com.nadi2.client.ui.bots.FollowBots
+import com.nadi2.client.ui.bots.LocalBotStates
 import com.nadi2.client.ui.boards.BoardItemPane
 import com.nadi2.client.ui.boards.BoardsDialogs
 import com.nadi2.client.ui.boards.BoardsPane
@@ -486,6 +489,8 @@ private fun OrganizationHome(
     }
     val appSettings by settings.settings.collectAsStateWithLifecycle()
     val speechSpeed = remember { SpeechSpeed(preferences) }
+    val stateScope = rememberCoroutineScope()
+    val botStates = remember(signedIn) { BotStates(stateScope) }
     val appLogos = remember(signedIn) {
         AppLogoPainters(AppLogos(AppsApi(session.appTransport()), KeptFiles(platformFileCacheDisk() ?: MemoryFileCacheDisk(), offline)))
     }
@@ -507,6 +512,7 @@ private fun OrganizationHome(
         LocalChatChoices provides appSettings.chat,
         LocalSpeechSpeed provides speechSpeed,
         LocalThreadStores provides drafts.stores,
+        LocalBotStates provides botStates,
         LocalOfflineFill provides fill,
     ) {
         val shows = LocalScreenDrawing.current != null || screenWebAvailable
@@ -561,6 +567,7 @@ private fun HomeContent(
         onDispose { store.stop() }
     }
     AppInSight(store::left, store::returned) { scope.launch { store.reconnect() } }
+    FollowBots(store)
     // The list hears first that the server is back, also for chats that are not open.
     LaunchedEffect(store, drafts) {
         store.state.map { it.live && !it.unreachable }.distinctUntilChanged().filter { it }.collect { drafts.stores.online() }
@@ -1153,6 +1160,7 @@ private fun HomeContent(
             access = if (ServerRoute.BOT_ACCESS in routes) state.list.botRow(botId)?.let { row -> BotAccessApi(session.appTransport { row.spaceId }) } else null,
             spaceName = state.list.spaces.firstOrNull { it.spaceId == state.list.botRow(botId)?.spaceId }?.title.orEmpty(),
             computer = state.list.botRow(botId)?.takeIf { !wide && botComputers.servedBy(routes) }?.let { row -> { ComputerProfileRow(botComputers, row) } },
+            unsaved = drafts.instructions,
             modifier = modifier,
         )
     }
@@ -1168,7 +1176,7 @@ private fun HomeContent(
     val shell = LocalAppShell.current
     val photos = LocalBotPhotos.current
     DisposableEffect(shell, store) {
-        shell.faceOf = { id -> store.state.value.list.botRow(id)?.let { row -> BotFace(id, row.color, row.logoAvatar, row.color?.let { photos?.image(it) }) } }
+        shell.faceOf = { id -> store.state.value.list.botRow(id)?.let { row -> BotFace(id, row.color, row.color?.let { photos?.image(it) }) } }
         onDispose { shell.clear() }
     }
     LaunchedEffect(shell, state.list) { shell.mutableRecentBots.value = recentBots(state.list.spaces.flatMap { space -> space.rows.map { if (it.spaceId == null) it.copy(spaceId = space.spaceId) else it } }, Clock.System.now()) }

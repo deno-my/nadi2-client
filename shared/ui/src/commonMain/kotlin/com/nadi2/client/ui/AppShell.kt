@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** How a bot looks, for the shell to draw it outside the window (see `BotAvatar`). */
 @Immutable
-data class BotFace(val id: String, val color: String?, val logo: Boolean, /** Its photo, where it has one that could be read. */ val photo: ImageBitmap? = null)
+data class BotFace(val id: String, val color: String?, /** Its photo, where it has one that could be read. */ val photo: ImageBitmap? = null)
 
 /** A bot the shell offers to open from outside the window. */
 @Immutable

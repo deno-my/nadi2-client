@@ -154,6 +154,25 @@ class ThreadStoreTest {
     }
 
     @Test
+    fun tellsHowAReplyEndedNowAndNotOfOneThatWasStoppedOrMissed() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread", FakeThreadServer.thread(listOf(FakeThreadServer.message("m1", 1, "user", "Hi")), cursor = 5))
+        val store = ThreadStore(server.api, target, backgroundScope)
+        val ends = mutableListOf<RunEnd>()
+        backgroundScope.launch { store.endings.collect { ends += it } }
+        store.start()
+        runCurrent()
+        server.send(FakeThreadServer.event(5, "run.completed", "{}", "r1"))
+        server.send(FakeThreadServer.event(12, "run.failed", "{}", "r2"))
+        server.send(FakeThreadServer.event(13, "run.completed", "{}", "r3"))
+        server.send(FakeThreadServer.event(14, "run.completed", "{}", "r3"))
+        server.send(FakeThreadServer.event(15, "run.cancelled", "{}", "r4"))
+        runCurrent()
+        assertEquals(listOf(true, false), ends.map { it.failed })
+        store.stop()
+    }
+
+    @Test
     fun theFirstReadAnswerSaysWhereTheUnreadMessagesStartUntilThePersonWrites() = runTest {
         val server = FakeThreadServer(this)
         server.json("/api/app/thread", FakeThreadServer.thread(listOf(FakeThreadServer.message("m1", 1, "user", "Hi"), FakeThreadServer.message("m2", 2, "bot", "Hello", "b1"))))

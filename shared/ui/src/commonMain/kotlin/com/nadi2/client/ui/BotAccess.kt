@@ -193,7 +193,7 @@ internal fun BotAccessSection(
     if (Nadi2Theme.isDesktop) Nadi2Dialog(model::close) {
         DialogSurface(width = 480.dp) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                BotAvatar(profile.color, profile.id, 26.dp, logo = profile.logoAvatar)
+                BotAvatar(profile.color, profile.id, 26.dp)
                 Text(stringResource(Res.string.access_title, profile.name), Modifier.weight(1f).semantics { heading() }, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.headline)
                 CloseButton(model::close)
             }

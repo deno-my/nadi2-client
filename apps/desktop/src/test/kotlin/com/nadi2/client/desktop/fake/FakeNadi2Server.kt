@@ -207,13 +207,6 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     private val removedGroups = ConcurrentHashMap.newKeySet<String>()
     private val seededBotIds = FakeBotProfile.initial().map { it.id }.toSet()
 
-    /** An id whose avatar draws body [family], as the real server picks one for a new bot. */
-    private fun botIdFor(family: Int?): String {
-        val base = "bot-${seq.incrementAndGet()}"
-        if (family == null) return base
-        return (0..10_000).asSequence().map { "$base-$it" }.first { com.nadi2.client.ui.components.avatarFamily(com.nadi2.client.ui.components.avatarSeed(it)) == family }
-    }
-
     private val clearedChats = ConcurrentHashMap.newKeySet<String>()
 
     private val streams = ConcurrentHashMap<String, ByteChannel>()
@@ -437,8 +430,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 // Creating and changing bots: the routes the app asks for, which the real server does not have yet.
                 "/api/app/bots" -> if (request.method.value == "POST") {
                     val body = Json.parseToJsonElement(bodyText(request)).jsonObject
-                    val family = body["avatarFamily"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
-                    val id = botIdFor(family)
+                    val id = "bot-${seq.incrementAndGet()}"
                     val bot = FakeBotProfile(
                         id = id,
                         name = body["name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
@@ -565,7 +557,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                         return@addHandler respond(changed.json(), HttpStatusCode.OK, json)
                     }
                     if (action == "duplicate") {
-                        val copy = bot.copy(id = botIdFor(null), createdAt = Clock.System.now())
+                        val copy = bot.copy(id = "bot-${seq.incrementAndGet()}", createdAt = Clock.System.now())
                         bots[copy.id] = copy
                         return@addHandler respond(copy.json(), HttpStatusCode.OK, json)
                     }
@@ -580,6 +572,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     if (request.method.value == "POST") {
                         val body = Json.parseToJsonElement(bodyText(request)).jsonObject
                         fun text(key: String) = body[key]?.let { if (it is kotlinx.serialization.json.JsonNull) null else it.jsonPrimitive.contentOrNull }
+                        if (text("expectedInstructions").let { it != null && it != bot.instructions }) return@addHandler respond("""{"code":"CONFLICT","status":409,"message":"Instructions changed"}""", HttpStatusCode.Conflict, json)
                         val updated = bot.copy(
                             name = text("name") ?: bot.name,
                             description = text("description") ?: bot.description,

@@ -82,6 +82,9 @@ import com.nadi2.client.ui.cards.ToolFormState
 import com.nadi2.client.ui.chatItems
 import com.nadi2.client.ui.chatRows
 import com.nadi2.client.ui.chatTimeLabels
+import com.nadi2.client.ui.bots.BotStates
+import com.nadi2.client.ui.bots.FollowBots
+import com.nadi2.client.ui.bots.LocalBotStates
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
@@ -132,10 +135,15 @@ fun AnswerView(panel: AnswerPanel, modifier: Modifier = Modifier, bar: Modifier 
     val talk by panel.talk.collectAsState()
     val colors = Nadi2Theme.colors
     val shape = RoundedCornerShape(20.dp)
-    Column(modifier.size(PanelPlace.WIDTH.dp, PanelPlace.HEIGHT.dp).menuShadow(shape).clip(shape).background(colors.background).border(Nadi2Layout.hairline, colors.glassStroke, shape)) {
-        TopStrip(panel, talk.bot, bar)
-        key(talk) { Exchange(panel, talk, Modifier.weight(1f)) }
-        AskMore(panel)
+    val scope = rememberCoroutineScope()
+    val states = remember { BotStates(scope) }
+    CompositionLocalProvider(LocalBotStates provides states) {
+        FollowBots(talk.chat.store, talk.bot.id)
+        Column(modifier.size(PanelPlace.WIDTH.dp, PanelPlace.HEIGHT.dp).menuShadow(shape).clip(shape).background(colors.background).border(Nadi2Layout.hairline, colors.glassStroke, shape)) {
+            TopStrip(panel, talk.bot, bar)
+            key(talk) { Exchange(panel, talk, Modifier.weight(1f)) }
+            AskMore(panel)
+        }
     }
 }
 
@@ -174,7 +182,7 @@ private fun Exchange(panel: AnswerPanel, talk: AnswerPanel.Talk, modifier: Modif
     val chat by store.state.collectAsState()
     val state = remember(chat) { talk.chat.exchange(chat) }
     val bot = talk.bot
-    val header = remember(bot) { ChatHeader(bot.name, bot.color, group = false, logoAvatar = bot.logo) { size -> BotAvatar(bot.color, bot.id, size, logo = bot.logo) } }
+    val header = remember(bot) { ChatHeader(bot.name, bot.color, group = false) { size -> BotAvatar(bot.color, bot.id, size) } }
     val choices = LocalChatChoices.current
     val scope = rememberCoroutineScope()
     val writing = remember(state.writing, choices) { state.writing.map { it.shown(choices) } }
