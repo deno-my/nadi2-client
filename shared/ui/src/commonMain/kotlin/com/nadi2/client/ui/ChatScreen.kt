@@ -109,6 +109,7 @@ import com.nadi2.client.ui.attach.AttachSource
 import com.nadi2.client.ui.attach.PasteMenuAttaches
 import com.nadi2.client.ui.attach.attachmentDropTarget
 import com.nadi2.client.ui.attach.rememberAttachmentPicker
+import com.nadi2.client.ui.calls.CallCard
 import com.nadi2.client.ui.cards.CardHost
 import com.nadi2.client.ui.cards.CardRuleHost
 import com.nadi2.client.ui.cards.ChatCards
@@ -703,7 +704,7 @@ fun ChatScreen(
     // Read here and not in its row, which is first drawn in the middle of a scroll.
     val olderOffline = stringResource(Res.string.chat_older_offline)
     val jumpIndex by rememberUpdatedState(jumpTo?.let { (id) ->
-        rows.asReversed().indexOfFirst { row -> ((row as? ChatRowItem.Item)?.item as? ChatItem.Message)?.message?.id == id }.takeIf { it >= 0 }
+        rows.asReversed().indexOfFirst { row -> (row as? ChatRowItem.Item)?.item?.holds(id) == true }.takeIf { it >= 0 }
     })
     LaunchedEffect(jumpTo) {
         val jump = jumpTo ?: return@LaunchedEffect
@@ -859,7 +860,7 @@ fun ChatScreen(
                     val side by remember(listState, needed) {
                         derivedStateOf {
                             val id = needed.singleOrNull()?.takeIf { it.sideChatId == null }?.messageId
-                            val index = if (id == null) -1 else latestRows.asReversed().indexOfFirst { row -> ((row as? ChatRowItem.Item)?.item as? ChatItem.Message)?.message?.id == id }
+                            val index = if (id == null) -1 else latestRows.asReversed().indexOfFirst { row -> (row as? ChatRowItem.Item)?.item?.holds(id) == true }
                             val shown = listState.layoutInfo.visibleItemsInfo
                             when {
                                 // One that is not loaded is further up.
@@ -926,6 +927,12 @@ fun ChatScreen(
                                         is ChatRowItem.Item -> when (val item = row.item) {
                                             is ChatItem.Separator -> DateSeparator(item.text)
                                             is ChatItem.Unread -> UnreadDivider()
+                                            is ChatItem.Call -> {
+                                                val at = currentMatch?.takeIf { it.itemKey == item.key }?.occurrence ?: -1
+                                                CompositionLocalProvider(LocalFindMarks provides if (find.open && matches.isNotEmpty()) FindMarks(findQuery, at) else null) {
+                                                    CallCard(item.call, botName = item.call.messages.firstNotNullOfOrNull { it.botId }?.let { members[it]?.name } ?: header.title, wide, ringed = ringed?.first?.let(item::holds) == true)
+                                                }
+                                            }
                                             is ChatItem.Message -> {
                                                 val marks = if (find.open && matches.isNotEmpty()) {
                                                     FindMarks(findQuery, if (currentMatch?.itemKey == item.key) currentMatch.occurrence else -1)

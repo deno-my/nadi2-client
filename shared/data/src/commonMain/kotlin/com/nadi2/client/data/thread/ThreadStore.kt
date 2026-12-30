@@ -779,6 +779,7 @@ class ThreadStore(
                     previewPicture = (payload["replyPreview"] as? JsonObject)?.let { preview ->
                         (preview["attachment"] as? JsonObject)?.let { ChatMessage.previewPicture(preview.string("text"), it.string("kind"), it.string("artifactId"), it.string("name"), it.string("mimeType"), preview.bool("page")) }
                     },
+                    callId = payload.string("callId"),
                 ).copy(createdAt = known?.createdAt ?: if (early) before else told)
                 mutableState.update { s ->
                     s.copy(
@@ -1676,7 +1677,7 @@ class ThreadStore(
 }
 
 internal fun ThreadsGetResponse.MessagesItem.toChatMessage() =
-    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) }, previewPicture = replyPreview?.let { p -> p.attachment?.let { ChatMessage.previewPicture(p.text, it.kind, it.artifactId, it.name, it.mimeType, p.page == true) } })
+    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) }, previewPicture = replyPreview?.let { p -> p.attachment?.let { ChatMessage.previewPicture(p.text, it.kind, it.artifactId, it.name, it.mimeType, p.page == true) } }, callId = callId)
 
 internal fun ThreadsMessagesResponse.MessagesItem.toChatMessage() =
-    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) }, previewPicture = replyPreview?.let { p -> p.attachment?.let { ChatMessage.previewPicture(p.text, it.kind, it.artifactId, it.name, it.mimeType, p.page == true) } })
+    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) }, previewPicture = replyPreview?.let { p -> p.attachment?.let { ChatMessage.previewPicture(p.text, it.kind, it.artifactId, it.name, it.mimeType, p.page == true) } }, callId = callId)

@@ -217,7 +217,13 @@ sealed interface MessagePart {
     /** A bot that needs the person at its computer, for what [text] says. [state] is the server's word for how it stands. */
     data class Computer(val request: ComputerRequest, val state: String, val text: String) : MessagePart
 
-    /** A card this app cannot show yet (connected app views, calls). [kind] is the block's kind. */
+    /**
+     * The end of a call the person made to the bot. The words of the call are messages of their own,
+     * which PhoneCall puts together with this. [title] is what the bot called it, when the bot hung up.
+     */
+    data class VoiceCall(val callId: String?, val title: String, val seconds: Int?) : MessagePart
+
+    /** A card this app cannot show yet (connected app views, the calls of bots). [kind] is the block's kind. */
     data class WebOnly(val kind: String) : MessagePart
 
     /** A small form a connected tool asks to have filled in while it works. */
@@ -252,7 +258,7 @@ internal const val CREDIT_PAUSED_NOTICE = "Out of credit. Your computer was save
 internal val CREDIT_LOW_NOTICE = Regex("""^Credit runs out in about (\d+) minutes? \((\$\d+\.\d\d) left\)\. The computer will save and pause then\.$""")
 
 /** Cards that need what this app does not have yet: they say to use the web. */
-internal val WEB_ONLY_KINDS = setOf("app", "voice_call", "call_request", "phone_call")
+internal val WEB_ONLY_KINDS = setOf("app", "call_request", "phone_call")
 
 private fun productOf(element: JsonElement): Product? {
     val o = element as? JsonObject ?: return null
@@ -324,6 +330,8 @@ data class ChatMessage(
     val quotes: List<QuotedPassage> = emptyList(),
     /** The message this one answers or reacts to, as the server links them. */
     val replyToMessageId: String? = null,
+    /** The call it was said in. A bot's answer in a call can have only the [runId] of what it answers. */
+    val callId: String? = null,
     /** What the transcript's rules read from the raw blocks, which [parts] leave out. */
     val blocks: BlockFacts = BlockFacts(),
 ) {
@@ -362,6 +370,7 @@ data class ChatMessage(
             preview: String? = null,
             /** The picture of the answered message, when it has no words. */
             previewPicture: MessagePart.Image? = null,
+            callId: String? = null,
         ): ChatMessage = ChatMessage(
             id = id,
             seq = seq,
@@ -375,6 +384,7 @@ data class ChatMessage(
             reply = replyOf(replyToMessageId.orEmpty(), replyQuote, quotes, preview, previewPicture),
             quotes = quotes,
             replyToMessageId = replyToMessageId?.takeIf { it.isNotEmpty() },
+            callId = callId?.takeIf { it.isNotEmpty() },
             blocks = BlockFacts.of(blocks),
         )
 
@@ -476,6 +486,7 @@ data class ChatMessage(
                     (item as? JsonObject)?.let(::setupItemOf)
                 }?.takeIf { it.isNotEmpty() }?.let { MessagePart.ImportSetup(it) }
                 "skill_install", "skill_draft", "mcp_approval", "computer" -> chatCardPart(o)
+                "voice_call" -> MessagePart.VoiceCall(str("callId")?.takeIf { it.isNotEmpty() }, str("title").orEmpty().trim(), (o["durationSeconds"] as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 })
                 in WEB_ONLY_KINDS -> MessagePart.WebOnly(str("kind")!!)
                 "meta" -> str("text")?.takeIf { it.isNotBlank() }?.let { text ->
                     when {

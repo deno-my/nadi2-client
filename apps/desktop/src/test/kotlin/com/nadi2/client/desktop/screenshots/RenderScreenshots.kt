@@ -893,6 +893,9 @@ fun main(args: Array<String>) {
                     if (open != null) scene.press(open)
                 }) { Home(opsChat()) }
             }
+            for (one in callCardShots { scene, label -> scene.press(label) }) {
+                shot(one.name, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = one.thread }, interact = one.interact) { if (one.malay) InMalay { Home(opsChat()) } else Home(opsChat()) }
+            }
             // An approval that waits although the person has the rule for it.
             shot("6i-approval-rule", ready = { loaded() && server.threadsServed.get() > 0 }, setup = {
                 server.thread = Showcase.opsThread(routineOnly = false).replace("\"status\":\"pending\"", "\"status\":\"pending\",\"existingRule\":\"ask_mode\"")

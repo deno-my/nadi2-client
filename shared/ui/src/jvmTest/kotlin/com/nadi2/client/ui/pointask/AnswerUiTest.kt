@@ -91,6 +91,18 @@ class AnswerUiTest {
     }
 
     @Test
+    fun aCallMadeAfterTheQuestionIsItsCard() {
+        val server = FakeChat()
+        panel(server) {
+            server.event(30, "thread.message.created", """{"messageId":"m30","seq":30,"role":"user","callId":"c1","blocks":[{"kind":"text","text":"Is it the same in May?"}]}""", "r5")
+            server.event(31, "thread.message.created", """{"messageId":"m31","seq":31,"role":"bot","callId":"c1","blocks":[{"kind":"voice_call","callId":"c1","title":"","farewell":"","durationSeconds":42}]}""", "r5")
+            waitFor("Phone call")
+            waitFor("0:42")
+            waitFor("Is it the same in May?")
+        }
+    }
+
+    @Test
     fun enterAsksMoreAndShiftEnterStartsALine() {
         val server = FakeChat()
         panel(server) {

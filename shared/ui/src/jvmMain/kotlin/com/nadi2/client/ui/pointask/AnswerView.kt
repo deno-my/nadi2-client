@@ -75,6 +75,7 @@ import com.nadi2.client.ui.PLAN_ENDED
 import com.nadi2.client.ui.RetryLine
 import com.nadi2.client.ui.RunErrorFixes
 import com.nadi2.client.ui.WorkingGap
+import com.nadi2.client.ui.calls.CallCard
 import com.nadi2.client.ui.cards.CardHost
 import com.nadi2.client.ui.cards.DraftFormState
 import com.nadi2.client.ui.cards.LocalCardHost
@@ -182,7 +183,7 @@ private fun Exchange(panel: AnswerPanel, talk: AnswerPanel.Talk, modifier: Modif
     val labels = chatTimeLabels()
     val items = remember(state.messages, state.helpers, state.runTriggers, state.userId, choices.toolActivity, labels) {
         val shown = transcriptView(state.shown, state.runTriggers, state.userId).messages.filter { choices.toolActivity || !it.isStepsOnly }
-        chatItems(shown, Clock.System.now(), TimeZone.currentSystemDefault(), group = false, labels).filterIsInstance<ChatItem.Message>()
+        chatItems(shown, Clock.System.now(), TimeZone.currentSystemDefault(), group = false, labels).filter { it is ChatItem.Message || it is ChatItem.Call }
     }
     val paused = state.failures.any { it.message.trim() == PLAN_ENDED }
     val waiting = rememberWaitingElsewhere(chat, state)
@@ -209,7 +210,7 @@ private fun Exchange(panel: AnswerPanel, talk: AnswerPanel.Talk, modifier: Modif
     val files = remember(store) { ChatFileHost(store.target, onOpenImage = { panel.openChat() }, onNotice = { notice = it }) }
     val list = rememberLazyListState()
     LaunchedEffect(items.lastOrNull()?.key) {
-        if (items.lastOrNull()?.message?.clientNonce != null || list.firstVisibleItemIndex <= 2) list.animateScrollToItem(0)
+        if ((items.lastOrNull() as? ChatItem.Message)?.message?.clientNonce != null || list.firstVisibleItemIndex <= 2) list.animateScrollToItem(0)
     }
     LaunchedEffect(notice) {
         if (notice == null) return@LaunchedEffect
@@ -230,7 +231,7 @@ private fun Exchange(panel: AnswerPanel, talk: AnswerPanel.Talk, modifier: Modif
                             }
                             is ChatRowItem.Live -> LiveReply(row.run, header, emptyMap())
                             is ChatRowItem.Failed -> FailedReply(row.failure, RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } })
-                            is ChatRowItem.Item -> (row.item as? ChatItem.Message)?.let { item ->
+                            is ChatRowItem.Item -> (row.item as? ChatItem.Call)?.let { CallCard(it.call, bot.name, wide = false) } ?: (row.item as? ChatItem.Message)?.let { item ->
                                 val there = item.message.parts.filter { it.needsChat }
                                 val rest = item.message.parts - there
                                 Column(verticalArrangement = Arrangement.spacedBy(Nadi2Theme.dimens.messageGap)) {
