@@ -204,6 +204,8 @@ class LiveLineTest {
         saySeconds(1..29)
         doors = { Nadi2Result.Success(FakeSocket(it).also { sockets += it }) }
         pass(4.seconds)
+        // After its first `alive` on the new connection the server leaves out what comes much faster than speech.
+        assertEquals(listOf("return", *Array(29) { "audio" }, "alive"), sockets.last().sent.map { it.getValue("type").jsonPrimitive.content })
         server("""{"type":"returned","received":0}""")
         saySeconds(30..32)
         for (received in 5..30 step 5) server("""{"type":"alive","received":$received}""")

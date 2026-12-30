@@ -285,7 +285,8 @@ class LiveLine(private val door: LineDoor, private val time: TimeSource.WithComp
         val code = returnCode ?: return null
         new.send(message("return", "token" to JsonPrimitive(code), "received" to JsonPrimitive(received)))
         unconfirmed.forEach { new.send(it.message) }
-        sendUnsent()
+        // All of it, however much: the server takes any amount up to this `alive`, and after it leaves out what comes much faster than speech.
+        sendUnsent(most = Int.MAX_VALUE)
         new.sendAlive()
         return null
     }
@@ -369,10 +370,10 @@ class LiveLine(private val door: LineDoor, private val time: TimeSource.WithComp
      * A number is given only to what is sent, so the server sees no hole.
      */
     @OptIn(ExperimentalEncodingApi::class)
-    private fun sendUnsent() {
+    private fun sendUnsent(most: Int = MOST_UNCONFIRMED) {
         val to = connection ?: return
         var under = unconfirmed.sumOf { it.bytes }
-        while (under < MOST_UNCONFIRMED) {
+        while (under < most) {
             val next = unsent.removeFirstOrNull() ?: return
             val kept = Kept(++lastSaid, message("audio", "payload" to JsonPrimitive(Base64.encode(next.pcm)), "seq" to JsonPrimitive(lastSaid)), next.pcm.size)
             unconfirmed += kept
