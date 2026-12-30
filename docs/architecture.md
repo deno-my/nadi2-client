@@ -162,12 +162,13 @@ On an iPhone the background mode `audio` keeps the app running, and a Live Activ
 
 ### Calls
 
-The rules of a call with a bot are in `shared/data`, `calls`. They have no sound and no screen yet, so nothing in the app starts a call: a platform gives `CallSession` its ears (`CallEars`), its voice (`CallVoice`) and, for a live call, its speaker (`CallSound`).
+The rules of a call with a bot are in `shared/data`, `calls`. They have no sound yet, and nothing in the app starts a call: a platform gives `CallSession` its ears (`CallEars`), its voice (`CallVoice`) and, for a live call, its speaker (`CallSound`).
 
 - **The line.** `LiveLine` is the connection of a live call, over which the server hears and speaks. It knows nothing of chats, so something else that needs a live voice can use it. It numbers what it sends and keeps it until the server has it. After a drop it comes back within the time the server holds the call, with a new ticket and the code the server gave it. Both sides then send again what the other missed. A server that started anew does not know the call, and the call ends.
 - **The turns.** Without a line, or when it does not open, a call goes turn by turn: one recording, its words, a message, and the reply read aloud. `callTurn` says what a sentence is. While a question of the call waits it is the answer, while the bot works an addition, and otherwise a new message. A permission is given on the screen only, and nothing is heard while a password or code is asked for.
 - **Speaking.** `ReplySpeech` cuts a reply into sentences while it is written, and only from text the server marks as `shown`. `SpeechQueue` plays them in order and fetches one ahead. `SpokenMemory` knows the bot's own voice when the microphone picks it up.
 - **The end.** A goodbye (`isGoodbye`: English, Spanish, Polish) goes to the bot, and the call ends after its answer. `Calls` holds the one call of the app, and a new one ends the one before.
+- **The screens.** `CallHost` (`shared/ui`, `ui/calls`) holds the call the app shows, so that it goes on wherever the person goes. It is in `LocalCalls`, which is null in every build so far: then there is no call button and none of the rest. A `CallStarter` makes the calls. The host gives it the bot's chat from `ThreadStores.beside`, which stays followed until the call is off the screen. All the screens show comes from `CallState`; they keep no state of the call themselves.
 - **Asking first.** `AiConsent` asks about the voice service before the ticket is fetched. Without a yes there is no ticket, and so no connection.
 
 ### shared/computer
