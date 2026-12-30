@@ -35,10 +35,10 @@ class PointMessageTest {
         val bodies: List<JsonObject> get() = net.sent.map { Json.parseToJsonElement(it).jsonObject }
     }
 
-    private fun TestScope.asked(): Asked {
+    private fun TestScope.asked(computer: () -> PointComputer? = { null }): Asked {
         val net = FakeNetwork(this).also { it.takesMessages() }
         val stores = ThreadStores(backgroundScope)
-        return Asked(net, stores, PointChat.of(stores, "b1", asks) { net.chat(it) })
+        return Asked(net, stores, PointChat.of(stores, "b1", asks, computer) { net.chat(it) })
     }
 
     private fun TestScope.pass(millis: Long = 100) {
@@ -70,6 +70,41 @@ class PointMessageTest {
         asked.message.send("What time is it?", emptyList())
         pass()
         assertNull(asked.bodies.single()["pointSources"])
+    }
+
+    @Test
+    fun itSaysWhichComputerItWasAskedOnWithAPickOrWithout() = runTest {
+        var here: PointComputer? = PointComputer("d1")
+        val asked = asked { here }
+        fun ask(picks: List<PointPick>) = asked.chat.message().send("Why?", picks).also { pass() }
+        ask(listOf(row))
+        ask(emptyList())
+        here = PointComputer(null)
+        ask(listOf(row))
+        here = null
+        ask(listOf(row))
+        assertEquals(listOf("""{"id":"d1"}""", """{"id":"d1"}""", "{}", null), asked.bodies.map { it["pointComputer"]?.toString() })
+        asked.chat.store.send("An ordinary message")
+        pass()
+        assertNull(asked.bodies.last()["pointComputer"])
+    }
+
+    @Test
+    fun aQuestionKeepsTheComputerItWasAskedOnHoweverLateItIsSent() = runTest {
+        var here = PointComputer("d1")
+        val asked = asked { here }
+        val answers = asked.net.routes.getValue("/thread/send")
+        asked.net.routes["/thread/send"] = { error("no connection") }
+        asked.message.send("Why?", listOf(row))
+        pass(10)
+        here = PointComputer("d2")
+        val next = ThreadStores(backgroundScope, asked.stores.close())
+        asked.net.routes["/thread/send"] = answers
+        next.sendWaiting("b1") { asked.net.chat(it) }
+        pass()
+        assertEquals(2, asked.net.sent.size)
+        assertEquals("""{"id":"d1"}""", asked.bodies[0]["pointComputer"].toString())
+        assertEquals(asked.bodies[0], asked.bodies[1])
     }
 
     @Test

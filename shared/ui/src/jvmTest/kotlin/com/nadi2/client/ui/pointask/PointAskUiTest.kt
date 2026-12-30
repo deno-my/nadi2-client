@@ -44,6 +44,7 @@ class PointAskUiTest {
         override val state = MutableStateFlow(BotComputerState(on = false, allowed = allowed))
         val opened = mutableListOf<ComputerPermission>()
         var watching = 0
+        override val serverId = "this-mac"
 
         /** The last watch also looked for the screen's. */
         var watchesScreen: Boolean? = null

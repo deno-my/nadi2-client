@@ -1,5 +1,6 @@
 package com.nadi2.client.data.thread
 
+import com.nadi2.client.data.point.PointComputer
 import com.nadi2.client.data.point.PointPicture
 import com.nadi2.client.data.point.PointSource
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +20,8 @@ class UnsentMessage internal constructor(
     /** The things picked on the screen it is about, and the files the server has of their pictures. */
     internal val picks: List<PointSource>?,
     internal val pictureFiles: Map<PointPicture, String>,
+    /** The computer it was asked on. */
+    internal val askedOn: PointComputer?,
     /** The server may have it though it did not say so. */
     internal val maybeThere: Boolean,
 ) {

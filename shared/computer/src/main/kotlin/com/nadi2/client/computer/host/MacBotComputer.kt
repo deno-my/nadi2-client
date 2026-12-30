@@ -146,6 +146,7 @@ class MacBotComputer internal constructor(
     /** The person's choices, each decided and saved before the next, so the one saved last is the one that counts. */
     private val choosing = Any()
     private val pairing = Pairing(secrets, mac)
+    override val serverId: String? get() = pairing.deviceId
 
     @Volatile
     private var serving: Serving? = null
@@ -279,6 +280,8 @@ class MacBotComputer internal constructor(
             if (userId != null) {
                 remember(state, userId)
                 val account = Account(state.config, userId)
+                // So that a question asked here says where, also while it is off.
+                pairing.saved(account.config, userId)
                 // Never chosen, a bot can ask; a choice of off, also one the web made, is kept.
                 val chosen = preferences.boolean(choice(account))
                 this.account.value = account
