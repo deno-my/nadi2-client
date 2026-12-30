@@ -290,6 +290,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A chat opened while its bot is at work shows which steps are done and which failed, as when you watch from the start. So does one you come back to, or whose connection was lost for a while. Shows once the server can.
 - On an iPad, the row with the chat's name starts below the clock and the battery, so its buttons can be pressed again. A page or a bot's computer in the full window does the same.
 - On an iPad and on an iPhone on its side, the plus, model, microphone and send buttons stay over the keyboard, also over the short bar an iPad shows with a keyboard connected. The row with the chat's name stays in view and the messages keep their place.
+- On a Mac, the app could very rarely quit by itself just as a bot's live screen was closed or loaded again. The screen and its connection still end at once.
 - On a Mac, Command-V and Command-C did nothing on a bot's computer while you controlled it. Command-V now pastes the Mac's text there, and Command-C reaches the computer's screen.
 - What two bots said to each other opens at once, also in a long chat. It shows the newest messages first and loads older ones as you scroll up, where the app used to read the whole chat before it showed anything, and again for each new message. If older ones cannot be loaded, what is there stays and you can try again. In a group it still reads the whole chat. Works once the server can.
 - After signing in, the app could very rarely stay on its opening screen until it was started again.

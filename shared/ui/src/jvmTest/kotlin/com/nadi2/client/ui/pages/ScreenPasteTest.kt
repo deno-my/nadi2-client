@@ -3,17 +3,20 @@ package com.nadi2.client.ui.pages
 import androidx.compose.ui.geometry.Rect
 import com.nadi2.client.ui.computers.screenBootScript
 import com.nadi2.client.ui.files.MacPasteboard
-import com.nadi2.client.ui.files.MacSharePicker
-import com.nadi2.client.ui.files.NSRect
+import com.nadi2.client.ui.pages.TestMac.cls
+import com.nadi2.client.ui.pages.TestMac.hiddenWindow
+import com.nadi2.client.ui.pages.TestMac.main
+import com.nadi2.client.ui.pages.TestMac.objc
+import com.nadi2.client.ui.pages.TestMac.selector
+import com.nadi2.client.ui.pages.TestMac.send
+import com.nadi2.client.ui.pages.TestMac.string
+import com.nadi2.client.ui.pages.TestMac.text
 import com.sun.jna.Callback
 import com.sun.jna.Function
-import com.sun.jna.Memory
-import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import com.sun.net.httpserver.HttpServer
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -46,17 +49,17 @@ class ScreenPasteTest {
         val web = MacWebView(screen = MacWebView.Screen({ true }, screenBootScript(ownKeys = false), controlled = { control }, onMessage = { said += it }, onFailed = { said += "failed" }), holder = { content })
         try {
             OwnClipboard().use { clipboard ->
-                val window = main {
-                    send(send(cls("NSWindow"), "alloc"), "initWithContentRect:styleMask:backing:defer:", NSRect.ByValue(0.0, 0.0, 400.0, 300.0), 0L, BUFFERED, 0)
-                        .also { content = send(it, "contentView") }
+                val window = main { hiddenWindow().also { content = send(it, "contentView") } }
+                try {
+                    web.place(Rect(0f, 0f, 400f, 300f))
+                    web.open("http://127.0.0.1:${server.address.port}/")
+                    assertEquals("ready", said.poll(20, TimeUnit.SECONDS))
+                    val view = main { send(send(content, "subviews"), "lastObject").also { send(window, "makeFirstResponder:", it) } }
+                    Shown(clipboard, window, view).test()
+                } finally {
+                    web.close()
+                    main { send(window, "release") }
                 }
-                web.place(Rect(0f, 0f, 400f, 300f))
-                web.open("http://127.0.0.1:${server.address.port}/")
-                assertEquals("ready", said.poll(20, TimeUnit.SECONDS))
-                val view = main { send(send(content, "subviews"), "lastObject").also { send(window, "makeFirstResponder:", it) } }
-                Shown(clipboard, window, view).test()
-                web.close()
-                main { send(window, "release") }
             }
         } finally {
             server.stop(0)
@@ -189,26 +192,7 @@ class ScreenPasteTest {
             say("ready");
         </script></body>"""
         const val KEY_DOWN = 10L
-        const val BUFFERED = 2L
         const val SHIFT = 1L shl 17
         const val COMMAND = 1L shl 20
-
-        fun <T> main(work: () -> T): T {
-            val answer = CompletableFuture<T>()
-            MacSharePicker.runOnMain { runCatching(work).onSuccess { answer.complete(it) }.onFailure { answer.completeExceptionally(it) } }
-            return answer.get(20, TimeUnit.SECONDS)
-        }
-
-        fun objc(name: String, vararg arguments: Any?): Pointer? = NativeLibrary.getInstance("objc").getFunction(name).invokePointer(arrayOf(*arguments))
-
-        fun selector(name: String) = objc("sel_registerName", name)
-
-        fun cls(name: String) = objc("objc_getClass", name)
-
-        fun send(receiver: Pointer?, selector: String, vararg arguments: Any?) = objc("objc_msgSend", receiver, selector(selector), *arguments)
-
-        fun text(string: Pointer?): String? = send(string, "UTF8String")?.getString(0, "UTF-8")
-
-        fun string(value: String): Pointer? = value.encodeToByteArray().let { send(cls("NSString"), "stringWithUTF8String:", Memory(it.size + 1L).apply { write(0, it, 0, it.size); setByte(it.size.toLong(), 0) }) }
     }
 }

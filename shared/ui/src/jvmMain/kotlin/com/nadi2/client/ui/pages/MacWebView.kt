@@ -20,8 +20,12 @@ import java.awt.Desktop
 import java.io.File
 import java.net.URI
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -40,6 +44,7 @@ internal class MacWebView(
     private val screen: Screen? = null,
     private val talks: Boolean = false,
     private val holder: () -> Pointer? = { send(window(), "contentView") },
+    private val screenHeldMs: Long = SCREEN_HELD_MS,
 ) {
     /**
      * A live page, which may load what it [holds]. [script] runs before its own; what it posts to the app comes to [onMessage], on the event thread like [onFailed].
@@ -143,19 +148,42 @@ internal class MacWebView(
         printed(web, printInfo(), panels = true, name) {}
     }
 
+    /** Takes the view away and ends its page at once. A [screen]'s view itself goes [screenHeldMs] later. */
     fun close() = onMain {
         val web = view ?: return@onMain
+        view = null
         shown -= web
         lockedViews -= web
         if (screens.remove(web) != null) {
             send(send(send(web, "configuration"), "userContentController"), "removeScriptMessageHandlerForName:", nsString(SCREEN_BRIDGE))
         }
         if (talking.remove(web) != null) send(send(send(web, "configuration"), "userContentController"), "removeScriptMessageHandlerForName:", nsString(PageBridge.NAME))
-        send(web, "setNavigationDelegate:", null)
         send(web, "stopLoading")
         send(web, "removeFromSuperview")
+        if (screen == null) letGo(web) else holdEmpty(web)
+    }
+
+    /**
+     * For a page with an http address, WebKit asks Screen Time about it and hears back on another
+     * thread. A view that goes in that very moment ends the app with an exception nothing here can
+     * catch. Outside a window it asks no more, so once the answer is surely there it is safe to let go.
+     * Until then an empty document stands in for the page, which ends its connections. Its scripts stop
+     * first, as a page that keeps trying to leave would keep the empty one from coming. The delegate
+     * stays, and as the view is no known screen any more it refuses any other page.
+     */
+    private fun holdEmpty(web: Pointer) {
+        val preferences = send(send(web, "configuration"), "preferences")
+        if (answers(preferences, "setJavaScriptEnabled:")) o.objc_msgSend(preferences, sel("setJavaScriptEnabled:"), 0)
+        send(web, "loadHTMLString:baseURL:", nsString(""), null)
+        releases.launch {
+            delay(screenHeldMs)
+            onMain { letGo(web) }
+        }
+    }
+
+    private fun letGo(web: Pointer) {
+        send(web, "setNavigationDelegate:", null)
         send(web, "release")
-        view = null
     }
 
     private fun create(): Pointer? {
@@ -220,6 +248,12 @@ internal class MacWebView(
 
         /** `WKUserScriptInjectionTimeAtDocumentStart`. */
         private const val AT_DOCUMENT_START = 0L
+
+        /** Far longer than Screen Time was seen to take, which was at most a seventh of a second. */
+        private const val SCREEN_HELD_MS = 10_000L
+
+        /** Waits to let go of closed screens. It does not keep the app from quitting, and then they go with it. */
+        private val releases = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
         /** The views whose document may speak. Main thread only. */
         private val talking = HashMap<Pointer, MacWebView>()
