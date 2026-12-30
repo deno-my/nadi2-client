@@ -45,7 +45,7 @@ internal object FakeHelperMain {
                 }
                 "windows" -> ok(id, WINDOWS)
                 "open" -> ok(id, """{"target":7}""")
-                "screenshot" -> if (behaviour == "second") error(id, "busy") else if (behaviour != "blind") ok(id, "{}")
+                "screenshot" -> if (behaviour == "second") error(id, "busy") else if (behaviour == "partial") error(id, "failed") else if (behaviour != "blind") ok(id, "{}")
                 "cancel" -> {
                     held.remove(session)?.let { error(it, "cancelled") }
                     if (behaviour !in DEAF) ok(id, "{}")
@@ -96,8 +96,8 @@ internal object FakeHelperMain {
         """{"role":"AXStaticText","name":"Rent","value":"","description":"","bounds":null},{"role":"AXRow","name":"","value":"RM 3,500","description":"d","bounds":[-5,2,3,4]}],""" +
         """"page":{"title":"Shop","url":"https://example.com"}}"""
 
-    /** These answer all but the picture: one hangs on it, and one is told that another helper takes them. */
-    private val NO_PICTURES = setOf("blind", "second")
+    /** These answer all but the picture: one hangs on it, one is told that another helper takes them, and one has only a part of the window. */
+    private val NO_PICTURES = setOf("blind", "second", "partial")
 
     private const val CONTROLS = """{"revision":1,"full":true,"truncated":false,"controls":[{"id":"12/1","role":"AXButton","name":"Save","bounds":[1,2,3,4]}]}"""
 

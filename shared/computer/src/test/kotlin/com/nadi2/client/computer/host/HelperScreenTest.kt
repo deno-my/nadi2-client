@@ -318,9 +318,15 @@ class HelperScreenTest {
 
     /** Another helper takes the pictures. That is neither a missing permission nor a reason for one more helper. */
     @Test
-    fun whileAnotherHelperTakesPicturesABotGoesOnByNumber() = runBlocking<Unit> {
+    fun whileAnotherHelperTakesPicturesABotGoesOnByNumber() = goesOnByNumber("second")
+
+    /** As with a window on two screens of which macOS gives only a part. Another helper would get the same. */
+    @Test
+    fun whenThePictureIsNotOfTheWholeWindowABotGoesOnByNumber() = goesOnByNumber("partial")
+
+    private fun goesOnByNumber(behaviour: String) = runBlocking<Unit> {
         val helpers = mutableListOf<HelperBackend>()
-        val second = HelperScreen(scope, apps, allowed, { HelperBackend.start(fakeHelper("second")).also(helpers::add) })
+        val second = HelperScreen(scope, apps, allowed, { HelperBackend.start(fakeHelper(behaviour)).also(helpers::add) })
         try {
             repeat(3) {
                 assertEquals("$NO_PICTURE\n[0] Button \"Save\"", second.observe("Notes", null).at("tree"))

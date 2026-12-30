@@ -185,6 +185,7 @@ The picture is made from the list of the windows that were checked, over the wal
 
 - A control is read again right before it is used. Its id, role, name and bounds must be what the app saw.
 - A window that moved since the check before the input is refused.
+- The scale of a picture of a window is worked out from its own size, as the library gives that of the first screen the window touches. One that is more than two points off the size of the window is refused with `failed`, so no click goes by it.
 - A click names the screenshot it was chosen on. The window is captured again, and the area around the place must look the same.
 - `cancel`, `open`, `close`, a changed window and a person's hand on the mouse drop the actions that wait.
 

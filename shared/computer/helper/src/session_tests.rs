@@ -367,7 +367,7 @@ fn the_part_of_a_window_without_its_margin_is_cut_right_on_either_screen() {
     }
 }
 
-/// Fails: axp-cu gives the scale of the first screen a window touches, also when its picture has another.
+/// axp-cu gives the scale of the first screen a window touches, also when its picture has another.
 #[test]
 fn a_click_goes_to_the_same_place_in_a_window_that_is_on_both_screens() {
     let mut rig = on_two_screens(SHARP[0], SHARP[0]);
@@ -380,7 +380,7 @@ fn a_click_goes_to_the_same_place_in_a_window_that_is_on_both_screens() {
     assert_eq!(rig.sent(), [click.clone(), click]);
 }
 
-/// Fails for the same reason: it shows a quarter of the window.
+/// By the scale of the main screen it would be a quarter of the window.
 #[test]
 fn a_window_with_a_margin_that_is_on_both_screens_is_shown_whole() {
     let mut rig = on_two_screens(SHARP[0], SHARP[0]);
@@ -397,6 +397,102 @@ fn a_window_with_a_margin_that_is_on_both_screens_is_shown_whole() {
         (&picture["width"], &picture["height"]),
         (&json!(720), &json!(520))
     );
+}
+
+/// Up to two points more or less on either side, also halves of one on a sharp screen.
+fn a_little_off(scale: i32) -> Vec<[i32; 2]> {
+    let most = 2 * scale;
+    (-most..=most)
+        .flat_map(|by| [[by, 0], [0, by], [by, by], [by, -by]])
+        .collect()
+}
+
+/// The window server rounds, so the picture of an ordinary window need not have its size to the pixel.
+#[test]
+fn a_picture_that_is_a_point_or_two_off_is_shown_and_clicked_in() {
+    for (on, scale) in [(MAIN, 1), (SHARP[0], 2)] {
+        for off in a_little_off(scale) {
+            for margin in [0, 20] {
+                let mut rig = on_two_screens(SHARP[0], on);
+                let whole = rig.demo.state().windows[0].bounds;
+                rig.demo.state().off = off;
+                if margin > 0 {
+                    rig.demo.state().target_place = Some(Bounds {
+                        x: whole.x + margin,
+                        y: whole.y + margin,
+                        width: whole.width - 2 * margin,
+                        height: whole.height - 2 * margin,
+                    });
+                }
+                for mut click in clicks_in(&mut rig) {
+                    if margin > 0 && click.get("image").is_some() {
+                        // The same place as without the margin, in the picture that has none.
+                        let size = click["image"].clone();
+                        let in_picture = |at: i32, side: usize, of: i32| {
+                            f64::from(at - margin) * size[side].as_f64().unwrap() / f64::from(of)
+                        };
+                        click["x"] = json!(in_picture(50, 0, 360));
+                        click["y"] = json!(in_picture(30, 1, 260));
+                    }
+                    let done = rig.call("click", click);
+                    assert!(done.is_ok(), "{off:?} at {scale}, {margin}: {done:?}");
+                }
+                let click = format!("click {},{} Left", whole.x + 50, whole.y + 30);
+                assert_eq!(rig.sent(), [click.clone(), click], "{off:?} at {scale}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_small_window_whose_picture_is_a_point_or_two_off_is_shown() {
+    for (on, scale) in [(MAIN, 1), (SHARP[0], 2)] {
+        for [width, height] in [[10, 10], [60, 60], [900, 12], [12, 700]] {
+            for off in a_little_off(scale) {
+                let mut rig = on_two_screens(SHARP[0], on);
+                {
+                    let mut state = rig.demo.state();
+                    state.windows[0].bounds.width = width;
+                    state.windows[0].bounds.height = height;
+                    state.off = off;
+                }
+                let look = json!({"target": 1, "max_width": 0, "quality": 50});
+                let seen = rig.call("screenshot", look);
+                assert!(seen.is_ok(), "{width}x{height}, {off:?} at {scale}");
+            }
+        }
+    }
+}
+
+/// No click by it, and the rest goes on by number.
+#[test]
+fn a_picture_of_only_a_part_of_the_window_is_a_failed_one() {
+    for (on, scale) in [(MAIN, 1), (SHARP[0], 2)] {
+        for off in [[3 * scale, 0], [0, 3 * scale], [0, -150 * scale]] {
+            let mut rig = on_two_screens(SHARP[0], on);
+            let clicks = clicks_in(&mut rig);
+            let button = rig.seen("Press me");
+            rig.demo.state().off = off;
+            let look = json!({"target": 1, "max_width": 200, "quality": 50});
+            assert_eq!(rig.refused("screenshot", look), Code::Failed, "{off:?}");
+            for click in clicks {
+                assert_eq!(rig.refused("click", click), Code::Failed, "{off:?}");
+            }
+            rig.call("press", json!({"target": 1, "control": button}))
+                .unwrap();
+            assert_eq!(rig.sent(), ["press 11 Press me"]);
+        }
+    }
+}
+
+#[test]
+fn a_window_that_got_another_size_during_the_capture_is_stale_and_not_only_without_a_picture() {
+    let mut rig = Rig::new();
+    rig.demo.state().off = [50, 0];
+    rig.demo
+        .after("capture", |state| state.windows[0].bounds.width += 50);
+    let look = json!({"target": 1, "max_width": 200, "quality": 50});
+    assert_eq!(rig.refused("screenshot", look), Code::Stale);
 }
 
 #[test]

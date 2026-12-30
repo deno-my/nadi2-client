@@ -1203,12 +1203,14 @@ impl<D: Desktop> Session<D> {
         let raw = self.together.picture(|| self.desktop.capture(id))?;
         // The number could have passed to another window meanwhile, or the window could have moved.
         let now = self.check_window(id)?;
-        let part = if now.bounds == window.bounds {
-            cut(raw, window.bounds, frame)
-        } else {
-            None
-        };
-        part.ok_or_else(|| Refusal::new(Code::Stale, "The window moved during the capture"))
+        let moved = || Refusal::new(Code::Stale, "The window moved during the capture");
+        if now.bounds != window.bounds {
+            return Err(moved());
+        }
+        // Not stale, as another look would give the same. The app goes on without a picture then.
+        let raw = measured(raw, window.bounds)
+            .ok_or_else(|| Refusal::new(Code::Failed, "The picture is not of the whole window"))?;
+        cut(raw, window.bounds, frame).ok_or_else(moved)
     }
 
     /// Where the target or a window that belongs to it is, without a clear margin around it.
@@ -1470,6 +1472,29 @@ impl<D: Desktop> Session<D> {
         }
         Ok((window, node.to_string()))
     }
+}
+
+/// The picture with its scale worked out from its own size. axp-cu gives that of the first screen the window
+/// touches, which is wrong for one on two screens. None when the picture has not the shape of the window.
+fn measured(mut raw: RawFrame, of: Bounds) -> Option<RawFrame> {
+    let (width, height) = (
+        u32::try_from(of.width).ok()?,
+        u32::try_from(of.height).ok()?,
+    );
+    let scale = (f64::from(raw.width) / f64::from(width.max(1))).round() as u32;
+    // The window server's half points are cut off in one list and rounded in the other.
+    let fits = |pixels: u32, points: u32| pixels.abs_diff(points * scale) <= 2 * scale;
+    if scale == 0 || !fits(raw.width, width) || !fits(raw.height, height) {
+        return None;
+    }
+    if let Some(display) = &mut raw.display {
+        display.scale_factor = scale as f32;
+        display.width_pt = (raw.width / scale).max(1);
+        display.height_pt = (raw.height / scale).max(1);
+        display.physical_origin_x = display.origin_x * scale as i32;
+        display.physical_origin_y = display.origin_y * scale as i32;
+    }
+    Some(raw)
 }
 
 fn named(window: u32, mut node: CompactA11yNode) -> CompactA11yNode {

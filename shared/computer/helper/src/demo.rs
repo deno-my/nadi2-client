@@ -49,6 +49,8 @@ pub struct State {
     pub colour: u8,
     /// The main one first, as the system lists them.
     pub screens: Vec<Screen>,
+    /// How many pixels wider and higher than the window its picture is.
+    pub off: [i32; 2],
     pub locked: bool,
     pub names: Vec<(i32, Vec<String>)>,
     /// The windows above others that show nothing where the pointer is.
@@ -173,6 +175,7 @@ impl Default for Demo {
             ],
             colour: 200,
             screens: vec![screen([-5000, -5000, 10_000, 10_000], 1)],
+            off: [0, 0],
             locked: false,
             names: vec![
                 (APP, vec!["com.example.app".into()]),
@@ -409,8 +412,9 @@ impl Desktop for Demo {
                 state.sharpness(window.bounds),
                 state.said_scale(window.bounds),
             );
-            let width = window.bounds.width as u32 * sharp;
-            let height = window.bounds.height as u32 * sharp;
+            let pixels = |points: i32, off: i32| (points * sharp as i32 + off) as u32;
+            let width = pixels(window.bounds.width, state.off[0]);
+            let height = pixels(window.bounds.height, state.off[1]);
             RawFrame {
                 width,
                 height,
