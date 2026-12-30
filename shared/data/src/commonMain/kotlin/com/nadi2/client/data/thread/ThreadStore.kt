@@ -123,6 +123,8 @@ data class LiveRun(
     val stepWaits: Boolean = false,
     /** The text it was writing was just saved as a message. It ends next, or goes on to a step. */
     val justSaved: Boolean = false,
+    /** The server says that [text] is what the person will read. Only such text is said aloud before it is saved. */
+    val shown: Boolean = false,
 ) {
     /** The tools it used so far, in order, with how each call ended as soon as the server says. */
     val steps: List<ToolStep> get() = calls.steps
@@ -1586,8 +1588,8 @@ class ThreadStore(
             val activity = payload.bool("activity")
             val base = if (payload.bool("reset")) run.copy(text = "", activity = null, wait = null, textAtStep = 0, stepWaits = false) else run
             return when {
-                delta != null -> base.wrote(base.text + delta)
-                text != null && streaming && !activity -> base.wrote(text)
+                delta != null -> base.wrote(base.text + delta).copy(shown = payload.bool("shown") && (base.text.isEmpty() || base.shown))
+                text != null && streaming && !activity -> base.wrote(text).copy(shown = payload.bool("shown"))
                 text != null -> base.copy(activity = text.takeIf { it.isNotBlank() }, wait = if (activity && text.isNotBlank()) modelWait(payload) else null)
                 else -> base
             }

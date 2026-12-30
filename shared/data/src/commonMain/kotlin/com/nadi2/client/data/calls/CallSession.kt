@@ -1,0 +1,654 @@
+package com.nadi2.client.data.calls
+
+import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.auth.AiConsent
+import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.data.thread.MessageRole
+import com.nadi2.client.data.thread.RunFailure
+import com.nadi2.client.data.thread.ThreadState
+import com.nadi2.client.data.thread.isPeerReceipt
+import com.nadi2.client.data.thread.speech
+import com.nadi2.client.data.voice.MicrophoneTurn
+import com.nadi2.client.data.voice.MicrophoneUser
+import com.nadi2.client.data.voice.VoiceRecording
+import kotlin.time.ComparableTimeMark
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+enum class CallPhase { CONNECTING, LISTENING, THINKING, SPEAKING, RECONNECTING }
+
+/** A line the call shows, for the screen to word. */
+sealed interface CallNote {
+    data object ApproveOnScreen : CallNote
+
+    /** Hang up, then enter the code on the screen. */
+    data object EnterCode : CallNote
+
+    data object DidNotCatch : CallNote
+
+    /** The bot can speak, and nothing here can hear. */
+    data object CannotHear : CallNote
+
+    data class Problem(val error: Nadi2Error) : CallNote
+
+    /** The bot could not answer. */
+    data class NoAnswer(val failure: RunFailure) : CallNote
+}
+
+/** Something said in the call. The words of a line that is not [finished] still change. */
+data class CallLine(val mine: Boolean, val text: String, val finished: Boolean = true)
+
+sealed interface CallEnd {
+    data object HungUp : CallEnd
+
+    /** The bot hung up. */
+    data object ByBot : CallEnd
+
+    /** Something else in the app listens to the microphone. */
+    data object MicrophoneTaken : CallEnd
+
+    /** The connection of a live call dropped and did not come back. */
+    data object ConnectionLost : CallEnd
+
+    data class Failed(val error: Nadi2Error) : CallEnd
+}
+
+data class CallState(
+    val phase: CallPhase = CallPhase.CONNECTING,
+    /** The microphone is open right now. */
+    val hearing: Boolean = false,
+    val muted: Boolean = false,
+    val note: CallNote? = null,
+    val lines: List<CallLine> = emptyList(),
+    /** Set once the call is over. */
+    val end: CallEnd? = null,
+)
+
+/** What a call asks of the server, in the chat and the space it began in. */
+interface CallWork {
+    /** Sends a new message and answers the reply it started. */
+    suspend fun send(text: String): Nadi2Result<String>
+
+    suspend fun answer(runId: String, messageId: String, text: String): Nadi2Result<Unit>
+
+    suspend fun followUp(text: String): Nadi2Result<Unit>
+
+    suspend fun end(seconds: Int): Nadi2Result<Unit>
+}
+
+/** Hears the person, one turn at a time. */
+interface CallEars {
+    /** Records until the person has finished; null when nothing was said. Cancelling it closes the microphone. */
+    suspend fun listen(): Nadi2Result<VoiceRecording?>
+
+    suspend fun words(recording: VoiceRecording): Nadi2Result<String>
+}
+
+/** Plays what comes over the line of a live call. */
+interface CallSound {
+    fun play(sound: LineEvent.Sound)
+
+    /** Drops what is still to be played. */
+    fun flush()
+}
+
+/**
+ * One call with a bot, from its first moment to its card in the chat.
+ *
+ * It goes over a live [line] when there is one, where the server does the listening and speaking. Without
+ * one, or when it does not open, the call goes turn by turn: hear, send, say the answer. Both keep the
+ * same rules: the call has the microphone for itself, never listens while a bot waits for a secret, and
+ * leaves the chat to show what cannot be spoken.
+ *
+ * All that happens is handled in [run], one thing after the other. Run it in a scope of one thread.
+ */
+class CallSession(
+    val callId: String,
+    private val chat: StateFlow<ThreadState>,
+    private val work: CallWork,
+    private val voice: CallVoice,
+    /** Null when nothing can turn speech into words. */
+    private val ears: CallEars?,
+    /** How a reply that failed is told aloud, in the person's language. The server's own text can hold what nobody should hear. */
+    private val tell: (RunFailure) -> String,
+    private val line: LiveLine? = null,
+    private val sound: CallSound? = null,
+    private val greeting: String = "",
+    private val microphone: MicrophoneTurn = MicrophoneTurn.device,
+    private val time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+) {
+    private sealed interface Inside {
+        class Chat(val state: ThreadState) : Inside
+
+        class Recorded(val number: Int, val result: Nadi2Result<VoiceRecording?>) : Inside
+
+        class Understood(val result: Nadi2Result<String>) : Inside
+
+        /** [runId] is the reply the words started or went to, where it is known. */
+        class Sent(val result: Nadi2Result<String?>) : Inside
+
+        class Said(val queue: SpeechQueue, val text: String, val runId: String?, val error: Nadi2Error?) : Inside
+
+        class Quiet(val number: Int) : Inside
+
+        class Line(val event: LineEvent) : Inside
+
+        class LineOver(val end: LineEnd) : Inside
+
+        class Mute(val muted: Boolean) : Inside
+
+        data object HangUp : Inside
+
+        data object GoodbyeOver : Inside
+    }
+
+    private val mutableState = MutableStateFlow(CallState())
+    val state: StateFlow<CallState> = mutableState.asStateFlow()
+
+    private val inbox = Channel<Inside>(Channel.UNLIMITED)
+
+    fun hangUp() {
+        inbox.trySend(Inside.HangUp)
+    }
+
+    /** The call goes on while the person is [muted]. */
+    fun mute(muted: Boolean) {
+        inbox.trySend(Inside.Mute(muted))
+    }
+
+    /** What the microphone of a live call heard. It goes no further while the call does not listen. */
+    fun heard(pcm: ByteArray) {
+        if (mutableState.value.hearing) line?.say(pcm)
+    }
+
+    // The microphone.
+    private var loaded = false
+    private var codeAsked = false
+    private var listening: Job? = null
+    private var listens = 0
+    private var silentTurns = 0
+
+    // The turn that goes on.
+    private var understanding = false
+
+    /** Words, or why there are none, that came while the bot spoke. */
+    private var later: Inside.Understood? = null
+    private var sending = false
+    private val sends = ArrayList<Job>()
+
+    /** The replies the call asked for, and those of them that nothing came of yet. */
+    private val own = HashSet<String>()
+    private val awaited = HashSet<String>()
+
+    /** Those of [awaited] that got an answer, and that the chat still shows as waiting for it. */
+    private val answered = HashSet<String>()
+    private var followed = false
+    private var before = emptySet<String>()
+
+    // The bot's voice.
+    private var queue: SpeechQueue? = null
+    private var toSay = 0
+    private val replies = ReplySpeech()
+    private val done = HashSet<String>()
+    private val spoken = SpokenMemory(time)
+    private var quiet: Job? = null
+    private var quiets = 0
+
+    /** Nothing is said or sent until the person unmutes, as they did not allow it. */
+    private var refused = false
+    private var failures = 0
+
+    // The end.
+    private var goodbye: Job? = null
+    private var botEnded = false
+    private var live = line != null
+    private var lineJob: Job? = null
+    private var ready = false
+    private var beganAt: ComparableTimeMark? = null
+
+    /** Goes through the whole call, once. It ends with [CallState.end], after the server knows that. Cancelling it ends the call without a word to the server. */
+    suspend fun run() = coroutineScope {
+        if (!microphone.take(MicrophoneUser.CALL)) {
+            mutableState.update { it.copy(end = CallEnd.MicrophoneTaken) }
+            return@coroutineScope
+        }
+        val scope = CoroutineScope(coroutineContext + Job(coroutineContext.job))
+        var end: CallEnd? = null
+        var seconds = 0
+        try {
+            scope.launch { chat.collect { inbox.send(Inside.Chat(it)) } }
+            if (live) scope.startLine() else scope.startTurns(greeting)
+            while (end == null) {
+                end = scope.handle(inbox.receive())
+                if (end == null) scope.settle()
+            }
+            seconds = beganAt?.elapsedNow()?.inWholeSeconds?.toInt() ?: 0
+        } finally {
+            queue?.stop()
+            sound?.flush()
+            withContext(NonCancellable) { listening?.cancelAndJoin() }
+            microphone.giveBack(MicrophoneUser.CALL)
+            mutableState.update { it.copy(hearing = false, end = end ?: CallEnd.HungUp) }
+            if (end == null) scope.coroutineContext.job.cancel()
+        }
+        line?.hangUp()
+        withTimeoutOrNull(LAST_WORDS) { lineJob?.join() }
+        // The card closes over the last words, so those go first.
+        withTimeoutOrNull(LAST_SEND) { sends.joinAll() }
+        if (beganAt != null && !botEnded && (end as? CallEnd.Failed)?.error !is Nadi2Error.Unauthorized) work.end(seconds)
+        scope.coroutineContext.job.cancelAndJoin()
+    }
+
+    private fun CoroutineScope.startLine() {
+        val line = checkNotNull(line)
+        lineJob = launch {
+            launch { for (event in line.events) inbox.send(Inside.Line(event)) }
+            val end = line.run()
+            inbox.send(Inside.LineOver(end))
+        }
+    }
+
+    private fun CoroutineScope.startTurns(first: String) {
+        beganAt = beganAt ?: time.markNow()
+        mutableState.update { it.copy(phase = CallPhase.LISTENING, note = if (ears == null) CallNote.CannotHear else it.note) }
+        if (first.isNotBlank()) say(first, runId = null)
+    }
+
+    private fun CoroutineScope.handle(what: Inside): CallEnd? {
+        when (what) {
+            is Inside.Chat -> return look(what.state)
+            is Inside.Recorded -> if (what.number == listens) {
+                listening = null
+                return recorded(what.result)
+            }
+            is Inside.Understood -> {
+                understanding = false
+                if (speaking) later = what else return understood(what.result)
+            }
+            is Inside.Sent -> return sent(what.result)
+            is Inside.Said -> if (what.queue === queue) return said(what)
+            is Inside.Quiet -> if (what.number == quiets) {
+                quiet = null
+                later?.let {
+                    later = null
+                    return understood(it.result)
+                }
+            }
+            is Inside.Mute -> {
+                mutableState.update { it.copy(muted = what.muted) }
+                if (!what.muted) {
+                    refused = false
+                    return look(chat.value)
+                }
+            }
+            is Inside.Line -> if (live) lineSaid(what.event)
+            is Inside.LineOver -> if (live) return lineOver(what.end)
+            Inside.HangUp, Inside.GoodbyeOver -> return CallEnd.HungUp
+        }
+        return null
+    }
+
+    /** The bot speaks, or did so just now and can still be heard in the room. */
+    private val speaking: Boolean get() = toSay > 0 || quiet != null
+
+    /** After each thing that happened: what the call does now, and whether it listens. */
+    private fun CoroutineScope.settle() {
+        val phase = when {
+            live -> mutableState.value.phase
+            speaking -> CallPhase.SPEAKING
+            understanding || sending || awaited.isNotEmpty() -> CallPhase.THINKING
+            else -> CallPhase.LISTENING
+        }
+        val now = mutableState.value
+        val may = loaded && !codeAsked && !now.muted && !botEnded
+        // A live call also listens while the bot speaks, and while its connection is away: the line keeps what is said.
+        val open = may && if (live) ready else phase == CallPhase.LISTENING && ears != null
+        val note = if (codeAsked) CallNote.EnterCode else now.note.takeIf { it != CallNote.EnterCode }
+        if (!live) if (open) listen() else closeMicrophone()
+        mutableState.update { it.copy(phase = phase, hearing = open, note = note) }
+    }
+
+    private fun CoroutineScope.listen() {
+        val ears = ears ?: return
+        if (listening != null) return
+        val number = ++listens
+        listening = launch { inbox.send(Inside.Recorded(number, ears.listen())) }
+    }
+
+    private fun closeMicrophone() {
+        listening?.cancel()
+        listening = null
+        listens++
+    }
+
+    private fun note(note: CallNote?) = mutableState.update { it.copy(note = note) }
+
+    private fun CoroutineScope.recorded(result: Nadi2Result<VoiceRecording?>): CallEnd? {
+        when (result) {
+            is Nadi2Result.Failure -> return failed(result.error)
+            is Nadi2Result.Success -> {
+                val recording = result.value ?: return nothingHeard()
+                understanding = true
+                launch { inbox.send(Inside.Understood(checkNotNull(ears).words(recording))) }
+            }
+        }
+        return null
+    }
+
+    private fun nothingHeard(): CallEnd? {
+        if (++silentTurns >= SILENT_TURNS) note(CallNote.DidNotCatch)
+        return null
+    }
+
+    private fun CoroutineScope.understood(result: Nadi2Result<String>): CallEnd? {
+        val text = when (result) {
+            is Nadi2Result.Failure -> return failed(result.error)
+            is Nadi2Result.Success -> result.value.trim()
+        }
+        if (codeAsked) return null
+        if (text.isEmpty()) return nothingHeard()
+        if (spoken.isEcho(text)) return null
+        silentTurns = 0
+        val turn = chat.value.callTurn(own)
+        if (turn == CallTurn.ApproveOnScreen) {
+            note(CallNote.ApproveOnScreen)
+            return null
+        }
+        if (turn == CallTurn.EnterCode) return null
+        mutableState.update { it.copy(note = null, lines = it.lines + CallLine(mine = true, text)) }
+        sending = true
+        when (turn) {
+            is CallTurn.Answer -> {
+                await(turn.runId)
+                answered += turn.runId
+            }
+            // The words go to a reply at work, or start one of their own that only the chat tells of.
+            CallTurn.Addition -> {
+                followed = true
+                chat.value.runs.filter { !it.waiting }.forEach { await(it.runId) }
+            }
+            else -> Unit
+        }
+        sends += launch {
+            val sent: Nadi2Result<String?> = when (turn) {
+                is CallTurn.Answer -> work.answer(turn.runId, turn.messageId, text).let { if (it is Nadi2Result.Failure) it else Nadi2Result.Success(null) }
+                CallTurn.Addition -> work.followUp(text).let { if (it is Nadi2Result.Failure) it else Nadi2Result.Success(null) }
+                else -> work.send(text)
+            }
+            inbox.send(Inside.Sent(sent))
+        }
+        if (isGoodbye(text)) {
+            goodbye?.cancel()
+            goodbye = launch {
+                delay(GOODBYE_WAIT)
+                inbox.send(Inside.GoodbyeOver)
+            }
+        }
+        return null
+    }
+
+    private fun await(runId: String) {
+        own += runId
+        awaited += runId
+    }
+
+    private fun CoroutineScope.sent(result: Nadi2Result<String?>): CallEnd? {
+        sending = false
+        sends.removeAll { it.isCompleted }
+        when (result) {
+            is Nadi2Result.Failure -> {
+                goodbye?.cancel()
+                goodbye = null
+                awaited.clear()
+                return failed(result.error)
+            }
+            is Nadi2Result.Success -> result.value?.let { await(it) }
+        }
+        return look(chat.value)
+    }
+
+    /** A turn did not work. The call goes on, unless it cannot. */
+    private fun failed(error: Nadi2Error): CallEnd? {
+        note(CallNote.Problem(error))
+        if (error is Nadi2Error.Unauthorized || (error as? Nadi2Error.Http)?.code == CallApi.CHAT_MOVED) return CallEnd.Failed(error)
+        if (error.isRefusedSharing) {
+            refused = true
+            mutableState.update { it.copy(muted = true) }
+            return null
+        }
+        return if (++failures >= MOST_FAILURES) CallEnd.Failed(error) else null
+    }
+
+    private fun CoroutineScope.look(state: ThreadState): CallEnd? {
+        state.error?.let { error ->
+            if (error is Nadi2Error.Unauthorized || error is Nadi2Error.Http && error.status in setOf(403, 404)) return CallEnd.Failed(error)
+        }
+        if (!loaded) {
+            // What the device keeps of the chat can be old, and says nothing of who waits for what now.
+            if (state.loading || state.unreachable || state.error != null) return null
+            loaded = true
+            // What was there before the call is not said in it.
+            state.messages.mapTo(done) { it.id }
+            state.failures.mapTo(done) { it.runId }
+            before = state.runTriggers.keys
+        }
+        codeAsked = state.asksForCode
+        state.messages.filter { it.callId == callId }.mapNotNullTo(own) { it.runId }
+        if (followed) state.runTriggers.filterValues { it == FOLLOW_UP }.keys.filterTo(own) { it !in before }
+        if (live) return null
+        val end = state.messages.lastOrNull { it.id !in done && it.role == MessageRole.BOT && it.parts.any { part -> part is MessagePart.VoiceCall && part.callId == callId } }
+        if (!refused && !botEnded) sayReplies(state)
+        if (end != null && !botEnded) {
+            botEnded = true
+            done += end.id
+            goodbye?.cancel()
+            end.parts.firstNotNullOf { it as? MessagePart.VoiceCall }.farewell.takeIf { it.isNotBlank() }?.let { say(it, runId = null) }
+        }
+        val working = state.runs.filter { !it.waiting }.map { it.runId }.toSet()
+        val waiting = state.runs.map { it.runId }.toSet() - working
+        answered.retainAll(waiting)
+        // The send can answer before the chat tells of the reply it started.
+        val known = waiting + state.runTriggers.keys + state.messages.filter { it.role == MessageRole.BOT }.mapNotNull { it.runId }
+        // Nothing more comes of a reply that ended or that waits for the person.
+        if (awaited.removeAll { it in known && it !in working && it !in answered } && toSay == 0) startQuiet()
+        return over()
+    }
+
+    private fun CoroutineScope.sayReplies(state: ThreadState) {
+        for (message in state.messages) {
+            if (message.id in done || message.role != MessageRole.BOT || message.isPeerReceipt || message.parts.any { it is MessagePart.VoiceCall }) continue
+            // Nothing says yet which reply the last words started, so whose this is has to wait.
+            if (message.runId !in own && (sending || own.isNotEmpty())) continue
+            done += message.id
+            val runId = message.runId
+            val text = message.speech
+            // A card in the middle of a reply leaves its text as it is.
+            val goesOn = state.runs.any { it.runId == runId && it.text.isNotBlank() }
+            val rest = if (runId == null || goesOn) text else replies.finish(runId, text)
+            if (text.isNotBlank()) mutableState.update { it.copy(lines = it.lines + CallLine(mine = false, text)) }
+            if (rest.isNotBlank()) say(rest, runId = null)
+            if (!goesOn && runId != null && awaited.remove(runId) && rest.isBlank() && toSay == 0) {
+                failures = 0
+                startQuiet()
+            }
+        }
+        for (failure in state.failures) {
+            if (failure.runId !in own || !done.add(failure.runId)) continue
+            awaited -= failure.runId
+            note(CallNote.NoAnswer(failure))
+            say(tell(failure), runId = null)
+        }
+        // One reply at a time, or their sentences would mix.
+        val writing = state.runs.firstOrNull { it.runId in own && !it.waiting && it.text.isNotBlank() } ?: return
+        replies.take(writing).takeIf { it.isNotBlank() }?.let { say(it, writing.runId) }
+    }
+
+    /** Says [text]. [runId] is set for a part of a reply that is still being written. */
+    private fun CoroutineScope.say(text: String, runId: String?) {
+        closeMicrophone()
+        stopQuiet()
+        toSay++
+        val queue = queue ?: SpeechQueue(this, voice).also { queue = it }
+        val answer = queue.say(text)
+        launch { inbox.send(Inside.Said(queue, text, runId, answer.await())) }
+    }
+
+    private fun CoroutineScope.said(what: Inside.Said): CallEnd? {
+        if (what.error == null) {
+            failures = 0
+            toSay--
+            spoken.remember(what.text)
+            if (toSay > 0) return null
+        } else {
+            // The queue stopped with it, and so all that waited in it.
+            queue = null
+            toSay = 0
+            what.runId?.let(replies::forget)
+            if (botEnded) return CallEnd.ByBot
+            if (goodbye != null && what.error.isRefusedSharing) return CallEnd.HungUp
+            failed(what.error)?.let { return it }
+        }
+        over()?.let { return it }
+        if (awaited.isEmpty()) startQuiet()
+        return null
+    }
+
+    /** The end once all is said, when the person or the bot said goodbye. */
+    private fun over(): CallEnd? = when {
+        toSay > 0 -> null
+        botEnded -> CallEnd.ByBot
+        goodbye != null && !sending && awaited.isEmpty() -> CallEnd.HungUp
+        else -> null
+    }
+
+    /** The last words still sound in the room, and the microphone would hear them. */
+    private fun CoroutineScope.startQuiet() {
+        stopQuiet()
+        val number = ++quiets
+        quiet = launch {
+            delay(ECHO_WAIT)
+            inbox.send(Inside.Quiet(number))
+        }
+    }
+
+    private fun stopQuiet() {
+        quiet?.cancel()
+        quiet = null
+        quiets++
+    }
+
+    private fun lineSaid(event: LineEvent) {
+        when (event) {
+            LineEvent.Ready -> {
+                ready = true
+                beganAt = time.markNow()
+                phase(CallPhase.LISTENING)
+            }
+            is LineEvent.Sound -> sound?.play(event)
+            LineEvent.Interrupted -> sound?.flush()
+            is LineEvent.Words -> mutableState.update { state ->
+                val at = state.lines.indexOfLast { it.mine == event.byPerson && !it.finished }
+                val line = CallLine(event.byPerson, event.text, event.finished)
+                state.copy(lines = if (at < 0) state.lines + line else state.lines.toMutableList().also { it[at] = line })
+            }
+            is LineEvent.Phase -> phase(
+                when (event.phase) {
+                    LinePhase.LISTENING -> CallPhase.LISTENING
+                    LinePhase.THINKING -> CallPhase.THINKING
+                    LinePhase.SPEAKING -> CallPhase.SPEAKING
+                },
+            )
+            LineEvent.Away -> phase(CallPhase.RECONNECTING)
+            LineEvent.Back -> phase(CallPhase.LISTENING)
+            is LineEvent.Other -> Unit
+        }
+    }
+
+    private fun phase(phase: CallPhase) = mutableState.update { it.copy(phase = phase) }
+
+    private fun CoroutineScope.lineOver(end: LineEnd): CallEnd? {
+        val error = when (end) {
+            LineEnd.HungUp -> return CallEnd.HungUp
+            LineEnd.Lost -> return CallEnd.ConnectionLost
+            is LineEnd.Refused -> end.error
+            is LineEnd.Closed -> {
+                if (ready && end.error == null) {
+                    botEnded = end.farewell != null
+                    return CallEnd.ByBot
+                }
+                Nadi2Error.Unexpected(end.error ?: LiveLine.NOT_STARTED)
+            }
+        }
+        if (ready || error is Nadi2Error.Unauthorized || error.isRefusedSharing || error is Nadi2Error.Http && error.status in setOf(400, 403, 404)) return CallEnd.Failed(error)
+        // The voice cannot do a live call now, and a call does not need one. The person may have spoken already, so it does not greet.
+        live = false
+        startTurns(first = "")
+        note(if (ears == null) CallNote.CannotHear else CallNote.DidNotCatch)
+        return look(chat.value)
+    }
+
+    companion object {
+        /** How long after its last word the bot can still be heard in the room. */
+        val ECHO_WAIT = 600.milliseconds
+
+        /** How long the bot has to answer a goodbye. */
+        val GOODBYE_WAIT = 20.seconds
+        private val LAST_SEND = 60.seconds
+        private val LAST_WORDS = 3.seconds
+        private const val SILENT_TURNS = 2
+        private const val MOST_FAILURES = 3
+        private const val FOLLOW_UP = "follow_up"
+
+        private val Nadi2Error.isRefusedSharing: Boolean get() = (this as? Nadi2Error.Http)?.code == AiConsent.CODE
+    }
+}
+
+/** The call of this app. There is one at a time: a new one ends the one before it. */
+class Calls(private val scope: CoroutineScope) {
+    private val mutableCurrent = MutableStateFlow<CallSession?>(null)
+    private var job: Job? = null
+
+    /** The newest call, also after its end. */
+    val current: StateFlow<CallSession?> = mutableCurrent.asStateFlow()
+
+    fun start(call: CallSession) {
+        val before = mutableCurrent.value
+        before?.hangUp()
+        mutableCurrent.value = call
+        job = scope.launch {
+            // It has the microphone until then.
+            before?.state?.first { it.end != null }
+            call.run()
+        }
+    }
+
+    /** Hangs up, and waits a moment for the server to know. For before the person signs out, after which nothing of the call can be sent. */
+    suspend fun hangUpFirst() {
+        mutableCurrent.value?.hangUp()
+        withTimeoutOrNull(SIGN_OUT_WAIT) { job?.join() }
+        job?.cancel()
+    }
+
+    private companion object {
+        val SIGN_OUT_WAIT = 3.seconds
+    }
+}

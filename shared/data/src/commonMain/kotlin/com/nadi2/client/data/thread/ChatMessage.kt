@@ -219,9 +219,10 @@ sealed interface MessagePart {
 
     /**
      * The end of a call the person made to the bot. The words of the call are messages of their own,
-     * which PhoneCall puts together with this. [title] is what the bot called it, when the bot hung up.
+     * which PhoneCall puts together with this. [title] is what the bot called it, when the bot hung up,
+     * and [farewell] what it says before it does.
      */
-    data class VoiceCall(val callId: String?, val title: String, val seconds: Int?) : MessagePart
+    data class VoiceCall(val callId: String?, val title: String, val seconds: Int?, val farewell: String = "") : MessagePart
 
     /** A card this app cannot show yet (connected app views, the calls of bots). [kind] is the block's kind. */
     data class WebOnly(val kind: String) : MessagePart
@@ -486,7 +487,7 @@ data class ChatMessage(
                     (item as? JsonObject)?.let(::setupItemOf)
                 }?.takeIf { it.isNotEmpty() }?.let { MessagePart.ImportSetup(it) }
                 "skill_install", "skill_draft", "mcp_approval", "computer" -> chatCardPart(o)
-                "voice_call" -> MessagePart.VoiceCall(str("callId")?.takeIf { it.isNotEmpty() }, str("title").orEmpty().trim(), (o["durationSeconds"] as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 })
+                "voice_call" -> MessagePart.VoiceCall(str("callId")?.takeIf { it.isNotEmpty() }, str("title").orEmpty().trim(), (o["durationSeconds"] as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 }, str("farewell").orEmpty().trim())
                 in WEB_ONLY_KINDS -> MessagePart.WebOnly(str("kind")!!)
                 "meta" -> str("text")?.takeIf { it.isNotBlank() }?.let { text ->
                     when {

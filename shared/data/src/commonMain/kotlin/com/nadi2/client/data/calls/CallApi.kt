@@ -44,6 +44,17 @@ class CallApi(private val transport: AppApiTransport) {
         }
     }
 
+    /** Says [text] to a bot that is still at work. 409 [CHAT_MOVED] means that the bot has another chat than [threadId] by now. */
+    suspend fun followUp(botId: String, text: String, nonce: String, threadId: String?): Nadi2Result<Unit> =
+        post("/calls/follow-up", listOfNotNull("botId" to botId, "text" to text, "clientNonce" to nonce, threadId?.let { "expectedThreadId" to it }).toMap().mapValues { JsonPrimitive(it.value) })
+
+    /** Ends the call [callId] after [seconds], which leaves its card in the chat. Said again, it changes nothing. */
+    suspend fun end(botId: String, callId: String, seconds: Int): Nadi2Result<Unit> =
+        post("/calls/end", mapOf("botId" to JsonPrimitive(botId), "callId" to JsonPrimitive(callId), "durationSeconds" to JsonPrimitive(seconds.coerceIn(0, A_WEEK))))
+
+    private suspend fun post(path: String, body: Map<String, JsonPrimitive>): Nadi2Result<Unit> =
+        transport.send("POST", path, emptyList(), JsonObject(body), JsonObject.serializer(), JsonElement.serializer()).map { }
+
     private suspend fun connect(ticket: LineTicket, query: List<Pair<String, String?>>): Nadi2Result<LiveSocket> =
         when (val answer = transport.openSocket("/api/voice/live", query, ticket.secret)) {
             is SocketAnswer.Open -> Nadi2Result.Success(answer.socket)
@@ -54,11 +65,18 @@ class CallApi(private val transport: AppApiTransport) {
     private fun json(vararg fields: Pair<String, String>) = JsonObject(fields.associate { (name, value) -> name to JsonPrimitive(value) as JsonElement })
 
     companion object {
+        /** The error code of a message for a chat that the bot has left. */
+        const val CHAT_MOVED = "CHAT_MOVED"
+        private const val A_WEEK = 7 * 24 * 60 * 60
         private val CALL_ID = Regex("[A-Za-z0-9_-]{8,64}")
 
         /** An id for a new call. */
         @OptIn(ExperimentalUuidApi::class)
         fun newCallId(): String = Uuid.random().toString()
+
+        /** Marks one message as said in the call [callId]. */
+        @OptIn(ExperimentalUuidApi::class)
+        fun newNonce(callId: String): String = "call:$callId:${Uuid.random()}"
 
         /** Whether the server takes [id] as the id of a call. */
         fun isCallId(id: String): Boolean = CALL_ID.matches(id)

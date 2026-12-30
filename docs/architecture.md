@@ -151,7 +151,7 @@ To update a script, copy the web's version over the file and change the version 
 - **On the disk.** Every 5 seconds of sound, 78 AAC packets at about 48 kbps, are one file, so a crash or a full disk loses seconds. What was not ended is found at the next start and listed as interrupted. Each server and account has a folder of its own, named by hashes. Signing out hides the recordings, and deleting the account deletes them. Clearing the offline cache does not touch them.
 - **The words.** The pieces go to `/voice/transcribe` in their order, and the words are written beside them. A failure pauses the words and never the recording; Retry goes on with the first piece that has none.
 - **Sending.** The chat's thread is read from `/thread/head` when the recording starts, and every part goes with it as `expectedThreadId`, so a transcript reaches that chat or none. A long one goes in ordered parts, cut the same way each time, each with a nonce that stays the same. After a 409 `CHAT_MOVED` nothing more is sent. The server looks at the thread before the nonce, so the app does not claim that an earlier try sent nothing. The menu item needs a server whose description has that field.
-- **The microphone.** `MicrophoneTurn` lets one thing listen at a time: a meeting, dictation or a message spoken to Siri. An iPhone uses an audio queue and a Mac Java's sound, both with the system's own AAC encoder. A phone call or a lost microphone ends the recording and keeps it.
+- **The microphone.** `MicrophoneTurn` lets one thing listen at a time: a meeting, dictation, a message spoken to Siri or a call. An iPhone uses an audio queue and a Mac Java's sound, both with the system's own AAC encoder. A phone call or a lost microphone ends the recording and keeps it.
 
 | Platform | Folder | Protected by |
 | --- | --- | --- |
@@ -159,6 +159,16 @@ To update a script, copy the web's version over the file and change the version 
 | Mac | `~/Library/Application Support/Nadi Bot/meetings`, out of Time Machine | A folder only the person's own user can open, and FileVault when it is on |
 
 On an iPhone the background mode `audio` keeps the app running, and a Live Activity shows the time and Stop, which runs `StopMeetingIntent` in the app. On a Mac `caffeinate` keeps the computer awake while it records. Android, Windows, Linux and the web have no `meetingDevice()`, and so no menu item.
+
+### Calls
+
+The rules of a call with a bot are in `shared/data`, `calls`. They have no sound and no screen yet, so nothing in the app starts a call: a platform gives `CallSession` its ears (`CallEars`), its voice (`CallVoice`) and, for a live call, its speaker (`CallSound`).
+
+- **The line.** `LiveLine` is the connection of a live call, over which the server hears and speaks. It knows nothing of chats, so something else that needs a live voice can use it. It numbers what it sends and keeps it until the server has it. After a drop it comes back within the time the server holds the call, with a new ticket and the code the server gave it. Both sides then send again what the other missed. A server that started anew does not know the call, and the call ends.
+- **The turns.** Without a line, or when it does not open, a call goes turn by turn: one recording, its words, a message, and the reply read aloud. `callTurn` says what a sentence is. While a question of the call waits it is the answer, while the bot works an addition, and otherwise a new message. A permission is given on the screen only, and nothing is heard while a password or code is asked for.
+- **Speaking.** `ReplySpeech` cuts a reply into sentences while it is written, and only from text the server marks as `shown`. `SpeechQueue` plays them in order and fetches one ahead. `SpokenMemory` knows the bot's own voice when the microphone picks it up.
+- **The end.** A goodbye (`isGoodbye`: English, Spanish, Polish) goes to the bot, and the call ends after its answer. `Calls` holds the one call of the app, and a new one ends the one before.
+- **Asking first.** `AiConsent` asks about the voice service before the ticket is fetched. Without a yes there is no ticket, and so no connection.
 
 ### shared/computer
 

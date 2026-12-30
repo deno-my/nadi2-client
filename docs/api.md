@@ -175,7 +175,8 @@ A live call is one WebSocket at `/api/voice/live`, beside the App API. `CallApi`
 Coming back after a drop takes a new ticket for the same `callId`, and the return code from the server's
 `ready` as the first message. Tickets and return codes are never logged, shown or kept.
 
-The pinned description leaves the ticket route out, so `CallApi` is written by hand.
+`POST /calls/follow-up` says more to a bot at work, and `POST /calls/end` leaves the card of a call in the
+chat. The pinned description leaves these routes out, so `CallApi` is written by hand.
 
 ## REST API v1 client
 

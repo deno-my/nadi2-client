@@ -1,6 +1,7 @@
 package com.nadi2.client.data.calls
 
 import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
@@ -57,6 +58,32 @@ class CallApiTest {
     fun aBadIdIsNotSent() = runTest {
         assertIs<Nadi2Result.Failure>(api().ticket("bot", "home", "call 1"))
         assertEquals(emptyList(), sent)
+    }
+
+    @Test
+    fun whatIsSaidStaysInTheChatOfTheCall() = runTest {
+        answer = """{"ok":true,"taskId":"t","runId":"run-1","seq":3}"""
+        var chat: String? = "chat-1"
+        val transport = transport()
+        val work = ChatCallWork(Nadi2AppApi(transport), CallApi(transport), "bot", "call-0001") { chat }
+        assertEquals(Nadi2Result.Success("run-1"), work.send("hello"))
+        // The bot got another chat meanwhile. The server refuses words for the old one.
+        chat = "chat-2"
+        work.followUp("and this")
+        work.answer("run-1", "ask", "yes")
+        work.end(75)
+        val nonce = Regex(""""clientNonce":"(call:call-0001:[^:"]+)"""")
+        val nonces = sent.mapNotNull { nonce.find(it)?.groupValues?.get(1) }
+        assertEquals(2, nonces.toSet().size)
+        assertEquals(
+            listOf(
+                """POST /api/app/thread/send {"botId":"bot","text":"hello","clientNonce":"N","expectedThreadId":"chat-1"}""",
+                """POST /api/app/calls/follow-up {"botId":"bot","text":"and this","clientNonce":"N","expectedThreadId":"chat-1"}""",
+                """POST /api/app/thread/answer {"botId":"bot","runId":"run-1","messageId":"ask","answer":"yes"}""",
+                """POST /api/app/calls/end {"botId":"bot","callId":"call-0001","durationSeconds":75}""",
+            ),
+            sent.map { line -> nonces.fold(line) { now, one -> now.replace(one, "N") } },
+        )
     }
 
     @Test

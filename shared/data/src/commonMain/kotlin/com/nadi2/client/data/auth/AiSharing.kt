@@ -148,8 +148,10 @@ class AiConsent(private val now: () -> Instant = Clock.System::now) {
         const val CODE = "AI_CONSENT_REQUIRED"
         const val NEEDED = "Review AI data sharing in Account settings before continuing."
         private val LATELY = 30.seconds
-        private val CHAT = setOf("/thread/send", "/thread/react", "/thread/answer", "/approvals/rules/save-and-allow")
-        private val SPEECH = setOf("/voice/speak", "/voice/transcribe")
+        private val CHAT = setOf("/thread/send", "/thread/react", "/thread/answer", "/calls/follow-up", "/approvals/rules/save-and-allow")
+
+        /** A ticket opens the line of a call, over which the person's voice goes. */
+        private val SPEECH = setOf("/voice/speak", "/voice/transcribe", "/calls/ticket")
         private val NEW_ROUTINE = Regex("/bots/([^/]+)/routines")
         private val ROUTINE = Regex("/routines/([^/]+)(/run)?")
         private val PAGE_ASK = Regex("/pages/[^/]+/ask")

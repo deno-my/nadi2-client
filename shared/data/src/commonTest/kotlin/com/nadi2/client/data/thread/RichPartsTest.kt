@@ -84,7 +84,7 @@ class RichPartsTest {
                 ),
                 null,
                 MessagePart.ServerApproval("s", "Linear", "stdio (http)", signIn = true, ServerCardStatus.PENDING),
-                MessagePart.VoiceCall("c", "Trip check", 252),
+                MessagePart.VoiceCall("c", "Trip check", 252, farewell = "Bye"),
                 MessagePart.VoiceCall(null, "", null),
                 MessagePart.WebOnly("call_request"),
             ),
