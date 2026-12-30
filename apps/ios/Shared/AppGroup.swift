@@ -88,11 +88,15 @@ struct HomeShelf: Decodable {
 }
 
 extension HomeShelf.Bot {
-    /// The bot as the chat list draws it, no larger than it shows: a Live Activity leaves out a picture larger than its place.
-    func image(_ side: CGFloat) -> UIImage? {
+    /// The bot as the chat list draws it.
+    var pictureData: Data? {
         guard let picture, !picture.contains("/"), let folder = AppGroup.folder else { return nil }
-        let whole = UIImage(contentsOfFile: folder.appending(path: "home-bot-avatars/\(picture)").path)
-        return whole?.preparingThumbnail(of: CGSize(width: side * 3, height: side * 3))
+        return try? Data(contentsOf: folder.appending(path: "home-bot-avatars/\(picture)"))
+    }
+
+    /// The same, no larger than it shows: a Live Activity leaves out a picture larger than its place.
+    func image(_ side: CGFloat) -> UIImage? {
+        pictureData.flatMap(UIImage.init(data:))?.preparingThumbnail(of: CGSize(width: side * 3, height: side * 3))
     }
 }
 

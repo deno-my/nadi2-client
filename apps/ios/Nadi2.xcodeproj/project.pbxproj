@@ -20,6 +20,7 @@
 		A1000000000000000000000D /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000D /* NotificationService.swift */; };
 		A10000000000000000000011 /* SenderPicture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* SenderPicture.swift */; };
 		A1000000000000000000000E /* Nadi2Notifications.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* Nadi2Notifications.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A10000000000000000000031 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000028 /* AppGroup.swift */; };
 		A10000000000000000000028 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000028 /* AppGroup.swift */; };
 		A10000000000000000000020 /* Nadi2Widgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000020 /* Nadi2Widgets.swift */; };
 		A10000000000000000000021 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000028 /* AppGroup.swift */; };
@@ -374,6 +375,7 @@
 			files = (
 				A1000000000000000000000D /* NotificationService.swift in Sources */,
 				A10000000000000000000011 /* SenderPicture.swift in Sources */,
+				A10000000000000000000031 /* AppGroup.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -558,6 +560,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 2.0.0;
+				NADI_APP_GROUP = group.com.nadi2.app.dev;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nadi2.app.dev.notifications;
 				PRODUCT_NAME = Nadi2Notifications;
 				SKIP_INSTALL = YES;
@@ -583,6 +586,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 2.0.0;
+				NADI_APP_GROUP = group.com.nadi2.app;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nadi2.app.notifications;
 				PRODUCT_NAME = Nadi2Notifications;
 				SKIP_INSTALL = YES;
