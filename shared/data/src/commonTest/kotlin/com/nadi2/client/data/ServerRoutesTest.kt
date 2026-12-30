@@ -30,6 +30,14 @@ class ServerRoutesTest {
     }
 
     @Test
+    fun aServerThatOnlyTakesTheScreenHasNoCalls() = runTest {
+        fun spec(vararg paths: String) = """{"paths":{${paths.joinToString(",") { "\"$it\":{\"post\":{}}" }}}}"""
+        assertEquals(emptySet(), serverRoutes(transport(spec("/voice/live/ticket", "/notifications/calls"))))
+        assertEquals(setOf(ServerRoute.CALL_BOT), serverRoutes(transport(spec("/voice/live/ticket", "/calls/ticket", "/calls/end", "/calls/follow-up"))))
+        assertEquals(setOf(ServerRoute.CALL_PUSH), serverRoutes(transport(spec("/calls/devices"))))
+    }
+
+    @Test
     fun everyRouteIsOneOfItsOwn() {
         val routes = ServerRoute.entries.map { "${it.method} ${it.path}" }
         assertEquals(emptyList(), ServerRoute.entries.groupBy { Triple(it.method, it.path, it.field) }.filterValues { it.size > 1 }.keys.toList())

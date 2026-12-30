@@ -43,13 +43,15 @@ actual suspend fun playClip(clip: AudioClip, speed: () -> Float): ClipEnd = with
     }
 }
 
-/** Sound plays with the phone's switch on silent. A meeting being recorded keeps the session it has, which plays too. */
+/** A meeting being recorded and a call have the phone's audio session, and end when it is changed. */
+private val sessionTaken: Boolean get() = MicrophoneTurn.device.user.value.let { it == MicrophoneUser.MEETING || it == MicrophoneUser.CALL }
+
+/** Sound plays with the phone's switch on silent. Whoever has the session keeps it, and it plays too. */
 internal fun playbackBegins() {
-    if (MicrophoneTurn.device.user.value != MicrophoneUser.MEETING) AVAudioSession.sharedInstance().setCategory(AVAudioSessionCategoryPlayback, null)
+    if (!sessionTaken) AVAudioSession.sharedInstance().setCategory(AVAudioSessionCategoryPlayback, null)
 }
 
 actual fun speechEnded() {
-    // Closing the session would end the recording with it.
-    if (MicrophoneTurn.device.user.value == MicrophoneUser.MEETING) return
+    if (sessionTaken) return
     AVAudioSession.sharedInstance().setActive(false, AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation, null)
 }

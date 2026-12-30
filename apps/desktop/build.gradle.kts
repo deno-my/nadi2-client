@@ -1,4 +1,5 @@
 import groovy.json.JsonSlurper
+import java.util.zip.ZipFile
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
@@ -7,7 +8,27 @@ plugins {
     id("nadi2.compose")
 }
 
+// Try-out screens for developers, in src/devTools. They are in a development build for a Mac and in nothing that is handed
+// out: the release has another bundle id, and every build that takes updates has their address.
+fun devTools(bundle: String, updateFeed: String?) = bundle == "com.nadi2.desktop.dev" && updateFeed == null
+val macBundleId = providers.gradleProperty("nadi2.macBundleId").getOrElse("com.nadi2.desktop.dev")
+val hasDevTools = System.getProperty("os.name").startsWith("Mac") && devTools(macBundleId, providers.gradleProperty("nadi2.updateFeed").orNull)
+
+// Not named "dev", which Compose adds its hot reload to.
+val tools: SourceSet = sourceSets.create("devTools")
+configurations["devToolsImplementation"].extendsFrom(configurations.implementation.get())
+configurations["devToolsRuntimeOnly"].extendsFrom(configurations.runtimeOnly.get())
+kotlin.target.compilations.apply {
+    getByName("devTools").associateWith(getByName("main"))
+    getByName("test").associateWith(getByName("devTools"))
+}
+tasks.register<Jar>(tools.jarTaskName) {
+    from(tools.output)
+    archiveClassifier = "dev-tools"
+}
+
 dependencies {
+    "devToolsRuntimeOnly"(files(tasks.jar))
     implementation(project(":shared:ui"))
     implementation(project(":shared:computer"))
     implementation(libs.compose.ui)
@@ -45,6 +66,9 @@ val desktopJvmArgs = listOf(
 // src/test holds the screenshot harness and the demo run (renderScreenshots, runDemo), and a few tests of the shell.
 tasks.test {
     failOnNoDiscoveredTests = false
+    // For DevToolsTest: what is in every build, and which builds get src/devTools too.
+    systemProperty("nadi2.mainClasses", sourceSets.main.get().output.classesDirs.asPath)
+    systemProperty("nadi2.devTools", listOf(devTools("com.nadi2.desktop", null), devTools("com.nadi2.desktop.dev", "https://example.com"), devTools("com.nadi2.desktop.dev", null)).joinToString())
     systemProperty("nadi2.cacheDir", layout.buildDirectory.dir("tmp/files").get().asFile.path)
 }
 
@@ -171,7 +195,7 @@ if (System.getProperty("os.name").startsWith("Mac")) {
 }
 
 // The programs in Contents/Helpers: the one that sees and controls the screen, with the licences of what it is
-// made of, and those that reach the Mac's own apps and its speech recognition. All are copied in before the app is signed. The packager signs what is in the Java runtime and then the app,
+// made of, and those that reach the Mac's own apps and its speech recognition and do the sound of a call. All are copied in before the app is signed. The packager signs what is in the Java runtime and then the app,
 // so nothing would sign the helpers with the app's own certificate: they are signed here, with whatever the app was,
 // each with only what it needs of macOS, and then the app again, as its signature covers what is inside it.
 if (System.getProperty("os.name").startsWith("Mac")) {
@@ -193,7 +217,10 @@ if (System.getProperty("os.name").startsWith("Mac")) {
             val signingKeychain = keychain.orNull
             val allowances = layout.projectDirectory.dir("helpers").asFile
             inputs.dir(allowances)
+            val mayHaveDevTools = hasDevTools
             doLast {
+                val devTools = app.get().walk().filter { it.extension == "jar" }.filter { jar -> ZipFile(jar).use { zip -> zip.entries().asSequence().any { it.name.startsWith("com/nadi2/client/desktop/dev/") } } }.toList()
+                check(mayHaveDevTools == devTools.isNotEmpty()) { "Tools for developers belong in a development build and in no other. Found: $devTools" }
                 fun run(vararg command: String): String {
                     val process = ProcessBuilder(*command).redirectErrorStream(true).start()
                     val said = process.inputStream.bufferedReader().readText()
@@ -205,7 +232,7 @@ if (System.getProperty("os.name").startsWith("Mac")) {
                 // Without a certificate, as in a development build, the signature names nobody.
                 val how = if (signedBy == null) listOf("--sign", "-") else listOf("--sign", signedBy, "--timestamp", "--options", "runtime") + signingKeychain?.let { listOf("--keychain", it) }.orEmpty()
                 val sign = listOf("codesign", "--force") + how
-                for ((program, name) in listOf("nadi2-computer-helper" to "computer-helper", "nadi2-mac-apps" to "mac-apps", "nadi2-speech" to "speech")) {
+                for ((program, name) in listOf("nadi2-computer-helper" to "computer-helper", "nadi2-mac-apps" to "mac-apps", "nadi2-speech" to "speech", "nadi2-call-sound" to "call-sound")) {
                     val needs = allowances.resolve("$name.plist").takeIf { it.exists() }?.let { listOf("--entitlements", it.path) }.orEmpty()
                     run(*(sign + listOf("--identifier", "com.nadi2.desktop.$name") + needs + "$bundle/Contents/Helpers/$program").toTypedArray())
                 }
@@ -218,7 +245,12 @@ if (System.getProperty("os.name").startsWith("Mac")) {
 
 compose.desktop {
     application {
-        mainClass = "com.nadi2.client.desktop.MainKt"
+        mainClass = if (hasDevTools) "com.nadi2.client.desktop.dev.DevMainKt" else "com.nadi2.client.desktop.MainKt"
+        if (hasDevTools) {
+            // Without this the packager goes back to the main source set.
+            disableDefaultConfiguration()
+            from(tools)
+        }
         jvmArgs += desktopJvmArgs
         // Where the packaged Mac app finds its updates: the address of a folder with beta-mac.json. Without
         // it, as in every local and CI build, the app never looks for any. See docs/releasing.md.
@@ -246,13 +278,13 @@ compose.desktop {
                 // Local and CI builds default to the dev id so they sit beside the installed app.
                 // A release build passes -Pnadi2.macBundleId=com.nadi2.desktop. See docs/releasing.md.
                 iconFile.set(layout.projectDirectory.file("icons/icon.icns"))
-                val bundle = providers.gradleProperty("nadi2.macBundleId").getOrElse("com.nadi2.desktop.dev")
+                val bundle = macBundleId
                 bundleID = bundle
                 // Links that open a screen of the app. A dev build has a scheme of its own, so it takes no links from the installed app.
                 val linkScheme = if (bundle == "com.nadi2.desktop") "nadi2" else "nadi2dev"
-                // What macOS says when it asks for the microphone, the first time someone dictates a message.
+                // What macOS says when it asks for the microphone, the first time someone uses it.
                 infoPlist {
-                    extraKeysRawXml = "<key>NSMicrophoneUsageDescription</key><string>Hear what you say when you dictate a message or record a meeting.</string>" +
+                    extraKeysRawXml = "<key>NSMicrophoneUsageDescription</key><string>Hear what you say when you call a bot, dictate a message or record a meeting.</string>" +
                         // Why it asks for the rest, for its bots and for dictation.
                         macReasons.entries.joinToString("") { (key, words) -> "<key>$key</key><string>${words.first}</string>" } +
                         // The app takes updates of its own release line only (MacUpdateSource).

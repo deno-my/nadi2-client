@@ -51,6 +51,8 @@ class VoiceApiTest {
         answer = """{"text":" Hello there. "}"""
         assertEquals("Hello there.", api().transcribe(VoiceRecording("hi".encodeToByteArray(), "audio/m4a"), "ms").getOrNull())
         assertEquals("""POST /voice/transcribe {"audioBase64":"aGk=","mimeType":"audio/m4a","language":"ms"}""", sent.single())
+        api().transcribe(VoiceRecording("hi".encodeToByteArray(), "audio/wav"), null, "call-0001")
+        assertEquals("""POST /voice/transcribe {"audioBase64":"aGk=","mimeType":"audio/wav","callId":"call-0001"}""", sent.last())
     }
 
     @Test
@@ -82,6 +84,24 @@ class VoiceApiTest {
             ),
             sent,
         )
+    }
+
+    @Test
+    fun onlyAVoiceOfThePersonsOwnThatCanDoItIsLive() = runTest {
+        for ((settings, live) in listOf(
+            """{"transcribe":true,"realtime":true,"provider":"openai"}""" to true,
+            """{"transcribe":false,"realtime":true,"provider":"google"}""" to true,
+            """{"transcribe":true,"realtime":true,"provider":"xai"}""" to true,
+            """{"transcribe":true,"realtime":false,"provider":"openai"}""" to false,
+            // A server that does not say.
+            """{"transcribe":true,"provider":"openai"}""" to false,
+            // The included voice, whatever the server says of it.
+            """{"included":true,"transcribe":true,"realtime":true,"provider":null}""" to false,
+            """{"transcribe":true,"realtime":true,"provider":"another"}""" to false,
+        )) {
+            answer = settings
+            assertEquals(live, api().settings(ofSpace = true).getOrNull()!!.live, settings)
+        }
     }
 
     @Test

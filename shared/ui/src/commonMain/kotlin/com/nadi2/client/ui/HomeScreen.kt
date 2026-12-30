@@ -100,6 +100,7 @@ import com.nadi2.client.data.bots.BotTemplatesApi
 import com.nadi2.client.data.bots.BotTemplatesStore
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.vault.savedContacts
 import com.nadi2.client.data.chats.ChatSearch
 import com.nadi2.client.data.chats.SearchTarget
 import com.nadi2.client.data.chats.SpaceOrganization
@@ -175,6 +176,12 @@ import com.nadi2.client.ui.boards.BoardsViewModel
 import com.nadi2.client.ui.boards.ReadsBoards
 import com.nadi2.client.ui.boards.listFitsBesideBoardItem
 import com.nadi2.client.ui.boards.phoneBoardsPages
+import com.nadi2.client.ui.calls.CallBarUnder
+import com.nadi2.client.ui.calls.CallHome
+import com.nadi2.client.ui.calls.CallLayer
+import com.nadi2.client.ui.calls.CallNeeds
+import com.nadi2.client.ui.calls.LocalCalls
+import com.nadi2.client.ui.calls.failuresAloud
 import com.nadi2.client.ui.cards.CardPlace
 import com.nadi2.client.ui.cards.NewRoutine
 import com.nadi2.client.ui.chat.LocalMarkHost
@@ -527,6 +534,7 @@ private fun OrganizationHome(
             if (pages.fullSize) FullSizePage(pages)
             computers.open?.takeIf { computers.full }?.let { FullComputer(computers, it) }
             PageLayers(pages)
+            LocalCalls.current?.let { CallLayer(it) }
             ImageViewerLayer(viewer)
             MarkPictureLayer(marking)
             VideoLayer(videos)
@@ -585,6 +593,7 @@ private fun HomeContent(
     val openPointAsk = remember(signedIn) { arrayOf({}) }
     val shownSpaceId = { preferences.string(SPACE_KEY) }
     val recorder = LocalMeetings.current
+    val calls = LocalCalls.current
     val settingsModel = viewModel {
         SettingsViewModel(
             settings,
@@ -592,10 +601,11 @@ private fun HomeContent(
             loadAccount = {
                 val inSeveral = (session.appApi().organizationsList() as? Nadi2Result.Success)?.value?.organizations.orEmpty().size > 1
                 val newer = NewerChatSwitches(session.appTransport()).read()
-                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, pictureUrl = it.image, timeZone = it.timezone, language = it.locale, id = it.userId, chat = it.chatPreferences?.let { chat -> AccountChat(chat.composerModelPicker, chat.streamReplies, chat.notificationSounds, chat.unifiedInbox.takeIf { inSeveral }, newer.openLinks, newer.shortReplies) }) }
+                (session.appApi().me() as? Nadi2Result.Success)?.value?.let { Account(it.name, it.email, signedIn.config.host, pictureUrl = it.image, timeZone = it.timezone, language = it.locale, id = it.userId, chat = it.chatPreferences?.let { chat -> AccountChat(chat.composerModelPicker, chat.streamReplies, chat.notificationSounds, chat.unifiedInbox.takeIf { inSeveral }, newer.openLinks, newer.shortReplies) }, calls = it.phoneCallsEnabled) }
             },
-            // What is recorded is saved while the app is still theirs.
+            // What is recorded is saved, and a call ended, while the app is still theirs.
             signOut = {
+                calls?.signingOut()
                 recorder?.signedOut()
                 session.signOut()
             },
@@ -1086,6 +1096,38 @@ private fun HomeContent(
             onJumpHandled = { jumpToMessage = null },
         ) } } }
     }
+    val callLanguage by rememberUpdatedState(LocalAppLanguage.current)
+    val tellFailure by rememberUpdatedState(failuresAloud())
+    val callSpeed = LocalSpeechSpeed.current
+    val callNeeds = remember(callSpeed) { CallNeeds(snapshotFlow { callSpeed.value }, { callLanguage.substringBefore('-') }, { tellFailure(it) }) }
+    val threads = LocalThreadStores.current
+    val keptChats = LocalOfflineStore.current
+    SideEffect {
+        // A server without calls has no route for them. One that has them can have them off, and says so.
+        calls?.offered = account.calls != false
+        calls?.home = CallHome(
+            wide,
+            RunErrorFixes(
+                onConnect = {
+                    providers.toRoot()
+                    settingsModel.openPage(SettingsPage.MODELS)
+                    destination = Destination.SETTINGS
+                },
+                onAddCredit = if (notices.canAddCredit) addCredit else null,
+                onResubscribe = if (notices.canManagePlan) openBilling else null,
+            ),
+            onVoiceSettings = openVoice, onOpenPlace = openCardPlace,
+            contacts = { bot -> savedContacts(session.appTransport { bot.spaceId }) },
+            needs = callNeeds,
+            openChat = { bot ->
+                threads.beside(ChatDrafts.storeKey(bot, readOnly = false)) { life ->
+                    chatStore(session, signedIn, bot, sideChatId = null, life, drafts.of(bot).files, keptChats, reactions = ServerRoute.REACT in routes)
+                }.also { it.start() }
+            },
+            leaveChat = threads::leaveBeside,
+        )
+    }
+    DisposableEffect(calls, signedIn) { onDispose { calls?.leave() } }
     val meetingPage: @Composable (Boolean) -> Unit = { wide -> recorder?.page?.let { MeetingScreen(recorder, it, wide) } }
     val onArchived: (String) -> Unit = { botId ->
         if (profileBot == botId) profileBot = null
@@ -1871,7 +1913,9 @@ private fun HomeContent(
                             },
                             {
                                 val listOffline = if (state.offline) ListOffline(state.trying) { scope.launch { store.refresh(userInitiated = true) } } else null
-                                CompositionLocalProvider(LocalListOffline provides listOffline) { when {
+                                // The bar of a call stands on the message box where there is one.
+                                val hasBox = recorder?.page == null && (readingArchived != null || open != null && (questions == null || teamChat == null) && (!needsYouOpen || needsYou == null))
+                                CallBarUnder(shown = !hasBox) { room -> Box(room) { CompositionLocalProvider(LocalListOffline provides listOffline) { when {
                                     recorder?.page != null -> meetingPage(true)
                                     readingArchived != null -> askingLinks { CompositionLocalProvider(LocalOpenMeeting provides openMeeting) { OpenChat(
                                         session, signedIn, readingArchived.toChatRow(), wide = true,
@@ -1902,10 +1946,10 @@ private fun HomeContent(
                                         onFromTemplate = openTemplates,
                                         modifier = Modifier.fillMaxSize(),
                                     )
-                                } }
+                                } } } }
                             },
                         )
-                        destination == Destination.ARTIFACTS -> ArtifactsPage(artifacts, artifactBots, onOpenBot = openBotOfArtifact, modifier = page.panel(), canDeleteMany = ServerRoute.REMOVE_ARTIFACTS in routes)
+                        destination == Destination.ARTIFACTS -> CallBarUnder(page.panel()) { ArtifactsPage(artifacts, artifactBots, onOpenBot = openBotOfArtifact, modifier = it, canDeleteMany = ServerRoute.REMOVE_ARTIFACTS in routes) }
                         destination == Destination.BOARDS -> split(
                             SplitScreen.BOARDS,
                             page,
@@ -1920,10 +1964,10 @@ private fun HomeContent(
                                 ) { BoardItemPane(boards, item, artifactBots, account.id) }
                             },
                             { BoardsSidebar(boards) },
-                            { BoardsPane(boards, artifactBots, askAboutBoard) },
+                            { CallBarUnder { Box(it) { BoardsPane(boards, artifactBots, askAboutBoard) } } },
                         )
-                        destination == Destination.CONNECT -> CompositionLocalProvider(LocalTeamChats provides teamChats) { AppConnectPage(apps, artifactBots.rows, page.panel()) }
-                        destination == Destination.USAGE -> split(SplitScreen.USAGE, page, null, { UsageSidebar(usageState, usage::open) }, { UsageScreen(usage, usageState) })
+                        destination == Destination.CONNECT -> CompositionLocalProvider(LocalTeamChats provides teamChats) { CallBarUnder(page.panel()) { AppConnectPage(apps, artifactBots.rows, it) } }
+                        destination == Destination.USAGE -> split(SplitScreen.USAGE, page, null, { UsageSidebar(usageState, usage::open) }, { CallBarUnder { Box(it) { UsageScreen(usage, usageState) } } })
                         else -> split(
                             SplitScreen.SETTINGS,
                             page,
@@ -1939,7 +1983,7 @@ private fun HomeContent(
                                     settingsModel.openPage(it)
                                 })
                             },
-                            { settingsPage() },
+                            { CallBarUnder { Box(it) { settingsPage() } } },
                         )
                     }
                 }
@@ -2021,7 +2065,7 @@ private fun HomeContent(
                     appsOpen?.let { key -> add(page("connect app $key") { CompositionLocalProvider(LocalTeamChats provides teamChats) { PhoneAppPage(apps, key, artifactBots.rows, onBack = apps::back) } }) }
                 }
             }
-            PhonePages(
+            CallBarUnder(shown = phonePages.last().id != open?.key || calls?.chatCovered == true, side = 12.dp) { room -> Box(room) { PhonePages(
                 phonePages,
                 onBack = {
                     when {
@@ -2045,7 +2089,7 @@ private fun HomeContent(
                 // A saved page open in the chat goes back to the chat first, and text being selected is let go first.
                 // A finger from the edge is the mouse of a computer the person controls.
                 swipes = !selecting.on && botComputers.open?.let { botComputers.of(it).state.collectAsState().value.controls } != true && (pages?.request == null || phonePages.last().id != open?.key),
-            )
+            ) } }
             val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels, organizations = organizations, onAppConnect = {
                 connectFromSettings = true
                 destination = Destination.CONNECT

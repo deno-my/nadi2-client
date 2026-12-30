@@ -62,10 +62,10 @@ private val IN_CHAT = CardScreen(
 )
 
 /** How the voice service does in a picture. */
-private enum class Voice { WELL, SLOW, GONE }
+internal enum class Voice { WELL, SLOW, GONE }
 
 /** A recorder with a made-up microphone, which hears a whole meeting at once, and the app's own store and pages. */
-private class ShownRecorder(private val privacy: ChatPrivacy?, private val voice: Voice, private val length: Int, private val cards: Boolean) {
+internal class ShownRecorder(private val privacy: ChatPrivacy?, private val voice: Voice, private val length: Int, private val cards: Boolean) {
     private val disk = MemoryOfflineDisk { System.currentTimeMillis() }
     private var at = 0L
     private var seconds = 0

@@ -55,18 +55,27 @@ data class VoiceSettings(
     val included: Boolean = false,
     /** A recording can be transcribed now. */
     val transcribe: Boolean = false,
+    /** The voice in use can hold a live call. False from a server that does not say. */
+    val realtime: Boolean = false,
     /** The connection in use; null when there is none. */
     val provider: String? = null,
     val voiceId: String = "",
     val providers: List<VoiceProvider> = emptyList(),
-)
+) {
+    /** A call is live only over a voice of the person's own that can do it. The included one goes turn by turn. */
+    val live: Boolean get() = realtime && provider in LIVE_PROVIDERS
+}
+
+private val LIVE_PROVIDERS = setOf("openai", "google", "xai")
 
 @Serializable
 private data class Transcript(val text: String = "")
 
 /** The App API's voice: what is connected, and a recording as words. */
 class VoiceApi(private val transport: AppApiTransport) {
-    suspend fun settings(): Nadi2Result<VoiceSettings> = transport.get("/voice/settings", emptyList(), VoiceSettings.serializer())
+    /** What speaks for the account, or with [ofSpace] in the space, which can have a voice of its own. */
+    suspend fun settings(ofSpace: Boolean = false): Nadi2Result<VoiceSettings> =
+        transport.get("/voice/settings", if (ofSpace) listOf("scope" to "space") else emptyList(), VoiceSettings.serializer())
 
     /** Connects [provider] and uses it, or replaces its key. Every change answers the settings after it. */
     suspend fun connect(provider: String, apiKey: String): Nadi2Result<VoiceSettings> = change("connect", "provider" to provider, "apiKey" to apiKey.trim())
@@ -90,10 +99,10 @@ class VoiceApi(private val transport: AppApiTransport) {
     suspend fun lookup(provider: String, voiceId: String): Nadi2Result<VoiceOption> =
         transport.get("/voice/lookup", listOf("provider" to provider, "voiceId" to voiceId.trim()), VoiceOption.serializer())
 
-    /** The words in [recording], empty when it holds none. [language] is the one to expect, such as `ms`. */
+    /** The words in [recording], empty when it holds none. [language] is the one to expect, such as `ms`, and [callId] the call it was said in. */
     @OptIn(ExperimentalEncodingApi::class)
-    suspend fun transcribe(recording: VoiceRecording, language: String?): Nadi2Result<String> {
-        val body = listOfNotNull("audioBase64" to Base64.encode(recording.bytes), "mimeType" to recording.mimeType, language?.let { "language" to it })
+    suspend fun transcribe(recording: VoiceRecording, language: String?, callId: String? = null): Nadi2Result<String> {
+        val body = listOfNotNull("audioBase64" to Base64.encode(recording.bytes), "mimeType" to recording.mimeType, language?.let { "language" to it }, callId?.let { "callId" to it })
         return withTimeoutOrNull(ANSWER_TIME) { transport.send("POST", "/voice/transcribe", emptyList(), json(body), JsonObject.serializer(), Transcript.serializer()) }
             ?.map { it.text.trim() }
             ?: Nadi2Result.Failure(Nadi2Error.Http(408, "Transcription request timed out.", TIMED_OUT))

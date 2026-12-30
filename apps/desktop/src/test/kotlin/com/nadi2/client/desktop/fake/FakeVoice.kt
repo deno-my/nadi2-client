@@ -20,7 +20,32 @@ class FakeVoice {
     @Volatile
     var transcribes = true
 
+    /** What the next recording says, for a call. Without it neither words nor a voice ever come. */
+    @Volatile
+    var heard: String? = null
+
+    /** Whether the voice can hold a live call. */
+    @Volatile
+    var realtime = false
+
+    /** The live call that goes on. */
+    @Volatile
+    var line: FakeCallLine? = null
+
+    /** The status that answers instead of a line. */
+    @Volatile
+    var lineRefusal: Int? = null
+
+    /** Why a line closes as soon as it is open. */
+    @Volatile
+    var lineEnds: String? = null
+
     fun reset() {
+        realtime = false
+        line = null
+        lineRefusal = null
+        lineEnds = null
+        heard = null
         provider = "openai"
         asks = false
         transcribes = true
@@ -31,6 +56,7 @@ class FakeVoice {
         "voice/voices" -> """[{"id":"alloy","label":"Alloy","description":"Neutral"},{"id":"coral","label":"Coral","description":"Warm"},{"id":"sage","label":"Sage","description":"Calm"}]"""
         "voice/speech-models" -> """[{"id":"gpt-4o-mini-tts","label":"GPT-4o mini TTS"},{"id":"tts-1-hd","label":"TTS-1 HD"}]"""
         "voice/settings" -> settings()
+        "calls/ticket" -> """{"ticket":"made-up"}"""
         "ai-consent" -> sharing(allowed = !asks)
         "ai-consent/allow", "ai-consent/revoke", "ai-consent/decline" -> sharing(allowed = true)
         else -> null
@@ -44,7 +70,7 @@ class FakeVoice {
             one("google", "Google Gemini", ""","modelConnections":[{"id":"c1","label":"Google AI Studio"}]"""),
             one("xai", "xAI", ""","takesVoiceId":true,"voiceLookup":true,"voiceId":"${if (provider == "xai") "sage" else ""}""""),
         )
-        return """{"included":true,"transcribe":$transcribes,"provider":${provider?.let { "\"$it\"" }},"voiceId":"coral","providers":[${all.joinToString(",")}]}"""
+        return """{"included":true,"transcribe":$transcribes,"realtime":$realtime,"provider":${provider?.let { "\"$it\"" }},"voiceId":"coral","providers":[${all.joinToString(",")}]}"""
     }
 
     private fun sharing(allowed: Boolean) = """{"scope":"s","version":"v1","privacyUrl":"https://nadi.example/privacy","recipients":[

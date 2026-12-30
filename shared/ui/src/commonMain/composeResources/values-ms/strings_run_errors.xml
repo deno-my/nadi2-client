@@ -57,6 +57,8 @@
     <string name="run_error_replace_key">Ganti kunci</string>
     <string name="run_error_connect_model">Sambungkan model</string>
     <string name="run_error_connect_ai">Sambungkan AI</string>
+    <string name="run_error_no_credit_title">%1$s tidak dapat menjawab</string>
+    <string name="run_error_no_credit_text">Kredit model tidak cukup.</string>
     <string name="run_error_needs_ai_title">Sambungkan AI anda untuk mula berbual.</string>
     <string name="run_error_needs_ai_text">Gunakan langganan atau kunci AI anda sendiri, atau tambah kredit untuk menggunakan model Nadi Bot.</string>
     <string name="run_error_needs_ai_own">Gunakan langganan atau kunci AI anda sendiri.</string>

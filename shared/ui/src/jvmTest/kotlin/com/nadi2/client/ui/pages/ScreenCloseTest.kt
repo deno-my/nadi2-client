@@ -28,12 +28,17 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Rule
+import org.junit.rules.TestRule
 
 /**
  * Closing a live screen, in the Mac's own WebKit and a window that is never shown. The page and its
  * connection end at once, while the view itself goes later. Skipped on other systems.
  */
 class ScreenCloseTest {
+    @get:Rule
+    val ownProcess: TestRule = OwnProcess()
+
     private fun hidden(test: Hidden.() -> Unit) {
         assumeWebKit()
         Hidden().use(test)

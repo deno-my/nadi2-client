@@ -5,8 +5,10 @@ import com.nadi2.client.computer.helper.SharedHelper
 import com.nadi2.client.computer.host.MacBotComputer
 import com.nadi2.client.computer.host.MacBotComputerFiles
 import com.nadi2.client.computer.host.MacSystem
+import com.nadi2.client.computer.sound.MacCallAudio
 import com.nadi2.client.data.auth.SecureStore
 import com.nadi2.client.data.auth.SessionManager
+import com.nadi2.client.data.calls.CallAudio
 import com.nadi2.client.data.computer.BotComputer
 import com.nadi2.client.data.computer.ComputerPermission
 import com.nadi2.client.data.prefs.LocalPreferences
@@ -15,6 +17,8 @@ import com.nadi2.client.data.update.MacUpdateSource
 import com.nadi2.client.ui.AppCommand
 import com.nadi2.client.ui.AppCommands
 import com.nadi2.client.ui.AppShell
+import com.nadi2.client.ui.calls.CallHost
+import com.nadi2.client.ui.calls.callsOf
 import com.nadi2.client.ui.pointask.LIVE_ASSIST
 import com.nadi2.client.ui.pointask.MacLiveAssist
 import com.nadi2.client.ui.pointask.MacLiveBar
@@ -65,6 +69,15 @@ internal fun macComputer(session: SessionManager, secrets: SecureStore, preferen
 
 /** The Mac's own speech recognition, for dictation; null in an app without its helper, as above. */
 internal fun macSpeech(): SystemSpeech? = MacUpdateSource.runningBundle()?.let { helperIn(it.toPath(), "nadi2-speech") }?.let(::MacSpeech)
+
+/** The sound of a call; null in an app without its helper, as above. */
+internal fun macCallAudio(): CallAudio? = MacUpdateSource.runningBundle()?.let { helperIn(it.toPath(), "nadi2-call-sound") }?.let(::MacCallAudio)
+
+/** The calls of the app; null while they are hidden, which they are not for [development], and in an app without the helper. */
+internal fun macCalls(session: SessionManager, development: Boolean): CallHost? {
+    if (macCallAudio() == null) return null
+    return callsOf(session, development) { checkNotNull(macCallAudio()) { "The helper for the sound of a call is gone" } }
+}
 
 /**
  * Point and Ask; null while it is hidden, and in an app without the helper, as above. What it needs of the person,

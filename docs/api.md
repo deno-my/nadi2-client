@@ -162,6 +162,41 @@ A chat shows sent messages by the server's `createdAt`, then by `seq` (`ThreadSt
 `createdAt` is its own, a little off its message's, so a live message is never put above one with a
 lower `seq` until a page has told its time. The device's clock orders nothing the server has.
 
+## Calls
+
+A call that goes turn by turn uses the routes of a chat and of its voice. Before it, `POST /voice/prepare`
+tells whether the bot has a voice, and `GET /voice/settings?scope=space` whether the server writes down
+what is said. Then each turn goes to `POST /voice/transcribe` with the `callId`, its words to
+`POST /thread/send` with the `clientNonce` `call:<callId>:<id>`, and the answer through `/voice/prepare`
+and `POST /voice/speak`. `phoneCallsEnabled` of `GET /me` is false on a server that has calls off.
+
+## Live calls
+
+A live call is one WebSocket at `/api/voice/live`, beside the App API. `CallApi` opens it in two steps:
+
+1. `POST /api/app/calls/ticket` with `{ botId, spaceId, callId }` answers a ticket. The app chooses the
+   `callId`, 8 to 64 letters, digits, `_` or `-`. A ticket works once and for 60 seconds.
+2. `AppApiTransport.openSocket` sends it as `Authorization: Bearer <ticket>` with the upgrade. The app's
+   own token and `x-nadi2-space-id` do not go along, and no redirect is followed. A test on the JVM and
+   on the iPhone simulator reads that header from a real upgrade (`SignInHeaderTests`).
+
+Coming back after a drop takes a new ticket for the same `callId`, and the return code from the server's
+`ready` as the first message. All that was said meanwhile goes before the first `alive` of the new
+connection, as the server leaves out sound that comes much faster than speech after it. Tickets and return
+codes are never logged, shown or kept.
+
+`GET /voice/settings?scope=space` says with `realtime` whether the voice in use can hold a live call. The
+app makes one only over the person's own OpenAI, Gemini or xAI voice; without the field a call goes turn by
+turn. The server puts the words of a live call in the chat, so the app sends none of them.
+
+- A third live call of the same person is refused with status 429 at the upgrade. An iPhone's network
+  library does not tell the status, so there the app only knows that no line was given.
+- When the server ends a call it sends `closed` with an English sentence and no code. `LineReason` has the
+  sentences the app knows; any other is shown as it came.
+
+`POST /calls/follow-up` says more to a bot at work, and `POST /calls/end` leaves the card of a call in the
+chat. The pinned description leaves these routes out, so `CallApi` is written by hand.
+
 ## REST API v1 client
 
 `Nadi2Api` is a small hand-written client for the REST API (`/api/v1`). It reads `info.version`

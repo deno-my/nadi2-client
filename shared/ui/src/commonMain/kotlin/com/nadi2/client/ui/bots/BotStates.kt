@@ -37,6 +37,7 @@ internal class BotStates(private val scope: CoroutineScope, private val time: Ti
     private val moods = HashMap<String, MutableState<BotMood>>()
     private var listed = emptyMap<String, BotState>()
     private val chats = LinkedHashMap<Any, Map<String, BotState>>()
+    private val calls = HashMap<String, BotState>()
     private val ends = HashMap<String, BotState>()
     private val endedAt = HashMap<String, TimeMark>()
 
@@ -45,7 +46,13 @@ internal class BotStates(private val scope: CoroutineScope, private val time: Ti
 
     private fun mood(id: String) = moods.getOrPut(id) { mutableStateOf(BotMood(known(id), news = false)) }
 
-    private fun known(id: String): BotState = ends[id] ?: work(id)
+    // In a call the end of an answer is no news: the bot still speaks it, and then listens.
+    private fun known(id: String): BotState = when (val call = calls[id]) {
+        null -> ends[id] ?: work(id)
+        BotState.REST -> work(id)
+        BotState.THINKING -> work(id).takeIf { it != BotState.REST } ?: call
+        else -> call
+    }
 
     private fun work(id: String): BotState = chats.values.firstNotNullOfOrNull { it[id] } ?: listed[id] ?: BotState.REST
 
@@ -61,6 +68,9 @@ internal class BotStates(private val scope: CoroutineScope, private val time: Ti
 
     /** The chat [chat] is closed, so what goes on there is no longer heard. */
     fun left(chat: Any) = change(chats[chat].orEmpty().keys, news = false) { chats.remove(chat) }
+
+    /** The bot [id] is in a call and [state] there; null once it is in none. What it does to answer shows while it is only [BotState.THINKING]. */
+    fun inCall(id: String, state: BotState?) = change(setOf(id), news = true) { if (state == null) calls -= id else calls[id] = state }
 
     /**
      * A reply of the bot [id] just came to its end. It shows for a moment. The server's alert tells

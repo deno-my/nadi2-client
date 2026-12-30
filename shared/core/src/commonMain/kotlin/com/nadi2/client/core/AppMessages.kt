@@ -21,6 +21,7 @@ object AppMessages {
     const val SIGN_OUT_FIRST: String = "Sign out before you change the server."
     const val SERVER_ADDRESS: String = "Enter an https:// address, or http:// for a server on this computer."
     const val SIGN_IN_NOT_SAVED: String = "Could not save your sign-in on this device. Try again."
+    const val VOICE_CANNOT_PLAY: String = "Could not play the voice. Try again."
     const val SIGN_IN_EXPIRED: String = "That sign-in has expired. Try again."
 }
 

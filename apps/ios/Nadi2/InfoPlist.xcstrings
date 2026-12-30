@@ -44,13 +44,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hear what you say when you dictate a message or record a meeting."
+            "value" : "Hear what you say when you call a bot, dictate a message or record a meeting."
           }
         },
         "ms" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mendengar apa yang anda katakan apabila menaip mesej dengan suara atau merakam mesyuarat."
+            "value" : "Mendengar apa yang anda katakan apabila memanggil bot, menaip mesej dengan suara atau merakam mesyuarat."
           }
         }
       }

@@ -25,6 +25,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Rule
+import org.junit.rules.TestRule
 
 /**
  * Paste on a live screen, in the Mac's own WebKit and a window that is never shown. The page stands
@@ -32,6 +34,9 @@ import kotlin.test.assertTrue
  * place of the person's. Skipped on other systems.
  */
 class ScreenPasteTest {
+    @get:Rule
+    val ownProcess: TestRule = OwnProcess()
+
     private val said = LinkedBlockingQueue<String>()
 
     @Volatile

@@ -200,6 +200,10 @@ fun main(args: Array<String>) {
                 add(Shot(screen, device, dark, ready, setup, interact, edgeToEdge = edgeToEdge, content = content))
             val phone = device == Device.IPHONE
 
+            callShots(phone, dark) { one -> add(Shot(one.name, device, dark, one.ready, one.setup, one.interact, edgeToEdge = true, window = one.window, content = one.content)) }
+
+            runningCallShots(phone) { one -> add(Shot(one.name, device, dark, one.ready, one.setup, one.interact, edgeToEdge = true, content = one.content)) }
+
             // Getting in, each named as its mockup.
             val signInPage: @Composable () -> Unit = {
                 val session = remember { server.session(signedIn = false) }
@@ -894,6 +898,9 @@ fun main(args: Array<String>) {
                     if (open != null) scene.press(open)
                 }) { Home(opsChat()) }
             }
+            for (one in callCardShots { scene, label -> scene.press(label) }) {
+                shot(one.name, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = one.thread }, interact = one.interact) { if (one.malay) InMalay { Home(opsChat()) } else Home(opsChat()) }
+            }
             // An approval that waits although the person has the rule for it.
             shot("6i-approval-rule", ready = { loaded() && server.threadsServed.get() > 0 }, setup = {
                 server.thread = Showcase.opsThread(routineOnly = false).replace("\"status\":\"pending\"", "\"status\":\"pending\",\"existingRule\":\"ask_mode\"")
@@ -1484,6 +1491,7 @@ fun main(args: Array<String>) {
             compare(reference, png, File(out, "compare/${shot.fileName}"))
         }
     }
+    callOverviews(out)
     println("Wrote screenshots to ${out.absolutePath}")
     check(failed.isEmpty()) { "Not drawn: $failed" }
 }
@@ -1554,6 +1562,22 @@ private val phoneInsets = object : PlatformWindowInsets {
     override val ime = PlatformInsets(getBottom = { if (keyboardOpen) (KEYBOARD * DENSITY).toInt() else 0 })
 }
 
+/** An iPad's clock and home bar, in points. */
+private val padInsets = object : PlatformWindowInsets {
+    override val statusBars = PlatformInsets(getTop = { (PAD_STATUS_BAR * DENSITY).toInt() })
+    override val systemBars = PlatformInsets(getTop = { (PAD_STATUS_BAR * DENSITY).toInt() }, getBottom = { (PAD_HOME * DENSITY).toInt() })
+    override val navigationBars = PlatformInsets(getBottom = { (PAD_HOME * DENSITY).toInt() })
+}
+
+internal const val PAD_STATUS_BAR = 32
+private const val PAD_HOME = 20
+
+@Composable
+private fun PadStatusBar() = Row(Modifier.fillMaxWidth().height(PAD_STATUS_BAR.dp).padding(horizontal = 25.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text("9:41 AM", Modifier.weight(1f), color = Nadi2Theme.colors.foreground, fontSize = 13.6.sp, fontWeight = FontWeight.Medium)
+    Box(Modifier.size(25.dp, 12.dp).clip(RoundedCornerShape(4.dp)).background(Nadi2Theme.colors.foreground.copy(alpha = 0.85f)))
+}
+
 /** An app store with made-up prices, where nothing can be bought. */
 private object MadeUpStore : PlanStore {
     override suspend fun plans() = listOf(StorePlan(PlanInterval.MONTH, "RM 24.90", 24.9), StorePlan(PlanInterval.YEAR, "RM 249.90", 249.9))
@@ -1566,7 +1590,7 @@ private object MadeUpStore : PlanStore {
 }
 
 /** The fake server of the run. Each shot resets it before it renders. */
-private val server = FakeNadi2Server()
+internal val server = FakeNadi2Server()
 
 private enum class Bot(val id: String, val title: String, val color: String) {
     NADI(FakeBots.NADI, "Nadi", FakeBots.NADI_COLOR),
@@ -1575,7 +1599,7 @@ private enum class Bot(val id: String, val title: String, val color: String) {
 }
 
 @Composable
-private fun Home(start: HomeStart, commands: AppCommands = AppCommands()) = Home(Destination.CHATS, start = start, commands = commands)
+internal fun Home(start: HomeStart, commands: AppCommands = AppCommands()) = Home(Destination.CHATS, start = start, commands = commands)
 
 private val linkCommands = AppCommands()
 
@@ -1587,14 +1611,14 @@ private object RefusedSpeech : SystemSpeech {
 }
 
 @Composable
-private fun InMalay(content: @Composable () -> Unit) {
+internal fun InMalay(content: @Composable () -> Unit) {
     val before = remember { Locale.getDefault() }
     DisposableEffect(Unit) { onDispose { Locale.setDefault(before) } }
     ProvideAppLanguage("ms", content)
 }
 
 @Composable
-private fun Home(
+internal fun Home(
     destination: Destination = Destination.CHATS,
     density: ListDensity = ListDensity.COMFORTABLE,
     listOpen: Boolean = true,
@@ -1654,11 +1678,11 @@ private fun ChatScreen(
 
 /** The iPhone frame: status bar on top, home indicator at the bottom, as in the mockups. */
 @Composable
-private fun PhoneFrame(edgeToEdge: Boolean, content: @Composable () -> Unit) {
+private fun PhoneFrame(edgeToEdge: Boolean, pad: Boolean, content: @Composable () -> Unit) {
     val colors = Nadi2Theme.colors
     Box(Modifier.fillMaxSize().background(colors.background)) {
         if (edgeToEdge) {
-            CompositionLocalProvider(LocalPlatformWindowInsets provides phoneInsets, content = content)
+            CompositionLocalProvider(LocalPlatformWindowInsets provides (if (pad) padInsets else phoneInsets), content = content)
             if (keyboardOpen) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(KEYBOARD.dp).background(if (colors.background.luminance() > 0.5f) Color(0xFFD5D7DC) else Color(0xFF303032)))
         } else {
             Column(Modifier.fillMaxSize()) {
@@ -1667,17 +1691,25 @@ private fun PhoneFrame(edgeToEdge: Boolean, content: @Composable () -> Unit) {
                 Box(Modifier.fillMaxWidth().height(HOME_INDICATOR.dp))
             }
         }
-        Row(
-            Modifier.fillMaxWidth().height(STATUS_BAR.dp).padding(start = 38.dp, end = 30.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Text("9:41", Modifier.weight(1f), color = colors.foreground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Box(Modifier.size(27.dp, 13.dp).clip(RoundedCornerShape(3.5.dp)).background(colors.foreground.copy(alpha = 0.85f)))
-        }
-        Box(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(134.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(colors.foreground),
-        )
+        PhoneMarks(pad)
     }
+}
+
+/** The clock and the home bar, which the system draws over every app. */
+@Composable
+internal fun PhoneMarks(pad: Boolean = false) = Box(Modifier.fillMaxSize()) {
+    val colors = Nadi2Theme.colors
+    if (pad) PadStatusBar()
+    else Row(
+        Modifier.fillMaxWidth().height(STATUS_BAR.dp).padding(start = 38.dp, end = 30.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Text("9:41", Modifier.weight(1f), color = colors.foreground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Box(Modifier.size(27.dp, 13.dp).clip(RoundedCornerShape(3.5.dp)).background(colors.foreground.copy(alpha = 0.85f)))
+    }
+    Box(
+        Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(134.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(colors.foreground),
+    )
 }
 
 /** The Mac frame: the app under a transparent title bar, with the traffic lights drawn where macOS puts them. */
@@ -1715,7 +1747,7 @@ private fun render(out: File, shot: Shot): File? {
                 Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
                     when {
                         shot.heightOverride != null -> shot.content()
-                        shot.device == Device.IPHONE -> PhoneFrame(shot.edgeToEdge, shot.content)
+                        shot.device == Device.IPHONE -> PhoneFrame(shot.edgeToEdge, pad = width > 700, shot.content)
                         else -> MacFrame(shot.content)
                     }
                 }

@@ -229,6 +229,18 @@ class ThreadStoreTest {
     }
 
     @Test
+    fun aMessageOfACallKeepsItsCallFromThePageAndFromItsEvent() = runTest {
+        val server = FakeThreadServer(this)
+        server.json("/api/app/thread", FakeThreadServer.thread(listOf(FakeThreadServer.message("m1", 0, "user", "Hi").replaceFirst("{", """{"callId":"c1","""))))
+        val store = ThreadStore(server.api, target, backgroundScope)
+        store.load()
+        store.apply(FakeThreadServer.decode(FakeThreadServer.event(12, "thread.message.created", """{"messageId":"m2","seq":4,"role":"user","callId":"c1","blocks":[{"kind":"text","text":"And Sunday?"}]}""")))
+        store.apply(FakeThreadServer.decode(FakeThreadServer.event(13, "thread.message.updated", """{"messageId":"m2","blocks":[{"kind":"text","text":"And Sunday"}]}""")))
+        store.apply(FakeThreadServer.decode(FakeThreadServer.event(14, "thread.message.created", """{"messageId":"m3","seq":5,"role":"user","blocks":[{"kind":"text","text":"Typed"}]}""")))
+        assertEquals(listOf("c1", "c1", null), store.state.value.messages.map { it.callId })
+    }
+
+    @Test
     fun aMeetingsTranscriptIsReadFromTheChatAndNotFromItsEvent() = runTest {
         val server = FakeThreadServer(this)
         server.json("/api/app/thread", FakeThreadServer.thread(listOf(FakeThreadServer.message("m1", 0, "user", "Hi"))))
