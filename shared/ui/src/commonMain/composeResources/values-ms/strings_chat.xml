@@ -141,6 +141,8 @@
     <string name="composer_settings_general">Tetapan: Umum</string>
     <string name="composer_settings_usage">Tetapan: Penggunaan</string>
     <string name="composer_side_chat">Chat sampingan</string>
+    <string name="composer_everyone">Semua</string>
+    <string name="composer_everyone_detail">Kesemua %1$d bot</string>
     <string name="composer_compact">Padatkan</string>
     <string name="composer_compact_detail">Ringkaskan chat setakat ini</string>
     <string name="composer_remove_skill">Buang skill %1$s</string>

@@ -42,7 +42,7 @@ import kotlinx.coroutines.flow.collectLatest
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * A bot's row dragged with the mouse from one section of the list into another. It only changes
+ * A chat's row dragged with the mouse from one section of the list into another. It only changes
  * the section: the order in a section stays newest first, so there is no place between two rows to
  * drop it at.
  */

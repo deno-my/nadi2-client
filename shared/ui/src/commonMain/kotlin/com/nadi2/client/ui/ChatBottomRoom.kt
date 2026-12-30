@@ -76,9 +76,12 @@ internal val WorkingGap = 6.dp
 /** Under that row, over the message box's own 6 points of space. */
 internal val UnderWorkingRow = 6.dp
 
-/** What an open chat keeps free under its newest message for the row of the bots at work, with the gap over it. */
+/**
+ * What an open chat keeps free under its newest message for the bots at work, with the gap over each
+ * of their [lines]. The first line's room is there also while no bot works.
+ */
 @Composable
-internal fun workingRoom(): Dp = workingRowHeight() + WorkingGap
+internal fun workingRoom(lines: Int = 1): Dp = (workingRowHeight() + WorkingGap) * maxOf(1, lines)
 
 /**
  * On a phone the chat reaches under the home indicator and stands on the keyboard. A computer's box is [wideGap] over the panel's end.
@@ -87,9 +90,9 @@ internal fun workingRoom(): Dp = workingRowHeight() + WorkingGap
  * would be behind it for a frame. The insets in particular can be other objects each time they are read here.
  */
 @Composable
-internal fun rememberChatBottomRoom(list: LazyListState, wideGap: Dp?): ChatBottomRoom {
+internal fun rememberChatBottomRoom(list: LazyListState, wideGap: Dp?, workingRoom: Dp = workingRoom()): ChatBottomRoom {
     val density by rememberUpdatedState(LocalDensity.current)
-    val working by rememberUpdatedState(workingRoom())
+    val working by rememberUpdatedState(workingRoom)
     val wide by rememberUpdatedState(wideGap)
     val keyboard by rememberUpdatedState(WindowInsets.ime)
     val bars by rememberUpdatedState(WindowInsets.navigationBars)

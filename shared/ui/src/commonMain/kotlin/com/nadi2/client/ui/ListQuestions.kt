@@ -15,6 +15,9 @@ import com.nadi2.client.ui.components.NameDialog
 import com.nadi2.client.ui.haptics.HapticMoment
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.group_clear_body
+import com.nadi2.client.ui.resources.group_clear_body_shared
+import com.nadi2.client.ui.resources.group_clear_title
 import com.nadi2.client.ui.resources.home_clear_body
 import com.nadi2.client.ui.resources.home_clear_confirm
 import com.nadi2.client.ui.resources.home_clear_title
@@ -64,8 +67,12 @@ internal fun ListQuestionDialog(
     when (question) {
         is ListQuestion.Archive -> ArchiveConfirm(question.row.name, { confirmed({ store.archive(question.row) }) { onArchived(question.row) } }, onDone)
         is ListQuestion.Clear -> ConfirmDialog(
-            stringResource(Res.string.home_clear_title, question.row.name),
-            stringResource(Res.string.home_clear_body, question.row.name),
+            stringResource(if (question.row.kind == ChatRow.Kind.GROUP) Res.string.group_clear_title else Res.string.home_clear_title, question.row.name),
+            when {
+                question.row.kind == ChatRow.Kind.BOT -> stringResource(Res.string.home_clear_body, question.row.name)
+                store.state.value.list.spaces.firstOrNull { it.spaceId == question.row.spaceId }?.shared == false -> stringResource(Res.string.group_clear_body)
+                else -> stringResource(Res.string.group_clear_body_shared)
+            },
             stringResource(Res.string.home_clear_confirm),
             { confirmed({ store.clear(question.row) }) { onCleared(question.row) } }, onDone, destructive = true,
         )

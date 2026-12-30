@@ -64,6 +64,18 @@ fun workingLine(runs: List<LiveRun>, streamed: Boolean = true): WorkingLine? {
     return speaker?.steps?.lastOrNull()?.let { WorkingLine.Step(StepKind.of(it.label)) } ?: WorkingLine.Thinking
 }
 
+/** The [runs] that share one line under a chat, and what it says. */
+data class BotAtWork(val runs: List<LiveRun>, val line: WorkingLine)
+
+/**
+ * The lines under a chat where [runs] go on: in a [group] one for each bot, as each does its own
+ * part, and in a bot's own chat one for all, as a helper works for that bot. Each says what
+ * [workingLine] does, and a bot without words there has no line.
+ */
+fun botsAtWork(runs: List<LiveRun>, group: Boolean, streamed: Boolean = true): List<BotAtWork> =
+    (if (group) runs.groupBy { it.botId ?: it.runId }.values else listOf(runs).filter { it.isNotEmpty() })
+        .mapNotNull { of -> workingLine(of, streamed)?.let { BotAtWork(of, it) } }
+
 /** The routine's name when its run is the only one going on, and no other bot is about to start. */
 private fun routineAtWork(runs: List<LiveRun>): String? {
     val run = runs.singleOrNull { !it.queued } ?: return null

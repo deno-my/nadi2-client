@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
@@ -76,6 +77,7 @@ import com.nadi2.client.data.apps.AppsApi
 import com.nadi2.client.data.apps.AppsState
 import com.nadi2.client.data.thread.ChatApi
 import com.nadi2.client.data.thread.ChatMember
+import com.nadi2.client.data.thread.EVERYONE
 import com.nadi2.client.data.thread.MentionApp
 import com.nadi2.client.data.thread.MenuQuery
 import com.nadi2.client.data.thread.Skill
@@ -83,6 +85,7 @@ import com.nadi2.client.data.thread.SlashAction
 import com.nadi2.client.data.thread.mentionName
 import com.nadi2.client.data.thread.mentionOptions
 import com.nadi2.client.data.thread.mentionQuery
+import com.nadi2.client.data.thread.mentionSpans
 import com.nadi2.client.data.thread.slashActions
 import com.nadi2.client.data.thread.slashQuery
 import com.nadi2.client.data.thread.slashSkills
@@ -102,6 +105,8 @@ import com.nadi2.client.ui.resources.chat_bot_fallback_name
 import com.nadi2.client.ui.resources.composer_chat_settings
 import com.nadi2.client.ui.resources.composer_compact
 import com.nadi2.client.ui.resources.composer_compact_detail
+import com.nadi2.client.ui.resources.composer_everyone
+import com.nadi2.client.ui.resources.composer_everyone_detail
 import com.nadi2.client.ui.resources.composer_remove_skill
 import com.nadi2.client.ui.resources.composer_settings_general
 import com.nadi2.client.ui.resources.composer_settings_usage
@@ -119,10 +124,10 @@ internal const val COMPOSER_PICKER_TAG = "composer-picker"
 @Immutable
 data class ComposerOffers(
     val skills: List<Skill> = emptyList(),
-    /** The bots of the chat's space. */
+    /** The bots of the chat's space, or of the group: the server wakes no others there. */
     val bots: List<ChatMember> = emptyList(),
-    /** Those of [bots] in this group, which come first until a name is typed. */
-    val memberIds: Set<String> = emptySet(),
+    /** A group, where one row names all of [bots] at once. */
+    val group: Boolean = false,
     val apps: List<MentionApp> = emptyList(),
     val actions: List<SlashAction> = emptyList(),
     val onAction: (SlashAction) -> Unit = {},
@@ -136,9 +141,14 @@ data class ComposerOffers(
 internal sealed interface PickerRow {
     data class OfSkill(val skill: Skill) : PickerRow
     data class OfAction(val action: SlashAction) : PickerRow
+    /** All [count] bots of the group. */
+    data class OfEveryone(val count: Int) : PickerRow
     data class OfBot(val bot: ChatMember) : PickerRow
     data class OfApp(val app: MentionApp) : PickerRow
 }
+
+/** Other words the server reads as [EVERYONE], unless a bot of the group is called so. */
+private val EVERYONE_TOO = listOf("all", "所有人")
 
 /** The names the `/` menu also finds its actions by, whatever the app's language. */
 private val ENGLISH = mapOf(
@@ -178,12 +188,15 @@ private val SlashAction.icon: ImageVector
 internal class ComposerPicker(private val draft: ChatDraft) {
     var offers by mutableStateOf(ComposerOffers())
     var labels by mutableStateOf(emptyMap<SlashAction, String>())
+
+    /** What the row for all bots of a group is called in the app's language. */
+    var everyone by mutableStateOf("")
     private var lit by mutableIntStateOf(0)
 
     /** The sign Escape or a press outside closed the menu for; it stays closed until that sign is gone. */
     private var dismissed by mutableStateOf<Pair<Boolean, Int>?>(null)
 
-    private val mention: MenuQuery? by derivedStateOf { typed { text, caret -> mentionQuery(text.map { if (isChipChar(it)) ' ' else it }.joinToString(""), caret, draft.apps.map { it.name })?.takeIf { typed -> draft.bots.tags.none { it.start == typed.start } } } }
+    private val mention: MenuQuery? by derivedStateOf { typed { text, caret -> mentionQuery(text.map { if (isChipChar(it)) ' ' else it }.joinToString(""), caret, draft.apps.map { it.name })?.takeIf { typed -> draft.bots.tags.none { it.start == typed.start } && !namesEveryone(text, typed) } } }
     private val slash: MenuQuery? by derivedStateOf { if (mention != null) null else typed { text, caret -> slashQuery(text, caret) } }
     private val query: MenuQuery? get() = mention ?: slash
 
@@ -200,15 +213,20 @@ internal class ComposerPicker(private val draft: ChatDraft) {
     val litRow: Int get() = lit.coerceIn(0, (rows.size - 1).coerceAtLeast(0))
 
     private fun mentionRows(query: String): List<PickerRow> {
-        val bots = if (query.isBlank()) offers.bots.sortedBy { it.botId !in offers.memberIds } else offers.bots
-        return mentionOptions(bots.map(PickerRow::OfBot) + offers.apps.map(PickerRow::OfApp), query) {
+        val all = listOfNotNull(PickerRow.OfEveryone(offers.bots.size).takeIf { offers.group && offers.bots.isNotEmpty() })
+        return mentionOptions(all + offers.bots.map(PickerRow::OfBot) + offers.apps.map(PickerRow::OfApp), query) {
             when (it) {
+                // The other words only when typed in full: "@a" for a bot called Aina must not light the row that wakes them all.
+                is PickerRow.OfEveryone -> query.lowercase().takeIf { word -> word in EVERYONE_TOO && offers.bots.none { bot -> bot.mentionName.equals(word, ignoreCase = true) } } ?: "$everyone $EVERYONE"
                 is PickerRow.OfBot -> it.bot.mentionName
                 is PickerRow.OfApp -> it.app.name
                 else -> ""
             }
         }
     }
+
+    /** The word that names all bots of the group already stands there in full. */
+    private fun namesEveryone(text: CharSequence, typed: MenuQuery) = offers.group && text.substring(typed.start + 1, typed.end).equals(EVERYONE, ignoreCase = true)
 
     private fun typed(find: (CharSequence, Int) -> MenuQuery?): MenuQuery? {
         val selection = draft.text.selection
@@ -243,6 +261,7 @@ internal class ComposerPicker(private val draft: ChatDraft) {
                 if (draft.apps.none { it.id == row.app.id }) draft.apps += row.app
                 draft.text.name(typed, row.app.name)
             }
+            is PickerRow.OfEveryone -> draft.text.name(typed, EVERYONE)
             is PickerRow.OfBot -> draft.bots.pick(row.bot, typed)
         }
     }
@@ -285,8 +304,10 @@ private fun TextFieldState.take(typed: MenuQuery) = edit {
 internal fun rememberComposerPicker(draft: ChatDraft, offers: ComposerOffers): ComposerPicker {
     val picker = remember(draft) { ComposerPicker(draft) }
     val labels = SlashAction.entries.associateWith { it.label() }
-    LaunchedEffect(offers, labels) {
+    val everyone = stringResource(Res.string.composer_everyone)
+    LaunchedEffect(offers, labels, everyone) {
         picker.offers = offers
+        picker.everyone = everyone
         picker.labels = labels
     }
     LaunchedEffect(picker, picker.sign) {
@@ -343,9 +364,9 @@ internal fun AppsState.mentions(botId: String?): List<MentionApp> =
         }
         .sortedByDescending { it.connected }
 
-/** Colours the names of the [apps] and [bots] picked with `@`: an app's in [color], a bot's in its own of [botColors]. */
+/** Colours the names of the [apps] and [bots] picked with `@`: an app's in [color], a bot's in its own of [botColors]. In a [group] the word for all its bots is in [color] too. */
 @OptIn(ExperimentalFoundationApi::class)
-internal data class MentionColors(private val apps: List<String>, private val color: Color, private val bots: BotTags, private val botColors: Map<String, Color>) : OutputTransformation {
+internal data class MentionColors(private val apps: List<String>, private val color: Color, private val bots: BotTags, private val botColors: Map<String, Color>, private val group: Boolean = false) : OutputTransformation {
     override fun TextFieldBuffer.transformOutput() {
         val text = asCharSequence().toString()
         val tags = bots.tags
@@ -357,6 +378,7 @@ internal data class MentionColors(private val apps: List<String>, private val co
                 at = text.indexOf("@$name", end)
             }
         }
+        if (group) for (span in mentionSpans(text, listOf(EVERYONE) + tags.map { it.bot.mentionName })) if (span.name == EVERYONE) addStyle(SpanStyle(color = color), span.start, span.end)
         for (tag in tags) if (tag.end <= length) addStyle(SpanStyle(color = botColors[tag.bot.botId] ?: color), tag.start, tag.end)
     }
 }
@@ -411,6 +433,7 @@ private fun PickerRowView(row: PickerRow, labels: Map<SlashAction, String>, lit:
     val (name, detail) = when (row) {
         is PickerRow.OfSkill -> row.skill.name to row.skill.description
         is PickerRow.OfAction -> labels[row.action].orEmpty() to row.action.detail()
+        is PickerRow.OfEveryone -> stringResource(Res.string.composer_everyone) to stringResource(Res.string.composer_everyone_detail, row.count)
         is PickerRow.OfBot -> row.bot.mentionName to stringResource(Res.string.chat_bot_fallback_name)
         is PickerRow.OfApp -> row.app.name to stringResource(if (row.app.connected) Res.string.account_status_connected else Res.string.account_status_needs_sign_in)
     }
@@ -429,6 +452,9 @@ private fun PickerRowView(row: PickerRow, labels: Map<SlashAction, String>, lit:
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (row) {
+            is PickerRow.OfEveryone -> if (desktop) Nadi2Icon(Nadi2Icons.Users, mark, if (onBlue) ink else colors.mutedForeground) else {
+                Box(Modifier.size(mark).clip(CircleShape).background(colors.secondary), contentAlignment = Alignment.Center) { Nadi2Icon(Nadi2Icons.Users, 14.dp, colors.foreground) }
+            }
             is PickerRow.OfBot -> BotAvatar(row.bot.color, row.bot.botId, mark)
             is PickerRow.OfApp -> AppLogo(row.app.name, row.app.logo, mark, appId = row.app.appId)
             is PickerRow.OfSkill -> Nadi2Icon(Nadi2Icons.BookOpen, mark, if (onBlue) ink else colors.mutedForeground)

@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- A group in the chat list has the menu a bot has: pin, move to a section, snooze, export, clear and delete, and on an iPhone the swipes. On a computer it can be dragged into another section. Only who may delete a group can clear it, and in a shared Space the question says that it is for everyone. Pin and Delete show once the server can.
+- Group settings: press a group's name, or the button at the right of the window, to rename it, add and take out bots, or delete it after a question. When its bots were changed elsewhere meanwhile, it says so and shows them as they are now. Delete is there only for who may do it. Shows once the server can; until then the bots can be read.
+- New group chat, in the plus menu and the command menu: pick 2 to 10 bots of a Space, and give the group a name or leave it to take those of its bots. A bot with restricted access is grey and says why. In a shared Space it says that everyone there can see the group, write in it and change it. Shows once the server can.
+- A group in the chat list has the green dot and "Working…" while one of its bots works there, and leaves the list while it is snoozed. Shows once the server can. An open group that was deleted elsewhere, or that has too few bots left, closes with a short note.
+- In a group chat, `@` lists "Everyone" first and then the bots of that group. Everyone asks all of them.
+- In a group chat, each bot at work has a line of its own with its picture, its name and what it is doing, such as "Searching the web".
+- Search finds groups by name, and the messages, files and links in them. A press opens the group there. An iPhone has a Groups filter.
 - A bot shows what it is doing: thinking, searching the web, reading, working, writing, waiting for you, trying again or out of usage. It cheers when it finishes and droops when it fails, and on a long job it now and then flips, rolls or stretches. It shows the same wherever you see it. With Reduce Motion only its face changes.
 - Settings, General has a Licences page with the licence of Botijo, which the bots are drawn with.
 - Bots that showed the Nadi Bot logo's tile, such as Guide, are drawn like every other bot, in their own colour. A chosen shape or photo stays.
@@ -290,6 +297,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The line over the chat list that says a chat was exported, or that a change did not work, no longer has the icon of a lost connection.
 - On a Mac, a bot that uses an app still gets the numbered elements of its window when the picture fails or takes too long, and can go on by number. Clicking a place still needs a new picture. After screen control hung, the next request starts it again at once. A click or typing that got no answer is not repeated, and the bot is told to check the window first.
 - On a Mac where the app runs twice, a bot that uses an app could wait for a picture of the screen that never came, until the app was started again. The second app is now told within about a second that the other one takes the pictures, and a bot there goes on with the numbered elements.
 - On a Mac with two screens of different sharpness, a bot's click in a window that lies across both could go to the wrong place in that window. It now goes where the bot meant, or the bot goes on with the numbered elements when the picture is not of the whole window.

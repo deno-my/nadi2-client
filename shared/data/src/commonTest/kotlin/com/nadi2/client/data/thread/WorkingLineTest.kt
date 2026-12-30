@@ -431,4 +431,27 @@ class WorkingLineTest {
         assertEquals(step(StepKind.WEB_SEARCH), store.line)
         assertEquals(1, store.state.value.runs.single().steps.single().count)
     }
+
+    private suspend fun ThreadStore.of(bot: String, seq: Long, type: String, payload: String = "{}") =
+        apply(FakeThreadServer.decode(FakeThreadServer.event(seq, type, payload, "run-$bot").replace("\"botId\":\"b1\"", "\"botId\":\"$bot\"")))
+
+    private fun ThreadStore.lines(group: Boolean = true) = botsAtWork(state.value.writing, group).map { bot -> bot.runs.map { it.botId } to bot.line }
+
+    /** In a group each bot has its own words; in a bot's own chat it shares them with its helper. */
+    @Test
+    fun eachBotOfAGroupHasItsOwnLine() = runTest {
+        val store = ThreadStore(FakeThreadServer(this).api, ChatTarget(groupId = "g1"), backgroundScope)
+        assertEquals(emptyList(), store.lines())
+        store.of("writer", 1, "run.started")
+        store.of("planner", 2, "run.started")
+        store.of("writer", 3, "agent.tool.called", """{"name":"web_search","executionId":"x3"}""")
+        assertEquals(listOf(listOf("writer") to step(StepKind.WEB_SEARCH), listOf("planner") to WorkingLine.Thinking), store.lines())
+        assertEquals(listOf(listOf("writer", "planner") to step(StepKind.WEB_SEARCH)), store.lines(group = false))
+        // The reply one of them writes stands in the chat, and the other is still at work.
+        store.of("planner", 4, "thread.progress", """{"delta":"The ferry leaves","streaming":true}""")
+        assertEquals(listOf(listOf("writer") to step(StepKind.WEB_SEARCH)), store.lines())
+        assertEquals(emptyList(), store.lines(group = false))
+        store.of("writer", 5, "run.completed")
+        assertEquals(emptyList(), store.lines())
+    }
 }

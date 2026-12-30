@@ -59,7 +59,7 @@ import com.nadi2.client.data.thread.ServerCardStatus
 import com.nadi2.client.data.thread.ThreadState
 import com.nadi2.client.data.thread.transcriptView
 import com.nadi2.client.data.thread.waitsForPerson
-import com.nadi2.client.data.thread.workingLine
+import com.nadi2.client.data.thread.botsAtWork
 import com.nadi2.client.ui.BotsPausedCard
 import com.nadi2.client.ui.ChatHeader
 import com.nadi2.client.ui.ChatItem
@@ -96,11 +96,9 @@ import com.nadi2.client.ui.components.Nadi2Dropdown
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.OfflineBanner
-import com.nadi2.client.ui.components.WorkingRow
 import com.nadi2.client.ui.components.cannotReach
 import com.nadi2.client.ui.components.rememberAwayFromNewest
 import com.nadi2.client.ui.components.workingRowHeight
-import com.nadi2.client.ui.components.workingWords
 import com.nadi2.client.ui.files.ChatFileHost
 import com.nadi2.client.ui.files.LocalChatFileHost
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -122,7 +120,7 @@ import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.menuShadow
 import com.nadi2.client.ui.userText
-import com.nadi2.client.ui.workingBots
+import com.nadi2.client.ui.WorkingRows
 import com.nadi2.client.ui.workingRoom
 import kotlin.time.Clock
 import kotlinx.coroutines.delay
@@ -187,7 +185,7 @@ private fun Exchange(panel: AnswerPanel, talk: AnswerPanel.Talk, modifier: Modif
     val choices = LocalChatChoices.current
     val scope = rememberCoroutineScope()
     val writing = remember(state.writing, choices) { state.writing.map { it.shown(choices) } }
-    val line = remember(state.writing, choices.streamReplies) { workingLine(state.writing, streamed = choices.streamReplies) }
+    val atWork = remember(state.writing, choices.streamReplies) { botsAtWork(state.writing, group = false, streamed = choices.streamReplies) }
     val labels = chatTimeLabels()
     val items = remember(state.messages, state.helpers, state.runTriggers, state.userId, choices.toolActivity, labels) {
         val shown = transcriptView(state.shown, state.runTriggers, state.userId).messages.filter { choices.toolActivity || !it.isStepsOnly }
@@ -195,8 +193,8 @@ private fun Exchange(panel: AnswerPanel, talk: AnswerPanel.Talk, modifier: Modif
     }
     val paused = state.failures.any { it.message.trim() == PLAN_ENDED }
     val waiting = rememberWaitingElsewhere(chat, state)
-    val rows = remember(items, state.failures, writing, line != null, waiting) {
-        chatRows(items, state.failures.filter { it.message.trim() != PLAN_ENDED }, writing, atWork = line != null).filterNot { waiting.isNotEmpty() && it is ChatRowItem.Working && it.runs.isEmpty() }
+    val rows = remember(items, state.failures, writing, atWork, waiting) {
+        chatRows(items, state.failures.filter { it.message.trim() != PLAN_ENDED }, writing, atWork).filterNot { waiting.isNotEmpty() && it is ChatRowItem.Working && it.bots.isEmpty() }
     }
     val forms = remember { HashMap<String, ToolFormState>() }
     val drafts = remember { HashMap<String, DraftFormState>() }
@@ -235,7 +233,7 @@ private fun Exchange(panel: AnswerPanel, talk: AnswerPanel.Talk, modifier: Modif
                     items(rows.asReversed(), key = { it.key }) { row ->
                         when (row) {
                             is ChatRowItem.Working -> Box(Modifier.fillMaxWidth().pulledUp(Nadi2Theme.dimens.messageGap - WorkingGap).heightIn(min = workingRowHeight()), Alignment.CenterStart) {
-                                if (line != null && row.runs.isNotEmpty()) WorkingRow(workingBots(row.runs, header, emptyMap()), workingWords(line))
+                                WorkingRows(row.bots, header, emptyMap())
                             }
                             is ChatRowItem.Live -> LiveReply(row.run, header, emptyMap())
                             is ChatRowItem.Failed -> FailedReply(row.failure, RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } }, botName = bot.name)

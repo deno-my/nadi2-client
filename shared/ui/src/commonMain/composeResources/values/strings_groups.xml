@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Group chats: making one, its settings and its menu. Malay is in values-ms. -->
+<resources>
+    <string name="group_deleted">This group was deleted.</string>
+    <string name="group_too_few_bots">This group closed. It has fewer than 2 bots left.</string>
+    <string name="group_new">New group chat</string>
+    <string name="group_name">Name</string>
+    <string name="group_bots">Bots</string>
+    <string name="group_bots_count">%1$d of %2$d</string>
+    <string name="group_restricted">Restricted access</string>
+    <string name="group_new_footer">Pick 2 to 10 bots. Without a name, the group takes the names of its bots.</string>
+    <string name="group_new_too_few">A group needs at least 2 bots. Make another bot in this Space first.</string>
+    <string name="group_new_shared">Everyone in %1$s can see this group, write in it and change it.</string>
+    <string name="group_bot_restricted">A bot you picked now has restricted access and cannot be in a group. Check the bots and try again.</string>
+    <string name="group_bot_gone">A bot you picked is no longer in this Space. Check the bots and try again.</string>
+    <string name="group_settings">Group settings</string>
+    <string name="group_save">Save</string>
+    <string name="group_add">Add bots</string>
+    <string name="group_add_confirm">Add</string>
+    <string name="group_remove_bot">Remove %1$s</string>
+    <string name="group_min_bots">A group needs at least 2 bots.</string>
+    <string name="group_bots_changed">The bots in this group changed. Try again.</string>
+    <string name="group_delete">Delete group</string>
+    <string name="group_delete_footer">Deletes the chat, files and memory. The bots stay.</string>
+    <string name="group_delete_title">Delete %1$s?</string>
+    <string name="group_delete_body">Its chat, files and memory will be deleted for good. The bots stay.</string>
+    <string name="group_delete_body_shared">Its chat, files and memory will be deleted for good, for everyone in this Space. The bots stay.</string>
+    <string name="group_clear_title">Clear the conversation in %1$s?</string>
+    <string name="group_clear_body">Every message is deleted for good. The group and its bots stay.</string>
+    <string name="group_clear_body_shared">Every message is deleted for good, for everyone in this Space. The group and its bots stay.</string>
+</resources>

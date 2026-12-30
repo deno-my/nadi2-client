@@ -43,10 +43,11 @@ import org.jetbrains.compose.resources.stringResource
 /** What a chat row's menu and swipes do. */
 class ChatActions(
     val toggleRead: (ChatRow) -> Unit,
-    val togglePinned: (ChatRow) -> Unit,
     /** Until a time, or null to bring the chat back now. */
     val snooze: (ChatRow, Instant?) -> Unit,
-    val archive: (ChatRow) -> Unit,
+    // A group's chat has no profile to edit, and is not archived or copied; what is null is left out of the menu.
+    val togglePinned: ((ChatRow) -> Unit)? = null,
+    val archive: ((ChatRow) -> Unit)? = null,
     val editProfile: ((ChatRow) -> Unit)? = null,
     /** Puts a chat in a section of its space, or in none with null. */
     val moveTo: ((ChatRow, String?) -> Unit)? = null,
@@ -121,7 +122,10 @@ fun chatActionLabels() = ChatActionLabels(
 
 private val ChatRow.readIcon get() = if (unread) Nadi2Icons.MailOpen else Nadi2Icons.Mail
 
-/** The choices for a bot's chat, the same on a computer and a phone. [sections] are those of its space. */
+/**
+ * The choices for a chat, the same on a computer and a phone. [sections] are those of its space. Only
+ * who may delete a group may also clear it, as that takes its messages from everyone.
+ */
 fun chatMenuItems(
     row: ChatRow,
     sections: List<ChatSection>,
@@ -133,6 +137,7 @@ fun chatMenuItems(
 ): List<MenuItem> {
     fun item(label: String, icon: ImageVector, act: ((ChatRow) -> Unit)?, destructive: Boolean = false): (Boolean) -> MenuItem? =
         { first -> act?.let { MenuItem(label, icon, startsGroup = first, destructive = destructive) { it(row) } } }
+    val mayDelete = row.kind == ChatRow.Kind.BOT || row.canDelete
     val groups = listOf(
         listOf(
             item(labels.pinChange(row), Nadi2Icons.Pin, actions.togglePinned),
@@ -146,9 +151,9 @@ fun chatMenuItems(
             item(labels.export, Nadi2Icons.Download, actions.export),
         ),
         listOf(
-            item(labels.clear, Nadi2Icons.Eraser, actions.clear),
+            item(labels.clear, Nadi2Icons.Eraser, actions.clear.takeIf { mayDelete }),
             item(labels.archive, Nadi2Icons.Archive, actions.archive),
-            item(labels.delete, Nadi2Icons.Trash2, actions.delete, destructive = true),
+            item(labels.delete, Nadi2Icons.Trash2, actions.delete.takeIf { mayDelete }, destructive = true),
         ),
     )
     return buildList {
@@ -209,11 +214,11 @@ private val ArchiveColor = Color(0xFF7C818A)
 fun readSwipe(row: ChatRow, labels: ChatActionLabels, color: Color, actions: ChatActions) =
     SwipeAction(if (row.unread) labels.read else labels.unread, row.readIcon, color) { actions.toggleRead(row) }
 
-/** A swipe to the left, Archive at the edge. [chooseSnooze] asks for how long. */
-fun chatSwipes(row: ChatRow, labels: ChatActionLabels, snoozed: Boolean, actions: ChatActions, chooseSnooze: () -> Unit): List<SwipeAction> = listOf(
-    SwipeAction(labels.pinChange(row), Nadi2Icons.Pin, PinColor) { actions.togglePinned(row) },
+/** A swipe to the left, Archive at the edge where the chat has it. [chooseSnooze] asks for how long. */
+fun chatSwipes(row: ChatRow, labels: ChatActionLabels, snoozed: Boolean, actions: ChatActions, chooseSnooze: () -> Unit): List<SwipeAction> = listOfNotNull(
+    actions.togglePinned?.let { SwipeAction(labels.pinChange(row), Nadi2Icons.Pin, PinColor) { it(row) } },
     SwipeAction(if (snoozed) labels.unsnooze else labels.snooze, Nadi2Icons.AlarmClock, SnoozeColor) { if (snoozed) actions.snooze(row, null) else chooseSnooze() },
-    SwipeAction(labels.archive, Nadi2Icons.Archive, ArchiveColor) { actions.archive(row) },
+    actions.archive?.let { SwipeAction(labels.archive, Nadi2Icons.Archive, ArchiveColor) { it(row) } },
 )
 
 /** The menu's choices for screen readers and switch control, which do not right-click, press and hold or swipe. */
