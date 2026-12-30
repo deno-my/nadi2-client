@@ -205,6 +205,11 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     private var managing = FakeSpaces(this)
     /** The groups deleted with a bot, by name. */
     private val removedGroups = ConcurrentHashMap.newKeySet<String>()
+
+    /** The account has bots only. */
+    fun withoutGroups() {
+        removedGroups += listOf(FakeGroups.FAMILY, FakeGroups.LAUNCH)
+    }
     private val seededBotIds = FakeBotProfile.initial().map { it.id }.toSet()
 
     /** An id whose avatar draws body [family], as the real server picks one for a new bot. */

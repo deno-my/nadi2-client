@@ -18,7 +18,7 @@ internal fun callCardShots(press: (ImageComposeScene, String) -> Unit): List<Cal
     )
 } + CallCardShot("call-card-made", callThread(malay = false, before = 1, made = true), malay = false) { it.settle(millis = 2_000) }
 
-private fun callThread(malay: Boolean, before: Int = 3, made: Boolean = false): String {
+internal fun callThread(malay: Boolean, before: Int = 3, made: Boolean = false): String {
     fun say(en: String, ms: String) = """{"kind":"text","text":${JsonPrimitive(if (malay) ms else en)}}"""
     val now = Clock.System.now()
     val typed = listOf(
