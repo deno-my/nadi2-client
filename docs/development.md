@@ -149,6 +149,13 @@ These builds use the bundle id `com.nadi2.desktop.dev`, so they sit beside an in
 
 These builds are not signed or notarized, so macOS may warn when you open them. Official signed builds are described in [releasing.md](releasing.md).
 
+### Trying the sound of a call
+
+Nothing in the apps starts a call yet. A development build has a sound check, which records and plays through the sound of a call alone, with no server and no account. It plays a test voice, and you can hear what the microphone heard, which shows whether echo cancelling works. What it hears stays in memory.
+
+Build the app with `createDistributable`, quit it if it is open, and start it with `open "apps/desktop/build/compose/binaries/main/app/Nadi Bot.app" --args sound-check`. From Gradle there is no sound, as macOS would ask for the microphone in the name of the terminal.
+The Mac's is in `apps/desktop/src/devTools`, which `devTools` in `build.gradle.kts` adds only to development builds. `DevToolsTest` checks that.
+
 ## CLI
 
 The `nadi2` command-line app lives in `apps/cli` and runs on any JVM.
@@ -278,7 +285,7 @@ Run every test on every target available on your machine:
 
 | Job | Runner | What it checks |
 | --- | --- | --- |
-| `apple` | macOS | iOS simulator framework link, the Xcode shell built for the simulator without signing, the computer helper (format, Clippy, tests), the programs for the Mac's own apps, speech and the sound of a call, `:shared:computer:test`, and the macOS desktop app (compile and `createDistributable`) |
+| `apple` | macOS | iOS simulator framework link, the Xcode shell built for the simulator without signing, the computer helper (format, Clippy, tests), the programs for the Mac's own apps, speech and the sound of a call, `:shared:computer:test`, that no release holds the tools for developers, and the macOS desktop app (compile and `createDistributable`) |
 | `jvm-android-web` | Ubuntu | Shared and CLI tests, Android debug build, desktop compile, Wasm compile |
 
 `.github/workflows/dco.yml` runs the `dco` job, which checks that every commit in a pull request is signed off.

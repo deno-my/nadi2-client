@@ -62,6 +62,9 @@ jobs:
       - name: Check the window of Point and Ask, which depends on Java
         run: ./gradlew :shared:ui:jvmTest --tests '*PointWindowTest' --tests '*PressGuardTest'
 
+      - name: Check that no release holds the tools for developers
+        run: ./gradlew :apps:desktop:test
+
       - name: Build the macOS desktop app
         run: ./gradlew :apps:desktop:compileKotlin :apps:desktop:createDistributable
 
