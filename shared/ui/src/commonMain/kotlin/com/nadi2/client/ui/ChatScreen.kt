@@ -81,7 +81,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.pages.citingMessage
-import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.ComposerFilesState
@@ -92,7 +91,6 @@ import com.nadi2.client.data.thread.OutgoingText
 import com.nadi2.client.data.thread.PeerExchange
 import com.nadi2.client.data.thread.PinsStore
 import com.nadi2.client.data.thread.ReplyQuote
-import com.nadi2.client.data.thread.SecretKind
 import com.nadi2.client.data.thread.SlashAction
 import com.nadi2.client.data.thread.ThreadState
 import com.nadi2.client.data.thread.ThreadStore
@@ -101,27 +99,26 @@ import com.nadi2.client.data.thread.sideChatQuestion
 import com.nadi2.client.data.thread.sideChatStart
 import com.nadi2.client.data.thread.transcriptView
 import com.nadi2.client.data.thread.unreadDividerId
-import com.nadi2.client.data.thread.waitsForPerson
 import com.nadi2.client.data.thread.workingLine
 import com.nadi2.client.data.vault.VaultItem
+import com.nadi2.client.data.voice.MicrophoneTurn
+import com.nadi2.client.data.voice.MicrophoneUser
 import com.nadi2.client.data.voice.VoiceApi
 import com.nadi2.client.ui.attach.AttachSource
 import com.nadi2.client.ui.attach.PasteMenuAttaches
 import com.nadi2.client.ui.attach.attachmentDropTarget
 import com.nadi2.client.ui.attach.rememberAttachmentPicker
 import com.nadi2.client.ui.calls.CallCard
+import com.nadi2.client.ui.calls.callBar
 import com.nadi2.client.ui.cards.CardHost
 import com.nadi2.client.ui.cards.CardRuleHost
+import com.nadi2.client.ui.cards.chatCardHost
 import com.nadi2.client.ui.cards.ChatCards
-import com.nadi2.client.ui.cards.DraftFormState
 import com.nadi2.client.ui.cards.LocalCardHost
 import com.nadi2.client.ui.cards.LocalChatCards
 import com.nadi2.client.ui.cards.LocalRichCardHost
-import com.nadi2.client.ui.cards.LoginFormHost
 import com.nadi2.client.ui.cards.OpenHelper
 import com.nadi2.client.ui.cards.RichCardHost
-import com.nadi2.client.ui.cards.SecretFormHost
-import com.nadi2.client.ui.cards.ToolFormState
 import com.nadi2.client.ui.chat.LocalMessagePicking
 import com.nadi2.client.ui.chat.MessagePicking
 import com.nadi2.client.ui.chat.PickBar
@@ -208,6 +205,7 @@ import com.nadi2.client.ui.resources.dictate_open_settings
 import com.nadi2.client.ui.resources.dictate_open_voice
 import com.nadi2.client.ui.resources.dictate_speech_refused
 import com.nadi2.client.ui.resources.dictate_timed_out
+import com.nadi2.client.ui.resources.meeting_in_use
 import com.nadi2.client.ui.resources.home_back_unread
 import com.nadi2.client.ui.resources.pins_gone
 import com.nadi2.client.ui.resources.quote_too_long
@@ -366,6 +364,10 @@ fun ChatScreen(
     sidePane: SidePane? = null,
     /** Reads the saved contacts that a payment card typed here can bill to. */
     billingContacts: suspend () -> List<VaultItem> = { emptyList() },
+    /** Calls the chat's bot; null where nobody can be called. */
+    onCall: (() -> Unit)? = null,
+    /** Why the last press of the call button started no call. */
+    callProblem: String? = null,
 ) {
     val colors = Nadi2Theme.colors
     // On a phone an open page lies over the messages.
@@ -633,49 +635,13 @@ fun ChatScreen(
     val fixes = RunErrorFixes(onChooseModel, onConnectModel, onAddCredit, onResubscribe)
     val botsPaused = readOnlyBanner == null && state.failures.any { it.message.trim() == PLAN_ENDED }
     val failures = if (botsPaused) state.failures.filter { it.message.trim() != PLAN_ENDED } else state.failures
-    val toolForms = remember(store) { HashMap<String, ToolFormState>() }
-    val draftForms = remember(store) { HashMap<String, DraftFormState>() }
     val openSteps = remember(store) { OpenSteps() }
-    // The card whose form is open. The form is drawn here, not in the list, so a row leaving the screen does not close it.
-    var formFor by remember(store) { mutableStateOf<String?>(null) }
-    val cardHost = if (readOnlyBanner != null) null else CardHost(
-        access = state::cardAccess,
-        sent = state.answers::get,
-        onAnswer = { id, answer -> scope.launch { store.answer(id, answer) } },
-        onDismiss = { id -> scope.launch { store.dismiss(id) } },
-        onChoose = { id, option -> scope.launch { store.choose(id, option) } },
-        onDismissChoice = { id -> scope.launch { store.dismissChoice(id) } },
-        onConnectApp = onConnectApp,
-        onToolAnswer = { id, values -> scope.launch { store.answerToolQuestion(id, values) } },
-        onSecret = { id, value -> scope.launch { store.answerSecret(id, value) } },
-        onOpenForm = { formFor = it },
-        forms = toolForms, drafts = draftForms, savedRule = state.savedRules::get,
-    )
+    val cardHost = if (readOnlyBanner != null) null else chatCardHost(store, state, onConnectApp, billingContacts)
     val cardRules = cards?.rules
     cardRules?.open?.let { rule ->
         // Answered elsewhere, the card takes no rule any more. What became of an answer from here still shows.
         val waits = cardHost != null && (rule.messageId in state.answers || cardRules.waits(rule.messageId))
         if (waits) CardRuleHost(cardRules, rule, state.answers[rule.messageId]) else LaunchedEffect(rule) { cardRules.close() }
-    }
-    val formMessage = formFor?.let { id -> state.messages.firstOrNull { it.id == id } }
-    // The one an answer goes to: another ask of its message can come before it.
-    val formCard = formMessage?.parts?.firstNotNullOfOrNull { part -> (part as? MessagePart.Secret)?.takeIf { it.waitsForPerson } }
-    if (cardHost != null && formMessage != null && formCard != null && state.cardAccess(formMessage, formCard) == CardAccess.OPEN) {
-        val id = formMessage.id
-        val close = { if (formFor == id) formFor = null }
-        if (formCard.kind == SecretKind.LOGIN) LoginFormHost(
-            formCard, state.answers[id],
-            onSend = { values, remember -> scope.launch { if (store.answerLogin(id, values, remember)) close() } },
-            onDismissRequest = { scope.launch { if (store.dismiss(id)) close() } },
-            onClose = close,
-        ) else androidx.compose.runtime.key(id) {
-            SecretFormHost(
-                formCard, state.answers[id], billingContacts,
-                onSend = { value, failed -> scope.launch { if (store.answerSecret(id, value)) close() else failed() } },
-                onDismissRequest = { failed -> scope.launch { if (store.dismiss(id)) close() else failed() } },
-                onClose = close,
-            )
-        }
     }
     val rows = remember(items, failures, writing, workingLine != null) { chatRows(items, failures, writing, atWork = workingLine != null) }
     val latestRows by rememberUpdatedState(rows)
@@ -804,13 +770,14 @@ fun ChatScreen(
                 .focusProperties { onEnter = { if (under) cancelFocusChange() } }
                 .focusGroup(),
         ) {
-            val notice = state.notice?.text() ?: sideNotice?.let { said(it) } ?: quoteNotice ?: pinsState?.notice?.text() ?: pinNotice ?: modelNotice
+            val notice = state.notice?.text() ?: sideNotice?.let { said(it) } ?: quoteNotice ?: pinsState?.notice?.text() ?: pinNotice ?: modelNotice ?: callProblem
             val place = LocalChatPlace.current
             val onBox = if (place == null || readOnlyBanner != null) emptyList() else place.features.mapNotNull { it.onComposer(place) }
             // In every chat, also one that is only read. Beside the chat, a side chat leaves it to the chat.
             val meetingBar = if (sidePane == null || !wide || !narrow) meetingBar() else null
+            val callBar = if (sidePane == null || !wide || !narrow) callBar() else null
             // Something stands on the message box.
-            val crowded = notice != null || onBox.isNotEmpty() || meetingBar != null || botsPaused || draft.skills.isNotEmpty() || draft.quote != null || draft.pages.isNotEmpty() || draft.largePaste != null || filesState.files.isNotEmpty() || filesState.skipped.isNotEmpty()
+            val crowded = notice != null || onBox.isNotEmpty() || meetingBar != null || callBar != null || botsPaused || draft.skills.isNotEmpty() || draft.quote != null || draft.pages.isNotEmpty() || draft.largePaste != null || filesState.files.isNotEmpty() || filesState.skipped.isNotEmpty()
             val reading: @Composable ColumnScope.() -> Unit = {
                 if (sidePane != null) {
                     val name = @Composable { Text(stringResource(Res.string.composer_side_chat), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1) }
@@ -994,7 +961,7 @@ fun ChatScreen(
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
                 if (botsPaused) BotsPausedCard(onResubscribe, Modifier.keepsTouches().widthIn(max = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified))
-                for (content in onBox + listOfNotNull(meetingBar)) Box(Modifier.keepsTouches().widthIn(max = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified).padding(bottom = 8.dp)) { content() }
+                for (content in onBox + listOfNotNull(meetingBar, callBar)) Box(Modifier.keepsTouches().widthIn(max = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified).padding(bottom = 8.dp)) { content() }
                 val composer = @Composable {
                     ChatComposer(
                         store, state, header, draft, wide, enterSends,
@@ -1004,6 +971,7 @@ fun ChatScreen(
                         focus = composerFocus,
                         onSend = send,
                         onDictate = dictate,
+                        onCall = onCall,
                         dictation = dictation,
                         model = modelButton,
                         modelMenu = modelMenu,
@@ -1168,7 +1136,7 @@ private fun DictationProblems(dictation: Dictation, onVoiceSettings: (() -> Unit
         else -> {
             val why = when (problem) {
                 DictationProblem.NoVoice -> stringResource(Res.string.dictate_no_voice)
-                DictationProblem.InUse -> stringResource(Res.string.dictate_in_use)
+                DictationProblem.InUse -> stringResource(if (MicrophoneTurn.device.user.value == MicrophoneUser.CALL) Res.string.meeting_in_use else Res.string.dictate_in_use)
                 DictationProblem.NotAllowed -> stringResource(Res.string.dictate_not_allowed)
                 DictationProblem.SpeechNotAllowed -> stringResource(Res.string.dictate_speech_refused)
                 DictationProblem.NoMicrophone -> stringResource(Res.string.dictate_no_microphone)

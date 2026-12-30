@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nadi2.client.core.AppInfo
 import com.nadi2.client.core.appVersion
+import com.nadi2.client.ui.calls.CallBarUnder
 import com.nadi2.client.ui.components.BrandMark
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.EmptyState
@@ -199,7 +200,7 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
                 if (!within) viewModel.closePage()
             }
             area?.Questions()
-            PhonePages(phoneSettingsPages(models, state, providersState, back, close), onBack = back, inSheet = true)
+            CallBarUnder(side = 12.dp) { modifier -> Box(modifier) { PhonePages(phoneSettingsPages(models, state, providersState, back, close), onBack = back, inSheet = true) } }
             if (state.openPage == SettingsPage.MODELS && providersState.atRoot) {
                 val spaceModelsState by models.spaceModels.state.collectAsStateWithLifecycle()
                 KeepOwnNotice(models.spaceModels, spaceModelsState, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())

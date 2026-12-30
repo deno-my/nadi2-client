@@ -3,4 +3,27 @@
     <string name="call_card_title">Panggilan telefon</string>
     <string name="call_card_show">Tunjukkan transkrip</string>
     <string name="call_card_hide">Sembunyikan transkrip</string>
+    <string name="call_button">Panggil</string>
+    <string name="call_calling">Memanggil…</string>
+    <string name="call_listening">Sedang mendengar</string>
+    <string name="call_thinking">Sedang berfikir</string>
+    <string name="call_speaking">Sedang bercakap</string>
+    <string name="call_muted">Disenyapkan</string>
+    <string name="call_reconnecting">Menyambung semula…</string>
+    <string name="call_not_listening">Tidak mendengar</string>
+    <string name="call_approve">Luluskan atau tolak pada skrin.</string>
+    <string name="call_enter_code">Masukkan kod pada skrin. Selepas itu panggilan mendengar semula.</string>
+    <string name="call_ended">Panggilan tamat</string>
+    <string name="call_lost">Sambungan terputus.</string>
+    <string name="call_again">Panggil semula</string>
+    <string name="call_mute">Senyapkan</string>
+    <string name="call_unmute">Nyahsenyap</string>
+    <string name="call_transcript">Transkrip</string>
+    <string name="call_hang_up">Tamatkan</string>
+    <string name="call_open">Buka panggilan</string>
+    <string name="call_minimize">Kecilkan panggilan</string>
+    <string name="call_failed">Tidak dapat memulakan panggilan</string>
+    <string name="call_not_allowed">Benarkan akses mikrofon untuk menghubungi bot.</string>
+    <string name="call_in_meeting">Mesyuarat sedang dirakam. Hentikannya untuk membuat panggilan.</string>
+    <string name="call_cannot_answer">Saya tidak dapat menjawab sekarang.</string>
 </resources>

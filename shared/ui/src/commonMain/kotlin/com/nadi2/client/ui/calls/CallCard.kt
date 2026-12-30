@@ -63,6 +63,16 @@ internal fun callLength(seconds: Int): String {
     return (if (minutes >= 60) "${minutes / 60}:${two(minutes % 60)}" else "$minutes") + ":${two(seconds % 60)}"
 }
 
+/** Something said in a call and by whom, the same while it goes on and in its card. */
+@Composable
+internal fun SaidLine(who: String, words: AnnotatedString) = Column {
+    Text(who, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.Medium))
+    Text(words, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.body)
+}
+
+@Composable
+internal fun SaidLine(who: String, words: String) = SaidLine(who, AnnotatedString(words))
+
 /**
  * A call the person made, on their side of the chat: how long it took, and a line about it. A press
  * opens what was said. It opens by itself for a message in it that was jumped to ([ringed]) and for
@@ -108,10 +118,7 @@ internal fun CallCard(call: PhoneCall, botName: String, wide: Boolean, ringed: B
                     SelectionContainer {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             lines.forEachIndexed { i, (said, text) ->
-                                Column {
-                                    Text(if (said.mine) you else botName, color = colors.mutedForeground, style = type.caption.copy(fontWeight = FontWeight.Medium))
-                                    Text(AnnotatedString(text).findMarked(starts[i]), color = colors.foreground, style = type.body)
-                                }
+                                SaidLine(if (said.mine) you else botName, AnnotatedString(text).findMarked(starts[i]))
                             }
                         }
                     }

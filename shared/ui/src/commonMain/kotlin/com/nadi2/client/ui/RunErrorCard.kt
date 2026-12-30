@@ -140,27 +140,7 @@ internal fun FailedReply(failure: RunFailure, fixes: RunErrorFixes, onRetry: () 
         needsAi -> stringResource(if (fixes.onAddCredit != null) Res.string.run_error_needs_ai_text else Res.string.run_error_needs_ai_own)
         else -> error.text()
     }
-    val connect = stringResource(
-        when {
-            needsAi || noCredit -> Res.string.run_error_connect_ai
-            error.kind == RunErrorKind.AUTH -> Res.string.run_error_replace_key
-            else -> Res.string.run_error_connect_model
-        },
-    )
-    val choose = stringResource(Res.string.run_error_choose_model)
-    val credit = stringResource(Res.string.billing_add_credit)
-    val resubscribe = stringResource(Res.string.billing_resubscribe)
-    val actions = if (stopped) emptyList() else when (error.recovery) {
-        RunErrorRecovery.MODEL -> listOf(fixes.onChooseModel?.let { pick -> choose to { pick(failure.botId) } })
-        RunErrorRecovery.CONNECTION -> {
-            val connects = fixes.onConnect?.let { connect to it }
-            val adds = fixes.onAddCredit?.takeIf { needsAi || noCredit }?.let { credit to it }
-            if (noCredit) listOf(adds, connects) else listOf(connects, adds)
-        }
-        RunErrorRecovery.CREDIT -> listOf(fixes.onAddCredit?.let { credit to it })
-        RunErrorRecovery.SUBSCRIPTION -> listOf(fixes.onResubscribe?.let { resubscribe to it })
-        null -> emptyList()
-    }.filterNotNull()
+    val actions = if (stopped) emptyList() else error.actions(fixes, failure.botId)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ErrorCard(
             title, text,
@@ -172,6 +152,34 @@ internal fun FailedReply(failure: RunFailure, fixes: RunErrorFixes, onRetry: () 
             Text(error.details, Modifier.padding(horizontal = Nadi2Spacing.lg), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.caption)
         }
     }
+}
+
+/** What fixes it, each a label and what it does, the likeliest first. */
+@Composable
+internal fun RunError.actions(fixes: RunErrorFixes, botId: String?): List<Pair<String, () -> Unit>> {
+    val noCredit = summary == RunErrorSummary.CREDITS_EXHAUSTED
+    val needsAi = summary == RunErrorSummary.CREDITS_NOT_CHOSEN
+    val connect = stringResource(
+        when {
+            needsAi || noCredit -> Res.string.run_error_connect_ai
+            kind == RunErrorKind.AUTH -> Res.string.run_error_replace_key
+            else -> Res.string.run_error_connect_model
+        },
+    )
+    val choose = stringResource(Res.string.run_error_choose_model)
+    val credit = stringResource(Res.string.billing_add_credit)
+    val resubscribe = stringResource(Res.string.billing_resubscribe)
+    return when (recovery) {
+        RunErrorRecovery.MODEL -> listOf(fixes.onChooseModel?.let { pick -> choose to { pick(botId) } })
+        RunErrorRecovery.CONNECTION -> {
+            val connects = fixes.onConnect?.let { connect to it }
+            val adds = fixes.onAddCredit?.takeIf { needsAi || noCredit }?.let { credit to it }
+            if (noCredit) listOf(adds, connects) else listOf(connects, adds)
+        }
+        RunErrorRecovery.CREDIT -> listOf(fixes.onAddCredit?.let { credit to it })
+        RunErrorRecovery.SUBSCRIPTION -> listOf(fixes.onResubscribe?.let { resubscribe to it })
+        null -> emptyList()
+    }.filterNotNull()
 }
 
 /** A run somebody stopped, which is not the provider's doing. */

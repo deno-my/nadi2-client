@@ -67,6 +67,9 @@ import com.nadi2.client.ui.apps.LocalAppCards
 import com.nadi2.client.ui.apps.LocalChatBot
 import com.nadi2.client.ui.apps.toastText
 import com.nadi2.client.ui.artifacts.ArtifactNotice
+import com.nadi2.client.ui.calls.LocalCalls
+import com.nadi2.client.ui.calls.callProblem
+import com.nadi2.client.ui.calls.whether
 import com.nadi2.client.ui.cards.CardPlace
 import com.nadi2.client.ui.cards.ChatCards
 import com.nadi2.client.ui.cards.HelperActions
@@ -247,6 +250,9 @@ internal fun OpenChat(
             onDispose { computers?.chatLeft(row, store, wideNow) }
         }
         val computerOpen = computers?.beside?.id == row.id
+        val calls = LocalCalls.current?.takeIf { row.kind == ChatRow.Kind.BOT && readOnlyBanner == null }
+        val callGoesOn = calls?.call?.whether { it.end == null } == true
+        val onCall: (() -> Unit)? = if (calls != null && !callGoesOn && !calls.full) ({ calls.start(row, full = !wide) }) else null
         LaunchedEffect(computerOpen, wide) {
             if (computerOpen && wide) {
                 sideChats?.close()
@@ -281,6 +287,12 @@ internal fun OpenChat(
         var showMessage by remember { mutableStateOf<String?>(null) }
         val thread by store.state.collectAsState()
         val helper = openHelper?.let { thread.helper(it.messageId, it.agentId) }
+        // Only the pages with a message box have the call's bar on it.
+        val coversChat = !wide && helper != null
+        DisposableEffect(calls, coversChat) {
+            calls?.chatCovered = coversChat
+            onDispose { calls?.chatCovered = false }
+        }
         val helperPane: @Composable (MessagePart.Helper, OpenHelper) -> Unit = { shown, open ->
             key(open) {
                 HelperPane(
@@ -357,6 +369,8 @@ internal fun OpenChat(
                                 sideChats = sideChats,
                                 onConnectApp = { message, card -> appCards?.connect(card.appId, message.botId ?: row.target.botId, message.id) },
                                 billingContacts = { savedContacts(session.appTransport { row.spaceId }) },
+                                onCall = onCall,
+                                callProblem = callProblem(row.key),
                             )
                         }
                     }
