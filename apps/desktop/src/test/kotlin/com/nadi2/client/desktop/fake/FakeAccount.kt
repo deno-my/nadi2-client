@@ -12,7 +12,6 @@ import kotlin.time.Duration.Companion.hours
  * yet. Any password signs in but "wrong".
  */
 class FakeAccount(
-    var needsSurvey: Boolean = false,
     var needsModel: Boolean = false,
     var billing: Boolean = false,
     var credits: Boolean = true,
@@ -53,7 +52,6 @@ class FakeAccount(
         "/api/app/auth/options" -> ok("""{"password":true,"signUp":true,"passwordReset":true,"resetUrl":"https://nadi.example/reset-password","apple":true,"googleClientId":"made-up","emailCode":$newWaysIn,"passkeys":$newWaysIn}""")
         "/api/app/auth/sign-in/email" -> if (body.text("password") == "wrong") Answer(401, """{"code":"INVALID_EMAIL_OR_PASSWORD","status":401,"message":"Invalid email or password"}""") else signedIn()
         "/api/app/auth/sign-up/email" -> {
-            needsSurvey = true
             needsModel = true
             if (verifyFirst) ok("""{"verificationRequired":true}""") else signedIn()
         }
@@ -61,10 +59,6 @@ class FakeAccount(
         "/api/app/auth/sign-in/code" -> if (body.text("code") == "000000") Answer(400, """{"code":"INVALID_OTP","status":400,"message":"Invalid OTP"}""") else signedIn()
         "/api/app/auth/sign-in/apple", "/api/app/auth/sign-in/google" -> signedIn()
         "/api/auth/request-password-reset", "/api/auth/send-verification-email", "/api/auth/verify-email" -> ok("""{"status":true}""")
-        "/api/app/onboarding/survey" -> {
-            needsSurvey = false
-            ok("""{"ok":true}""")
-        }
         "/api/app/onboarding/use-credit", "/api/app/onboarding/skip-ai" -> {
             needsModel = false
             ok("""{"ok":true}""")
@@ -128,7 +122,7 @@ class FakeAccount(
         """{"access":${plan != "none"},"state":"$plan","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":$needsModel,"storePurchasesEnabled":true}"""
 
     private fun meJson() = """{"userId":"u1","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","image":${image?.let { "\"$it\"" }},"spaceId":"personal","chatPreferences":{"notificationSounds":true,"unifiedInbox":$unifiedInbox,"openLinksWithoutPrompt":false,"shortReplies":true},
-        "needsModel":$needsModel,"needsSignupSurvey":$needsSurvey,"modelCreditsEnabled":$credits,"timezone":${timeZone?.let { "\"$it\"" }},
+        "needsModel":$needsModel,"modelCreditsEnabled":$credits,"timezone":${timeZone?.let { "\"$it\"" }},
         "ticketBoardEnabled":false,"canChooseHostComputer":false,"sandboxProvider":"none",
         "avatarStyle":"organic","billingEnabled":$billing,"defaultProvider":"anthropic","defaultModel":"claude-sonnet-5-5"}"""
 
@@ -136,6 +130,6 @@ class FakeAccount(
 
     companion object {
         /** Someone who has just made an account on a server that sells plans. */
-        fun new() = FakeAccount(needsSurvey = true, needsModel = true, billing = true)
+        fun new() = FakeAccount(needsModel = true, billing = true)
     }
 }

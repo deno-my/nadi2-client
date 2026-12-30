@@ -1,15 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="start_account">Akaun</string>
-    <string name="survey_title">Selamat datang ke %1$s</string>
-    <string name="survey_use">Bagaimana anda akan menggunakan %1$s?</string>
-    <string name="survey_personal">Peribadi</string>
-    <string name="survey_work">Kerja</string>
-    <string name="survey_both">Kedua-duanya</string>
-    <string name="survey_team">Berapa besar pasukan anda?</string>
-    <string name="survey_source">Bagaimana anda tahu tentang kami?</string>
-    <string name="survey_reason">Apa yang paling anda mahu %1$s bantu?</string>
-    <string name="survey_optional">Pilihan</string>
     <string name="start_continue">Teruskan</string>
     <string name="ai_title">Sediakan AI anda</string>
     <string name="ai_detail">Ini menetapkan model utama anda. Anda boleh mengubahnya kemudian.</string>

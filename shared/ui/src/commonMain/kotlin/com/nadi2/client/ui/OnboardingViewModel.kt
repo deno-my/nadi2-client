@@ -1,6 +1,5 @@
 package com.nadi2.client.ui
 
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import com.nadi2.client.core.Nadi2Error
@@ -22,9 +21,6 @@ import com.nadi2.client.data.onboarding.PurchaseOutcome
 import com.nadi2.client.data.onboarding.StoreCredit
 import com.nadi2.client.data.onboarding.StorePlan
 import com.nadi2.client.data.onboarding.StorePurchase
-import com.nadi2.client.data.onboarding.SurveyAnswers
-import com.nadi2.client.data.onboarding.SurveyUse
-import com.nadi2.client.data.onboarding.TeamSize
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +34,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** The steps of a new account, in order. */
 enum class OnboardingStep {
-    SURVEY, PLAN, AI,
+    PLAN, AI,
 
     /** The main model, of those credit runs. */
     MODEL,
@@ -56,7 +52,7 @@ data class CreditOffer(
 )
 
 /** What the account says it still needs (`GET /me`). */
-data class Newcomer(val needsSurvey: Boolean, val needsModel: Boolean, val billing: Boolean, val credits: Boolean)
+data class Newcomer(val needsModel: Boolean, val billing: Boolean, val credits: Boolean)
 
 /** [botId] is the chat to open. Not [finished] means the server could not be asked, so the next start asks again. */
 data class OnboardingEnd(val botId: String?, val finished: Boolean)
@@ -87,8 +83,6 @@ enum class PlanNotice { WAITING_FOR_APPROVAL, NOTHING_TO_RESTORE }
 data class OnboardingUiState(
     /** Null while the server is asked what the account needs, and once there is nothing left. */
     val step: OnboardingStep? = null,
-    val use: SurveyUse? = null,
-    val teamSize: TeamSize? = null,
     val offers: List<PlanOffer> = emptyList(),
     val choice: PlanChoice? = null,
     /** The store did not give its prices. */
@@ -121,7 +115,7 @@ data class OnboardingUiState(
 )
 
 /**
- * Takes a new account through the survey, the plan, how its AI runs, and the first bot. A step the
+ * Takes a new account through the plan, how its AI runs, and the first bot. A step the
  * account does not need, or the server has no route for, is left out, so nobody is kept on a page
  * that cannot be finished.
  */
@@ -149,9 +143,6 @@ class OnboardingViewModel(
 
     val state: StateFlow<OnboardingUiState> = mutableState.asStateFlow()
 
-    val source = TextFieldState()
-    val reason = TextFieldState()
-
     private lateinit var newcomer: Newcomer
     private var routes: Set<ServerRoute> = emptySet()
     private var plan: PlanStatus? = null
@@ -166,10 +157,7 @@ class OnboardingViewModel(
             if (me == null || routes == null) return@launch onDone(OnboardingEnd(null, finished = false))
             newcomer = me
             this@OnboardingViewModel.routes = routes
-            // Read before the survey, as the bar over it counts what the plan leaves to do.
-            if (me.billing && ServerRoute.PLAN in routes) plan = api.plan().getOrNull()
-            countParts()
-            if (me.needsSurvey && ServerRoute.SURVEY in routes) show(OnboardingStep.SURVEY) else choosePlanIfNeeded()
+            choosePlanIfNeeded()
         }
     }
 
@@ -190,7 +178,6 @@ class OnboardingViewModel(
 
     private fun countParts() {
         val parts = buildList {
-            if (newcomer.needsSurvey && ServerRoute.SURVEY in routes) add(OnboardingStep.SURVEY)
             if (settingUp || newcomer.needsModel) add(OnboardingStep.AI)
             if (choosesModel) add(OnboardingStep.MODEL)
             if (settingUp && sellsCredit) add(OnboardingStep.CREDIT)
@@ -201,22 +188,9 @@ class OnboardingViewModel(
 
     private val choosesModel: Boolean get() = (settingUp || newcomer.needsModel) && newcomer.credits && modelRoles != null && ServerRoute.MODEL_ROLES in routes
 
-    // ---- survey ----
-
-    fun chooseUse(use: SurveyUse) = mutableState.update { it.copy(use = use) }
-
-    fun chooseTeam(size: TeamSize) = mutableState.update { it.copy(teamSize = size) }
-
-    /** The answers help the product, not the person, so a failure to save them does not stop anyone. */
-    fun continueSurvey() = work {
-        api.saveSurvey(SurveyAnswers(state.value.use, state.value.teamSize, source.text.toString(), reason.text.toString()))
-        choosePlanIfNeeded()
-    }
-
     // ---- plan ----
 
     private suspend fun choosePlanIfNeeded() {
-        // It could not be read before the survey, or the survey took a while.
         if (newcomer.billing && ServerRoute.PLAN in routes) api.plan().getOrNull()?.let { plan = it }
         val plan = plan
         if (plan != null && !plan.access) {

@@ -74,7 +74,7 @@ this is shown: the switch stays off. A server that does not describe
 `/devices/pair` has no Computers page in Settings.
 
 A server may not have these routes yet. The app reads `GET /openapi.json` and leaves out what the
-server cannot do, see `ServerRoute`. The first steps of a new account (the survey, the plan, the AI
+server cannot do, see `ServerRoute`. The first steps of a new account (the plan, the AI
 and the first bot) and the App Store purchase use `/onboarding` and `/billing` routes in the same way.
 
 *Through the system browser*, offered only in development builds. The flow is OAuth's authorization

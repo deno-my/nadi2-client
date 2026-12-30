@@ -32,7 +32,6 @@ enum class ServerRoute(
     CLEAR_CHAT("POST", "/thread/clear"),
     EXPORT_CHAT("GET", "/thread/export"),
     READ_PAGE("GET", "/pages/{pageId}"),
-    SURVEY("POST", "/onboarding/survey"),
     FIRST_BOT("POST", "/onboarding/first-bot"),
     USE_CREDIT("POST", "/onboarding/use-credit"),
     DECIDE_LATER("POST", "/onboarding/skip-ai"),

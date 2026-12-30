@@ -44,8 +44,10 @@ class FirstStartUiTest {
     fun noMain() = Dispatchers.resetMain()
 
     private val calls = mutableListOf<String>()
-    private var survey = true
     private var model = true
+    private var billing = false
+    /** What an older server may still say, which this app does not listen to. */
+    private var asksForSurvey = false
     private var verified = true
     private var knowsWhoAsks = true
     private val preferences = InMemoryLocalPreferences()
@@ -57,10 +59,12 @@ class FirstStartUiTest {
         val body = when {
             path.endsWith("/openapi.json") -> ServerRoute.entries.groupBy { it.path }.entries.joinToString(",", """{"paths":{""", "}}") { (route, all) -> "\"$route\":{" + all.joinToString(",") { "\"${it.method.lowercase()}\":{}" } + "}" }
             path.endsWith("/me") && !knowsWhoAsks -> null
-            path.endsWith("/me") -> """{"ticketBoardEnabled":false,"userId":"u","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","spaceId":"home","needsModel":$model,"needsSignupSurvey":$survey,
-                "timezone":"${kotlinx.datetime.TimeZone.currentSystemDefault().id}","defaultProvider":null,"defaultModel":null,"hostCredentialProvider":null,"computerHost":null,"canChooseHostComputer":false,"sandboxProvider":"","avatarStyle":"robot","billingEnabled":false}"""
+            path.endsWith("/me") -> """{"ticketBoardEnabled":false,"userId":"u","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","spaceId":"home","needsModel":$model,"needsSignupSurvey":$asksForSurvey,
+                "timezone":"${kotlinx.datetime.TimeZone.currentSystemDefault().id}","defaultProvider":null,"defaultModel":null,"hostCredentialProvider":null,"computerHost":null,"canChooseHostComputer":false,"sandboxProvider":"","avatarStyle":"robot","billingEnabled":$billing}"""
             path.endsWith("/auth/options") -> """{"password":true,"signUp":true,"passwordReset":true,"apple":false}"""
             path.endsWith("/auth/sign-in/email") -> """{"token":"t2","expiresAt":"2036-01-01T00:00:00Z"}"""
+            path.endsWith("/billing/plan") -> plan(access = false, state = "none")
+            path.endsWith("/billing/start-free") -> plan(access = true, state = "free")
             path.endsWith("/onboarding/first-bot") -> """{"botId":"nadi"}"""
             path.contains("/onboarding/") || path.endsWith("/send-verification-email") -> """{"ok":true,"status":true}"""
             path.endsWith("/spaces") -> """{"current":{"id":"home","name":"Home","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[{"id":"home","name":"Home","isDefault":true,
@@ -75,32 +79,49 @@ class FirstStartUiTest {
         }
     }
 
+    private fun plan(access: Boolean, state: String) = """{"access":$access,"state":"$state","canManage":true,"freePlanOffered":true,"modelChoicePending":true}"""
+
     private fun app(signedIn: Boolean = true, test: ComposeUiTest.(SessionManager) -> Unit) = runComposeUiTest {
         val config = Nadi2Config("https://example.test")
         val tokens = SessionTokenStore(InMemorySecureStore())
         val session = SessionManager(tokens, browser = { null }, defaultConfig = config, engine = engine)
         if (signedIn) runBlocking { tokens.saveToken(config, "t") }
-        setContent { Nadi2App(session, browserSignInAvailable = false, preferences = preferences) }
+        setContent { Nadi2App(session, browserSignInAvailable = false, preferences = preferences, sale = PlanSale.Browser) }
         test(session)
     }
 
     private fun ComposeUiTest.waitFor(text: String) = waitUntil(timeoutMillis = 8_000) { onAllNodes(hasText(text) or hasContentDescription(text)).fetchSemanticsNodes().isNotEmpty() }
 
     @Test
-    fun aNewAccountGoesThroughItsStepsToItsFirstBot() = app {
-        waitFor("Welcome to Nadi Bot")
-        onNodeWithText("Continue").performClick()
-        waitFor("Set up your AI")
-        onNodeWithText("Decide later").performClick()
-        waitUntil(timeoutMillis = 8_000) { preferences.boolean(ONBOARDED) == true }
-        // Its chat is open, so it is read.
-        waitUntil(timeoutMillis = 8_000) { calls.any { "nadi" in it } }
-        assertTrue("app/onboarding/first-bot" in calls)
+    fun aNewAccountGoesThroughItsStepsToItsFirstBot() {
+        billing = true
+        app {
+            waitFor("Start free")
+            onNodeWithText("Start free").performClick()
+            waitFor("Set up your AI")
+            onNodeWithText("Decide later").performClick()
+            waitUntil(timeoutMillis = 8_000) { preferences.boolean(ONBOARDED) == true }
+            // Its chat is open, so it is read.
+            waitUntil(timeoutMillis = 8_000) { calls.any { "nadi" in it } }
+            assertTrue("app/onboarding/first-bot" in calls)
+        }
+    }
+
+    @Test
+    fun aServerThatStillAsksForASurveyGetsNoneShown() {
+        asksForSurvey = true
+        app {
+            waitFor("Set up your AI")
+            onNodeWithText("Decide later").performClick()
+            waitUntil(timeoutMillis = 8_000) { preferences.boolean(ONBOARDED) == true }
+            waitUntil(timeoutMillis = 8_000) { calls.any { "nadi" in it } }
+            assertTrue("app/onboarding/first-bot" in calls)
+            assertTrue(calls.none { "survey" in it })
+        }
     }
 
     @Test
     fun anAccountThatNeedsNothingOpensItsChatsAndGetsNoBot() {
-        survey = false
         model = false
         app {
             waitFor("Nadi")
@@ -113,7 +134,6 @@ class FirstStartUiTest {
     @Test
     fun answersThatAreThereAtOnceOpenTheChatsToo() {
         engine.config.dispatcher = Dispatchers.Unconfined
-        survey = false
         model = false
         app {
             waitFor("Nadi")
@@ -136,7 +156,7 @@ class FirstStartUiTest {
         preferences.setBoolean(ONBOARDED, true)
         app {
             waitFor("Nadi")
-            onNodeWithText("Welcome to Nadi Bot").assertDoesNotExist()
+            onNodeWithText("Set up your AI").assertDoesNotExist()
         }
     }
 
@@ -156,20 +176,25 @@ class FirstStartUiTest {
     }
 
     @Test
-    fun nothingTypedOrAnsweredIsLeftForTheNextPerson() = app(signedIn = false) { session ->
-        waitFor("Email")
-        onNodeWithContentDescription("Email").performTextInput("aina@example.com")
-        onNodeWithContentDescription("Password").performTextInput("a password")
-        onNodeWithText("Sign in").performClick()
-        waitFor("Welcome to Nadi Bot")
-        onNodeWithText("Continue").performClick()
-        waitFor("Set up your AI")
-        runBlocking { session.signOut() }
-        waitFor("Email")
-        onNodeWithContentDescription("Email").assertTextEquals("")
-        onNodeWithContentDescription("Email").performTextInput("budi@example.com")
-        onNodeWithContentDescription("Password").performTextInput("a password")
-        onNodeWithText("Sign in").performClick()
-        waitFor("Welcome to Nadi Bot")
+    fun nothingTypedOrAnsweredIsLeftForTheNextPerson() {
+        billing = true
+        app(signedIn = false) { session ->
+            waitFor("Email")
+            onNodeWithContentDescription("Email").performTextInput("aina@example.com")
+            onNodeWithContentDescription("Password").performTextInput("a password")
+            onNodeWithText("Sign in").performClick()
+            waitFor("Start free")
+            onNodeWithText("Start free").performClick()
+            waitFor("Set up your AI")
+            runBlocking { session.signOut() }
+            waitFor("Email")
+            onNodeWithContentDescription("Email").assertTextEquals("")
+            onNodeWithContentDescription("Email").performTextInput("budi@example.com")
+            onNodeWithContentDescription("Password").performTextInput("a password")
+            onNodeWithText("Sign in").performClick()
+            // The next person starts at the first step, not at the one the last was on.
+            waitFor("Start free")
+            onNodeWithText("Set up your AI").assertDoesNotExist()
+        }
     }
 }

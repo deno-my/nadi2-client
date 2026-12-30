@@ -183,14 +183,6 @@ object Nadi2Icons {
         )
     }
 
-    val Briefcase: ImageVector by lazy {
-        lucide(
-            "Briefcase",
-            "M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16",
-            "M4 6h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2Z",
-        )
-    }
-
     val Check: ImageVector by lazy {
         lucide(
             "Check",
