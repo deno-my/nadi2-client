@@ -131,7 +131,7 @@ private fun AskCard(board: Board?, bots: ArtifactBots, onAsk: (ChatRow, String) 
                         .selectable(on, role = Role.RadioButton) { chosen = bot }.height(if (desktop) 28.dp else 36.dp).padding(start = if (desktop) 5.dp else 7.dp, end = if (desktop) 10.dp else 13.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    BotAvatar(bot.color, bot.id, if (desktop) 18.dp else 22.dp, logo = bot.logoAvatar)
+                    BotAvatar(bot.color, bot.id, if (desktop) 18.dp else 22.dp)
                     Text(bot.name, color = colors.foreground, style = (if (desktop) type.caption else type.controlSmall).copy(fontWeight = FontWeight.Medium), maxLines = 1)
                 }
             }

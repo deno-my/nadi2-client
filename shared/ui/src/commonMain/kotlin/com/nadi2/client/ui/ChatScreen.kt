@@ -258,8 +258,6 @@ data class ChatHeader(
     val group: Boolean,
     /** Members the chat list knows, used until the chat itself names them. */
     val members: List<ChatMember> = emptyList(),
-    /** The bot is in the logo avatar set. */
-    val logoAvatar: Boolean = false,
     val avatar: @Composable (Dp) -> Unit,
 )
 
@@ -1018,7 +1016,7 @@ fun ChatScreen(
             val selfId = open.chat.botId.orEmpty()
             val host = PeerChatHost(
                 open,
-                self = if (header.group) members[selfId] ?: ChatMember(selfId, "", "") else ChatMember(selfId, header.title, header.botColor.orEmpty(), header.logoAvatar),
+                self = if (header.group) members[selfId] ?: ChatMember(selfId, "", "") else ChatMember(selfId, header.title, header.botColor.orEmpty()),
                 peer = members[peerId] ?: ChatMember(peerId, "", ""),
                 onClose = { peerChat = null },
                 onRetry = { scope.launch { open.chat.retry() } },

@@ -344,7 +344,7 @@ internal fun Line(text: String, style: TextStyle, color: Color, modifier: Modifi
 /** The bot that added an item; nothing for a person or a bot that is not in this Space. */
 @Composable
 internal fun AddedBy(item: BoardItem, bots: ArtifactBots, size: Dp) {
-    bots[item.createdByBotId]?.let { BotAvatar(it.color, it.id, size, logo = it.logoAvatar) }
+    bots[item.createdByBotId]?.let { BotAvatar(it.color, it.id, size) }
 }
 
 /** The date of an item with its icon: red once it has passed. */

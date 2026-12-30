@@ -25,7 +25,7 @@ class BotShelfTest {
 
     private fun bots(vararg ids: String, line: String = "hi") = HomeShelf("en", ids.map { ShelfBot(it, "s", "Personal", it.uppercase(), line, BotDoing.QUIET) })
 
-    private val face: suspend (String) -> BotFace? = { BotFace(it, color, logo = false) }
+    private val face: suspend (String) -> BotFace? = { BotFace(it, color) }
 
     @Test
     fun theWidgetsAreDrawnAgainOnlyWhenSomethingTheyShowChanged() = runTest {

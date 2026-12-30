@@ -236,7 +236,7 @@ internal fun BotAccessSection(access: BotAccess, bots: List<ChatRow>, enabled: B
     SettingsSection(title, footer = stringResource(Res.string.bots_all_text)) {
         row(every, trailing = SettingsTrailing.Switch(access.allBots, enabled) { onChange(access.every(it, ids)) })
         if (!access.allBots) bots.forEach { bot ->
-            row(bot.name, leading = { BotAvatar(bot.color, bot.id, 28.dp, logo = bot.logoAvatar) }, trailing = SettingsTrailing.Switch(access.has(bot.id), enabled) { onChange(access.with(bot.id, it, ids)) })
+            row(bot.name, leading = { BotAvatar(bot.color, bot.id, 28.dp) }, trailing = SettingsTrailing.Switch(access.has(bot.id), enabled) { onChange(access.with(bot.id, it, ids)) })
         }
     }
 }

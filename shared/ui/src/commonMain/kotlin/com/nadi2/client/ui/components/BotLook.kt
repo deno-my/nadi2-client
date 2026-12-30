@@ -18,8 +18,7 @@ import com.nadi2.client.ui.theme.tokenColor
 data class BotLook(
     /** The colour of its body, as it is saved. */
     val body: Color,
-    /** Null for the Nadi2 tile, which a bot in the logo avatar set has until it is given a shape. */
-    val shape: BotShape?,
+    val shape: BotShape,
 ) {
     /** The colour of what goes with the bot: your bubbles in its chat, its name, its marks. A calmer shade of its body's. */
     val color: Color = softBotColor(body)
@@ -29,15 +28,13 @@ private const val SHAPE_MARK = "::shape_"
 
 /**
  * Reads a bot's stored avatar [value]: `#RRGGBB`, `#RRGGBB::shape_N` (see [BotShape.of]), or a photo,
- * which gives the look shown until the photo loads. [logo] is whether the bot is in the logo avatar set.
+ * which gives the look shown until the photo loads. The avatar set the server names for a bot changes nothing here.
  */
-fun botLook(value: String?, id: String, logo: Boolean = false): BotLook {
+fun botLook(value: String?, id: String): BotLook {
     val stored = value?.takeUnless { it.isBlank() || isBotPhoto(it) }
-    val shape = stored?.let(::savedShape) ?: if (logo) null else botTraits(id).shape
+    val shape = stored?.let(::savedShape) ?: botTraits(id).shape
     val color = stored?.let(::lookColor)?.ifEmpty { null }
-    // A logo bot with no colour has one picked by its id; any other is violet.
-    val fallback = if (shape == null && value.isNullOrBlank()) seededPaletteColor("logo-avatar/color/v1/$id") else DEFAULT_BOT_COLOR
-    return BotLook(tokenColor(resolvePaletteColor(id, color ?: fallback)), shape)
+    return BotLook(tokenColor(resolvePaletteColor(id, color ?: DEFAULT_BOT_COLOR)), shape)
 }
 
 /** The shape a stored [value] names, or null if it has none and the bot's id picks one. */
@@ -85,8 +82,6 @@ private fun resolvePaletteColor(id: String, color: String): String {
         ?: color.takeIf { HEX_COLOR.matches(it) }
         ?: PALETTE[(paletteRandom((paletteHash(id) xor GOLDEN) xor GOLDEN) * PALETTE.size).toInt()].hex
 }
-
-private fun seededPaletteColor(key: String): String = PALETTE[(paletteRandom(paletteHash(key)) * PALETTE.size).toInt()].hex
 
 private const val GOLDEN: Int = -1640531527 // 2654435769 as 32 bits
 

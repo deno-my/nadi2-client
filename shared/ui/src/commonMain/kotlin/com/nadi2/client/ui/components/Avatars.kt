@@ -28,7 +28,6 @@ import com.nadi2.client.ui.bots.BotDrawing
 import com.nadi2.client.ui.bots.BotFigure
 import com.nadi2.client.ui.bots.BotState
 import com.nadi2.client.ui.bots.LocalBotStates
-import com.nadi2.client.ui.bots.LogoBot
 import com.nadi2.client.ui.bots.botTraits
 import com.nadi2.client.ui.bots.movedAs
 import com.nadi2.client.ui.cards.LocalRemoteImages
@@ -48,12 +47,10 @@ fun BotAvatar(
     size: Dp,
     modifier: Modifier = Modifier,
     working: Boolean = false,
-    /** The bot is in the logo avatar set: the logo's tile in its colour, unless it has a shape or photo. */
-    logo: Boolean = false,
     /** The green dot of a [working] bot; off where one dot stands for several bots. */
     dot: Boolean = working,
 ) {
-    val look = remember(color, id, logo) { botLook(color, id, logo) }
+    val look = remember(color, id) { botLook(color, id) }
     // What is known of the bot shows wherever it is. A bot said to work of which nothing is known thinks.
     val known = LocalBotStates.current?.of(id)
     val state = known?.state?.takeIf { it != BotState.REST } ?: if (working) BotState.THINKING else BotState.REST
@@ -69,10 +66,7 @@ fun BotAvatar(
         if (image != null) {
             Image(image, contentDescription = null, Modifier.size(size).movedAs(id, state, news).clip(CircleShape), contentScale = ContentScale.Crop)
         } else {
-            when (val shape = look.shape) {
-                null -> LogoBot(look.color, id, size, state, news)
-                else -> BotFigure(remember(id, look) { BotDrawing(botTraits(id), shape, look.body) }, id, size, state, news = news)
-            }
+            BotFigure(remember(id, look) { BotDrawing(botTraits(id), look.shape, look.body) }, id, size, state, news = news)
         }
         if (dot) WorkingDot(size)
     }
@@ -94,7 +88,7 @@ private fun BoxScope.WorkingDot(size: Dp) {
 }
 
 /** One member of a group, for [GroupAvatar]. */
-data class AvatarMember(val id: String, val color: String?, val logo: Boolean = false)
+data class AvatarMember(val id: String, val color: String?)
 
 /**
  * A group: two members on a diagonal, three in a triangle, and past three the first two beside a
@@ -107,7 +101,7 @@ fun GroupAvatar(members: List<AvatarMember>, size: Dp, modifier: Modifier = Modi
     @Composable
     fun member(index: Int, sub: Dp, place: Modifier) {
         val member = members[index]
-        BotAvatar(member.color, member.id, sub, place, working = working, logo = member.logo, dot = false)
+        BotAvatar(member.color, member.id, sub, place, working = working, dot = false)
     }
     Box(modifier.size(size)) {
         when {

@@ -182,7 +182,7 @@ private fun Exchange(panel: AnswerPanel, talk: AnswerPanel.Talk, modifier: Modif
     val chat by store.state.collectAsState()
     val state = remember(chat) { talk.chat.exchange(chat) }
     val bot = talk.bot
-    val header = remember(bot) { ChatHeader(bot.name, bot.color, group = false, logoAvatar = bot.logo) { size -> BotAvatar(bot.color, bot.id, size, logo = bot.logo) } }
+    val header = remember(bot) { ChatHeader(bot.name, bot.color, group = false) { size -> BotAvatar(bot.color, bot.id, size) } }
     val choices = LocalChatChoices.current
     val scope = rememberCoroutineScope()
     val writing = remember(state.writing, choices) { state.writing.map { it.shown(choices) } }

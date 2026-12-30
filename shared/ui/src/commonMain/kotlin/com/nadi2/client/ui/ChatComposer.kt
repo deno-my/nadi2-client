@@ -187,7 +187,7 @@ internal fun ChatComposer(
 private fun mentionColor(bot: ChatMember): Color {
     val colors = Nadi2Theme.colors
     if (isBotPhoto(bot.color)) return colors.link
-    val own = botLook(bot.color, bot.botId, bot.logoAvatar).color
+    val own = botLook(bot.color, bot.botId).color
     return remember(own, colors) { readableOn(own, surface = colors.composerFill, fallback = colors.foreground) }
 }
 

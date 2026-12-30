@@ -235,7 +235,7 @@ internal fun SheetAction(label: String, enabled: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun FormPhoto(form: BotForm, avatarId: String?, actions: BotFormActions, size: Dp, modifier: Modifier) {
-    BotPhotoField(form.photo, form.color, avatarId ?: NEW_BOT, form.logoAvatar, size, actions.onPhoto, actions.onProblem, modifier)
+    BotPhotoField(form.photo, form.color, avatarId ?: NEW_BOT, size, actions.onPhoto, actions.onProblem, modifier)
 }
 
 /** Stands for the id of a bot that has none yet, which picks its eyes. */
@@ -250,9 +250,9 @@ private fun FormChoices(form: BotForm, avatarId: String?, actions: BotFormAction
     if (form.photo != null) return
     val id = avatarId ?: NEW_BOT
     FormLabel(stringResource(Res.string.bot_shape))
-    ShapeChoices(form.color, id, form.logoAvatar, actions.onShape)
+    ShapeChoices(form.color, id, actions.onShape)
     FormLabel(stringResource(Res.string.bot_colour))
-    ColorChoices(form.color, id, form.logoAvatar, actions.onColor)
+    ColorChoices(form.color, id, actions.onColor)
 }
 
 /** What the other bots read to know what this one is for. */

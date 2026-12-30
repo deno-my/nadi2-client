@@ -235,7 +235,7 @@ private fun nameColor(bot: ChatMember): Color {
     return remember(bot, colors) { peerNameColor(bot, colors) }
 }
 
-internal fun peerNameColor(bot: ChatMember, colors: Nadi2Colors): Color = readableOn(botLook(bot.color.ifBlank { null }, bot.botId, bot.logoAvatar).color, colors.muted, colors.foreground)
+internal fun peerNameColor(bot: ChatMember, colors: Nadi2Colors): Color = readableOn(botLook(bot.color.ifBlank { null }, bot.botId).color, colors.muted, colors.foreground)
 
 /** Who talks to whom, at the top. */
 @Composable
@@ -259,7 +259,7 @@ private fun PeerPill(host: PeerChatHost, peerName: String, modifier: Modifier) {
     ) {
         for ((bot, name) in listOf(host.self to selfName, host.peer to peerName)) {
             if (bot === host.peer) Nadi2Icon(Nadi2Icons.ArrowLeftRight, if (desktop) 12.dp else 14.dp, Nadi2Theme.colors.mutedForeground)
-            BotAvatar(bot.color.ifBlank { null }, bot.botId, if (desktop) 18.dp else 20.dp, logo = bot.logoAvatar)
+            BotAvatar(bot.color.ifBlank { null }, bot.botId, if (desktop) 18.dp else 20.dp)
             Text(name, Modifier.weight(1f, fill = false), color = nameColor(bot), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

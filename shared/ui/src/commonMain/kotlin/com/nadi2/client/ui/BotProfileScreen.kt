@@ -456,7 +456,7 @@ private fun ProfileHead(profile: BotProfile, wide: Boolean, onEdit: () -> Unit) 
         Modifier.fillMaxWidth().padding(top = if (wide) 28.dp else Nadi2Spacing.sm, bottom = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BotAvatar(profile.color, profile.id, if (wide) 64.dp else 76.dp, logo = profile.logoAvatar)
+        BotAvatar(profile.color, profile.id, if (wide) 64.dp else 76.dp)
         Spacer(Modifier.height(Nadi2Spacing.lg))
         Text(
             profile.name,

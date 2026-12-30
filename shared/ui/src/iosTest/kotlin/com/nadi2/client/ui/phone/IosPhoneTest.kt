@@ -51,7 +51,7 @@ class IosPhoneTest {
 
     @Test
     fun aBotIsDrawnAsAPictureForTheWidgets() {
-        val png = BotFace("bot-a", "#2A92FE", logo = false).png(60)!!
+        val png = BotFace("bot-a", "#2A92FE").png(60)!!
         assertContentEquals(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47), png.copyOf(4))
         assertTrue(png.size > 200)
     }

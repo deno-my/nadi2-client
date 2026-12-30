@@ -17,5 +17,5 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 fun BotFacePicture(face: BotFace, size: Dp) = Nadi2Theme(darkTheme = false) {
     val photo = face.photo
     if (photo != null) Image(photo, null, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
-    else BotAvatar(face.color, face.id, size, logo = face.logo)
+    else BotAvatar(face.color, face.id, size)
 }

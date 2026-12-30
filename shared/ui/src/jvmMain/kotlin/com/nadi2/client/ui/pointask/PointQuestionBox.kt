@@ -188,7 +188,7 @@ internal fun QuestionField(writing: PointWriting, placeholder: String, modifier:
 
 @Composable
 internal fun Face(bot: PointBot, faceOf: suspend (String) -> BotFace?, size: Dp = 32.dp) {
-    var face by remember(bot) { mutableStateOf(BotFace(bot.id, bot.color, bot.logo)) }
+    var face by remember(bot) { mutableStateOf(BotFace(bot.id, bot.color)) }
     LaunchedEffect(bot) { faceOf(bot.id)?.let { face = it } }
     BotFacePicture(face, size)
 }

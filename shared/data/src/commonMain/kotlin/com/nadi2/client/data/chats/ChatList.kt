@@ -2,7 +2,6 @@ package com.nadi2.client.data.chats
 
 import com.nadi2.client.api.app.SpacesListResponse
 import com.nadi2.client.data.bots.BotSettings
-import com.nadi2.client.data.bots.isLogoAvatarSet
 import kotlin.time.Instant
 
 /** One row of the chat list: a bot's chat or a group chat. */
@@ -29,10 +28,6 @@ data class ChatRow(
     val spaceId: String? = null,
     /** The person put this bot's chat away until then. Once it has passed, the chat is back in the list. */
     val snoozedUntil: Instant? = null,
-    /** The bot is in the logo avatar set (see [isLogoAvatarSet]). */
-    val logoAvatar: Boolean = false,
-    /** For groups: the same for each member, in the order of [memberColors]. */
-    val memberLogos: List<Boolean> = emptyList(),
     /** The section of its space the person put the chat in; null when in none. */
     val sectionId: String? = null,
     /** The bot waits for the person: it asked something, or for a computer to be taken over. Always false for groups. */
@@ -142,7 +137,6 @@ data class ChatList(val spaces: List<ChatSpace>) {
                         working = bot.status in WORKING_STATUSES,
                         spaceId = space.id,
                         snoozedUntil = bot.snoozedUntil?.let(::parseInstant),
-                        logoAvatar = isLogoAvatarSet(bot.avatarSet),
                         sectionId = bot.sectionId,
                         waiting = bot.status in WAITING_STATUSES,
                         privateChat = bot.conversationMode == BotSettings.PRIVATE,
@@ -159,7 +153,6 @@ data class ChatList(val spaces: List<ChatSpace>) {
                         memberColors = group.members.map { it.color },
                         memberIds = group.members.map { it.botId },
                         memberNames = group.members.map { it.name },
-                        memberLogos = group.members.map { isLogoAvatarSet(it.avatarSet) },
                         pinned = group.pinned,
                         unread = group.unread,
                         spaceId = space.id,

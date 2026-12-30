@@ -38,7 +38,7 @@ class BotTemplatesStoreTest {
         val templates = store(server)
         templates.refresh()
         val bot = templates.create("morning-briefing")
-        assertEquals(TemplateBot("b9", "Taklimat pagi", "#F59E0B", logoAvatar = false, spaceId = "s1"), bot)
+        assertEquals(TemplateBot("b9", "Taklimat pagi", "#F59E0B", spaceId = "s1"), bot)
         assertEquals(listOf("""{"version":3,"name":"Taklimat pagi"}"""), server.bodies)
         assertNull(templates.state.value.problem)
         assertNull(templates.state.value.creating)

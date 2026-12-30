@@ -51,7 +51,7 @@ class BotShelf(private val folder: SharedFolder, private val png: suspend (BotFa
 
     /** Another look is another file, so a widget never shows an old picture. So is another way to draw them ([DRAWN]). */
     private fun pictureName(face: BotFace): String {
-        val look = "$DRAWN|${face.color}|${face.logo}|${face.photo != null}".hashCode().toUInt().toString(16)
+        val look = "$DRAWN|${face.color}|${face.photo != null}".hashCode().toUInt().toString(16)
         return face.id.filter { it.isLetterOrDigit() || it == '-' || it == '_' } + "-$look.png"
     }
 
@@ -60,7 +60,7 @@ class BotShelf(private val folder: SharedFolder, private val png: suspend (BotFa
         const val PICTURES = "home-bot-avatars"
 
         /** Raise it when bots are drawn in another way, or widgets keep the pictures of before. */
-        private const val DRAWN = 2
+        private const val DRAWN = 3
 
         /** The pages the app before this one kept for its widget, each with a key to read it. */
         private val LEFT_BEHIND = listOf("page-widgets.json")

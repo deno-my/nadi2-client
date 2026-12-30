@@ -96,7 +96,7 @@ internal fun namedBots(text: AnnotatedString, tags: List<BotTag>, ink: Color, on
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(AVATAR_GAP),
                 ) {
-                    BotAvatar(tag.bot.color, tag.bot.botId, AVATAR, logo = tag.bot.logoAvatar)
+                    BotAvatar(tag.bot.color, tag.bot.botId, AVATAR)
                     // The pill is lower than the line, and the name stays level with the words beside it.
                     Text(label, Modifier.weight(1f, fill = false).wrapContentHeight(unbounded = true), color = ink, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }

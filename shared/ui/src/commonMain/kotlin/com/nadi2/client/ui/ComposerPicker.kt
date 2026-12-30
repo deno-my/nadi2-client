@@ -429,7 +429,7 @@ private fun PickerRowView(row: PickerRow, labels: Map<SlashAction, String>, lit:
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (row) {
-            is PickerRow.OfBot -> BotAvatar(row.bot.color, row.bot.botId, mark, logo = row.bot.logoAvatar)
+            is PickerRow.OfBot -> BotAvatar(row.bot.color, row.bot.botId, mark)
             is PickerRow.OfApp -> AppLogo(row.app.name, row.app.logo, mark, appId = row.app.appId)
             is PickerRow.OfSkill -> Nadi2Icon(Nadi2Icons.BookOpen, mark, if (onBlue) ink else colors.mutedForeground)
             is PickerRow.OfAction -> Nadi2Icon(row.action.icon, mark, if (onBlue) ink else colors.mutedForeground)

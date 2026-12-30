@@ -54,8 +54,6 @@ data class BotProfile(
     val thinkingLevel: String? = null,
     /** Tell the person when a reply finishes. */
     val notifyOnFinish: Boolean,
-    /** The bot is in the logo avatar set (see [isLogoAvatarSet]). */
-    val logoAvatar: Boolean = false,
     val settings: BotSettings = BotSettings(),
 ) {
     val followsDefaultModel: Boolean get() = modelProvider == null || modelId == null
@@ -73,9 +71,6 @@ const val BOT_PHOTO_MAX_LENGTH: Int = 200_000
 /** True when a bot's avatar value is a photo: a `data:image/...` URL, or the server's file path for one. */
 fun isBotPhoto(value: String): Boolean = value.startsWith("data:image/") || value.startsWith(BOT_PHOTO_PATH)
 
-/** True for the server's avatar set that draws the Nadi2 tile; every other value is the drawn bodies. */
-fun isLogoAvatarSet(set: String?): Boolean = set == "nadi2"
-
 /** A bot that was archived: it left the chat list, and its chat and memories are kept. */
 data class ArchivedBot(
     val id: String,
@@ -87,7 +82,6 @@ data class ArchivedBot(
     val updatedAt: String?,
     /** The space the bot is in; restoring it or reading its chat names it. */
     val spaceId: String? = null,
-    val logoAvatar: Boolean = false,
 )
 
 /** A model the bot can run on, from `GET /models`. */
@@ -566,7 +560,7 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
     override suspend fun restore(botId: String): Nadi2Result<Unit> = api.botsRestore(botId).map { }
 
     override suspend fun archived(): Nadi2Result<List<ArchivedBot>> = api.botsListArchived().map { list ->
-        list.map { ArchivedBot(it.id, it.name, it.color.ifBlank { null }, it.preview, it.updatedAt, it.spaceId, isLogoAvatarSet(it.avatarSet)) }.sortedByDescending { it.updatedAt }
+        list.map { ArchivedBot(it.id, it.name, it.color.ifBlank { null }, it.preview, it.updatedAt, it.spaceId) }.sortedByDescending { it.updatedAt }
     }
 
     override suspend fun removePreview(botId: String): Nadi2Result<List<String>> =
@@ -675,7 +669,6 @@ internal fun BotsGetResponse.toProfile() = BotProfile(
     modelCredentialId = modelCredentialId,
     thinkingLevel = thinkingLevel,
     notifyOnFinish = notifyOnFinish,
-    logoAvatar = isLogoAvatarSet(avatarSet),
 )
 
 /** A bot's answer read twice: what the pinned description names, and the newer [BotSettings]. */

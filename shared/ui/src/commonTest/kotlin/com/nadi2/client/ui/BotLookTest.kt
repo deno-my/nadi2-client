@@ -6,7 +6,6 @@ import com.nadi2.client.ui.bots.BotColor
 import com.nadi2.client.ui.bots.BotShape
 import com.nadi2.client.ui.bots.botTraits
 import com.nadi2.client.ui.components.botLook
-import com.nadi2.client.ui.components.logoEyeInk
 import com.nadi2.client.ui.components.lookWithColor
 import com.nadi2.client.ui.components.lookWithShape
 import com.nadi2.client.ui.components.savedShape
@@ -20,7 +19,6 @@ import com.nadi2.client.ui.theme.userBubbleColors
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The expected colours were computed by the web app's own avatar code. */
@@ -51,8 +49,6 @@ class BotLookTest {
     @Test
     fun aColourAloneHasTheShapeOfTheId() {
         for (id in listOf("b1", "bot-nadi-225", "clx9k2")) assertEquals(botTraits(id).shape, botLook("#FF781C", id).shape)
-        assertNull(botLook("#FF781C", "b1", logo = true).shape, "the logo's tile")
-        assertEquals(BotShape.PILL, botLook("#FF781C::shape_3", "b1", logo = true).shape, "a chosen shape wins over the set")
     }
 
     @Test
@@ -76,7 +72,6 @@ class BotLookTest {
         assertEquals(drawn("#FF3E51"), botLook("nonsense", "bot-writer-13").color)
         assertEquals(drawn("#94A3B8"), botLook("nonsense", "émoji 🙂").color)
         assertEquals(drawn("#A97EFE"), botLook(null, "bot-nadi-225").color, "no value at all is the default violet")
-        assertEquals(drawn("#FF781C"), botLook(null, "bot-nadi-225", logo = true).color, "the logo picks its own")
     }
 
     @Test
@@ -90,12 +85,6 @@ class BotLookTest {
             assertTrue(strength(to) < strength(from), "$hex is calmer")
         }
         assertEquals(Color.White, softBotColor(Color.White), "a white bot stays white")
-    }
-
-    @Test
-    fun theLogosEyesReadOnItsTile() {
-        assertEquals(color("#FFFFFF"), logoEyeInk(drawn("#FF781C")))
-        assertEquals(color("#0B0B0F"), logoEyeInk(drawn("#FFAF38")))
     }
 
     @Test

@@ -104,12 +104,12 @@ internal val BotColor.label: StringResource
 
 /** Every shape in the colour of the bot [value] and with its eyes. A bot that was given none has the one its id picks. */
 @Composable
-internal fun ShapeChoices(value: String, avatarId: String, logo: Boolean, onShape: (BotShape) -> Unit) {
+internal fun ShapeChoices(value: String, avatarId: String, onShape: (BotShape) -> Unit) {
     val desktop = Nadi2Theme.isDesktop
-    val look = botLook(value, avatarId, logo)
+    val look = botLook(value, avatarId)
     val traits = remember(avatarId) { botTraits(avatarId) }
     val tile = if (desktop) 46.dp else 55.dp
-    ChoiceGrid(BotShape.entries.size, selected = look.shape?.ordinal ?: -1, columns = if (desktop) 9 else 6, gap = 4.dp, blank = tile) { index ->
+    ChoiceGrid(BotShape.entries.size, selected = look.shape.ordinal, columns = if (desktop) 9 else 6, gap = 4.dp, blank = tile) { index ->
         val shape = BotShape.entries[index]
         ShapeTile(BotDrawing(traits, shape, look.body), avatarId, stringResource(shape.label), shape == look.shape) { onShape(shape) }
     }
@@ -141,9 +141,9 @@ private fun ShapeTile(drawing: BotDrawing, avatarId: String, name: String, selec
  * has from before, is that last one.
  */
 @Composable
-internal fun ColorChoices(value: String, avatarId: String, logo: Boolean, onColor: (String) -> Unit) {
+internal fun ColorChoices(value: String, avatarId: String, onColor: (String) -> Unit) {
     val desktop = Nadi2Theme.isDesktop
-    val own = botLook(value, avatarId, logo).body
+    val own = botLook(value, avatarId).body
     val chosen = BotColor.entries.firstOrNull { it.hex.equals(lookColor(value), ignoreCase = true) }
     var picking by remember { mutableStateOf(false) }
     ChoiceGrid(BotColor.entries.size + 1, selected = chosen?.ordinal ?: BotColor.entries.size, columns = if (desktop) 9 else 6, gap = 6.dp, blank = swatchSize + 8.dp) { index ->

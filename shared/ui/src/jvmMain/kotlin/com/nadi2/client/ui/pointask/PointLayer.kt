@@ -116,7 +116,7 @@ class PictureNeed(val systemVersion: Int, val openSettings: () -> Unit, val late
  */
 @Composable
 fun PointLayer(state: PointingState, screen: ScreenBox, pointer: () -> DpOffset?, here: Boolean, manyBots: Boolean, iconOf: suspend (processId: Long) -> ImageBitmap?, box: PointBox, need: PictureNeed? = null) {
-    val color = botLook(state.bot.color, state.bot.id, state.bot.logo).color
+    val color = botLook(state.bot.color, state.bot.id).color
     Box(Modifier.fillMaxSize()) {
         for (pick in state.picks) Outline(pick.box, screen, color)
         val hover = state.hover

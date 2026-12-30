@@ -89,8 +89,6 @@ class BotForm private constructor(
     val thinking: String?,
     val busy: Boolean,
     val error: BotMessage?,
-    /** The bot is in the logo avatar set, for its picture in the form. */
-    val logoAvatar: Boolean,
     /** The instructions were changed elsewhere since the form opened; Reload brings them in. */
     val conflict: Boolean = false,
 ) {
@@ -101,9 +99,8 @@ class BotForm private constructor(
         photo: String? = null,
         model: ModelChange.To? = null,
         thinking: String? = null,
-        logoAvatar: Boolean = false,
         description: String? = null,
-    ) : this(TextFieldState(name), TextFieldState(instructions), description?.let { TextFieldState(it) }, color, photo, model, thinking, busy = false, error = null, logoAvatar = logoAvatar)
+    ) : this(TextFieldState(name), TextFieldState(instructions), description?.let { TextFieldState(it) }, color, photo, model, thinking, busy = false, error = null)
 
     val canSubmit: Boolean get() = !busy && name.text.isNotBlank()
 
@@ -119,7 +116,7 @@ class BotForm private constructor(
         busy: Boolean = this.busy,
         error: BotMessage? = this.error,
         conflict: Boolean = this.conflict,
-    ): BotForm = BotForm(name, instructions, description, color, photo, model, thinking, busy, error, logoAvatar, conflict)
+    ): BotForm = BotForm(name, instructions, description, color, photo, model, thinking, busy, error, conflict)
 }
 
 /**
@@ -277,7 +274,6 @@ class BotProfileViewModel(
                     instructions = profile.instructions,
                     color = profile.color?.takeUnless(::isBotPhoto) ?: Nadi2Brand.DEFAULT_BOT_COLOR,
                     photo = profile.photo,
-                    logoAvatar = profile.logoAvatar,
                     description = profile.description,
                 ),
             )

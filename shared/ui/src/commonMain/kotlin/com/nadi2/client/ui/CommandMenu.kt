@@ -214,7 +214,7 @@ internal fun CommandMenu(state: CommandMenuState, bots: List<ChatRow>, actions: 
             }
             LazyColumn(Modifier.fillMaxWidth().padding(top = Nadi2Spacing.sm).heightIn(max = 320.dp), list) {
                 itemsIndexed(foundBots, key = { _, bot -> "bot ${bot.id}" }) { index, bot ->
-                    MenuRow(index == chosen, bot.name, bot.preview.trim(), onClick = { run(index) }, mark = { BotAvatar(bot.color, bot.id, 28.dp, working = bot.working, logo = bot.logoAvatar) }) {
+                    MenuRow(index == chosen, bot.name, bot.preview.trim(), onClick = { run(index) }, mark = { BotAvatar(bot.color, bot.id, 28.dp, working = bot.working) }) {
                         if (index < SHORTCUT_BOTS) KeyCap("\u2318${index + 1}")
                     }
                 }
