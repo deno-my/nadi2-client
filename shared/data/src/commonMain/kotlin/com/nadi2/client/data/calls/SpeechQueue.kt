@@ -30,10 +30,12 @@ class SpeechQueue(scope: CoroutineScope, private val voice: CallVoice) {
     }
 
     private sealed interface Step {
-        class Play(val clip: AudioClip) : Step
+        /** The text [ends] with this one, or goes on when that is null. */
+        class Play(val clip: AudioClip, val ends: Text?) : Step
 
-        /** All of [text] was played, or [error] is why not. */
-        class End(val text: Text, val error: Nadi2Error?) : Step
+        class Silent(val text: Text) : Step
+
+        class Failed(val error: Nadi2Error) : Step
     }
 
     private val work = CoroutineScope(scope.coroutineContext + Job(scope.coroutineContext.job))
@@ -45,18 +47,24 @@ class SpeechQueue(scope: CoroutineScope, private val voice: CallVoice) {
     private var failure: Nadi2Error? = null
 
     init {
-        work.launch { for (text in texts) steps.send(Step.End(text, fetch(text))) }
+        work.launch { for (text in texts) fetch(text)?.let { steps.send(Step.Failed(it)) } }
         work.launch {
             for (step in steps) {
                 when (step) {
-                    is Step.Play -> voice.play(step.clip)?.let { fail(it) }
-                    is Step.End -> if (step.error != null) fail(step.error) else {
-                        waiting -= step.text
-                        step.text.said.complete(null)
+                    is Step.Play -> {
+                        val error = voice.play(step.clip)
+                        if (error != null) fail(error) else step.ends?.let(::said)
                     }
+                    is Step.Silent -> said(step.text)
+                    is Step.Failed -> fail(step.error)
                 }
             }
         }
+    }
+
+    private fun said(text: Text) {
+        waiting -= text
+        text.said.complete(null)
     }
 
     /** Says [text] after all before it. The answer comes once it was said: null, also when it was stopped, or why it was not. */
@@ -79,10 +87,12 @@ class SpeechQueue(scope: CoroutineScope, private val voice: CallVoice) {
             is Nadi2Result.Failure -> return prepared.error
             is Nadi2Result.Success -> prepared.value ?: return Nadi2Error.Unexpected("This bot has no voice.")
         }
-        for (part in parts) {
+        if (parts.isEmpty()) steps.send(Step.Silent(text))
+        for ((i, part) in parts.withIndex()) {
             when (val clip = voice.clip(part)) {
                 is Nadi2Result.Failure -> return clip.error
-                is Nadi2Result.Success -> steps.send(Step.Play(clip.value))
+                // The end goes with the last part, so that the next text is fetched while that one plays.
+                is Nadi2Result.Success -> steps.send(Step.Play(clip.value, text.takeIf { i == parts.lastIndex }))
             }
         }
         return null

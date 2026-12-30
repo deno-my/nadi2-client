@@ -85,6 +85,18 @@ class SpeechQueueTest {
     }
 
     @Test
+    fun theNextSentenceIsFetchedWhileOnePlays() = runTest {
+        val queue = SpeechQueue(backgroundScope, voice)
+        val texts = listOf("One.", "Two.", "Three.").map { queue.say(it) }
+        runCurrent()
+        assertEquals(listOf("One.") to listOf("One.", "Two."), voice.played to voice.fetched)
+        assertFalse(texts[0].isCompleted)
+        end()
+        assertEquals(listOf(true, false, false), texts.map { it.isCompleted })
+        assertEquals(listOf("One.", "Two.") to listOf("One.", "Two.", "Three."), voice.played to voice.fetched)
+    }
+
+    @Test
     fun stoppingIsSilentAtOnce() = runTest {
         val queue = SpeechQueue(backgroundScope, voice)
         val texts = listOf(queue.say("One."), queue.say("Two."))
