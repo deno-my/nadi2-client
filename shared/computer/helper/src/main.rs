@@ -15,11 +15,15 @@ mod protocol;
 mod server;
 mod session;
 mod shell;
+mod together;
 
 use std::io::{stdin, stdout};
 use std::process::ExitCode;
 
+#[cfg(target_os = "macos")]
+use protocol::{Code, Refusal};
 use session::Session;
+use together::Together;
 
 fn main() -> ExitCode {
     // A panic's own message can quote what was on the screen.
@@ -31,14 +35,10 @@ fn main() -> ExitCode {
 }
 
 /// A file that cannot be opened leaves it as it was without the lock.
-fn alone<D: desktop::Desktop>(session: Session<D>) -> Session<D> {
-    match alone::Alone::of_this_program() {
-        Ok(alone) => session.capturing(alone),
-        Err(e) => {
-            eprintln!("its file could not be opened: {:?}", e.kind());
-            session
-        }
-    }
+fn alone() -> Option<alone::Alone> {
+    alone::Alone::of_this_program()
+        .inspect_err(|e| eprintln!("its file could not be opened: {:?}", e.kind()))
+        .ok()
 }
 
 fn ended(well: bool) -> ExitCode {
@@ -53,26 +53,24 @@ fn run() -> ExitCode {
     let asked = |flag: &str| std::env::args().skip(1).any(|arg| arg == flag);
     #[cfg(feature = "demo")]
     if asked("--demo") {
-        let mut session = Session::new(demo::Demo::default()).explaining(asked("--explain"));
         // Only when asked for, as tests run many of these side by side.
-        if asked("--alone") {
-            session = alone(session);
-        }
-        return ended(server::serve(session, stdin().lock(), stdout()));
+        let together = Together::new(asked("--alone").then(alone).flatten());
+        let demo = demo::Demo::default();
+        let make = || Ok(Session::new(demo.clone()).explaining(asked("--explain")));
+        return ended(server::serve(together, make, stdin().lock(), stdout()));
     }
     #[cfg(target_os = "macos")]
     {
         macos::forbid_other_programs();
-        match macos::Mac::new() {
-            Ok(desktop) => {
-                let session = alone(Session::new(desktop).explaining(asked("--explain")));
-                ended(server::serve(session, stdin().lock(), stdout()))
-            }
-            Err(e) => {
-                eprintln!("could not start: {e}");
-                ExitCode::FAILURE
-            }
-        }
+        let make = || {
+            let desktop = macos::Mac::new().map_err(|e| {
+                eprintln!("a session could not start: {e}");
+                Refusal::new(Code::Failed, "The session could not start")
+            })?;
+            Ok(Session::new(desktop).explaining(asked("--explain")))
+        };
+        let together = Together::new(alone());
+        ended(server::serve(together, make, stdin().lock(), stdout()))
     }
     #[cfg(not(target_os = "macos"))]
     {

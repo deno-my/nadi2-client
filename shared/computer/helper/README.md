@@ -9,16 +9,16 @@ It talks over its own stdin and stdout and nothing else: no port, no socket, no 
 One JSON object per line, at most 1 MiB. `v` is the version, 1. Answers can come in another order than the requests.
 
 ```
-{"v":1,"id":7,"method":"type","params":{"target":1,"text":"hello"}}
-{"v":1,"id":7,"ok":{}}
-{"v":1,"id":7,"error":{"code":"not_in_front","message":"…"}}
+{"v":1,"id":7,"session":2,"method":"type","params":{"target":1,"text":"hello"}}
+{"v":1,"id":7,"session":2,"ok":{}}
+{"v":1,"id":7,"session":2,"error":{"code":"not_in_front","message":"…"}}
 ```
 
 While a live window is open, a line without an `id` says that the person did something (see A live window):
 
 ```
-{"v":1,"event":"person","what":"key"}
-{"v":1,"event":"person","what":"press","by":0}
+{"v":1,"session":2,"event":"person","what":"key"}
+{"v":1,"session":2,"event":"person","what":"press","by":0}
 ```
 
 A request with a field that is not known is refused. Bounds are `[x, y, width, height]` in screen points. Those of the target, and of the listed windows that belong to it, are without a clear margin (see the window rule).
@@ -50,12 +50,23 @@ A request with a field that is not known is refused. Bounds are `[x, y, width, h
 | `restore` | | `restored` |
 | `cancel` | | Once nothing runs and nothing is held |
 | `close` | | The same, and the target is forgotten |
+| `end` | | The same, once the session is gone |
 
 `control` is `id`, `role`, `name` and `bounds` as `controls` gave them. With `image` (`[width, height]`), `x` and `y` are pixels of a picture of that size; without it, screen points.
 
 Codes: `bad_request`, `unsupported_version`, `no_permission`, `no_recording`, `wrong_target`, `window_gone`, `window_changed`, `not_in_front`, `covered`, `outside_window`, `stale`, `not_found`, `ambiguous`, `user_took_over`, `cancelled`, `dropped`, `own_window`, `protected`, `private`, `secret`, `locked`, `blocked`, `not_allowed`, `busy`, `failed`.
 
 Started with `--explain`, the helper also answers `explain` with a `target`: for each window of the target's process its layer, order, bounds, its frame without a clear margin, what Accessibility lists it as, and why it was counted or not. It gives no titles. Only the pilot does this, with its own test windows.
+
+## Sessions
+
+Several parts of the app use one helper, each in a session with a number of its own. A session begins with its first request. Without a `session` it is number 0.
+
+- Each has its own window, trees, pictures, live rules, queue and thread. What waits, stops or is refused in one does not hold up or stop another: `cancel`, `open` and `close` are for their own session only.
+- The numbers of targets and pictures are never given twice, so one that gets into the wrong session is refused there.
+- `end` ends a session for good. Its number is refused with `not_allowed` from then on.
+- One picture is taken at a time. When one hangs, the other sessions are refused theirs with `busy` after two seconds and do the rest.
+- A live session is told of the clicks, scrolling and keys of the other sessions as of those of another program, with the helper itself in `by`. `src/together.rs` has all that sessions share.
 
 ## One helper takes the pictures
 

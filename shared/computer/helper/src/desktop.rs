@@ -187,7 +187,8 @@ pub trait Desktop: Send {
     /// Puts this window in front of all others and gives it the keyboard, also when it is hidden.
     fn raise(&mut self, window: &Window) -> Answer<()>;
 
-    /// Tells what the person does with mouse and keyboard until `unwatch`. Leaves out what this program does.
+    /// Tells what the person does with mouse and keyboard until `unwatch`. Leaves out what this program does,
+    /// also for other sessions: `Together::sends` tells of that.
     /// A refusal when the system does not let it.
     fn watch(&mut self, tell: Tell) -> Answer<()>;
 

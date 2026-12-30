@@ -16,18 +16,18 @@ use axp_cu::{
 use base64::Engine;
 use serde_json::{Value, json};
 
-use crate::alone::Alone;
 use crate::area::{self, Shown};
 use crate::belonging::{Kind, Related};
 use crate::crop::cut;
 use crate::desktop::{Answer, Bounds, Desktop, Height, Window, failed};
-use crate::person::{DRIFT, Tell};
+use crate::person::{DRIFT, Person, Tell};
 use crate::point::{self, Described, Found};
 use crate::protocol::{
     Area, Call, Chosen, Click, Code, Controls, Explain, Fill, Forward, Hotkey, Layers, Open, Pick,
     Point, Press, Refusal, Screenshot, Scroll, Seen, Switch, Type, VERSION,
 };
 use crate::shell::{self, Typed};
+use crate::together::Together;
 
 const TREES_KEPT: usize = 8;
 /// A picture of a large screen takes 60 MB.
@@ -79,7 +79,6 @@ struct Target {
     revision: u64,
     trees: VecDeque<(u64, CompactA11ySnapshot)>,
     frames: VecDeque<Frame>,
-    next_frame: u64,
 }
 
 struct Frame {
@@ -108,7 +107,9 @@ enum Place {
 pub struct Session<D> {
     desktop: D,
     target: Option<Target>,
-    next_target: u64,
+    /// Which of the helper's sessions it is.
+    number: u64,
+    together: Arc<Together>,
     mouse: Mouse,
     explains: bool,
     /// The app that was in front, with the time it started.
@@ -120,8 +121,6 @@ pub struct Session<D> {
     layers: Vec<u32>,
     /// What was typed into the terminals this live session was in before, by their window and process.
     typed: Vec<((u32, i32), Typed)>,
-    /// Lets this process take pictures only while no other of its file does. None on the made-up desktop.
-    alone: Option<Alone>,
 }
 
 impl<D: Desktop> Session<D> {
@@ -129,7 +128,8 @@ impl<D: Desktop> Session<D> {
         Self {
             desktop,
             target: None,
-            next_target: 1,
+            number: 0,
+            together: Arc::new(Together::new(None)),
             mouse: Mouse::default(),
             explains: false,
             front: None,
@@ -137,13 +137,13 @@ impl<D: Desktop> Session<D> {
             switches: false,
             layers: Vec::new(),
             typed: Vec::new(),
-            alone: None,
         }
     }
 
-    /// Has it take pictures only while no other process of this program file does.
-    pub fn capturing(mut self, alone: Alone) -> Self {
-        self.alone = Some(alone);
+    /// One of several sessions of a helper.
+    pub fn joining(mut self, together: Arc<Together>, number: u64) -> Self {
+        self.together = together;
+        self.number = number;
         self
     }
 
@@ -167,9 +167,7 @@ impl<D: Desktop> Session<D> {
     pub fn run(&mut self, call: &Call, stop: &Stop, first: bool) -> Answer<Value> {
         let result = self.run_call(call, stop, first);
         // A picture that was refused before anything was captured keeps nobody else from taking one.
-        if let Some(alone) = &mut self.alone {
-            alone.let_go_unless_used();
-        }
+        self.together.let_go_unless_used();
         result
     }
 
@@ -224,9 +222,10 @@ impl<D: Desktop> Session<D> {
                 self.release();
                 Ok(json!({}))
             }
-            Call::Close => {
+            Call::Close | Call::End => {
                 self.release();
                 self.desktop.unwatch();
+                self.together.unhear(self.number);
                 self.target = None;
                 self.forget();
                 Ok(json!({}))
@@ -297,11 +296,13 @@ impl<D: Desktop> Session<D> {
     fn open(&mut self, ask: &Open) -> Answer<Value> {
         self.forget();
         let opened = self.enter(ask)?;
-        if ask.live
-            && let Err(refusal) = self.desktop.watch(Arc::clone(&self.tell))
-        {
-            self.target = None;
-            return Err(refusal);
+        if ask.live {
+            self.together.hear(self.number, Arc::clone(&self.tell));
+            if let Err(refusal) = self.desktop.watch(Arc::clone(&self.tell)) {
+                self.together.unhear(self.number);
+                self.target = None;
+                return Err(refusal);
+            }
         }
         self.switches = ask.live && ask.switching;
         Ok(opened)
@@ -339,7 +340,7 @@ impl<D: Desktop> Session<D> {
         self.target = None;
         let windows = self.desktop.windows()?;
         let target = Target {
-            number: self.next_target,
+            number: self.together.next_target(),
             id: ask.window,
             pid: ask.pid,
             started_ms: ask.started_ms,
@@ -348,13 +349,11 @@ impl<D: Desktop> Session<D> {
             revision: 0,
             trees: VecDeque::new(),
             frames: VecDeque::new(),
-            next_frame: 1,
         };
         let window = self.identified(&target, &windows)?;
         if target.live {
             self.need_readable(window)?;
         }
-        self.next_target += 1;
         let number = target.number;
         self.target = Some(target);
         Ok(json!({ "target": number }))
@@ -405,12 +404,13 @@ impl<D: Desktop> Session<D> {
         self.opened(ask.target)?;
         self.need_screen_recording()?;
         // Before the checks, as it can take a moment and they are about the window as it is now.
-        self.need_alone()?;
+        self.together.need_camera()?;
         let window = ask.window.unwrap_or(self.opened(ask.target)?.id);
         self.need_no_password(window)?;
         let raw = self.capture(window)?;
         self.need_live()?;
 
+        let together = Arc::clone(&self.together);
         let target = self.opened_mut(ask.target)?;
         if let Some(since) = ask.since
             && let Some(frame) = target.frames.iter().find(|f| f.number == since)
@@ -419,10 +419,9 @@ impl<D: Desktop> Session<D> {
         {
             return Ok(json!({ "frame": since, "window": window, "unchanged": true }));
         }
+        let number = together.next_frame();
         let image = encode_resized_jpeg(&raw, ask.max_width, ask.quality)
             .map_err(|e| failed("Packing the screenshot", &e))?;
-        let number = target.next_frame;
-        target.next_frame += 1;
         target.frames.push_back(Frame {
             number,
             window,
@@ -547,6 +546,7 @@ impl<D: Desktop> Session<D> {
             return Err(Refusal::new(Code::Stale, message));
         }
         self.check(Place::At(x, y, Some(window)), stop)?;
+        self.together.sends(self.number, Person::Click);
         let sent = self.desktop.click(x, y, ask.button.into(), ask.double);
         self.mouse_sent_to(x, y);
         sent.map(|()| self.acted(Some((x, y)), None))
@@ -560,6 +560,7 @@ impl<D: Desktop> Session<D> {
         }
         let (x, y) = (ask.x.round() as i32, ask.y.round() as i32);
         let area = self.check(Place::At(x, y, None), stop)?;
+        self.together.sends(self.number, Person::Scroll);
         let sent = self.desktop.scroll(x, y, ask.clicks);
         self.mouse_sent_to(x, y);
         sent.map(|()| self.acted(Some((x, y)), area.map(|area| area.as_array())))
@@ -573,6 +574,7 @@ impl<D: Desktop> Session<D> {
         for piece in pieces(&ask.text) {
             field = self.check(Place::Keyboard, stop)?;
             self.remember(|typed| typed.with(piece));
+            self.together.sends(self.number, Person::Key);
             self.desktop.type_text(piece)?;
         }
         Ok(self.acted(None, field.map(|field| field.as_array())))
@@ -587,6 +589,7 @@ impl<D: Desktop> Session<D> {
         self.need_harmless(|typed| typed.with_keys(&ask.keys))?;
         let field = self.check(Place::Keyboard, stop)?;
         self.remember(|typed| typed.with_keys(&ask.keys));
+        self.together.sends(self.number, Person::Key);
         self.desktop.hotkey(&ask.keys)?;
         Ok(self.acted(None, field.map(|field| field.as_array())))
     }
@@ -791,8 +794,8 @@ impl<D: Desktop> Session<D> {
             live,
             switching: true,
         };
-        let target = self.next_target;
         let there = self.enter(&open).and_then(|opened| {
+            let target = self.target.as_ref().ok_or_else(wrong_target)?.number;
             self.forward(&Forward { target }, stop)?;
             Ok(opened)
         });
@@ -978,7 +981,7 @@ impl<D: Desktop> Session<D> {
         };
         let until = Instant::now() + AREA_TIME;
         // First, as in `screenshot`.
-        self.need_alone()?;
+        self.together.need_camera()?;
         let shown = self.shown_in(area, &ask.layers)?;
         let Some(first) = shown.first() else {
             let message = "There is no window in that area";
@@ -1003,8 +1006,9 @@ impl<D: Desktop> Session<D> {
         }
 
         let ids: Vec<u32> = shown.iter().map(|one| one.window.id).collect();
-        self.about_to_capture()?;
-        let raw = self.desktop.capture_area(area, &ids)?;
+        let raw = self
+            .together
+            .picture(|| self.desktop.capture_area(area, &ids))?;
         self.need_unlocked()?;
         if self.shown_in(area, &ask.layers)? != shown {
             let message = "The windows changed during the capture";
@@ -1182,14 +1186,6 @@ impl<D: Desktop> Session<D> {
         Err(Refusal::new(Code::NoPermission, message))
     }
 
-    fn need_alone(&mut self) -> Answer<()> {
-        self.alone.as_mut().map_or(Ok(()), Alone::take)
-    }
-
-    fn about_to_capture(&mut self) -> Answer<()> {
-        self.alone.as_mut().map_or(Ok(()), Alone::use_it)
-    }
-
     /// The target in this list, if it is still the same window of the same process.
     fn identified<'a>(&self, target: &Target, windows: &'a [Window]) -> Answer<&'a Window> {
         let Some(window) = windows.iter().find(|w| w.id == target.id) else {
@@ -1204,8 +1200,7 @@ impl<D: Desktop> Session<D> {
     fn capture(&mut self, id: u32) -> Answer<RawFrame> {
         let window = self.check_window(id)?;
         let frame = self.frame_of(&window)?;
-        self.about_to_capture()?;
-        let raw = self.desktop.capture(id)?;
+        let raw = self.together.picture(|| self.desktop.capture(id))?;
         // The number could have passed to another window meanwhile, or the window could have moved.
         let now = self.check_window(id)?;
         let part = if now.bounds == window.bounds {
