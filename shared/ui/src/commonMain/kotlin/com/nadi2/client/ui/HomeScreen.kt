@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.key
@@ -100,6 +101,8 @@ import com.nadi2.client.data.bots.BotTemplatesApi
 import com.nadi2.client.data.bots.BotTemplatesStore
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.chats.GroupEnd
+import com.nadi2.client.data.chats.endOf
 import com.nadi2.client.data.vault.savedContacts
 import com.nadi2.client.data.chats.ChatSearch
 import com.nadi2.client.data.chats.SearchTarget
@@ -160,6 +163,7 @@ import com.nadi2.client.ui.apps.appSignInMode
 import com.nadi2.client.ui.apps.loopbackReturn
 import com.nadi2.client.ui.apps.title
 import com.nadi2.client.ui.artifacts.ArtifactBots
+import com.nadi2.client.ui.artifacts.ArtifactNotice
 import com.nadi2.client.ui.artifacts.ArtifactsPage
 import com.nadi2.client.ui.artifacts.ArtifactsViewModel
 import com.nadi2.client.ui.artifacts.PhoneArtifactViewer
@@ -267,6 +271,8 @@ import com.nadi2.client.ui.pointask.PointAskOffer
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.boards_title
 import com.nadi2.client.ui.resources.chat_bot_profile
+import com.nadi2.client.ui.resources.group_deleted
+import com.nadi2.client.ui.resources.group_too_few_bots
 import com.nadi2.client.ui.resources.home_chats
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_connect
@@ -1144,6 +1150,22 @@ private fun HomeContent(
     }
     // The bot that "Delete Writer?" asks about.
     var deleting by remember { mutableStateOf<ChatRow?>(null) }
+    // What became of a chat that closed by itself.
+    var homeNotice by remember { mutableStateOf<StringResource?>(null) }
+    // An open group that is gone, here or elsewhere, closes and says why. One the person deletes needs no saying.
+    LaunchedEffect(openChat?.key) {
+        var group = openChat?.takeIf { it.kind == ChatRow.Kind.GROUP } ?: return@LaunchedEffect
+        store.state.collect { now ->
+            now.list.row(ChatRow.Kind.GROUP, group.id)?.let { group = it }
+            val end = now.list.endOf(group) ?: return@collect
+            if (openChat?.key != group.key) return@collect
+            openChat = null
+            if (deleting?.let { it.key == group.key || it.id in group.memberIds } != true) homeNotice = when (end) {
+                GroupEnd.DELETED -> Res.string.group_deleted
+                GroupEnd.TOO_FEW_BOTS -> Res.string.group_too_few_bots
+            }
+        }
+    }
     // Its chat closes, as does the chat of a group deleted with it.
     val onDeleted: (String, Set<String>) -> Unit = { botId, groupIds ->
         deleting = null
@@ -2106,6 +2128,8 @@ private fun HomeContent(
             // A file opens full screen, which the sheet would cover; the sheet is back, on Artifacts, when it closes.
             if (destination == Destination.SETTINGS && phoneArtifact == null && sharedPage == null) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = { destination = Destination.CHATS })
         }
+        // Over the message box and the bar at the bottom of the phone's list.
+        ArtifactNotice(homeNotice?.let { stringResource(it) }, onDismiss = { homeNotice = null }, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 88.dp))
     }
 
     if (destination == Destination.BOARDS) {

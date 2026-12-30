@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_deleted">Kumpulan ini telah dipadam.</string>
+    <string name="group_too_few_bots">Kumpulan ini ditutup. Botnya tinggal kurang daripada 2.</string>
+</resources>

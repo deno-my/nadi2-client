@@ -829,7 +829,7 @@ fun ChatRow.header(): ChatHeader = ChatHeader(
     avatar = { size -> ChatAvatar(this, size, working) },
 )
 
-/** A chat's avatar: the bot, moving and with the green dot while [working], or the group's members. */
+/** A chat's avatar: the bot or the group's members, moving and with the green dot while [working]. */
 @Composable
 fun ChatAvatar(row: ChatRow, size: androidx.compose.ui.unit.Dp, working: Boolean = false) {
     when (row.kind) {
@@ -837,6 +837,7 @@ fun ChatAvatar(row: ChatRow, size: androidx.compose.ui.unit.Dp, working: Boolean
         ChatRow.Kind.GROUP -> GroupAvatar(
             row.memberColors.mapIndexed { i, c -> AvatarMember(row.memberIds.getOrNull(i) ?: "${row.id}-$i", c) },
             size,
+            working = working,
         )
     }
 }

@@ -37,6 +37,20 @@ sealed interface GroupOutcome {
     data class Failed(val error: Nadi2Error) : GroupOutcome
 }
 
+/** Why an open group is no longer in the list. */
+enum class GroupEnd { DELETED, TOO_FEW_BOTS }
+
+/**
+ * Why [group] is not in this list; null while it is, and while its space is not, which says nothing
+ * of the group. The server leaves out a group with fewer than two bots, as after one was archived.
+ */
+fun ChatList.endOf(group: ChatRow): GroupEnd? {
+    val space = spaces.firstOrNull { it.spaceId == group.spaceId } ?: return null
+    if (space.rows.any { it.kind == ChatRow.Kind.GROUP && it.id == group.id }) return null
+    val left = space.rows.count { it.kind == ChatRow.Kind.BOT && it.id in group.memberIds }
+    return if (left < GroupLimits.MIN_BOTS) GroupEnd.TOO_FEW_BOTS else GroupEnd.DELETED
+}
+
 /** The App API's routes for group chats, in one space. */
 internal class GroupsApi(private val transport: AppApiTransport) {
     suspend fun create(name: String, botIds: List<String>): Nadi2Result<ChatRow> =

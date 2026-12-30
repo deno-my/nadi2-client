@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Group chats: making one, its settings and its menu. Malay is in values-ms. -->
+<resources>
+    <string name="group_deleted">This group was deleted.</string>
+    <string name="group_too_few_bots">This group closed. It has fewer than 2 bots left.</string>
+</resources>

@@ -200,8 +200,12 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         fun bot(id: String, name: String, section: String? = null, extra: String = "") =
             """{"id":"$id","spaceId":"home","name":"$name","title":"","color":"#2A92FE","notifyOnFinish":true,"pinned":false,"sectionId":${section?.let { "\"$it\"" }},"unread":false,"parentBotId":null,"preview":"hi $name","status":"idle","updatedAt":"2026-12-24T01:00:00Z"$extra}"""
 
-        fun spaces(bots: List<String>, sections: String = "", chats: String = "", currentBots: String = "", guests: Boolean = false) =
-            """{"current":{"id":"home","name":"Home","bots":[$currentBots],"groups":[],"externalConversations":[$chats],"botSections":[$sections]},"spaces":[{"id":"home","name":"Home","isDefault":true,"hasContent":true,"hasGuests":$guests,"groups":[],"externalConversations":[],"botSections":[$sections],"bots":[${bots.joinToString(",")}]}]}"""
+        /** A group of [bots], each an id and a name. */
+        fun group(id: String, name: String, vararg bots: Pair<String, String>, section: String? = null, extra: String = ",\"canDelete\":true") =
+            """{"id":"$id","spaceId":"home","name":"$name","pinned":false,"sectionId":${section?.let { "\"$it\"" }},"members":[${bots.joinToString(",") { (bot, called) -> """{"botId":"$bot","name":"$called","color":"#2A92FE"}""" }}],"preview":"hi $name","unread":false,"updatedAt":"2026-12-24T01:00:00Z"$extra}"""
+
+        fun spaces(bots: List<String>, sections: String = "", chats: String = "", currentBots: String = "", guests: Boolean = false, groups: List<String> = emptyList(), extra: String = "") =
+            """{"current":{"id":"home","name":"Home","bots":[$currentBots],"groups":[],"externalConversations":[$chats],"botSections":[$sections]},"spaces":[{"id":"home","name":"Home","isDefault":true,"hasContent":true,"hasGuests":$guests$extra,"groups":[${groups.joinToString(",")}],"externalConversations":[],"botSections":[$sections],"bots":[${bots.joinToString(",")}]}]}"""
 
         /** A chat of one message of the bot's, and [more] after it. */
         fun thread(blocks: String, vararg more: String) =
