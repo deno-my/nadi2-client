@@ -572,6 +572,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     if (request.method.value == "POST") {
                         val body = Json.parseToJsonElement(bodyText(request)).jsonObject
                         fun text(key: String) = body[key]?.let { if (it is kotlinx.serialization.json.JsonNull) null else it.jsonPrimitive.contentOrNull }
+                        if (text("expectedInstructions").let { it != null && it != bot.instructions }) return@addHandler respond("""{"code":"CONFLICT","status":409,"message":"Instructions changed"}""", HttpStatusCode.Conflict, json)
                         val updated = bot.copy(
                             name = text("name") ?: bot.name,
                             description = text("description") ?: bot.description,

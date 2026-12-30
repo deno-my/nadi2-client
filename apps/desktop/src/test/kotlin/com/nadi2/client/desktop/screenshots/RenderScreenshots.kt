@@ -1124,7 +1124,6 @@ fun main(args: Array<String>) {
                 scene.pressNamed("Model: ")
                 scene.pressNamed("Add a provider")
             }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
-            if (!phone) shot("models-newbot", ready = loaded, interact = { it.press("Model") }) { Home(HomeStart(newBot = true)) }
             for ((screen, messages) in MESSAGE_SCREENS) {
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = {
                     server.thread = messages.json()
@@ -1225,9 +1224,31 @@ fun main(args: Array<String>) {
                 scene.press("Tools")
             }
             botShot("5d-bot-edit") { it.press("Edit") }
+            val toInstructions = { scene: ImageComposeScene -> scene.press("Write in a warm, plain voice. Keep emails under 150 words. Sign off with my first name, Aina.") }
+            botShot("5d-bot-instructions", interact = toInstructions)
             botShot("5d-bot-history") { scene ->
-                scene.press("Edit")
+                toInstructions(scene)
                 scene.press("Instruction history")
+            }
+            botShot("5d-bot-instructions-changed-elsewhere") { scene ->
+                toInstructions(scene)
+                server.bots.computeIfPresent(FakeBots.WRITER) { _, bot -> bot.copy(instructions = "Write in a warm voice.") }
+                scene.typeInto("Instructions", "Write in a warm, plain voice. Keep emails under 100 words.")
+                scene.press("Save")
+            }
+            botShot("5d-bot-instructions-discard") { scene ->
+                toInstructions(scene)
+                scene.typeInto("Instructions", "Write in a warm, plain voice. Keep emails under 100 words.")
+                scene.pressNamed("Back")
+            }
+            botShot("5d-bot-instructions-reading", setup = {
+                server.bots.computeIfPresent(FakeBots.WRITER) { _, bot -> bot.copy(settings = bot.settings + ("canEdit" to "false")) }
+            }, interact = toInstructions)
+            for (malay in listOf(false, true)) {
+                shot(if (malay) "5d-bot-instructions-none-malay" else "5d-bot-instructions-none", ready = { loaded() && server.botsServed.get() > 0 }) {
+                    val profile: @Composable () -> Unit = { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.TRAVEL, profileOfBot = FakeBots.TRAVEL)) }
+                    if (malay) InMalay(profile) else profile()
+                }
             }
             /** A section of Settings, and what is pressed in it. */
             fun sectionShot(screen: String, section: String, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
