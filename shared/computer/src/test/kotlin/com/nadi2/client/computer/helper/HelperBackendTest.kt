@@ -99,7 +99,7 @@ class HelperBackendTest {
     fun eachKindOfRefusalIsToldApart() = runBlocking<Unit> {
         val backend = opened()
         assertFailsWith<ComputerUseException.StaleTarget> { backend.press(control("stale")) }
-        assertFailsWith<ComputerUseException.Failed> { backend.press(control("not_found")) }
+        for (code in listOf("not_found", "busy")) assertFailsWith<ComputerUseException.Failed>(code) { backend.press(control(code)) }
         val reasons = mapOf(
             "not_in_front" to RefusalReason.NotInFront,
             "covered" to RefusalReason.NotInFront,
@@ -139,15 +139,17 @@ class HelperBackendTest {
     @Test
     fun aCallThatTakesTooLongIsStopped() = runBlocking<Unit> {
         val backend = opened(timeoutMillis = 700)
-        assertFailsWith<ComputerUseException.Failed> { backend.type("hello") }
+        assertFailsWith<ComputerUseException.TimedOut> { backend.type("hello") }
         assertEquals("cancel", methods().last())
+        assertTrue(backend.running)
     }
 
     @Test
     fun aHelperThatDoesNotStopItsCallIsEnded() = runBlocking<Unit> {
         val backend = opened("deaf", timeoutMillis = 700)
-        assertFailsWith<ComputerUseException.Failed> { backend.type("hello") }
+        assertFailsWith<ComputerUseException.TimedOut> { backend.type("hello") }
         assertFalse(alive(backend.processId))
+        assertFalse(backend.running)
         assertFailsWith<ComputerUseException.NotRunning> { backend.type("again") }
     }
 
@@ -156,6 +158,7 @@ class HelperBackendTest {
         val backend = opened()
         val failure = assertFailsWith<ComputerUseException.NotRunning> { backend.hotkey(listOf("cmd", "k")) }
         assertTrue("stopped by itself (code 9)" in failure.message.orEmpty(), failure.message)
+        assertFalse(backend.running)
         assertFailsWith<ComputerUseException.NotRunning> { backend.permissions() }
     }
 

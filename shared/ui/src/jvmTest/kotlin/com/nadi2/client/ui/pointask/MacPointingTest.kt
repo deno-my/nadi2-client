@@ -120,7 +120,11 @@ class MacPointingTest {
         var stuck = false
         var layers = emptyList<Long>()
 
+        /** Whether it still keeps the helper. */
+        var keeps = false
+
         override suspend fun begin(): PointRefusal? {
+            keeps = true
             did += "front"
             if (stuck) awaitCancellation()
             return atBegin
@@ -141,7 +145,12 @@ class MacPointingTest {
         }
 
         override suspend fun restore() {
+            assertTrue(keeps, "it has to know where to go back to")
             did += "restore"
+        }
+
+        override suspend fun end() {
+            keeps = false
         }
     }
 
@@ -365,6 +374,7 @@ class MacPointingTest {
         view.openSettings()
         wait()
         assertEquals(listOf("close", "settings"), did.takeLast(2))
+        assertFalse(reader.keeps, "a new permission counts for a new helper only")
         assertEquals(listOf<PointAskNeed?>(null), needs)
     }
 
@@ -476,6 +486,29 @@ class MacPointingTest {
         wait()
         assertEquals("close", did.last())
         assertEquals(PointAskNeed.ACCESSIBILITY, needs.last())
+        assertFalse(reader.keeps)
+    }
+
+    /** The helper of the app is shared, and one that was used once is not kept from the others. */
+    @Test
+    fun whoeverIsDoneKeepsNoHelper() = test { pointing ->
+        repeat(2) {
+            pointing.toggle()
+            wait()
+            assertTrue(reader.keeps)
+            pointing.toggle()
+            wait()
+            assertEquals("restore", did.last())
+            assertFalse(reader.keeps)
+        }
+        val panel = answered(pointing)
+        assertTrue(reader.keeps, "closing the answer goes back to the other app")
+        asked(pointing).press(KeyEvent.VK_ESCAPE)
+        wait()
+        assertTrue(reader.keeps, "the answer is still there")
+        panel.onClose()
+        wait()
+        assertFalse(reader.keeps)
     }
 
     @Test
@@ -504,6 +537,7 @@ class MacPointingTest {
             wait(600)
             assertNull(screens.view, what)
             assertFalse("restore" in did, "$what: no app is brought to the front")
+            assertFalse(reader.keeps, what)
         }
     }
 
@@ -576,6 +610,7 @@ class MacPointingTest {
         panel.onClose()
         wait(5_000)
         assertEquals(listOf("gone", "restore"), did)
+        assertFalse(reader.keeps)
         assertEquals(before, asked.size, "nobody stops the bot, and the chat is not followed any more: ${asked.drop(before)}")
     }
 
@@ -601,6 +636,7 @@ class MacPointingTest {
             wait(600)
             assertNull(answers.panel, what)
             assertFalse("restore" in did, "$what: no app is brought to the front")
+            assertFalse(reader.keeps, what)
         }
         assertEquals(emptyList(), asked.filter { "stop" in it })
     }
@@ -624,6 +660,7 @@ class MacPointingTest {
         answer = HttpStatusCode.OK to """{"taskId":"k2","runId":"r2","seq":5}"""
         val view = asked(pointing, "And this?")
         assertEquals(listOf("front", "hide", "open"), did, "the panel makes room")
+        assertTrue(reader.keeps)
         assertEquals("b" to false, view.pointing.state.value.bot.id to view.manyBots, "it is for the bot of the panel")
         view.press(KeyEvent.VK_ENTER)
         wait()
@@ -701,6 +738,7 @@ class MacPointingTest {
         answered(pointing).openChat()
         wait()
         assertEquals(listOf("appa", "gone"), did)
+        assertFalse(reader.keeps)
         val panel = answered(pointing)
         asks.value = true
         panel.ask("And in May?")
@@ -730,6 +768,7 @@ class MacPointingTest {
         wait()
         assertEquals(listOf("front"), did)
         assertTrue(needs.isEmpty())
+        assertFalse(reader.keeps)
     }
 }
 

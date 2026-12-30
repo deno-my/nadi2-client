@@ -47,8 +47,10 @@ pub struct State {
     pub cursor: (i32, i32),
     pub nodes: Vec<(u32, A11yNode)>,
     pub colour: u8,
-    /// How many pixels a point is wide and high.
-    pub scale: u32,
+    /// The main one first, as the system lists them.
+    pub screens: Vec<Screen>,
+    /// How many pixels wider and higher than the window its picture is.
+    pub off: [i32; 2],
     pub locked: bool,
     pub names: Vec<(i32, Vec<String>)>,
     /// The windows above others that show nothing where the pointer is.
@@ -76,6 +78,13 @@ pub struct State {
     pub after: VecDeque<(&'static str, Change)>,
 }
 
+#[derive(Clone, Copy)]
+pub struct Screen {
+    pub bounds: Bounds,
+    /// How many pixels a point is wide and high.
+    pub scale: u32,
+}
+
 #[derive(Clone)]
 pub struct Demo(Arc<Mutex<State>>);
 
@@ -96,6 +105,17 @@ pub fn window(id: u32, pid: i32, bounds: [i32; 4]) -> Window {
         system_overlay: false,
         height: Height::Ordinary,
     }
+}
+
+pub fn screen(bounds: [i32; 4], scale: u32) -> Screen {
+    let [x, y, width, height] = bounds;
+    let bounds = Bounds {
+        x,
+        y,
+        width,
+        height,
+    };
+    Screen { bounds, scale }
 }
 
 pub fn listed(subrole: &str, modal: bool) -> Listed {
@@ -154,7 +174,8 @@ impl Default for Demo {
                 (DECOY, node("AXButton", "Press me", button)),
             ],
             colour: 200,
-            scale: 1,
+            screens: vec![screen([-5000, -5000, 10_000, 10_000], 1)],
+            off: [0, 0],
             locked: false,
             names: vec![
                 (APP, vec!["com.example.app".into()]),
@@ -185,6 +206,23 @@ impl Default for Demo {
 }
 
 impl State {
+    /// How sharp a picture of this place is: as sharp as the sharpest screen it is on. What macOS does with one
+    /// that is on two screens was not seen yet.
+    fn sharpness(&self, place: Bounds) -> u32 {
+        let on = self
+            .screens
+            .iter()
+            .filter(|s| common(s.bounds, place).is_some());
+        on.map(|s| s.scale).max().unwrap_or(1)
+    }
+
+    /// The scale that axp-cu gives with the picture of a window: that of the first screen the window touches.
+    fn said_scale(&self, place: Bounds) -> u32 {
+        let mut screens = self.screens.iter();
+        let first = screens.find(|s| common(s.bounds, place).is_some());
+        first.or(self.screens.first()).map_or(1, |s| s.scale)
+    }
+
     /// What Accessibility lists of one app.
     fn shown(&self, pid: i32) -> Vec<Shown> {
         let main = if pid == APP { TARGET } else { DECOY };
@@ -370,7 +408,13 @@ impl Desktop for Demo {
             let Some(window) = state.windows.iter().find(|w| w.id == window) else {
                 return Err(Refusal::new(Code::WindowGone, "no such window"));
             };
-            let (width, height) = (window.bounds.width as u32, window.bounds.height as u32);
+            let (sharp, said) = (
+                state.sharpness(window.bounds),
+                state.said_scale(window.bounds),
+            );
+            let pixels = |points: i32, off: i32| (points * sharp as i32 + off) as u32;
+            let width = pixels(window.bounds.width, state.off[0]);
+            let height = pixels(window.bounds.height, state.off[1]);
             RawFrame {
                 width,
                 height,
@@ -379,8 +423,11 @@ impl Desktop for Demo {
                 display: Some(DisplayGeometry {
                     origin_x: window.bounds.x,
                     origin_y: window.bounds.y,
-                    width_pt: width,
-                    height_pt: height,
+                    width_pt: width / said,
+                    height_pt: height / said,
+                    scale_factor: said as f32,
+                    physical_origin_x: window.bounds.x * said as i32,
+                    physical_origin_y: window.bounds.y * said as i32,
                     input_space: InputCoordSpace::LogicalPoints,
                     ..DisplayGeometry::from_dimensions(width, height)
                 }),
@@ -490,7 +537,7 @@ impl Desktop for Demo {
     fn capture_area(&mut self, area: Bounds, windows: &[u32]) -> Answer<RawFrame> {
         let (width, height, bytes) = {
             let state = self.state();
-            let scale = state.scale as i32;
+            let scale = state.sharpness(area) as i32;
             let (width, height) = (area.width * scale, area.height * scale);
             let mut bytes = Vec::new();
             for (across, down) in (0..height).flat_map(|y| (0..width).map(move |x| (x, y))) {

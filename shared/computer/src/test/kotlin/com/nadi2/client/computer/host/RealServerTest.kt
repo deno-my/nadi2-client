@@ -442,10 +442,12 @@ class RealServerTest {
     private fun computer() = MacBotComputer(
         session, secrets, preferences, scope, MacBotComputerFiles(base.resolve("computers"), Path.of("/none"), home), NoPermissions,
         startHelper = { throw ComputerUseException.StaleTarget("No helper in this test") },
+        startCheck = { throw ComputerUseException.StaleTarget("No helper in this test") },
         openPage = { throw AssertionError("No page is opened here") },
         ThisMac { command -> if ("ioreg" in command.first()) "\"IOPlatformUUID\" = \"$hardware\"" else "Aminah's Mac\n" },
         ConnectionTimes(200, 1_000, 30_000),
         mapOf("PATH" to "/usr/bin:/bin", "SHELL" to "/bin/sh", "HOME" to home.toString()),
+        startLive = { throw ComputerUseException.StaleTarget("No helper in this test") },
     ).also { computers += it }
 
     private fun choice(): Boolean? = preferences.boolean("computer.allowed:${config.baseUrl.trimEnd('/').lowercase()}:$userId")

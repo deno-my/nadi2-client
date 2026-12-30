@@ -68,6 +68,7 @@ fun main() {
     val secrets = KeyringSecureStore.createOrNull() ?: InMemorySecureStore().also {
         System.err.println("Nadi Bot: no OS keyring found; your sign-in is kept only until the app quits.")
     }
+    val helper = macHelper()
     var computer: MacBotComputer? = null
     var meetings: MeetingHost? = null
     val updates = macUpdates(preferences, busy = { shell.busy || computer?.working == true || meetings?.meetings?.recording == true }, quit = window::quit)
@@ -86,7 +87,7 @@ fun main() {
         commands = commands,
         shell = shell,
         updates = updates,
-        computer = { session -> macComputer(session, secrets, preferences, onQuestion = window::attend).also { computer = it } },
+        computer = { session -> macComputer(session, secrets, preferences, helper, onQuestion = window::attend).also { computer = it } },
         meetings = { session -> MeetingHost.create(session).also { meetings = it } },
     )
     window.asksBeforeQuit = { quit -> meetings?.asksBefore(quit) == true }
@@ -97,7 +98,7 @@ fun main() {
     val icon = menuBarIcon()
     val speech = macSpeech()
     // Not finished, so it is hidden (`POINT_AND_ASK`).
-    val pointAsk = macPointAsk(preferences, environment.settings, shell, commands, window) { computer }
+    val pointAsk = macPointAsk(preferences, environment.settings, shell, commands, window, helper) { computer }
     // Hidden as well (`LIVE_ASSIST`).
     val liveAssist = computer?.let { macLiveAssist(it, environment.settings, shell, window) }
     application {

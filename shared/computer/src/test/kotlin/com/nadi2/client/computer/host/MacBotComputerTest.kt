@@ -87,6 +87,7 @@ class MacBotComputerTest {
     private val liveLog: Path = Files.createFile(base.resolve("live.log"))
     private val permissions = Permissions()
     private val helpers = CopyOnWriteArrayList<HelperBackend>()
+    private val checks = CopyOnWriteArrayList<HelperBackend>()
     private val toldApps = CopyOnWriteArrayList<String>()
     private var botAccess = """[{"botId":"allowed","mode":"allow"},{"botId":"never","mode":"never"}]"""
     private val opened = CopyOnWriteArrayList<String>()
@@ -160,6 +161,7 @@ class MacBotComputerTest {
         return MacBotComputer(
             session, store, preferences, scope, MacBotComputerFiles(base.resolve("computers"), Path.of("/none"), home), permissions,
             startHelper = { HelperBackend.start(fakeHelper(helper)).also { helpers += it } },
+            startCheck = { HelperBackend.start(fakeHelper(helper)).also { checks += it } },
             openPage = { opened += it },
             ThisMac { command -> if ("ioreg" in command.first()) "\"IOPlatformUUID\" = \"ABC\"" else "Aminah's Mac\n" },
             times,
@@ -669,6 +671,19 @@ class MacBotComputerTest {
         assertEquals(false, computer.state.value.on)
         assertFalse(server.isOpen)
         watching.cancel()
+    }
+
+    /** The one the bots use may have started before, and is not ended for a question. */
+    @Test
+    fun aPermissionIsAskedOfAHelperThatDoesNothingElse() = runBlocking<Unit> {
+        permissions.screen = false
+        val computer = turnedOn()
+        val watching = scope.launch { computer.watchPermissions() }
+        eventually("a new helper knows it") { ComputerPermission.SCREEN_RECORDING in computer.state.value.allowed.orEmpty() }
+        watching.cancel()
+        assertTrue(checks.isNotEmpty())
+        eventually("none stays") { checks.none { it.running } }
+        assertTrue(helpers.isEmpty())
     }
 
     @Test

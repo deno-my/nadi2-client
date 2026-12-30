@@ -154,12 +154,27 @@ class MacPointing internal constructor(
     private fun lose() {
         end.complete(End.LOST)
         closePanel(gaveUp = false)
+        scope.launch { letGo() }
+    }
+
+    /** Keeps nothing for a panel that closed. While the person points, the end of that does it. */
+    private suspend fun letGo() {
+        if (panel == null && running?.isActive != true) reader.end()
     }
 
     private suspend fun point(end: CompletableDeferred<End>) {
         val bots = bots.value ?: return openApp(null)
         val chats = chats() ?: return missing(PointAskNeed.SERVER)
         if (bots.isEmpty()) return missing(PointAskNeed.BOT)
+        try {
+            pointAndAsk(end, bots, chats)
+        } finally {
+            // Closing the panel still goes back to the app that was in front.
+            if (panel == null) reader.end()
+        }
+    }
+
+    private suspend fun pointAndAsk(end: CompletableDeferred<End>, bots: List<PointBot>, chats: (PointBot) -> PointChat?) {
         // Before the layer opens, as the app in front is the one to go back to. One that takes too long is only not remembered.
         when (withTimeoutOrNull(BEGIN_MILLIS.milliseconds) { reader.begin() }) {
             PointRefusal.NO_PERMISSION -> return missing(PointAskNeed.ACCESSIBILITY)
@@ -261,7 +276,10 @@ class MacPointing internal constructor(
         val scope = CoroutineScope(scope.coroutineContext + life)
         val panel = AnswerPanel(scope, asked.bot, asked.chat, bots, chatOf = { chats()?.invoke(it) }, faceOf, onOpenChat = ::openChat, onClose = {
             closePanel(gaveUp = true)
-            this.scope.launch { goBack() }
+            this.scope.launch {
+                goBack()
+                letGo()
+            }
         })
         this.panel = panel
         panelLife = life
@@ -297,6 +315,7 @@ class MacPointing internal constructor(
     private fun openChat(bot: PointBot?) {
         openApp(bot)
         closePanel(gaveUp = false)
+        scope.launch { letGo() }
     }
 
     private suspend fun isLocked() = withContext(Dispatchers.Default) { locked() }

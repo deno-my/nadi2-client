@@ -33,6 +33,8 @@ import kotlinx.serialization.json.putJsonObject
  *
  * A control is pressed and filled in also behind other windows. A place is clicked, and keys are typed, only
  * while the window is in front. It is never brought there: the bot is told to ask the person.
+ *
+ * A picture that could not be taken leaves the elements, which can be used by number. A place needs a new picture.
  */
 internal class HelperScreen(
     private val scope: CoroutineScope,
@@ -74,7 +76,7 @@ internal class HelperScreen(
                 error = e.message
                 break
             } catch (e: ComputerUseException) {
-                error = words(e, app)
+                error = words(e, app, action = completed + 1)
                 break
             }
             completed++
@@ -84,7 +86,8 @@ internal class HelperScreen(
         delay(SETTLE_MILLIS.milliseconds)
         // What was done stays counted when the look after it fails, so that a bot does not do it twice.
         val observation = try {
-            look(helper, app, null)
+            // Another one, when the last action ended it.
+            look(helper(), app, null)
         } catch (e: HostRefusal) {
             null.also { error = error ?: e.message }
         } catch (e: ComputerUseException) {
@@ -113,6 +116,8 @@ internal class HelperScreen(
             if (!allowed()) {
                 permissions.askAccessibility()
                 permissions.askScreenRecording()
+                // It was told no when it started, so it would only be in the way of one that knows more.
+                forget()
                 throw HostRefusal(NEEDS_PERMISSION)
             }
             use(helper())
@@ -130,12 +135,17 @@ internal class HelperScreen(
         return helper().permissions().let { it.screenRecording && it.accessibility }
     }
 
-    private suspend fun helper(): ComputerUseBackend = backend ?: start().also {
-        backend = it
-        // Turned off while it was starting.
-        if (closed) {
-            it.close()
-            throw HostRefusal(STOPPED)
+    private suspend fun helper(): ComputerUseBackend {
+        if (closed) throw HostRefusal(STOPPED)
+        // It is ended when it does not stop a call that took too long.
+        if (backend?.running == false) forget()
+        return backend ?: start().also {
+            backend = it
+            // Turned off while it was starting.
+            if (closed) {
+                it.close()
+                throw HostRefusal(STOPPED)
+            }
         }
     }
 
@@ -146,23 +156,34 @@ internal class HelperScreen(
         seen.clear()
     }
 
-    /** What a bot is told. The next call starts the helper again when it stopped by itself. */
-    private suspend fun words(error: ComputerUseException, app: String?): String {
+    /**
+     * What a bot is told. The next call starts the helper again when it stopped by itself. [action] is the number of
+     * the action that failed: one that got no answer may have been done, so a bot is never told to just try it again.
+     */
+    private suspend fun words(error: ComputerUseException, app: String?, action: Int? = null): String {
         val window = app?.let { "$it's window" } ?: "The window"
         return when (error) {
             is ComputerUseException.NotRunning -> {
                 forget()
-                if (closed) STOPPED else "Screen control stopped responding. Try again."
+                when {
+                    closed -> STOPPED
+                    action != null -> "Screen control stopped responding, so it is not known whether action $action was done. $CHECK_FIRST"
+                    else -> "Screen control stopped responding. Try again."
+                }
             }
             is ComputerUseException.StaleTarget -> "$window changed since you last looked at it. Nothing was done. Observe it again."
             is ComputerUseException.Refused -> when (error.reason) {
                 RefusalReason.NotInFront -> "$window is not in front, so that would go to another app. Ask the user to bring it to the front, or press and set its elements by number."
                 RefusalReason.WindowGone -> "$window closed or changed. Observe it again."
                 RefusalReason.UserTookOver -> "The user moved the mouse, so nothing was done. Try again once they are finished."
-                RefusalReason.NoPermission -> NEEDS_PERMISSION
+                RefusalReason.NoPermission -> {
+                    forget()
+                    NEEDS_PERMISSION
+                }
                 RefusalReason.Cancelled -> STOPPED
                 RefusalReason.OutsideWindow, RefusalReason.Other -> error.message.orEmpty()
             }
+            is ComputerUseException.TimedOut if action != null -> "Action $action took too long and was stopped, so it is not known whether it was done. $CHECK_FIRST"
             is ComputerUseException.Failed -> error.message.orEmpty()
         }.take(MAX_WORDS)
     }
@@ -173,14 +194,14 @@ internal class HelperScreen(
         val pictured = found.pictured
         // The longer side counts, and the helper takes a width.
         val widest = (LONGEST_SIDE * minOf(1.0, pictured.bounds.width.toDouble() / maxOf(1, pictured.bounds.height))).toInt().coerceAtLeast(1)
-        val image = helper.screenshot(maxWidth = widest, window = pictured.takeIf { it.id != found.window.id }) as? Screenshot.Image
+        val image = pictureOrNull(helper) { screenshot(maxWidth = widest, window = pictured.takeIf { it.id != found.window.id }) } as? Screenshot.Image
         seen[found.window.id] = Seen(tree.controls, image?.let { Picture(it.frame, it.width, it.height, pictured.bounds) })
         val bundleId = found.app?.let { apps.bundleId(it) }
         return buildJsonObject {
             put("app", found.name)
             bundleId?.let { put("bundleId", it) }
             found.window.title.takeIf { it.isNotEmpty() }?.let { put("title", it) }
-            put("tree", ScreenText.of(tree, query))
+            put("tree", ScreenText.of(tree, query, note = NO_PICTURE.takeIf { image == null }))
             image?.let {
                 putJsonObject("image") {
                     put("mimeType", "image/jpeg")
@@ -190,6 +211,18 @@ internal class HelperScreen(
                 }
             }
         }
+    }
+
+    /**
+     * Null when there is no picture because it failed or took too long. A refusal is none of these and stays one. The
+     * helper that did not survive it is forgotten here, before what was seen is kept for the next.
+     */
+    private suspend fun pictureOrNull(helper: ComputerUseBackend, take: suspend ComputerUseBackend.() -> Screenshot): Screenshot? = try {
+        helper.take()
+    } catch (e: ComputerUseException) {
+        if (closed || e !is ComputerUseException.Failed && e !is ComputerUseException.NotRunning) throw e
+        if (e is ComputerUseException.NotRunning || !helper.running) forget()
+        null
     }
 
     private suspend fun perform(helper: ComputerUseBackend, app: String, action: ScreenAction) {
@@ -207,7 +240,7 @@ internal class HelperScreen(
                         helper.click(place, button, action.double)
                     }
                     button == MouseButton.Left && !action.double -> helper.press(control)
-                    else -> clickOn(helper, control, button, action.double)
+                    else -> clickOn(helper, found, control, button, action.double)
                 }
             }
             is ScreenAction.SetValue -> helper.setText(checkNotNull(control(found, action.element)), action.value)
@@ -215,12 +248,12 @@ internal class HelperScreen(
                 val control = control(found, action.element)
                 // The same as typing into it, and works without the keyboard.
                 if (control != null && control.editable && control.text.isEmpty()) return helper.setText(control, action.text)
-                if (control != null && !control.focused) clickOn(helper, control, MouseButton.Left, double = false)
+                if (control != null && !control.focused) clickOn(helper, found, control, MouseButton.Left, double = false)
                 helper.type(action.text)
             }
             is ScreenAction.Key -> {
                 val control = control(found, action.element)
-                if (control != null && !control.focused) clickOn(helper, control, MouseButton.Left, double = false)
+                if (control != null && !control.focused) clickOn(helper, found, control, MouseButton.Left, double = false)
                 // The key that says Delete on a Mac takes away what is before the cursor.
                 val key = if (action.key.equals("delete", ignoreCase = true)) "backspace" else action.key
                 helper.hotkey(action.modifiers + key)
@@ -240,10 +273,11 @@ internal class HelperScreen(
         }
     }
 
-    private suspend fun clickOn(helper: ComputerUseBackend, control: UiControl, button: MouseButton, double: Boolean) {
+    private suspend fun clickOn(helper: ComputerUseBackend, found: Found, control: UiControl, button: MouseButton, double: Boolean) {
         val place = control.bounds.center ?: throw HostRefusal("That element has no place in the window to click.")
         // The helper wants a picture to check the place against, and the bot's own may be of a dialog.
-        helper.click(ClickTarget.OnScreen(place, helper.screenshot().frame), button, double)
+        val picture = pictureOrNull(helper) { screenshot() } ?: throw HostRefusal("No picture of ${found.name} could be taken, and that needs one. Nothing was done.")
+        helper.click(ClickTarget.OnScreen(place, picture.frame), button, double)
     }
 
     private fun scrollPlace(found: Found, action: ScreenAction.Scroll): ScreenPoint {
@@ -322,6 +356,7 @@ internal class HelperScreen(
 
         /** An app's icon in the menu bar is a window too, and never the one a bot means. */
         const val LOWEST_WINDOW = 60
+        const val CHECK_FIRST = "Check the window before you do it again."
         const val OURS = "Nadi Bot can't use its own window."
         const val NEEDS_PERMISSION =
             "Nadi Bot needs Accessibility and Screen Recording access on this Mac. Ask the user to open Settings > Computers in Nadi Bot, allow both, then try again."
@@ -332,17 +367,23 @@ internal class HelperScreen(
     }
 }
 
+/** Above the elements when there is no picture. In their text, as that is what a bot is sure to read. */
+internal const val NO_PICTURE = "(No picture of the window could be taken this time. Use the elements by number; a place in the window can't be clicked without a picture.)"
+
 /** A window's elements as text for a bot, one on a row, with the number to name it by. */
 internal object ScreenText {
     private const val MAX_ROWS = 400
     private const val MAX_CHARS = 40_000
     private const val CUT = "\nSome rows were cut off. Observe again with a query to find the rest."
 
-    fun of(tree: UiTree.Full, query: String?): String {
+    /** [note] stands above the rows, whatever the [query]. */
+    fun of(tree: UiTree.Full, query: String?, note: String? = null): String {
+        val above = note?.let { "$it\n" }.orEmpty()
+        val most = MAX_CHARS - above.length
         val rows = tree.controls.mapIndexed { number, control -> "[$number] ${row(control)}" }.filter { query == null || it.contains(query, ignoreCase = true) }
         val text = rows.take(MAX_ROWS).joinToString("\n")
-        if (!tree.truncated && rows.size <= MAX_ROWS && text.length <= MAX_CHARS) return text
-        return text.take(MAX_CHARS - CUT.length) + CUT
+        if (!tree.truncated && rows.size <= MAX_ROWS && text.length <= most) return above + text
+        return above + text.take(most - CUT.length) + CUT
     }
 
     private fun row(control: UiControl): String = buildList {

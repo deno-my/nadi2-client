@@ -14,6 +14,12 @@ import kotlinx.serialization.json.jsonPrimitive
  * where it notes its requests.
  */
 internal object FakeHelperMain {
+    /** Whose request is being answered. */
+    private var session = 0L
+
+    /** These stop nothing that they do. */
+    private val DEAF = setOf("deaf", "blind")
+
     @JvmStatic
     fun main(args: Array<String>) {
         val behaviour = args[0]
@@ -25,12 +31,13 @@ internal object FakeHelperMain {
         if (behaviour == "silent") Thread.sleep(60_000)
         // It is told the answer it had when it started, as macOS does.
         val denied = behaviour == "denied" || behaviour == "learns" && log.readText().isEmpty()
-        var held: Long? = null
+        val held = mutableMapOf<Long, Long>()
         while (true) {
             val line = readlnOrNull() ?: break
             log.appendText(line + "\n")
             val request = helperJson.parseToJsonElement(line).jsonObject
             val id = request.getValue("id").jsonPrimitive.content.toLong()
+            session = request.getValue("session").jsonPrimitive.content.toLong() + if (behaviour == "mixes") 1 else 0
             when (val method = request.getValue("method").jsonPrimitive.content) {
                 "status" -> {
                     val protocol = if (behaviour == "newer") 2 else 1
@@ -38,19 +45,20 @@ internal object FakeHelperMain {
                 }
                 "windows" -> ok(id, WINDOWS)
                 "open" -> ok(id, """{"target":7}""")
+                "screenshot" -> if (behaviour == "second") error(id, "busy") else if (behaviour == "partial") error(id, "failed") else if (behaviour != "blind") ok(id, "{}")
                 "cancel" -> {
-                    held?.let { error(it, "cancelled") }
-                    held = null
-                    if (behaviour != "deaf") ok(id, "{}")
+                    held.remove(session)?.let { error(it, "cancelled") }
+                    if (behaviour !in DEAF) ok(id, "{}")
                 }
-                "type" -> held = id
+                "end" -> if (behaviour !in DEAF) ok(id, "{}")
+                "type" -> held[session] = id
                 "hotkey" -> exitProcess(9)
                 "scroll" -> println("not an answer: secret")
-                "press" -> error(id, request.name())
+                "press" -> if (behaviour in NO_PICTURES) ok(id, "{}") else error(id, request.name())
                 "front" -> if (denied) error(id, "no_permission") else ok(id, """{"remembered":true}""")
                 "point" -> point(id, request.getValue("params").jsonObject)
                 "area" -> area(id, request.getValue("params").jsonObject)
-                else -> ok(id, if (method == "controls") """{"revision":"secret"}""" else "{}")
+                else -> ok(id, if (method == "controls") if (behaviour in NO_PICTURES) CONTROLS else """{"revision":"secret"}""" else "{}")
             }
         }
         log.appendText("closed\n")
@@ -76,17 +84,22 @@ internal object FakeHelperMain {
     /** The control's name is the code to answer with. */
     private fun JsonObject.name() = getValue("params").jsonObject.getValue("control").jsonObject.getValue("name").jsonPrimitive.content
 
-    private fun ok(id: Long, result: String) = println("""{"v":1,"id":$id,"ok":$result}""")
+    private fun ok(id: Long, result: String) = println("""{"v":1,"id":$id,"session":$session,"ok":$result}""")
 
-    private fun error(id: Long, code: String) = println("""{"v":1,"id":$id,"error":{"code":"$code","message":"why"}}""")
+    private fun error(id: Long, code: String) = println("""{"v":1,"id":$id,"session":$session,"error":{"code":"$code","message":"why"}}""")
 
     val POINT_CODES = listOf("protected", "private", "secret", "own_window", "locked", "no_permission", "ambiguous", "failed", "not_found", "bad_request")
 
-    val AREA_CODES = listOf("protected", "private", "own_window", "locked", "no_permission", "no_recording", "ambiguous", "stale", "failed", "not_found")
+    val AREA_CODES = listOf("protected", "private", "own_window", "locked", "no_permission", "no_recording", "ambiguous", "stale", "failed", "not_found", "busy")
 
     private const val ROW = """{"window":1,"pid":100,"app":"Safari","title":"Costs","bounds":[0,0,900,700],"elements":[""" +
         """{"role":"AXStaticText","name":"Rent","value":"","description":"","bounds":null},{"role":"AXRow","name":"","value":"RM 3,500","description":"d","bounds":[-5,2,3,4]}],""" +
         """"page":{"title":"Shop","url":"https://example.com"}}"""
+
+    /** These answer all but the picture: one hangs on it, one is told that another helper takes them, and one has only a part of the window. */
+    private val NO_PICTURES = setOf("blind", "second", "partial")
+
+    private const val CONTROLS = """{"revision":1,"full":true,"truncated":false,"controls":[{"id":"12/1","role":"AXButton","name":"Save","bounds":[1,2,3,4]}]}"""
 
     private const val WINDOWS = """{"windows":[""" +
         """{"window":12,"pid":100,"started_ms":1700000000000,"app":"Notes","title":"","bounds":[1,2,3,4],"belongs_as":"menu"},""" +

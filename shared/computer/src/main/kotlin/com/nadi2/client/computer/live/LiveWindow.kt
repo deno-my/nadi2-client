@@ -8,6 +8,7 @@ import com.nadi2.client.computer.UiControl
 import com.nadi2.client.computer.UiTree
 import com.nadi2.client.computer.helper.HelperBackend
 import com.nadi2.client.computer.helper.HelperError
+import com.nadi2.client.computer.helper.SharedHelper
 import com.nadi2.client.computer.helper.WireActed
 import com.nadi2.client.computer.helper.WireAgain
 import com.nadi2.client.computer.helper.WireChosen
@@ -16,7 +17,6 @@ import com.nadi2.client.computer.helper.WireScreenshot
 import com.nadi2.client.computer.helper.WireWindows
 import com.nadi2.client.computer.helper.toBounds
 import com.nadi2.client.data.live.LiveRefusal
-import java.nio.file.Path
 import java.util.Base64
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -83,7 +83,7 @@ class LiveRefused internal constructor(val why: LiveRefusal, message: String) : 
 }
 
 /**
- * Finds the window for a live session and opens it, with a helper of its own. Each call throws [LiveRefused], or `ComputerUseException` when the helper itself fails.
+ * Finds the window for a live session and opens it, with a session of its own of the helper. Each call throws [LiveRefused], or `ComputerUseException` when the helper itself fails.
  */
 class LiveWindows internal constructor(
     private val backend: HelperBackend,
@@ -142,12 +142,12 @@ class LiveWindows internal constructor(
         if (window.processId == ownProcess) throw LiveRefused(LiveRefusal.OwnWindow, "It is a window of this app")
     }
 
-    /** Ends the helper, and with it the session. Does not wait for a running action. */
+    /** Ends the session, and the helper when nobody else uses it. Does not wait for a running action. */
     suspend fun close() = backend.close()
 
     companion object {
-        /** Starts the helper at [binary]. Asks the person for nothing. */
-        suspend fun start(binary: Path): LiveWindows = LiveWindows(HelperBackend.start(binary))
+        /** Joins [helper], or starts it. Asks the person for nothing. */
+        suspend fun start(helper: SharedHelper): LiveWindows = LiveWindows(HelperBackend.start(helper))
     }
 }
 

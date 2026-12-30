@@ -6,6 +6,7 @@ import com.nadi2.client.computer.apps.AppHelper
 import com.nadi2.client.computer.apps.MacAppHelper
 import com.nadi2.client.computer.apps.MacBotApps
 import com.nadi2.client.computer.helper.HelperBackend
+import com.nadi2.client.computer.helper.SharedHelper
 import com.nadi2.client.computer.live.LiveHome
 import com.nadi2.client.computer.live.LivePermissions
 import com.nadi2.client.computer.live.LiveWindows
@@ -69,18 +70,20 @@ class MacBotComputer internal constructor(
     private val files: MacBotComputerFiles,
     private val permissions: MacPermissions,
     private val startHelper: suspend () -> ComputerUseBackend,
+    /** Only for asking what the system allows. */
+    private val startCheck: suspend () -> ComputerUseBackend,
     private val openPage: (String) -> Unit,
     mac: ThisMac,
     private val times: ConnectionTimes,
     private val environment: Map<String, String>,
     appHelper: AppHelper? = files.apps?.let { MacAppHelper(it) },
-    startLive: suspend () -> LiveWindows = { LiveWindows.start(files.helper) },
+    startLive: suspend () -> LiveWindows,
     isPersons: (maker: Long) -> Boolean = { it == 0L },
 ) : BotComputer {
-    constructor(session: SessionManager, secrets: SecureStore, preferences: LocalPreferences, scope: CoroutineScope, files: MacBotComputerFiles, /** Whether a click or key that this process made is the person's. */ isPersons: (maker: Long) -> Boolean) : this(
-        session, secrets, preferences, scope, files, MacSystem, { HelperBackend.start(files.helper) },
+    constructor(session: SessionManager, secrets: SecureStore, preferences: LocalPreferences, scope: CoroutineScope, files: MacBotComputerFiles, /** What the rest of the app uses too. */ helper: SharedHelper, /** Whether a click or key that this process made is the person's. */ isPersons: (maker: Long) -> Boolean) : this(
+        session, secrets, preferences, scope, files, MacSystem, { HelperBackend.start(helper) }, { HelperBackend.start(files.helper) },
         openPage = { ProcessBuilder("/usr/bin/open", it).start() },
-        ThisMac(), ConnectionTimes(), System.getenv(), isPersons = isPersons,
+        ThisMac(), ConnectionTimes(), System.getenv(), startLive = { LiveWindows.start(helper) }, isPersons = isPersons,
     )
 
     @Serializable
@@ -391,13 +394,14 @@ class MacBotComputer internal constructor(
     /**
      * macOS tells an app that runs that it may record the screen only once it was opened again. A program that
      * starts now is told at once, so a new helper is asked. Point and Ask needs it too, so also while this is off.
+     * It takes no picture, so it blocks no other.
      */
     private suspend fun allowed(askHelper: Boolean): Set<ComputerPermission> {
         val accessibility = permissions.accessibility()
         var screen = permissions.screenRecording() || state.value.allowed.orEmpty().contains(ComputerPermission.SCREEN_RECORDING)
         if (!screen && askHelper) {
             screen = try {
-                val helper = startHelper()
+                val helper = startCheck()
                 try {
                     helper.permissions().screenRecording
                 } finally {

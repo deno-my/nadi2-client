@@ -171,7 +171,7 @@ class LiveWorkTest {
 
     /** Has the helper tell of the person's hand. */
     private suspend fun person(vararg what: String) {
-        tell("layers", "\"ok\":{}" + what.joinToString("") { "}\n{\"v\":1,\"event\":\"person\",\"what\":\"$it\"" })
+        tell("layers", "\"ok\":{}" + what.joinToString("") { "}\n{\"v\":1,\"session\":1,\"event\":\"person\",\"what\":\"$it\"" })
         live.letThrough(emptyList())
         delay(100)
     }
