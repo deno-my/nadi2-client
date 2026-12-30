@@ -294,14 +294,7 @@ object Nadi2Brand {
     /** The name beside the logo, in light mode. */
     val nameInk: Color = tokenColor("#0B0B0F")
 
-    /**
-     * The colours the New bot form offers: the web app's eleven, in its order, as the `#RRGGBB`
-     * values the server stores. They are drawn calmer (see [softBotColor]).
-     */
-    val botColorValues: List<String> =
-        listOf("#FFFFFF", "#A97EFE", "#00C972", "#FF781C", "#1CC3B0", "#2A92FE", "#FFAF38", "#A27952", "#FF3E51", "#FF5EB1", "#94A3B8")
-
-    /** What a new bot starts with: violet, the web app's default. */
+    /** The colour of a bot that has none saved: violet, the web app's default. */
     const val DEFAULT_BOT_COLOR: String = "#A97EFE"
 }
 

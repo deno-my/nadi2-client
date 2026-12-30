@@ -2,6 +2,7 @@ package com.nadi2.client.ui
 
 import androidx.compose.ui.graphics.Color
 import com.nadi2.client.data.thread.ChatMember
+import com.nadi2.client.ui.bots.BotColor
 import com.nadi2.client.ui.bots.BotShape
 import com.nadi2.client.ui.bots.botTraits
 import com.nadi2.client.ui.components.botLook
@@ -12,7 +13,6 @@ import com.nadi2.client.ui.components.savedShape
 import com.nadi2.client.ui.theme.DarkColors
 import com.nadi2.client.ui.theme.DesktopLightColors
 import com.nadi2.client.ui.theme.LightColors
-import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.contrastRatio
 import com.nadi2.client.ui.theme.softBotColor
 import com.nadi2.client.ui.theme.tokenColor
@@ -25,6 +25,11 @@ import kotlin.test.assertTrue
 
 /** The expected colours were computed by the web app's own avatar code. */
 class BotLookTest {
+    private val offered = BotColor.entries.map { it.hex }
+
+    /** The colours offered before, which bots still have. */
+    private val earlier = listOf("#FFFFFF", "#A97EFE", "#00C972", "#FF781C", "#1CC3B0", "#2A92FE", "#FFAF38", "#A27952", "#FF3E51", "#FF5EB1", "#94A3B8")
+
     private fun color(value: String) = tokenColor(value)
 
     /** How this app draws a stored colour: a calmer shade of it. */
@@ -79,21 +84,12 @@ class BotLookTest {
         val violet = softBotColor(color("#A97EFE"))
         val mockup = color("#8F6FD6")
         assertTrue(abs(violet.red - mockup.red) < 0.01f && abs(violet.green - mockup.green) < 0.01f && abs(violet.blue - mockup.blue) < 0.01f, "$violet")
-        for (hex in Nadi2Brand.botColorValues - "#FFFFFF") {
+        for (hex in offered - BotColor.MILK.hex - BotColor.INK.hex) {
             val (from, to) = color(hex) to softBotColor(color(hex))
             fun strength(c: Color) = maxOf(c.red, c.green, c.blue) - minOf(c.red, c.green, c.blue)
             assertTrue(strength(to) < strength(from), "$hex is calmer")
         }
         assertEquals(Color.White, softBotColor(Color.White), "a white bot stays white")
-    }
-
-    @Test
-    fun theFormOffersTheWebsElevenColours() {
-        assertEquals(
-            listOf("#FFFFFF", "#A97EFE", "#00C972", "#FF781C", "#1CC3B0", "#2A92FE", "#FFAF38", "#A27952", "#FF3E51", "#FF5EB1", "#94A3B8"),
-            Nadi2Brand.botColorValues,
-        )
-        assertTrue(Nadi2Brand.DEFAULT_BOT_COLOR in Nadi2Brand.botColorValues)
     }
 
     @Test
@@ -117,6 +113,7 @@ class BotLookTest {
         assertEquals("#FF781C::shape_5", lookWithShape("#FF781C::shape_810", BotShape.CIRCLE))
         assertEquals("#00C972::shape_810", lookWithShape("Emerald", BotShape.CAT), "the server takes no name with a shape")
         for (shape in BotShape.entries) assertEquals(shape, savedShape(lookWithShape("#FF781C", shape)))
+        assertEquals("#FF781C::shape_11", lookWithShape("#FF781C::shape_11", BotShape.PILL), "it has that shape already")
     }
 
     @Test
@@ -128,7 +125,7 @@ class BotLookTest {
 
     @Test
     fun aBotsNameKeepsItsColourAndReadsOnAGreyBubbleInEveryTheme() {
-        for (colors in listOf(LightColors, DarkColors, DesktopLightColors)) for (hex in Nadi2Brand.botColorValues + "") {
+        for (colors in listOf(LightColors, DarkColors, DesktopLightColors)) for (hex in offered + earlier + "") {
             val name = peerNameColor(ChatMember("b1", "Otto", hex), colors)
             assertTrue(contrastRatio(name, colors.muted) >= 4.5, "$hex on ${colors.muted}")
             // One that reads as it is stays as the avatar has it.

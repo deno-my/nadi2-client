@@ -315,6 +315,7 @@ fun BotProfilePane(
             avatarId = botId,
             actions = BotFormActions(
                 onColor = viewModel::setEditColor,
+                onShape = viewModel::setEditShape,
                 onPhoto = viewModel::setEditPhoto,
                 onProblem = viewModel::showEditProblem,
                 onConfirm = viewModel::saveEdit,
@@ -529,7 +530,7 @@ fun NewBotFlow(repository: BotRepository, onDismiss: () -> Unit, onCreated: (Bot
         avatarId = null,
         actions = BotFormActions(
             onColor = viewModel::setColor,
-            onLook = viewModel::setLook,
+            onShape = viewModel::setShape,
             onPhoto = viewModel::setPhoto,
             onProblem = viewModel::showProblem,
             onModel = viewModel::setModel,

@@ -557,7 +557,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                         return@addHandler respond(changed.json(), HttpStatusCode.OK, json)
                     }
                     if (action == "duplicate") {
-                        val copy = bot.copy(id = botIdFor(null), createdAt = Clock.System.now())
+                        val copy = bot.copy(id = "bot-${seq.incrementAndGet()}", createdAt = Clock.System.now())
                         bots[copy.id] = copy
                         return@addHandler respond(copy.json(), HttpStatusCode.OK, json)
                     }

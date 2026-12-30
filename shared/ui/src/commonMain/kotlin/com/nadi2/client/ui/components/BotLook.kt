@@ -50,8 +50,9 @@ internal fun savedShape(value: String): BotShape? {
 /** [value] in another [color]. All else it says stays as it is, to the digit. */
 internal fun lookWithColor(value: String, color: String): String = color + value.substring(lookColor(value).length)
 
-/** [value] with another [shape]. Its colour stays; one saved by name becomes the `#RRGGBB` a shape can be saved with. */
+/** [value] with [shape], as it is if it has that one. Its colour stays; one saved by name becomes the `#RRGGBB` a shape can be saved with. */
 internal fun lookWithShape(value: String, shape: BotShape): String {
+    if (savedShape(value) == shape) return value
     val color = lookColor(value)
     return (if (HEX_COLOR.matches(color)) color else resolvePaletteColor("", color.ifEmpty { DEFAULT_BOT_COLOR })) + SHAPE_MARK + shape.code
 }

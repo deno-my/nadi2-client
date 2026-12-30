@@ -24,18 +24,14 @@ import com.nadi2.client.data.bots.SwitchChange
 import com.nadi2.client.data.bots.ToolsChange
 import com.nadi2.client.data.bots.isBotPhoto
 import com.nadi2.client.data.memory.MemoryOwner
+import com.nadi2.client.ui.bots.BotColor
 import com.nadi2.client.ui.bots.BotShape
-import com.nadi2.client.ui.components.lookColor
 import com.nadi2.client.ui.components.lookWithColor
 import com.nadi2.client.ui.components.lookWithShape
 import com.nadi2.client.ui.memory.MemoryViewModel
 import com.nadi2.client.ui.memory.SuggestedMemories
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_error_network
-import com.nadi2.client.ui.resources.bot_look_cloud
-import com.nadi2.client.ui.resources.bot_look_drop
-import com.nadi2.client.ui.resources.bot_look_flower
-import com.nadi2.client.ui.resources.bot_look_round
 import com.nadi2.client.ui.resources.bot_photo_refused
 import com.nadi2.client.ui.theme.Nadi2Brand
 import kotlinx.coroutines.CoroutineScope
@@ -83,10 +79,9 @@ class BotForm private constructor(
     val instructions: TextFieldState,
     /** What other bots read about it; null for a new bot, which has none to change yet. */
     val description: TextFieldState?,
+    /** The avatar value without the photo: the colour, and the shape once one was picked (see [lookWithShape]). */
     val color: String,
-    /** The look's index in [AvatarLooks]; null when editing, since a bot's body comes from its id. */
-    val look: Int?,
-    /** The photo, which replaces the colour and look: a new `data:` URL, or the bot's own. */
+    /** The photo, which replaces the shape and colour: a new `data:` URL, or the bot's own. */
     val photo: String?,
     /** The bot's own model; null follows the account's default. */
     val model: ModelChange.To?,
@@ -96,8 +91,6 @@ class BotForm private constructor(
     val error: BotMessage?,
     /** The bot is in the logo avatar set, for its picture in the form. */
     val logoAvatar: Boolean,
-    /** The colours on offer, fixed when the form opens: the palette, led by the bot's own colour if it is not in it. */
-    val colors: List<String>,
     /** The instructions were changed elsewhere since the form opened; Reload brings them in. */
     val conflict: Boolean = false,
 ) {
@@ -105,36 +98,28 @@ class BotForm private constructor(
         name: String = "",
         instructions: String = "",
         color: String,
-        look: Int?,
         photo: String? = null,
         model: ModelChange.To? = null,
         thinking: String? = null,
         logoAvatar: Boolean = false,
         description: String? = null,
-    ) : this(TextFieldState(name), TextFieldState(instructions), description?.let { TextFieldState(it) }, color, look, photo, model, thinking, busy = false, error = null, logoAvatar = logoAvatar, colors = colorsFor(lookColor(color)))
+    ) : this(TextFieldState(name), TextFieldState(instructions), description?.let { TextFieldState(it) }, color, photo, model, thinking, busy = false, error = null, logoAvatar = logoAvatar)
 
     val canSubmit: Boolean get() = !busy && name.text.isNotBlank()
 
-    /** What the bot's avatar value becomes: the photo, or else the colour. */
+    /** What the bot's avatar value becomes: the photo, or else the shape and colour. */
     val avatarValue: String get() = photo ?: color
 
     /** The same text fields (and what is typed in them) with other choices. */
     fun copy(
         color: String = this.color,
-        look: Int? = this.look,
         photo: String? = this.photo,
         model: ModelChange.To? = this.model,
         thinking: String? = this.thinking,
         busy: Boolean = this.busy,
         error: BotMessage? = this.error,
         conflict: Boolean = this.conflict,
-    ): BotForm = BotForm(name, instructions, description, color, look, photo, model, thinking, busy, error, logoAvatar, colors, conflict)
-
-    private companion object {
-        fun colorsFor(own: String): List<String> = Nadi2Brand.botColorValues.let { palette ->
-            if (palette.any { it.equals(own, ignoreCase = true) }) palette else listOf(own) + palette
-        }
-    }
+    ): BotForm = BotForm(name, instructions, description, color, photo, model, thinking, busy, error, logoAvatar, conflict)
 }
 
 /**
@@ -148,20 +133,8 @@ sealed interface BotMessage {
     data class Server(val text: String) : BotMessage
 }
 
-/** One of the body shapes the New bot form offers. */
-@Immutable
-data class AvatarLook(val label: StringResource, val shape: BotShape)
-
-/** Cloud, round, drop and flower: the looks of the approved New bot mockup. */
-val AvatarLooks: List<AvatarLook> = listOf(
-    AvatarLook(Res.string.bot_look_cloud, BotShape.CLOUD),
-    AvatarLook(Res.string.bot_look_round, BotShape.CIRCLE),
-    AvatarLook(Res.string.bot_look_drop, BotShape.DROP),
-    AvatarLook(Res.string.bot_look_flower, BotShape.FLOWER),
-)
-
-/** The look the New bot form starts with. */
-const val DEFAULT_LOOK: Int = 3
+/** The look the New bot form starts with, as in its mockup. */
+val NEW_BOT_LOOK: String = lookWithShape(BotColor.GRAPE.hex, BotShape.FLOWER)
 
 /**
  * What a failed save says. A photo the server refuses (400, such as one over its size limit) gets
@@ -303,7 +276,6 @@ class BotProfileViewModel(
                     name = profile.name,
                     instructions = profile.instructions,
                     color = profile.color?.takeUnless(::isBotPhoto) ?: Nadi2Brand.DEFAULT_BOT_COLOR,
-                    look = null,
                     photo = profile.photo,
                     logoAvatar = profile.logoAvatar,
                     description = profile.description,
@@ -314,6 +286,8 @@ class BotProfileViewModel(
 
     /** Another colour for the same body: a chosen shape stays. */
     fun setEditColor(color: String) = editForm { it.copy(color = lookWithColor(it.color, color)) }
+
+    fun setEditShape(shape: BotShape) = editForm { it.copy(color = lookWithShape(it.color, shape)) }
 
     /** A new photo (`data:` URL), or null to go back to the colour. */
     fun setEditPhoto(photo: String?) = editForm { it.copy(photo = photo, error = null) }
@@ -423,7 +397,7 @@ class BotProfileViewModel(
 /** What the New bot form shows. */
 @Immutable
 data class NewBotUiState(
-    val form: BotForm = BotForm(color = Nadi2Brand.DEFAULT_BOT_COLOR, look = DEFAULT_LOOK),
+    val form: BotForm = BotForm(color = NEW_BOT_LOOK),
     /** The models for the Models list, loaded when the form opens. */
     val catalog: ModelCatalog = ModelCatalog.EMPTY,
     /** The bot the server created; the app opens its chat, then calls [NewBotViewModel.consumeCreated]. */
@@ -431,7 +405,7 @@ data class NewBotUiState(
 )
 
 /**
- * The New bot form: photo or colour and look, name, instructions and model; Create asks the
+ * The New bot form: photo or shape and colour, name, instructions and model; Create asks the
  * server for the bot.
  */
 class NewBotViewModel(
@@ -450,11 +424,11 @@ class NewBotViewModel(
         }
     }
 
-    fun setColor(color: String) = form { it.copy(color = color) }
+    fun setColor(color: String) = form { it.copy(color = lookWithColor(it.color, color)) }
 
-    fun setLook(look: Int) = form { it.copy(look = look) }
+    fun setShape(shape: BotShape) = form { it.copy(color = lookWithShape(it.color, shape)) }
 
-    /** A new photo (`data:` URL), or null to go back to the colour and look. */
+    /** A new photo (`data:` URL), or null to go back to the shape and colour. */
     fun setPhoto(photo: String?) = form { it.copy(photo = photo, error = null) }
 
     fun setModel(model: ModelChange.To?) = form { if (it.model == model) it else it.copy(model = model, thinking = null) }
@@ -468,8 +442,7 @@ class NewBotViewModel(
         if (!form.canSubmit) return
         val bot = NewBot(
             name = form.name.text.toString().trim(),
-            // A photo replaces the body, so the look is not sent with one.
-            color = form.photo ?: form.look?.let { lookWithShape(form.color, AvatarLooks[it].shape) } ?: form.color,
+            color = form.avatarValue,
             instructions = form.instructions.text.toString().trim(),
             model = form.model,
             thinkingLevel = form.thinking.takeIf { form.model != null },

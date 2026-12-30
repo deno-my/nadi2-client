@@ -72,7 +72,7 @@ class BotProfileUiTest {
     @Test
     fun editShowsTheInstructionsAndTakesNewOnes() {
         for (touch in listOf(true, false)) runComposeUiTest {
-            val form = BotForm(profile.name, profile.instructions, color = "#5E5CE6", look = null)
+            val form = BotForm(profile.name, profile.instructions, color = "#5E5CE6")
             val actions = BotFormActions()
             setContent {
                 Nadi2Theme(darkTheme = false, formFactor = if (touch) Nadi2FormFactor.TOUCH else Nadi2FormFactor.DESKTOP) {

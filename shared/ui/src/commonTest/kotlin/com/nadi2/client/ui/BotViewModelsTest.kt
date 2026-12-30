@@ -18,6 +18,7 @@ import com.nadi2.client.data.bots.SwitchChange
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_error_network
 import com.nadi2.client.ui.resources.bot_photo_refused
+import com.nadi2.client.ui.bots.BotShape
 import com.nadi2.client.ui.theme.Nadi2Brand
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -290,7 +291,6 @@ class BotProfileViewModelTest {
         vm.startEdit()
         val form = assertNotNull(vm.state.value.editing)
         assertEquals("Writer", form.name.text.toString())
-        assertNull(form.look, "an existing bot keeps its body")
         form.name.setTextAndPlaceCursorAtEnd("Scribe")
         form.instructions.setTextAndPlaceCursorAtEnd("Keep it short.")
         vm.setEditColor("#3EC5A8")
@@ -308,27 +308,38 @@ class BotProfileViewModelTest {
     }
 
     @Test
-    fun aColourFromOutsideThePaletteStaysOnOfferAfterAnotherIsPicked() = runTest {
-        val bots = FakeBots().apply { profile = Nadi2Result.Success(WRITER.copy(color = "#123456")) }
-        val vm = loaded(bots)
-        vm.startEdit()
-        val own = vm.state.value.profile!!.color!!
-        assertFalse(Nadi2Brand.botColorValues.any { it.equals(own, ignoreCase = true) }, "the fixture's colour is not in the palette")
-        assertEquals(own, vm.state.value.editing!!.colors.first())
-        vm.setEditColor(Nadi2Brand.botColorValues[1])
-        assertEquals(own, vm.state.value.editing!!.colors.first(), "the bot's own colour can still be picked again")
+    fun anotherColourKeepsTheShapeNumberTheBotHas() = runTest {
+        for (number in listOf("3", "11", "810")) {
+            val bots = FakeBots().apply { profile = Nadi2Result.Success(WRITER.copy(color = "#123456::shape_$number")) }
+            val vm = loaded(bots)
+            vm.startEdit()
+            vm.setEditColor("#3EC5A8")
+            vm.saveEdit()
+            advanceUntilIdle()
+            assertEquals(BotChanges(color = "#3EC5A8::shape_$number"), bots.updates.single())
+        }
     }
 
     @Test
-    fun anotherColourKeepsTheShapeTheBotWasGiven() = runTest {
-        val bots = FakeBots().apply { profile = Nadi2Result.Success(WRITER.copy(color = "#123456::shape_3")) }
+    fun anotherShapeKeepsTheColourTheBotHas() = runTest {
+        val bots = FakeBots().apply { profile = Nadi2Result.Success(WRITER.copy(color = "#123456")) }
         val vm = loaded(bots)
         vm.startEdit()
-        assertEquals("#123456", vm.state.value.editing!!.colors.first(), "the colours on offer have no shape in them")
-        vm.setEditColor("#3EC5A8")
+        vm.setEditShape(BotShape.GHOST)
         vm.saveEdit()
         advanceUntilIdle()
-        assertEquals(BotChanges(color = "#3EC5A8::shape_3"), bots.updates.single())
+        assertEquals(BotChanges(color = "#123456::shape_811"), bots.updates.single())
+    }
+
+    @Test
+    fun theShapeItHasAlreadyIsNoChange() = runTest {
+        val bots = FakeBots().apply { profile = Nadi2Result.Success(WRITER.copy(color = "#123456::shape_11")) }
+        val vm = loaded(bots)
+        vm.startEdit()
+        vm.setEditShape(BotShape.PILL)
+        vm.saveEdit()
+        advanceUntilIdle()
+        assertTrue(bots.updates.isEmpty())
     }
 
     @Test
@@ -441,10 +452,9 @@ class BotProfileViewModelTest {
 
 class NewBotViewModelTest {
     @Test
-    fun startsWithTheFirstColourAndTheMockupLook() = runTest {
+    fun startsWithTheMockupsLook() = runTest {
         val form = NewBotViewModel(FakeBots(), this).state.value.form
-        assertEquals(Nadi2Brand.DEFAULT_BOT_COLOR, form.color)
-        assertEquals(DEFAULT_LOOK, form.look)
+        assertEquals("#8457FF::shape_815", form.color)
         assertFalse(form.canSubmit, "a name is needed")
     }
 
@@ -455,7 +465,7 @@ class NewBotViewModelTest {
         vm.state.value.form.name.setTextAndPlaceCursorAtEnd(" Meal planner ")
         vm.state.value.form.instructions.setTextAndPlaceCursorAtEnd(" Plan meals for the week ")
         vm.setColor("#F5A03C")
-        vm.setLook(1)
+        vm.setShape(BotShape.CIRCLE)
         vm.setModel(ModelChange.To("openai", "gpt-6"))
         vm.setThinking("high")
         vm.create()

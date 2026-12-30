@@ -111,9 +111,9 @@ import com.nadi2.client.ui.BotForm
 import com.nadi2.client.ui.BotFormActions
 import com.nadi2.client.ui.BotFormCard
 import com.nadi2.client.ui.BotFormSheetContent
+import com.nadi2.client.ui.NEW_BOT_LOOK
 import com.nadi2.client.ui.ChatHeader
 import com.nadi2.client.ui.CreditOffer
-import com.nadi2.client.ui.DEFAULT_LOOK
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.HomeScreen
 import com.nadi2.client.ui.HomeStart
@@ -143,7 +143,6 @@ import com.nadi2.client.ui.speech.LocalVoiceRecorder
 import com.nadi2.client.ui.speech.SpeechProblem
 import com.nadi2.client.ui.speech.SystemSpeech
 import com.nadi2.client.ui.pointask.LocalPointAsk
-import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.vault.VaultArea
@@ -1159,8 +1158,13 @@ fun main(args: Array<String>) {
                 chatShot("message-reply-button", note) { it.pointAt("Thank you for all") }
                 chatShot("message-quote-button", note) { it.selectIn("Thank you for all", points = 260f) }
             }
-            shot("newbot", ready = loaded) {
-                val form = remember { BotForm(name = "Meal planner", color = Nadi2Brand.DEFAULT_BOT_COLOR, look = DEFAULT_LOOK) }
+            for ((screen, open) in listOf("newbot" to false, "newbot-colour" to true)) shot(screen, ready = loaded, interact = { scene ->
+                if (open) {
+                    scene.pressNamed("Custom colour")
+                    scene.settle(millis = 800)
+                }
+            }) {
+                val form = remember { BotForm(name = "Meal planner", color = NEW_BOT_LOOK) }
                 Box(Modifier.fillMaxSize()) {
                     if (phone) {
                         Home()
@@ -1423,7 +1427,7 @@ fun main(args: Array<String>) {
             shot("botedit", ready = { loaded() && server.botsServed.get() > 0 }) {
                 val form = remember {
                     val writer = server.bots.getValue(FakeBots.WRITER)
-                    BotForm(writer.name, writer.instructions, writer.color, look = null, description = writer.description)
+                    BotForm(writer.name, writer.instructions, writer.color, description = writer.description)
                 }
                 Box(Modifier.fillMaxSize()) {
                     Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))

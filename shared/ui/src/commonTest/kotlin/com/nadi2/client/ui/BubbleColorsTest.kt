@@ -2,6 +2,7 @@ package com.nadi2.client.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import com.nadi2.client.ui.bots.BotColor
 import com.nadi2.client.ui.theme.DarkColors
 import com.nadi2.client.ui.theme.DarkInk
 import com.nadi2.client.ui.theme.DesktopLightColors
@@ -67,6 +68,16 @@ class BubbleColorsTest {
             // Selected and found words read at least as well.
             val lit = bubble.highlight!!.compositeOver(bubble.background)
             assertTrue(contrastRatio(lit, bubble.foreground) >= contrastRatio(bubble.background, bubble.foreground), "$stored selected")
+        }
+    }
+
+    @Test
+    fun yourWordsReadOnEveryColourOnOffer() {
+        for (colors in palettes) for (color in BotColor.entries) {
+            val bubble = userBubbleColors(colors, color.hex, group = false)
+            assertTrue(contrastRatio(bubble.background, bubble.foreground) >= 4.5, "$color: ${contrastRatio(bubble.background, bubble.foreground)}")
+            val lit = bubble.highlight?.compositeOver(bubble.background) ?: continue
+            assertTrue(contrastRatio(lit, bubble.foreground) >= contrastRatio(bubble.background, bubble.foreground), "$color selected")
         }
     }
 
