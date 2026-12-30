@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.nadi2.client.ui.appWindow
 import com.nadi2.client.ui.artifacts.htmlPreviewAllows
 import com.nadi2.client.ui.computers.SCREEN_BRIDGE
+import com.nadi2.client.ui.computers.SCREEN_HELD_MS
 import com.nadi2.client.ui.files.MacSharePicker
 import com.nadi2.client.ui.files.NSRect
 import com.nadi2.client.ui.video.MacVideo
@@ -248,9 +249,6 @@ internal class MacWebView(
 
         /** `WKUserScriptInjectionTimeAtDocumentStart`. */
         private const val AT_DOCUMENT_START = 0L
-
-        /** Far longer than Screen Time was seen to take, which was at most a seventh of a second. */
-        private const val SCREEN_HELD_MS = 10_000L
 
         /** Waits to let go of closed screens. It does not keep the app from quitting, and then they go with it. */
         private val releases = CoroutineScope(SupervisorJob() + Dispatchers.Default)

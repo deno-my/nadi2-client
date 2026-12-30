@@ -64,6 +64,9 @@ internal const val OWN_KEYS_SCRIPT = "window.__nadi2NativeKeys=true;"
 
 internal const val SCREEN_BRIDGE = "nadi2Screen"
 
+/** How long Apple's view of a closed screen is kept: far longer than Screen Time was seen to take, which was at most a seventh of a second. */
+internal const val SCREEN_HELD_MS = 10_000L
+
 /** The keys a phone's keyboard has not, by the page's names. */
 enum class ScreenKey(val wire: String) {
     ESCAPE("Escape"), TAB("Tab"), RETURN("Return"), BACKSPACE("Backspace"), LEFT("ArrowLeft"), RIGHT("ArrowRight"), UP("ArrowUp"), DOWN("ArrowDown")
