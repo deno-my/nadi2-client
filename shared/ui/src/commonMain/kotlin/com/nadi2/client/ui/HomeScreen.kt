@@ -230,6 +230,7 @@ import com.nadi2.client.ui.files.LocalPictureReader
 import com.nadi2.client.ui.files.PictureReader
 import com.nadi2.client.ui.files.platformFileCacheDisk
 import com.nadi2.client.ui.files.rememberPictureClipboard
+import com.nadi2.client.ui.groups.NewGroupFlow
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.meetings.ClosesMeetingPage
 import com.nadi2.client.ui.meetings.LocalMeetings
@@ -1236,6 +1237,8 @@ private fun HomeContent(
         )
     }
     val openNewBot: () -> Unit = { newBot = true }
+    var newGroup by remember { mutableStateOf(false) }
+    val openNewGroup: (() -> Unit)? = if (ServerRoute.CREATE_GROUP in routes) ({ newGroup = true }) else null
     // The bot templates, on a server that has them.
     var templatesOpen by remember { mutableStateOf(false) }
     val openTemplates: (() -> Unit)? = if (ServerRoute.BOT_TEMPLATES in routes) ({ templatesOpen = true }) else null
@@ -1909,6 +1912,7 @@ private fun HomeContent(
                                         store,
                                         wide = true,
                                         onNewBot = openNewBot,
+                                        onNewGroup = openNewGroup,
                                         onFromTemplate = openTemplates,
                                         spaceId = space?.spaceId,
                                         onSelectSpace = selectSpace,
@@ -2027,6 +2031,7 @@ private fun HomeContent(
                             store,
                             wide = false,
                             onNewBot = openNewBot,
+                            onNewGroup = openNewGroup,
                             onFromTemplate = openTemplates,
                             spaceId = space?.spaceId,
                             onSelectSpace = selectSpace,
@@ -2144,6 +2149,7 @@ private fun HomeContent(
         menuActions(
             settingsState, settingsModel::setAppearance,
             onNewBot = openNewBot,
+            onNewGroup = openNewGroup,
             onNewSection = { newQuestion = ListQuestion.NewSection(null) }.takeIf { ServerRoute.CREATE_SECTION in routes },
             onNewSpace = { newQuestion = ListQuestion.NewSpace }.takeIf { ServerRoute.CREATE_SPACE in routes },
             onApps = { tab ->
@@ -2205,6 +2211,17 @@ private fun HomeContent(
                     if (described) scope.launch { store.refresh() }
                 }
                 row != null
+            },
+        )
+    }
+    if (newGroup) space?.let {
+        NewGroupFlow(
+            store, it,
+            onDismiss = { newGroup = false },
+            onCreated = { group ->
+                newGroup = false
+                openRow(group)
+                destination = Destination.CHATS
             },
         )
     }

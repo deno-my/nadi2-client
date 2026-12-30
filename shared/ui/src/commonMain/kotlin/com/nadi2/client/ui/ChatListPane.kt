@@ -113,6 +113,7 @@ import com.nadi2.client.ui.files.safeFileName
 import com.nadi2.client.ui.files.saveNotice
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.group_new
 import com.nadi2.client.ui.resources.home_chat_actions
 import com.nadi2.client.ui.resources.home_collapse_sidebar
 import com.nadi2.client.ui.resources.home_expand_sidebar
@@ -240,6 +241,8 @@ fun ChatListPane(
     store: ChatListStore,
     wide: Boolean,
     onNewBot: () -> Unit = {},
+    /** Opens New group chat; null where the server cannot make one. */
+    onNewGroup: (() -> Unit)? = null,
     /** Opens the bot templates; null where there are none to offer. */
     onFromTemplate: (() -> Unit)? = null,
     spaceId: String? = null,
@@ -491,7 +494,7 @@ fun ChatListPane(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SearchField(search, Modifier.weight(1f).focusRequester(searchFocus), onClear = search::clearText)
-                NewMenu(onNewBot, onFromTemplate, newSpace, openNew) { label, open ->
+                NewMenu(onNewBot, onNewGroup, onFromTemplate, newSpace, openNew) { label, open ->
                     Nadi2IconButton(Nadi2Icons.Plus, label, open, tint = colors.mutedForeground, iconSize = 18.dp, square = true)
                 }
             }
@@ -507,7 +510,7 @@ fun ChatListPane(
                         AccountButton(account, onOpenSettings)
                         Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
                             PhoneLimitRings(limits, onReadLimits, onOpenUsage)
-                            NewMenu(onNewBot, onFromTemplate, newSpace) { label, open -> GlassButton(Nadi2Icons.Plus, label, open, iconSize = 24.dp) }
+                            NewMenu(onNewBot, onNewGroup, onFromTemplate, newSpace) { label, open -> GlassButton(Nadi2Icons.Plus, label, open, iconSize = 24.dp) }
                         }
                     }
                 }
@@ -728,8 +731,8 @@ private fun Modifier.droppedOn(on: Boolean): Modifier {
 
 /** The plus button, and its menu where there is more to make than a bot. [button] gets its name and what it does. */
 @Composable
-private fun NewMenu(onNewBot: () -> Unit, onFromTemplate: (() -> Unit)?, onNewSpace: (() -> Unit)?, asked: Int = 0, button: @Composable (String, () -> Unit) -> Unit) {
-    if (onFromTemplate == null && onNewSpace == null) {
+private fun NewMenu(onNewBot: () -> Unit, onNewGroup: (() -> Unit)?, onFromTemplate: (() -> Unit)?, onNewSpace: (() -> Unit)?, asked: Int = 0, button: @Composable (String, () -> Unit) -> Unit) {
+    if (onNewGroup == null && onFromTemplate == null && onNewSpace == null) {
         button(stringResource(Res.string.home_new_bot), onNewBot)
         return
     }
@@ -742,6 +745,12 @@ private fun NewMenu(onNewBot: () -> Unit, onFromTemplate: (() -> Unit)?, onNewSp
             DropdownChoice(stringResource(Res.string.home_new_bot), Nadi2Icons.UserRoundPlus) {
                 open = false
                 onNewBot()
+            }
+            if (onNewGroup != null) {
+                DropdownChoice(stringResource(Res.string.group_new), Nadi2Icons.Users) {
+                    open = false
+                    onNewGroup()
+                }
             }
             if (onFromTemplate != null) {
                 DropdownChoice(stringResource(Res.string.templates_from), Nadi2Icons.LayoutTemplate) {

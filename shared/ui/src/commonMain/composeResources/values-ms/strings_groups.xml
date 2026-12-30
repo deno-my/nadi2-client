@@ -2,4 +2,14 @@
 <resources>
     <string name="group_deleted">Kumpulan ini telah dipadam.</string>
     <string name="group_too_few_bots">Kumpulan ini ditutup. Botnya tinggal kurang daripada 2.</string>
+    <string name="group_new">Chat kumpulan baharu</string>
+    <string name="group_name">Nama</string>
+    <string name="group_bots">Bot</string>
+    <string name="group_bots_count">%1$d daripada %2$d</string>
+    <string name="group_restricted">Akses terhad</string>
+    <string name="group_new_footer">Pilih 2 hingga 10 bot. Tanpa nama, kumpulan menggunakan nama bot di dalamnya.</string>
+    <string name="group_new_too_few">Kumpulan memerlukan sekurang-kurangnya 2 bot. Cipta satu lagi bot dalam Ruang ini dahulu.</string>
+    <string name="group_new_shared">Semua orang dalam %1$s boleh melihat kumpulan ini, menulis di dalamnya dan mengubahnya.</string>
+    <string name="group_bot_restricted">Satu bot yang anda pilih kini mempunyai akses terhad dan tidak boleh berada dalam kumpulan. Semak bot dan cuba lagi.</string>
+    <string name="group_bot_gone">Satu bot yang anda pilih tiada lagi dalam Ruang ini. Semak bot dan cuba lagi.</string>
 </resources>

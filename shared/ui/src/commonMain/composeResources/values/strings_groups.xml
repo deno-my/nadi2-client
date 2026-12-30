@@ -3,4 +3,14 @@
 <resources>
     <string name="group_deleted">This group was deleted.</string>
     <string name="group_too_few_bots">This group closed. It has fewer than 2 bots left.</string>
+    <string name="group_new">New group chat</string>
+    <string name="group_name">Name</string>
+    <string name="group_bots">Bots</string>
+    <string name="group_bots_count">%1$d of %2$d</string>
+    <string name="group_restricted">Restricted access</string>
+    <string name="group_new_footer">Pick 2 to 10 bots. Without a name, the group takes the names of its bots.</string>
+    <string name="group_new_too_few">A group needs at least 2 bots. Make another bot in this Space first.</string>
+    <string name="group_new_shared">Everyone in %1$s can see this group, write in it and change it.</string>
+    <string name="group_bot_restricted">A bot you picked now has restricted access and cannot be in a group. Check the bots and try again.</string>
+    <string name="group_bot_gone">A bot you picked is no longer in this Space. Check the bots and try again.</string>
 </resources>
