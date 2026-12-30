@@ -150,6 +150,9 @@ private fun endsSentence(text: String): Boolean = text.isBlank() || SENTENCE_END
 /** A reply that failed, shown as an error card; [retryable] (as the server marked it) offers Try again. */
 data class RunFailure(val runId: String, val botId: String?, val message: String, val retryable: Boolean = false)
 
+/** A reply that just came to its end: it is written, or it [failed]. */
+data class RunEnd(val botId: String?, val failed: Boolean)
+
 /** What a chat screen shows. */
 data class ThreadState(
     /** Oldest first. */
@@ -359,6 +362,11 @@ class ThreadStore(
 
     /** Tells each time the server took a message or an answer from here, or a reply finished while the chat was followed. */
     val done: SharedFlow<Unit> = mutableDone.asSharedFlow()
+
+    private val mutableEndings = MutableSharedFlow<RunEnd>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Tells of each reply that finished or failed while the chat was followed, and not of one that was stopped or that ended meanwhile. */
+    val endings: SharedFlow<RunEnd> = mutableEndings.asSharedFlow()
 
     /** Replies that finished up to here may have done so while the connection was down; [Long.MAX_VALUE] until known. */
     private var missedUpTo = Long.MAX_VALUE
@@ -883,7 +891,11 @@ class ThreadStore(
             }
             "run.completed", "run.cancelled", "run.failed" -> {
                 val runId = event.runId ?: return
-                if (endedRuns.add(runId) && event.type == "run.completed") {
+                val first = endedRuns.add(runId)
+                if (first && event.type != "run.cancelled" && event.seq > missedUpTo) {
+                    mutableEndings.tryEmit(RunEnd(state.value.runs.firstOrNull { it.runId == runId }?.botId ?: event.botId, failed = event.type == "run.failed"))
+                }
+                if (first && event.type == "run.completed") {
                     if (event.seq > missedUpTo) mutableDone.tryEmit(Unit) else if (missedUpTo == Long.MAX_VALUE) finishedMeanwhile += event.seq
                 }
                 mutableState.update { s ->

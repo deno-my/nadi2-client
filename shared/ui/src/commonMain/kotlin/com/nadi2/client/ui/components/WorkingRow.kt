@@ -93,7 +93,7 @@ internal fun workingWords(line: WorkingLine): String = when (line) {
             StepKind.WEB_SEARCH -> Res.string.chat_working_web_search
             StepKind.WEB_PAGE -> Res.string.chat_working_web_page
             StepKind.BROWSER -> Res.string.chat_working_browser
-            StepKind.FILES -> Res.string.chat_working_files
+            StepKind.FILE_READ, StepKind.FILE_WRITE -> Res.string.chat_working_files
             StepKind.COMMAND -> Res.string.chat_working_command
             StepKind.OTHER -> Res.string.chat_working_other
         },

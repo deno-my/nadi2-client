@@ -163,6 +163,9 @@ import com.nadi2.client.ui.artifacts.ArtifactsViewModel
 import com.nadi2.client.ui.artifacts.PhoneArtifactViewer
 import com.nadi2.client.ui.artifacts.PhoneArtifactsContent
 import com.nadi2.client.ui.artifacts.PhoneBotArtifactsPage
+import com.nadi2.client.ui.bots.BotStates
+import com.nadi2.client.ui.bots.FollowBots
+import com.nadi2.client.ui.bots.LocalBotStates
 import com.nadi2.client.ui.boards.BoardItemPane
 import com.nadi2.client.ui.boards.BoardsDialogs
 import com.nadi2.client.ui.boards.BoardsPane
@@ -485,6 +488,8 @@ private fun OrganizationHome(
     }
     val appSettings by settings.settings.collectAsStateWithLifecycle()
     val speechSpeed = remember { SpeechSpeed(preferences) }
+    val stateScope = rememberCoroutineScope()
+    val botStates = remember(signedIn) { BotStates(stateScope) }
     val appLogos = remember(signedIn) {
         AppLogoPainters(AppLogos(AppsApi(session.appTransport()), KeptFiles(platformFileCacheDisk() ?: MemoryFileCacheDisk(), offline)))
     }
@@ -506,6 +511,7 @@ private fun OrganizationHome(
         LocalChatChoices provides appSettings.chat,
         LocalSpeechSpeed provides speechSpeed,
         LocalThreadStores provides drafts.stores,
+        LocalBotStates provides botStates,
         LocalOfflineFill provides fill,
     ) {
         val shows = LocalScreenDrawing.current != null || screenWebAvailable
@@ -560,6 +566,7 @@ private fun HomeContent(
         onDispose { store.stop() }
     }
     AppInSight(store::left, store::returned) { scope.launch { store.reconnect() } }
+    FollowBots(store)
     // The list hears first that the server is back, also for chats that are not open.
     LaunchedEffect(store, drafts) {
         store.state.map { it.live && !it.unreachable }.distinctUntilChanged().filter { it }.collect { drafts.stores.online() }

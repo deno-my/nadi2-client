@@ -57,11 +57,12 @@ private class Seat {
  * The drawn bot [id] in [state]. It moves while the state does and it can be seen: not in a hidden
  * window, not scrolled away, and not with Reduce Motion on, which shows each state's still pose. At
  * rest it holds still and asks for no frames, but on a computer it turns toward the pointer over its row.
+ * Without [news] it was in [state] before the app looked, and does not hop or cheer as it comes to it.
  */
 @Composable
-internal fun BotFigure(drawing: BotDrawing, id: String, size: Dp, state: BotState, modifier: Modifier = Modifier) {
+internal fun BotFigure(drawing: BotDrawing, id: String, size: Dp, state: BotState, modifier: Modifier = Modifier, news: Boolean = true) {
     val seat = remember { Seat() }
-    val bot = rememberLiveBot(drawing, id, state, seat)
+    val bot = rememberLiveBot(drawing, id, state, news, seat)
     val turning = rememberTurningBot(drawing, size, state, seat)
     val still = LocalReduceMotion.current
     val small = size.value < SMALL_BOT
@@ -77,9 +78,9 @@ internal fun BotFigure(drawing: BotDrawing, id: String, size: Dp, state: BotStat
 
 /** Moves what this draws, a photo, as the body of the bot [id] would move in [state]. A photo has no face, so with Reduce Motion on it does nothing. */
 @Composable
-internal fun Modifier.movedAs(id: String, state: BotState): Modifier {
+internal fun Modifier.movedAs(id: String, state: BotState, news: Boolean = true): Modifier {
     val seat = remember { Seat() }
-    val bot = rememberLiveBot(remember(id) { flat(id) }, id, state, seat)
+    val bot = rememberLiveBot(remember(id) { flat(id) }, id, state, news, seat)
     val still = LocalReduceMotion.current
     return seenAt(seat, state).graphicsLayer().drawWithContent {
         moved(bot.pose().takeIf { !still }) { this@drawWithContent.drawContent() }
@@ -88,10 +89,10 @@ internal fun Modifier.movedAs(id: String, state: BotState): Modifier {
 
 /** The Nadi2 tile with eyes in [color]. It moves as a photo does, and its eyes look where it turns. */
 @Composable
-internal fun LogoBot(color: Color, id: String, size: Dp, state: BotState) {
+internal fun LogoBot(color: Color, id: String, size: Dp, state: BotState, news: Boolean = true) {
     val seat = remember { Seat() }
     val drawing = remember(id) { flat(id) }
-    val bot = rememberLiveBot(drawing, id, state, seat)
+    val bot = rememberLiveBot(drawing, id, state, news, seat)
     val turning = rememberTurningBot(drawing, size, state, seat)
     val still = LocalReduceMotion.current
     val outline = Nadi2Theme.colors.border.takeIf { logoNeedsOutline(color) }
@@ -136,7 +137,7 @@ private fun Modifier.seenAt(seat: Seat, state: BotState): Modifier = onPlaced { 
 )
 
 @Composable
-private fun rememberLiveBot(drawing: BotDrawing, id: String, state: BotState, seat: Seat): LiveBot {
+private fun rememberLiveBot(drawing: BotDrawing, id: String, state: BotState, news: Boolean, seat: Seat): LiveBot {
     val still = LocalReduceMotion.current
     val clock = LocalAvatarClock.current
     val bot = remember(clock, id, drawing) { LiveBots.Copy(clock, id, drawing) }.bot
@@ -146,7 +147,7 @@ private fun rememberLiveBot(drawing: BotDrawing, id: String, state: BotState, se
             bot.hold(state)
             return@LaunchedEffect
         }
-        bot.be(state, seen = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+        bot.be(state, seen = news && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
         if (!bot.isAwake) return@LaunchedEffect
         whileSeen(lifecycle) {
             snapshotFlow { seat.inView }.collectLatest { inView ->

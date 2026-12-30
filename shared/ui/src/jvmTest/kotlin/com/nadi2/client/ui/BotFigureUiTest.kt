@@ -14,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
@@ -31,7 +33,10 @@ import com.nadi2.client.ui.bots.BotDrawing
 import com.nadi2.client.ui.bots.BotFigure
 import com.nadi2.client.ui.bots.BotShape
 import com.nadi2.client.ui.bots.BotState
+import com.nadi2.client.ui.bots.BotStates
+import com.nadi2.client.ui.bots.LocalBotStates
 import com.nadi2.client.ui.bots.botTraits
+import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.LocalAvatarClock
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -200,5 +205,61 @@ class BotFigureUiTest {
         }
         assertEquals(BotState.entries.size, faces.toSet().size, "each state has a face of its own")
         assertNotEquals(faces[0], faces[1])
+    }
+
+    /** How far up the bot in the half of the screen from [left] reaches while [millis] pass. */
+    private fun highest(left: Int, millis: Int): Int {
+        var top = 200
+        repeat(millis / 32) {
+            run(32)
+            val map = scene!!.render(frame).toComposeImageBitmap().toPixelMap()
+            for (y in 0 until top) if ((left until left + 100).any { map[it, y].red < 0.8f }) {
+                top = y
+                break
+            }
+        }
+        return top
+    }
+
+    @Test
+    fun onlyABotSeenComingToAQuestionHops() {
+        fun top(news: Boolean): Int {
+            var state by mutableStateOf(BotState.THINKING)
+            scene?.close()
+            show { Box(Modifier.padding(40.dp)) { BotFigure(BotDrawing(botTraits("b1"), BotShape.CAT, Color(0xFF14B8B0)), "b1", 40.dp, state, news = news) } }
+            run(500)
+            state = BotState.WAITING
+            return highest(0, 1_200)
+        }
+        assertTrue(top(news = true) < top(news = false) - 1, "it hops")
+    }
+
+    @Test
+    fun everyCopyOfABotShowsWhatItDoes() {
+        lateinit var states: BotStates
+        show {
+            val scope = rememberCoroutineScope()
+            states = remember { BotStates(scope) }
+            CompositionLocalProvider(LocalBotStates provides states) {
+                Row {
+                    // As in the chat list, and as at the top of its chat.
+                    Box(Modifier.padding(30.dp)) { BotAvatar("#14B8B0::shape_810", "b1", 40.dp, working = true, dot = false) }
+                    Box(Modifier.padding(30.dp)) { BotAvatar("#14B8B0::shape_810", "b1", 40.dp) }
+                }
+            }
+        }
+        fun assertSame(what: String) {
+            val all = pixels()
+            assertTrue(all.indices.count { it % 200 < 100 && all[it] != all[it + 100] } < 10, what)
+        }
+        for (state in listOf(BotState.SEARCHING, BotState.READING, BotState.SLEEPING, BotState.WAITING)) {
+            states.heard("chat", mapOf("b1" to state), news = true)
+            run(400)
+            assertSame("$state")
+        }
+        states.ended("b1", failed = false)
+        run(400)
+        assertSame("the cheer")
+        states.heard("chat", emptyMap(), news = true)
     }
 }
