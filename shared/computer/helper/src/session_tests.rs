@@ -367,6 +367,38 @@ fn the_part_of_a_window_without_its_margin_is_cut_right_on_either_screen() {
     }
 }
 
+/// Fails: axp-cu gives the scale of the first screen a window touches, also when its picture has another.
+#[test]
+fn a_click_goes_to_the_same_place_in_a_window_that_is_on_both_screens() {
+    let mut rig = on_two_screens(SHARP[0], SHARP[0]);
+    // A tenth of it is on the main screen, and its picture is sharp.
+    rig.demo.state().windows[0].bounds.x = 1920 - 40;
+    for click in clicks_in(&mut rig) {
+        rig.call("click", click).unwrap();
+    }
+    let click = format!("click {},{} Left", 1920 - 40 + 50, 250 + 30);
+    assert_eq!(rig.sent(), [click.clone(), click]);
+}
+
+/// Fails for the same reason: it shows a quarter of the window.
+#[test]
+fn a_window_with_a_margin_that_is_on_both_screens_is_shown_whole() {
+    let mut rig = on_two_screens(SHARP[0], SHARP[0]);
+    rig.demo.state().windows[0].bounds.x = 1920 - 40;
+    rig.demo.state().target_place = Some(Bounds {
+        x: 1920 - 20,
+        y: 270,
+        width: 360,
+        height: 260,
+    });
+    let look = json!({"target": 1, "max_width": 0, "quality": 50});
+    let picture = rig.call("screenshot", look).unwrap();
+    assert_eq!(
+        (&picture["width"], &picture["height"]),
+        (&json!(720), &json!(520))
+    );
+}
+
 #[test]
 fn a_window_that_went_to_the_other_screen_after_the_look_is_not_clicked() {
     for sharp in SHARP {
