@@ -85,17 +85,20 @@
     let engine = AVAudioEngine()
     let speaker = SpeakerGraph()
     /// The loudest of each of the next hundredths of a second.
-    func hear(_ seconds: Double) -> [Float] {
+    /// Those of the first [paced] seconds take as long as they last. An engine that makes its sound faster than it is
+    /// heard would otherwise make a lot of it in the few milliseconds that a stop takes.
+    func hear(_ seconds: Double, paced: Double = 0) -> [Float] {
       let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 480)!
-      return (0..<Int(seconds * 100)).map { _ in
+      return (0..<Int(seconds * 100)).map { i in
+        if Double(i) < paced * 100 { Thread.sleep(forTimeInterval: 0.01) }
         guard try! engine.renderOffline(480, to: buffer) == .success else { return -1 }
         return (0..<Int(buffer.frameLength)).reduce(0) { max($0, abs(buffer.floatChannelData![0][$1])) }
       }
     }
     func loud(_ seconds: Double) -> Float { hear(seconds).max()! }
     /// The first and last hundredth in which something is heard.
-    func when(_ seconds: Double) -> String {
-      let heard = hear(seconds)
+    func when(_ seconds: Double, paced: Double = 0) -> String {
+      let heard = hear(seconds, paced: paced)
       return "\(heard.firstIndex { $0 > 0.01 } ?? -1) \(heard.lastIndex { $0 > 0.01 } ?? -1)"
     }
     func tone(_ seconds: Double) -> Data {
@@ -112,7 +115,7 @@
     speaker.play(tone(2), type: .dataConsumed) {}
     said.append("voice \(loud(0.5))")
     speaker.silence()
-    said.append("stopped \(when(1))")
+    said.append("stopped \(when(1, paced: 0.5))")
     speaker.play(tone(2), type: .dataConsumed) {}
     said.append("normal \(when(4))")
     speaker.speed(2)
@@ -122,7 +125,7 @@
     speaker.ring(true)
     said.append("ring \(loud(1)) \(loud(1.8)) \(loud(1))")
     speaker.ring(false)
-    said.append("answered \(when(3))")
+    said.append("answered \(when(3, paced: 0.5))")
 
     // A microphone at 48 kHz, which hears for a second in parts of 40 ms.
     let speech = SpeechFormat(from: format)!
