@@ -3,7 +3,6 @@ import UserNotifications
 
 /// Shows a message with the name and picture of the bot that sent it, as iOS shows a message from a person.
 /// The server puts the sender in the notification; one without a sender is shown as it came.
-/// A bot the app has not kept a picture of, and that has no photo, gets its initial from iOS.
 final class NotificationService: UNNotificationServiceExtension {
     /// The longest picture the server sends, in Base64. Apple limits the whole notification to 4 KB.
     private static let maxPictureCharacters = 1400
@@ -24,12 +23,10 @@ final class NotificationService: UNNotificationServiceExtension {
             finish(content)
             return
         }
-        let sent = sender["avatar"] as? String ?? ""
-        // The app's own picture of the bot, so it looks as it does in the app. The server draws bots
-        // in an older style, so of what it sends only a photo is shown.
-        let kept = HomeShelf.load()?.bot(botId)?.pictureData
-        let photo = sent.count <= Self.maxPictureCharacters ? Data(base64Encoded: sent).flatMap(SenderPicture.photo) : nil
-        let image = (kept ?? photo).map { INImage(imageData: SenderPicture.fitted($0)) }
+        let picture = sender["avatar"] as? String ?? ""
+        let image = picture.count <= Self.maxPictureCharacters
+            ? Data(base64Encoded: picture).flatMap { $0.isEmpty ? nil : INImage(imageData: SenderPicture.fitted($0)) }
+            : nil
         let person = INPerson(
             personHandle: INPersonHandle(value: botId, type: .unknown),
             nameComponents: nil, displayName: name, image: image,
