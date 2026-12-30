@@ -8,8 +8,10 @@ import com.nadi2.client.data.calls.AudioEnd
 import com.nadi2.client.data.calls.AudioListener
 import com.nadi2.client.data.calls.AudioNews
 import com.nadi2.client.data.calls.CallAudio
+import com.nadi2.client.data.calls.EndOfSpeech
 import com.nadi2.client.data.calls.LineEvent
 import com.nadi2.client.data.calls.LiveLine
+import com.nadi2.client.data.calls.SpeechMoment
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
@@ -49,7 +51,16 @@ internal class SoundCheck(private val scope: CoroutineScope, private val audio: 
     var speed by mutableStateOf(1f)
         private set
 
+    /** What a call that goes turn by turn makes of what is heard: whether the person speaks, or finished. */
+    var moment by mutableStateOf<SpeechMoment?>(null)
+        private set
+
+    /** How many seconds of sound such a call would have sent of the last turn. */
+    var turn by mutableStateOf(0f)
+        private set
+
     private val heard = ArrayDeque<ByteArray>()
+    private var ends = EndOfSpeech()
 
     /** What the microphone hears while its own recording is played is left out of it. */
     @Volatile
@@ -61,6 +72,8 @@ internal class SoundCheck(private val scope: CoroutineScope, private val audio: 
         override fun heard(pcm: ByteArray) {
             decibels = loudness(pcm)
             if (playsBack) return
+            // Such a call hears nothing while the bot speaks.
+            if (!speaks) follow(pcm)
             synchronized(heard) {
                 heard += pcm
                 while (heard.sumOf { it.size } > KEPT * SECOND) heard.removeFirst()
@@ -73,7 +86,12 @@ internal class SoundCheck(private val scope: CoroutineScope, private val audio: 
                 AudioNews.Held -> isOpen = false
                 is AudioNews.Playing -> {
                     speaks = news.playing
-                    if (!news.playing) playsBack = false
+                    if (news.playing) {
+                        ends.startAnew()
+                        moment = null
+                    } else {
+                        playsBack = false
+                    }
                 }
                 is AudioNews.Gap -> gaps++
                 AudioNews.Finished, AudioNews.Unplayable -> Unit
@@ -81,10 +99,21 @@ internal class SoundCheck(private val scope: CoroutineScope, private val audio: 
         }
     }
 
+    private fun follow(pcm: ByteArray) {
+        for (now in ends.hear(pcm)) {
+            moment = now
+            if (now == SpeechMoment.BEGAN) continue
+            turn = ends.turn?.let { (it.last - it.first) / LiveLine.SAMPLE_RATE.toFloat() } ?: 0f
+            ends.startAnew()
+        }
+    }
+
     fun start() {
         if (run?.isActive == true) return
         end = null
         gaps = 0
+        moment = null
+        ends = EndOfSpeech()
         val audio = audio()
         if (audio == null) {
             end = AudioEnd.FAILED
@@ -105,6 +134,7 @@ internal class SoundCheck(private val scope: CoroutineScope, private val audio: 
                 speaks = false
                 playsBack = false
                 decibels = SILENT
+                moment = null
                 synchronized(heard) { heard.clear() }
             }
         }

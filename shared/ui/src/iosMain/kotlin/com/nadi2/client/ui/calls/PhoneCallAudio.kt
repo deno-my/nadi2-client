@@ -6,6 +6,7 @@ import com.nadi2.client.data.calls.AudioEnd
 import com.nadi2.client.data.calls.AudioListener
 import com.nadi2.client.data.calls.AudioNews
 import com.nadi2.client.data.calls.CallAudio
+import com.nadi2.client.data.calls.EndOfSpeech
 import com.nadi2.client.data.calls.LineEvent
 import com.nadi2.client.data.thread.AudioClip
 import com.nadi2.client.ui.speech.systemRecorder
@@ -260,6 +261,9 @@ internal class PhoneCallAudio(
 
 /** The sound of a call on this iPhone, with the app's own [engine]. */
 fun phoneCallAudio(engine: CallSoundEngine): CallAudio = PhoneCallAudio(engine)
+
+/** Tells when the person has finished speaking, with the numbers of a call. For what is tried from Swift. */
+fun endOfSpeech(): EndOfSpeech = EndOfSpeech()
 
 internal object PhoneSoundSession : PhoneSound {
     /** Without headphones the bot speaks from the loudspeaker, as the phone is mostly looked at in a call. */

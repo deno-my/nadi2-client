@@ -23,6 +23,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import com.nadi2.client.data.calls.AudioEnd
+import com.nadi2.client.data.calls.SpeechMoment
 import com.nadi2.client.desktop.macCallAudio
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.Nadi2Button
@@ -32,7 +33,7 @@ import kotlin.math.roundToInt
 internal fun soundCheckWindow() = application {
     val scope = rememberCoroutineScope()
     val check = remember { SoundCheck(scope, ::macCallAudio) }
-    Window(onCloseRequest = ::exitApplication, state = WindowState(size = DpSize(560.dp, 520.dp)), title = "Sound check") {
+    Window(onCloseRequest = ::exitApplication, state = WindowState(size = DpSize(560.dp, 560.dp)), title = "Sound check") {
         Nadi2Theme { SoundCheckScreen(check) }
     }
 }
@@ -45,6 +46,7 @@ internal fun SoundCheckScreen(check: SoundCheck) {
         BasicText("Sound check", style = type.title.copy(color = colors.foreground))
         BasicText("Only for development. What the microphone hears stays in memory and is gone when you stop.", style = type.body.copy(color = colors.mutedForeground))
         BasicText(stateOf(check), style = type.body.copy(color = colors.foreground))
+        BasicText(turnOf(check), style = type.body.copy(color = colors.foreground))
         // From 60 decibels below the loudest up to it.
         Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(colors.muted)) {
             Box(Modifier.fillMaxWidth(((check.decibels + 60) / 60).coerceIn(0f, 1f)).fillMaxHeight().background(colors.primary))
@@ -65,6 +67,13 @@ internal fun SoundCheckScreen(check: SoundCheck) {
             }
         }
     }
+}
+
+private fun turnOf(check: SoundCheck): String = when (check.moment) {
+    null -> "Turn by turn: waiting for you to speak."
+    SpeechMoment.BEGAN -> "Turn by turn: you are speaking."
+    SpeechMoment.FINISHED -> "Turn by turn: you finished. A call would send ${(check.turn * 10).roundToInt() / 10f} seconds."
+    SpeechMoment.NOTHING -> "Turn by turn: you said nothing for a while."
 }
 
 private fun stateOf(check: SoundCheck): String = when {

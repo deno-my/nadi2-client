@@ -17,6 +17,7 @@ struct SoundCheckView: View {
             List {
                 Section {
                     Text(check.state)
+                    Text(check.turn)
                     ProgressView(value: min(max((check.decibels + 60) / 60, 0), 1))
                     Button(check.isOn ? "Stop" : "Start") { if check.isOn { check.stop() } else { check.start() } }
                 } footer: {
@@ -55,6 +56,11 @@ private final class SoundCheck: ObservableObject {
     @Published var ringing = false { didSet { audio?.ring(on: ringing) } }
     @Published var speed: Float = 1 { didSet { audio?.speed(speed: speed) } }
 
+    /// What a call that goes turn by turn makes of what is heard.
+    @Published private(set) var turn = SoundCheck.waits
+    private static let waits = "Turn by turn: waiting for you to speak."
+    private var ends = PhoneCallAudioKt.endOfSpeech()
+
     private var audio: DataCallAudio?
     private var heard: [KotlinByteArray] = []
     /// What the microphone hears while its own recording is played is left out of it.
@@ -82,6 +88,8 @@ private final class SoundCheck: ObservableObject {
         isOn = true
         gaps = 0
         problem = nil
+        turn = Self.waits
+        ends = PhoneCallAudioKt.endOfSpeech()
         Task {
             let end = try? await audio.run(listener: Ear(check: self))
             problem = switch end {
@@ -99,6 +107,7 @@ private final class SoundCheck: ObservableObject {
             held = false
             playsBack = false
             decibels = -90
+            turn = Self.waits
         }
     }
 
@@ -130,8 +139,23 @@ private final class SoundCheck: ObservableObject {
         }
         decibels = sum == 0 ? -90 : Float(max(10 * log10(sum / Double(count)) - 90.3, -90))
         guard !playsBack else { return }
+        // Such a call hears nothing while the bot speaks.
+        if !speaks { follow(pcm) }
         heard.append(pcm)
         while heard.reduce(0, { $0 + Int($1.size) }) > Self.kept { heard.removeFirst() }
+    }
+
+    private func follow(_ pcm: KotlinByteArray) {
+        for moment in ends.hear(pcm: pcm) {
+            switch moment {
+            case .began: turn = "Turn by turn: you are speaking."
+            case .finished:
+                let samples = ends.turn.map { $0.last - $0.first } ?? 0
+                turn = "Turn by turn: you finished. A call would send \((Double(samples) / 24_000).formatted(.number.precision(.fractionLength(1)))) seconds."
+            default: turn = "Turn by turn: you said nothing for a while."
+            }
+            if moment != .began { ends.startAnew() }
+        }
     }
 
     /// The framework has no Swift types for the kinds of news, as only Kotlin uses them, but each has its name.
@@ -145,7 +169,12 @@ private final class SoundCheck: ObservableObject {
             held = true
         case "Playing":
             speaks = news.contains("true")
-            if !speaks { playsBack = false }
+            if speaks {
+                ends.startAnew()
+                turn = Self.waits
+            } else {
+                playsBack = false
+            }
         case "Gap": gaps += 1
         default: break
         }

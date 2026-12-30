@@ -5,11 +5,15 @@ import com.nadi2.client.data.calls.AudioListener
 import com.nadi2.client.data.calls.AudioNews
 import com.nadi2.client.data.calls.CallAudio
 import com.nadi2.client.data.calls.LineEvent
+import com.nadi2.client.data.calls.SpeechMoment
 import com.nadi2.client.data.thread.AudioClip
 import com.nadi2.client.desktop.dev.SoundCheck
 import com.nadi2.client.desktop.dev.samplesOf
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -88,6 +92,38 @@ class SoundCheckTest {
         check.start()
         check.playBack()
         assertTrue(audio.played.isEmpty(), "nothing is left of the time before")
+        scope.cancel()
+    }
+
+    /** A hum with the ups and downs of words, or silence. */
+    private fun sound(seconds: Double, loud: Boolean) = ByteBuffer.allocate((seconds * 24_000).toInt() * 2).order(ByteOrder.LITTLE_ENDIAN).also { pcm ->
+        for (i in 0 until pcm.capacity() / 2) {
+            val at = i / 24_000.0
+            val wave = (1..6).sumOf { sin(2 * PI * 150 * it * at) / it }
+            pcm.putShort(if (loud) (3_000 * wave * abs(sin(PI * 4 * at))).toInt().toShort() else 0)
+        }
+    }.array()
+
+    private fun hear(pcm: ByteArray) = pcm.toList().chunked(1_920).forEach { audio.listener.heard(it.toByteArray()) }
+
+    @Test
+    fun itShowsWhenThePersonBeganAndFinished() {
+        check.start()
+        hear(sound(0.5, loud = false))
+        assertNull(check.moment)
+        hear(sound(1.0, loud = true))
+        assertEquals(SpeechMoment.BEGAN, check.moment)
+        hear(sound(1.4, loud = false))
+        assertEquals(SpeechMoment.FINISHED, check.moment)
+        assertEquals(1.6f, check.turn, 0.2f)
+        audio.listener.told(AudioNews.Playing(true))
+        hear(sound(1.0, loud = true))
+        assertNull(check.moment, "a call hears nothing while the bot speaks")
+        audio.listener.told(AudioNews.Playing(false))
+        hear(sound(10.1, loud = false))
+        assertEquals(SpeechMoment.NOTHING, check.moment)
+        check.stop()
+        assertNull(check.moment)
         scope.cancel()
     }
 

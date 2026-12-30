@@ -151,7 +151,7 @@ These builds are not signed or notarized, so macOS may warn when you open them. 
 
 ### Trying the sound of a call
 
-Nothing in the apps starts a call yet. A development build has a sound check, which records and plays through the sound of a call alone, with no server and no account. It plays a test voice, and you can hear what the microphone heard, which shows whether echo cancelling works. What it hears stays in memory.
+Nothing in the apps starts a call yet. A development build has a sound check, which records and plays through the sound of a call alone, with no server and no account. It plays a test voice, and you can hear what the microphone heard, which shows whether echo cancelling works. It also shows when a call that goes turn by turn would think that you began and finished speaking. The numbers for that are in `SpeechNumbers` (`shared/data`, `calls/EndOfSpeech.kt`). What it hears stays in memory.
 
 - Mac: build the app with `createDistributable`, quit it if it is open, and start it with `open "apps/desktop/build/compose/binaries/main/app/Nadi Bot.app" --args sound-check`. From Gradle there is no sound, as macOS would ask for the microphone in the name of the terminal.
 - iPhone: run a Debug build from Xcode and open the link `nadi2dev://sound-check`, for example by typing it in Safari's address field.
