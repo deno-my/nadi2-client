@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- In a group chat, `@` lists "Everyone" first and then the bots of that group. Everyone asks all of them.
+- In a group chat, each bot at work has a line of its own with its picture, its name and what it is doing, such as "Searching the web".
+- Search finds groups by name, and the messages, files and links in them. A press opens the group there. An iPhone has a Groups filter.
 - A bot shows what it is doing: thinking, searching the web, reading, working, writing, waiting for you, trying again or out of usage. It cheers when it finishes and droops when it fails, and on a long job it now and then flips, rolls or stretches. It shows the same wherever you see it. With Reduce Motion only its face changes.
 - Settings, General has a Licences page with the licence of Botijo, which the bots are drawn with.
 - Bots that showed the Nadi Bot logo's tile, such as Guide, are drawn like every other bot, in their own colour. A chosen shape or photo stays.

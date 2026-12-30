@@ -956,7 +956,14 @@ private fun HomeContent(
             organizations.enter(found.spaceId, found)
         }
     }
-    val openFound: (SearchTarget) -> Unit = { openFoundRow(it, state.list.foundRow(it)) }
+    val openFound: (SearchTarget) -> Unit = { found ->
+        val row = state.list.foundRow(found)
+        // The server can find a chat made elsewhere before the list has it.
+        if (row == null && state.list.spaces.any { it.spaceId == found.spaceId }) scope.launch {
+            store.refresh()
+            store.state.value.list.foundRow(found)?.let { openFoundRow(found, it) }
+        } else openFoundRow(found, row)
+    }
     var startFound by remember { mutableStateOf(start.found) }
     LaunchedEffect(state.list, startFound) {
         val found = startFound?.takeIf { state.list.foundRow(it) != null } ?: return@LaunchedEffect
