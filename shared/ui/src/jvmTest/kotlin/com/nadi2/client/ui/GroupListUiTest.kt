@@ -1,7 +1,10 @@
 package com.nadi2.client.ui
 
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
@@ -10,10 +13,12 @@ import com.nadi2.client.ui.FakeHome.Companion.bot
 import com.nadi2.client.ui.FakeHome.Companion.group
 import com.nadi2.client.ui.FakeHome.Companion.spaces
 import com.nadi2.client.ui.theme.Nadi2FormFactor
+import com.nadi2.client.ui.theme.nadi2Colors
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.resetMain
@@ -45,13 +50,22 @@ class GroupListUiTest {
             home(""","threadStatus":"running"""").open(form, chat = null) {
                 waitUntil { onAllNodes(hasText("Penang trip") and hasText("Working…")).fetchSemanticsNodes().size == 1 }
                 assertFalse(shows("hi Penang trip"))
+                assertTrue(hasGreenDot(form), "$form")
             }
             // A server that does not say: its last message, and no guess.
             home().open(form, chat = null) {
                 waitFor("hi Penang trip")
                 assertFalse(shows("Working…"))
+                assertFalse(hasGreenDot(form), "$form")
             }
         }
+    }
+
+    /** The row of the group has the colour of the dot of a bot at work, which none of its bots has. */
+    private fun ComposeUiTest.hasGreenDot(form: Nadi2FormFactor): Boolean {
+        val dot = nadi2Colors(dark = false, form).workingDot.toArgb()
+        val row = onAllNodes(hasText("Penang trip") and hasClickAction()).onFirst().captureToImage().toPixelMap()
+        return (0 until row.width).any { x -> (0 until row.height).any { y -> row[x, y].toArgb() == dot } }
     }
 
     @Test
