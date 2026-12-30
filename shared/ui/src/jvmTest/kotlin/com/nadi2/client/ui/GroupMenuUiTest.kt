@@ -1,5 +1,6 @@
 package com.nadi2.client.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
@@ -8,6 +9,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
@@ -17,6 +19,10 @@ import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.ui.FakeHome.Companion.bot
 import com.nadi2.client.ui.FakeHome.Companion.group
 import com.nadi2.client.ui.FakeHome.Companion.spaces
+import com.nadi2.client.ui.components.OFFLINE_ICON_TAG
+import com.nadi2.client.ui.files.FakeFileActions
+import com.nadi2.client.ui.files.LocalFileActions
+import com.nadi2.client.ui.files.SaveOutcome
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -88,6 +94,22 @@ class GroupMenuUiTest {
                 waitUntil(timeoutMillis = 10_000) { sentTo(path).isNotEmpty() }
                 assertEquals(body, sent(path))
                 assertTrue(posted.none { it.first.startsWith("/bots/") })
+            }
+        }
+    }
+
+    /** The line is not about the connection, so it has no icon of a lost one. */
+    @Test
+    fun aGroupIsExportedAndALineSaysSo() {
+        for (form in Nadi2FormFactor.entries) home().run {
+            answer("/thread/export", """{"fileName":"penang-trip-chat.md","markdown":"# Penang trip"}""")
+            val saves = FakeFileActions(SaveOutcome.SAVED)
+            open(form, chat = null, around = { app -> CompositionLocalProvider(LocalFileActions provides saves) { app() } }) {
+                menuOf(form)
+                press("Export chat")
+                waitFor("Saved penang-trip-chat.md")
+                assertEquals(listOf("penang-trip-chat.md"), saves.saved)
+                onNodeWithTag(OFFLINE_ICON_TAG, useUnmergedTree = true).assertDoesNotExist()
             }
         }
     }

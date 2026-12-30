@@ -525,8 +525,8 @@ fun ChatListPane(
             tabs()
             if (offline && !nothingLoaded) OfflineBanner(stringResource(Res.string.home_offline, cannotReach()), trying = state.trying, onRetry = retry)
         }
-        if (changeFailed) OfflineBanner(stringResource(Res.string.home_mark_failed), onRetry = null)
-        notice?.let { OfflineBanner(it, onRetry = null) }
+        if (changeFailed) OfflineBanner(stringResource(Res.string.home_mark_failed), offline = false)
+        notice?.let { OfflineBanner(it, offline = false) }
 
         if (searching) {
             val listed = remember(spaces) { spaces.flatMap { it.rows }.mapTo(HashSet()) { it.key } }

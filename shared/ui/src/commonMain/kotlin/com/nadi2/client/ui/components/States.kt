@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -177,9 +178,10 @@ fun ServerUnreachable(trying: Boolean, onRetry: () -> Unit, modifier: Modifier =
 /**
  * The offline notice. On touch it is a card at the top of the list; on desktop a strip across the
  * top of the pane with a hairline under it and a "Try now" button. While [trying] it says so instead.
+ * One that says something else is not [offline] and has no icon of a lost connection.
  */
 @Composable
-fun OfflineBanner(message: String, modifier: Modifier = Modifier, trying: Boolean = false, onRetry: (() -> Unit)? = null) {
+fun OfflineBanner(message: String, modifier: Modifier = Modifier, trying: Boolean = false, offline: Boolean = true, onRetry: (() -> Unit)? = null) {
     val colors = Nadi2Theme.colors
     val busy = shownTrying(trying)
     val type = Nadi2Theme.type
@@ -190,7 +192,7 @@ fun OfflineBanner(message: String, modifier: Modifier = Modifier, trying: Boolea
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Nadi2Icon(Nadi2Icons.WifiOff, 16.dp, colors.mutedForeground)
+                if (offline) Nadi2Icon(Nadi2Icons.WifiOff, 16.dp, colors.mutedForeground, Modifier.testTag(OFFLINE_ICON_TAG))
                 Text(message, Modifier.weight(1f), color = colors.foreground, style = type.secondary)
                 BannerAction(busy, onRetry)
             }
@@ -207,12 +209,14 @@ fun OfflineBanner(message: String, modifier: Modifier = Modifier, trying: Boolea
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Nadi2Icon(Nadi2Icons.WifiOff, 17.dp, colors.mutedForeground)
+            if (offline) Nadi2Icon(Nadi2Icons.WifiOff, 17.dp, colors.mutedForeground, Modifier.testTag(OFFLINE_ICON_TAG))
             Text(message, Modifier.weight(1f), color = colors.foreground, style = type.caption)
             BannerAction(busy, onRetry)
         }
     }
 }
+
+internal const val OFFLINE_ICON_TAG = "offline-icon"
 
 @Composable
 private fun BannerAction(trying: Boolean, onRetry: (() -> Unit)?) {
