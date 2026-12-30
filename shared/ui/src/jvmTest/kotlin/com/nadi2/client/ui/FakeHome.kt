@@ -66,6 +66,14 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         answers[path] = { status to body }
     }
 
+    /** What speaks, by the space it is asked in and for. */
+    val voices = FakeVoices()
+
+    /** The spaces a path was asked in, in order. */
+    fun askedIn(path: String): List<String?> = askedInSpaces.filter { it.first == path }.map { it.second }
+
+    private val askedInSpaces = CopyOnWriteArrayList<Pair<String, String?>>()
+
     fun sentTo(path: String): List<String> = posted.filter { it.first == path }.map { it.second }
 
     init {
@@ -135,7 +143,9 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         if (path == "/spaces" && request.url.parameters["inbox"] == "true") listAsked++
         askedAs += path to request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")
         if (request.method.value == "POST") posted += path to body
-        val answer = request.headers["x-nadi2-space-id"]?.let { answers["$it:$path"] } ?: answers[path]
+        val space = request.headers["x-nadi2-space-id"]
+        askedInSpaces += path to space
+        val answer = space?.let { answers["$it:$path"] } ?: answers[path]
         when {
             path == "/openapi.json" -> routesHeld?.await().let { respond(
                 (ServerRoute.entries - without).groupBy({ it.path }, { it.method.lowercase() }).entries.joinToString(",", """{"openapi":"3.1.0","paths":{""", "}}") { (route, methods) -> methods.distinct().joinToString(",", "\"$route\":{", "}") { "\"$it\":${described(route, it, without)}" } },
@@ -143,6 +153,8 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
             ) }
             "/files/" in path -> respond(files[path.substringAfterLast('/')] ?: ByteArray(0), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
             answer != null -> answer(body).let { (status, said) -> respond(said, HttpStatusCode.fromValue(status), json) }
+            path == "/voice/settings" -> respond(voices.settings(space, request.url.parameters["scope"]), HttpStatusCode.OK, json)
+            path == "/space-settings" && request.method.value == "GET" -> respond(voices.ownSettings(space), HttpStatusCode.OK, json)
             path == "/notifications/events" -> respond(ByteChannel().also { news = it }, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             path == "/thread/events" -> respond(
                 ByteChannel().also { news ->

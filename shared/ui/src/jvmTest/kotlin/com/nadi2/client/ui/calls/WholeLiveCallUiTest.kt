@@ -10,6 +10,7 @@ import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.calls.CallSession
 import com.nadi2.client.data.voice.MicrophoneUser
 import com.nadi2.client.ui.FakeHome
+import com.nadi2.client.ui.FakeVoices
 import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.waitFor
 import kotlin.test.Test
@@ -25,15 +26,12 @@ import kotlinx.coroutines.runBlocking
 @OptIn(ExperimentalTestApi::class)
 internal class WholeLiveCallUiTest : WholeCallTesting() {
     init {
-        voice("openai")
+        home.voices.account = FakeVoices.own("openai")
         home.answers["/calls/ticket"] = { 200 to """{"ticket":"ticket-${home.sentTo("/calls/ticket").size}"}""" }
     }
 
     private val lines get() = home.lines
     private val line get() = lines.opened.last()
-
-    private fun voice(provider: String?, realtime: String = ""","realtime":true""") =
-        home.answer("/voice/settings", """{"included":true,"transcribe":true$realtime,"provider":${provider?.let { "\"$it\"" }},"voiceId":"","providers":[]}""")
 
     private fun ComposeUiTest.live() {
         press("Call")
@@ -382,7 +380,7 @@ internal class WholeLiveCallUiTest : WholeCallTesting() {
     @Test
     fun aVoiceChangedDuringACallIsTheNextCalls() = app {
         live()
-        voice(null)
+        home.voices.account = FakeVoices.INCLUDED
         speaks()
         line.writes("Still you?", byPerson = true)
         pass(1.minutes)
@@ -412,13 +410,14 @@ internal class WholeLiveCallUiTest : WholeCallTesting() {
 
     @Test
     fun aServerThatSaysNothingOfLiveCallsHasTurnByTurnOnes() {
-        voice("openai", realtime = "")
+        home.voices.account = """{"included":false,"transcribe":true,"provider":"openai","voiceId":"","providers":[]}"""
         turnByTurnFromTheStart()
     }
 
     @Test
     fun nadiBotCreditIsAlwaysTurnByTurn() {
-        voice(null)
+        // Also when the server says that its own voice could be live.
+        home.voices.account = FakeVoices.INCLUDED.replace(""""realtime":false""", """"realtime":true""")
         turnByTurnFromTheStart()
     }
 

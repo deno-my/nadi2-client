@@ -4,6 +4,8 @@ import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
+import com.nadi2.client.data.spaces.SpacesApi
+import com.nadi2.client.data.spaces.spaceHasOwn
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Duration.Companion.seconds
@@ -73,9 +75,17 @@ private data class Transcript(val text: String = "")
 
 /** The App API's voice: what is connected, and a recording as words. */
 class VoiceApi(private val transport: AppApiTransport) {
-    /** What speaks for the account, or with [ofSpace] in the space, which can have a voice of its own. */
-    suspend fun settings(ofSpace: Boolean = false): Nadi2Result<VoiceSettings> =
-        transport.get("/voice/settings", if (ofSpace) listOf("scope" to "space") else emptyList(), VoiceSettings.serializer())
+    /** What speaks for the account. In a space that can be another voice, see [settingsInUse]. */
+    suspend fun settings(): Nadi2Result<VoiceSettings> = settings("account")
+
+    /** What speaks in the space: its own voice when it has that setting, also with nothing connected, and else the account's. */
+    suspend fun settingsInUse(): Nadi2Result<VoiceSettings> = when (val own = transport.spaceHasOwn(SpacesApi.OWN_VOICE)) {
+        is Nadi2Result.Failure -> own
+        is Nadi2Result.Success -> settings(if (own.value) "space" else "account")
+    }
+
+    private suspend fun settings(scope: String): Nadi2Result<VoiceSettings> =
+        transport.get("/voice/settings", listOf("scope" to scope), VoiceSettings.serializer())
 
     /** Connects [provider] and uses it, or replaces its key. Every change answers the settings after it. */
     suspend fun connect(provider: String, apiKey: String): Nadi2Result<VoiceSettings> = change("connect", "provider" to provider, "apiKey" to apiKey.trim())

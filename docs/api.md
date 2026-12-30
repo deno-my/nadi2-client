@@ -165,10 +165,17 @@ lower `seq` until a page has told its time. The device's clock orders nothing th
 ## Calls
 
 A call that goes turn by turn uses the routes of a chat and of its voice. Before it, `POST /voice/prepare`
-tells whether the bot has a voice, and `GET /voice/settings?scope=space` whether the server writes down
-what is said. Then each turn goes to `POST /voice/transcribe` with the `callId`, its words to
-`POST /thread/send` with the `clientNonce` `call:<callId>:<id>`, and the answer through `/voice/prepare`
-and `POST /voice/speak`. `phoneCallsEnabled` of `GET /me` is false on a server that has calls off.
+tells whether the bot has a voice, and `GET /voice/settings` whether the server writes down what is said.
+Then each turn goes to `POST /voice/transcribe` with the `callId`, its words to `POST /thread/send` with the
+`clientNonce` `call:<callId>:<id>`, and the answer through `/voice/prepare` and `POST /voice/speak`. `phoneCallsEnabled` of `GET /me` is false on a server that has calls off.
+
+A space follows the account's voice unless it has that setting of its own. `/voice/settings` does not say
+which one applies: it answers for the copy that `scope` names, the account's without it, and with
+`scope=space` a space that follows the account looks as if it had no voice. So `VoiceApi.settingsInUse` first
+asks `GET /space-settings` in the call's space, and reads `scope=space` only when `voice` is in the list. A
+`404` there is an older server, where the account's voice applies. After any other failure the call does not
+start and says why, as it is not known whose voice it is. Dictating in a chat asks in the same way. Speaking,
+transcribing and the ticket of a live call take no scope: there the server uses the one that applies.
 
 ## Live calls
 
@@ -185,9 +192,9 @@ Coming back after a drop takes a new ticket for the same `callId`, and the retur
 connection, as the server leaves out sound that comes much faster than speech after it. Tickets and return
 codes are never logged, shown or kept.
 
-`GET /voice/settings?scope=space` says with `realtime` whether the voice in use can hold a live call. The
-app makes one only over the person's own OpenAI, Gemini or xAI voice; without the field a call goes turn by
-turn. The server puts the words of a live call in the chat, so the app sends none of them.
+`GET /voice/settings` says with `realtime` whether the voice in use can hold a live call. The app makes one
+only over the person's own OpenAI, Gemini or xAI voice; without the field a call goes turn by turn. The
+server puts the words of a live call in the chat, so the app sends none of them.
 
 - A third live call of the same person is refused with status 429 at the upgrade. An iPhone's network
   library does not tell the status, so there the app only knows that no line was given.

@@ -16,6 +16,7 @@ import com.nadi2.client.data.calls.CallEnd
 import com.nadi2.client.data.calls.CallSession
 import com.nadi2.client.data.voice.MicrophoneUser
 import com.nadi2.client.ui.FakeHome
+import com.nadi2.client.ui.FakeVoices
 import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.speech.microphoneSettings
 import com.nadi2.client.ui.waitFor
@@ -178,7 +179,7 @@ internal class WholeCallUiTest : WholeCallTesting() {
 
     @Test
     fun aServerWithoutCallsHasNoButton() {
-        FakeHome(without = setOf(ServerRoute.CALL_BOT)).apply { answer("/voice/settings", """{"included":true,"transcribe":true}""") }.openApp(calls = ::make) {
+        FakeHome(without = setOf(ServerRoute.CALL_BOT)).apply { voices.account = FakeVoices.INCLUDED }.openApp(calls = ::make) {
             onAllNodesWithText("Writer").onFirst().performClick()
             waitFor("Send")
             assertFalse(shows("Call"))

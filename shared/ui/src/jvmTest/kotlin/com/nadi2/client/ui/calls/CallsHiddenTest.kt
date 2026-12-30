@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import com.nadi2.client.ui.FakeHome
+import com.nadi2.client.ui.FakeVoices
 import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.waitFor
 import java.io.File
@@ -37,7 +38,7 @@ class CallsHiddenTest {
     private fun build(development: Boolean, test: androidx.compose.ui.test.ComposeUiTest.(CallHost?) -> Unit) {
         var host: CallHost? = null
         // A person whose own voice can hold a live call.
-        home.answer("/voice/settings", """{"included":true,"transcribe":true,"realtime":true,"provider":"openai","providers":[]}""")
+        home.voices.account = FakeVoices.own("openai")
         home.openApp(calls = { session -> callsOf(session, development) { MadeUpCallAudio().also { sounds += it } }.also { host = it } }) {
             onAllNodesWithText("Writer").onFirst().performClick()
             waitFor("Here is the plan")
