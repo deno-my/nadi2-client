@@ -2,12 +2,13 @@ package com.nadi2.client.ui
 
 import androidx.compose.ui.graphics.Color
 import com.nadi2.client.data.thread.ChatMember
-import com.nadi2.client.ui.components.BotBody
-import com.nadi2.client.ui.components.EyeInk
-import com.nadi2.client.ui.components.botEyeInk
+import com.nadi2.client.ui.bots.BotShape
+import com.nadi2.client.ui.bots.botTraits
 import com.nadi2.client.ui.components.botLook
 import com.nadi2.client.ui.components.logoEyeInk
 import com.nadi2.client.ui.components.lookWithColor
+import com.nadi2.client.ui.components.lookWithShape
+import com.nadi2.client.ui.components.savedShape
 import com.nadi2.client.ui.theme.DarkColors
 import com.nadi2.client.ui.theme.DesktopLightColors
 import com.nadi2.client.ui.theme.LightColors
@@ -19,9 +20,10 @@ import com.nadi2.client.ui.theme.userBubbleColors
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The expected values were computed by the web app's own avatar code. */
+/** The expected colours were computed by the web app's own avatar code. */
 class BotLookTest {
     private fun color(value: String) = tokenColor(value)
 
@@ -31,19 +33,27 @@ class BotLookTest {
     @Test
     fun aStoredShapeIsTheBody() {
         val look = botLook("#FF781C::shape_3", "b1")
-        assertEquals(BotBody.Shape(3), look.body)
-        assertEquals(drawn("#FF781C"), look.color)
-        assertEquals(BotBody.Shape(3), botLook("#FF781C::shape_11", "b1").body, "past the eighth shape it starts again")
-        assertEquals(BotBody.Shape(0), botLook("#123::shape_x", "b1").body, "an unreadable number is the first shape")
-        assertEquals(BotBody.Shape(0), botLook("#123::shape_99999999999999999999", "b1").body)
+        assertEquals(BotShape.PILL, look.shape)
+        assertEquals(tokenColor("#FF781C"), look.body, "the body has the colour as it is saved")
+        assertEquals(drawn("#FF781C"), look.color, "and what goes with it a calmer one")
+        assertEquals(BotShape.CAT, botLook("#FF781C::shape_810", "b1").shape)
+        assertEquals(BotShape.PILL, botLook("#FF781C::shape_11", "b1").shape, "any other number past the eighth starts again")
+        assertEquals(BotShape.HEXAGON, botLook("#123::shape_x", "b1").shape, "an unreadable number is the first shape")
+        assertEquals(BotShape.HEXAGON, botLook("#123::shape_99999999999999999999", "b1").shape)
         assertEquals(drawn("#A97EFE"), botLook("::shape_2", "b1").color)
     }
 
     @Test
-    fun aColourAloneKeepsTheBodyOfTheId() {
-        assertEquals(BotBody.Organic, botLook("#FF781C", "b1").body)
-        assertEquals(BotBody.Logo, botLook("#FF781C", "b1", logo = true).body)
-        assertEquals(BotBody.Shape(3), botLook("#FF781C::shape_3", "b1", logo = true).body, "a chosen shape wins over the set")
+    fun aColourAloneHasTheShapeOfTheId() {
+        for (id in listOf("b1", "bot-nadi-225", "clx9k2")) assertEquals(botTraits(id).shape, botLook("#FF781C", id).shape)
+        assertNull(botLook("#FF781C", "b1", logo = true).shape, "the logo's tile")
+        assertEquals(BotShape.PILL, botLook("#FF781C::shape_3", "b1", logo = true).shape, "a chosen shape wins over the set")
+    }
+
+    @Test
+    fun aBotTheWebAppDressedKeepsItsColour() {
+        assertEquals(tokenColor("#FF781C"), botLook("#FF781C::wear_mail.none.pilot", "b1").body)
+        assertEquals(botTraits("b1").shape, botLook("#FF781C::wear_mail.none.pilot", "b1").shape)
     }
 
     @Test
@@ -87,19 +97,26 @@ class BotLookTest {
     }
 
     @Test
-    fun eyesAreCutOutsUnlessTheBodyWouldFadeIntoThePage() {
-        // Every colour on offer but white has eyes in the page's colour, in light and dark.
-        for (hex in Nadi2Brand.botColorValues - "#FFFFFF") assertEquals(EyeInk.PAGE, botEyeInk(drawn(hex)), hex)
-        assertEquals(EyeInk.DARK, botEyeInk(color("#FFFFFF")))
-        assertEquals(EyeInk.LIGHT, botEyeInk(color("#101014")))
+    fun theLogosEyesReadOnItsTile() {
         assertEquals(color("#FFFFFF"), logoEyeInk(drawn("#FF781C")))
         assertEquals(color("#0B0B0F"), logoEyeInk(drawn("#FFAF38")))
     }
 
     @Test
-    fun aNewColourKeepsTheShape() {
-        assertEquals("#2A92FE::shape_3", lookWithColor("#FF781C::shape_3", "#2A92FE"))
+    fun aNewColourKeepsTheShapeNumberToTheDigit() {
+        for (number in listOf("3", "11", "810", "007", "4294967296", "99999999999999999999")) {
+            assertEquals("#2A92FE::shape_$number", lookWithColor("#FF781C::shape_$number", "#2A92FE"))
+        }
         assertEquals("#2A92FE", lookWithColor("#FF781C", "#2A92FE"))
+        assertEquals("#2A92FE::wear_mail.none.pilot", lookWithColor("#FF781C::wear_mail.none.pilot", "#2A92FE"))
+    }
+
+    @Test
+    fun aNewShapeKeepsTheColour() {
+        assertEquals("#FF781C::shape_810", lookWithShape("#FF781C", BotShape.CAT))
+        assertEquals("#FF781C::shape_5", lookWithShape("#FF781C::shape_810", BotShape.CIRCLE))
+        assertEquals("#00C972::shape_810", lookWithShape("Emerald", BotShape.CAT), "the server takes no name with a shape")
+        for (shape in BotShape.entries) assertEquals(shape, savedShape(lookWithShape("#FF781C", shape)))
     }
 
     @Test

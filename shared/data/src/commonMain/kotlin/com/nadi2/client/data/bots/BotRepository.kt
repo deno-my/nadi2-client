@@ -295,10 +295,8 @@ data class ModelCatalog(
 /** What the New bot form sends. */
 data class NewBot(
     val name: String,
-    /** A `#RRGGBB` colour, or a photo as a `data:image/...` URL. */
+    /** A `#RRGGBB` colour, one with a shape as `#RRGGBB::shape_N`, or a photo as a `data:image/...` URL. */
     val color: String,
-    /** The body family (0-9) of the organic avatar; the server picks an id that draws it. */
-    val avatarFamily: Int?,
     val instructions: String = "",
     /** The bot's own model; null follows the account's default. */
     val model: ModelChange.To? = null,
@@ -597,7 +595,6 @@ class AppApiBotRepository(private val transport: AppApiTransport) : BotRepositor
             put("name", bot.name.trim())
             put("color", bot.color)
             bot.instructions.trim().takeIf { it.isNotEmpty() }?.let { put("instructions", it) }
-            bot.avatarFamily?.let { put("avatarFamily", it) }
         }
 
         /** The `bots.update` input for [changes]: only the fields that change, and both model fields together. */

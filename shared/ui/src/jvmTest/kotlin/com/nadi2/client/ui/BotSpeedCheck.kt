@@ -13,16 +13,11 @@ import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.bots.BotColor
-import com.nadi2.client.ui.bots.BotDrawing
-import com.nadi2.client.ui.bots.BotFigure
-import com.nadi2.client.ui.bots.BotState
-import com.nadi2.client.ui.bots.botTraits
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ChatRowItem
 import com.nadi2.client.ui.components.LocalAvatarClock
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
-import com.nadi2.client.ui.theme.tokenColor
 import java.io.File
 import java.lang.management.ManagementFactory
 import java.util.concurrent.Executor
@@ -43,21 +38,14 @@ import kotlinx.coroutines.withContext
 
 private const val BOTS = 100
 
-private enum class Drawing { NONE, OLD, NEW }
+private enum class Drawing { NONE, BOTS }
 
 @Composable
 private fun Bot(drawing: Drawing, index: Int, phone: Boolean, working: Boolean) {
     val id = "speed-$index"
     val size = if (phone) 52.dp else 36.dp
     val color = BotColor.entries[index % BotColor.entries.size].hex
-    when (drawing) {
-        Drawing.NONE -> Unit
-        Drawing.OLD -> BotAvatar(color, id, size, working = working)
-        Drawing.NEW -> {
-            val traits = botTraits(id)
-            BotFigure(BotDrawing(traits, traits.shape, tokenColor(color)), id, size, if (working) BotState.THINKING else BotState.REST)
-        }
-    }
+    if (drawing == Drawing.BOTS) BotAvatar(color, id, size, working = working)
 }
 
 /** 100 chats. [together] puts the ones at work at the top, where all of them show; else every tenth is. */

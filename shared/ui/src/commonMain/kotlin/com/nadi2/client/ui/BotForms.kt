@@ -72,6 +72,7 @@ import com.nadi2.client.ui.components.botLook
 import com.nadi2.client.ui.components.dialogTitleStyle
 import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.components.lookColor
+import com.nadi2.client.ui.components.lookWithShape
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_archive
@@ -271,9 +272,12 @@ fun BotFormSheetContent(
 
 @Composable
 private fun FormPhoto(form: BotForm, avatarId: String?, actions: BotFormActions, size: Dp, modifier: Modifier) {
-    val id = avatarId ?: AvatarLooks[form.look ?: DEFAULT_LOOK].previewId
-    BotPhotoField(form.photo, form.color, id, form.logoAvatar, size, actions.onPhoto, actions.onProblem, modifier)
+    val look = form.look?.let { AvatarLooks[it].shape }
+    BotPhotoField(form.photo, if (look == null) form.color else lookWithShape(form.color, look), avatarId ?: NEW_BOT, form.logoAvatar, size, actions.onPhoto, actions.onProblem, modifier)
 }
+
+/** Stands for the id of a bot that has none yet, which picks its eyes. */
+private const val NEW_BOT = "new-bot"
 
 /**
  * The colour, and for a new bot the look. A photo replaces both (the server keeps one picture
@@ -462,6 +466,6 @@ private fun LookTile(look: AvatarLook, color: String, selected: Boolean, onClick
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        BotAvatar(color, look.previewId, if (desktop) 26.dp else 34.dp)
+        BotAvatar(lookWithShape(color, look.shape), NEW_BOT, if (desktop) 26.dp else 34.dp)
     }
 }

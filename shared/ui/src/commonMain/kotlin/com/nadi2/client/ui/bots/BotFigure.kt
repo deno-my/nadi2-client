@@ -14,6 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -22,13 +25,22 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.nadi2.client.ui.components.GAZE_MIN_SIZE
+import com.nadi2.client.ui.components.LOGO_BOX
 import com.nadi2.client.ui.components.LocalAvatarClock
 import com.nadi2.client.ui.components.LocalHoverPointer
+import com.nadi2.client.ui.components.logoEyeInk
+import com.nadi2.client.ui.components.logoEyes
+import com.nadi2.client.ui.components.logoNeedsOutline
+import com.nadi2.client.ui.components.logoTile
 import com.nadi2.client.ui.components.untilAvatarFrame
 import com.nadi2.client.ui.components.whileSeen
 import com.nadi2.client.ui.theme.LocalReduceMotion
+import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlin.math.sin
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -63,27 +75,59 @@ internal fun BotFigure(drawing: BotDrawing, id: String, size: Dp, state: BotStat
     }
 }
 
-/** Moves what this draws, a photo, as the body of the bot [id] would move in [state]. */
+/** Moves what this draws, a photo, as the body of the bot [id] would move in [state]. A photo has no face, so with Reduce Motion on it does nothing. */
 @Composable
 internal fun Modifier.movedAs(id: String, state: BotState): Modifier {
-    val drawing = remember(id) { BotDrawing(botTraits(id), BotShape.CIRCLE, Color.Gray) }
     val seat = remember { Seat() }
-    val bot = rememberLiveBot(drawing, id, state, seat)
+    val bot = rememberLiveBot(remember(id) { flat(id) }, id, state, seat)
     val still = LocalReduceMotion.current
     return seenAt(seat, state).graphicsLayer().drawWithContent {
-        val pose = if (still) stillPose(state, drawing.traits, sides = 1) else bot.pose()
-        if (pose == null) {
-            drawContent()
-            return@drawWithContent
-        }
-        val unit = size.width / BOT_CANVAS
-        withTransform({
-            translate(pose[Channel.X].toFloat() * unit, (pose[Channel.Y] + pose[Channel.FLOAT]).toFloat() * unit)
-            rotate(pose[Channel.TILT].toFloat(), center)
-            // It stands on its lowest point, as a body does.
-            scale(BotFrame.widthOf(pose).toFloat(), BotFrame.heightOf(pose).toFloat(), Offset(center.x, size.height))
-        }) { this@drawWithContent.drawContent() }
+        moved(bot.pose().takeIf { !still }) { this@drawWithContent.drawContent() }
     }
+}
+
+/** The Nadi2 tile with eyes in [color]. It moves as a photo does, and its eyes look where it turns. */
+@Composable
+internal fun LogoBot(color: Color, id: String, size: Dp, state: BotState) {
+    val seat = remember { Seat() }
+    val drawing = remember(id) { flat(id) }
+    val bot = rememberLiveBot(drawing, id, state, seat)
+    val turning = rememberTurningBot(drawing, size, state, seat)
+    val still = LocalReduceMotion.current
+    val outline = Nadi2Theme.colors.border.takeIf { logoNeedsOutline(color) }
+    Canvas(Modifier.seenAt(seat, state).size(size).graphicsLayer()) {
+        val pose = if (still) null else bot.pose() ?: turning?.pose()
+        val unit = this.size.width / LOGO_BOX
+        moved(pose) {
+            withTransform({ scale(unit, unit, Offset.Zero) }) {
+                drawPath(logoTile, color)
+                if (outline != null) clipPath(logoTile) { drawPath(logoTile, outline, style = Stroke(2.dp.toPx() / unit)) }
+                withTransform({
+                    if (pose != null) {
+                        translate(sin(pose[Channel.YAW]).toFloat() * EYES_GO, -sin(pose[Channel.PITCH]).toFloat() * EYES_GO)
+                        scale(1f, pose[Channel.OPEN].toFloat().coerceIn(0.1f, 1.2f), Offset(LOGO_BOX / 2, LOGO_BOX / 2))
+                    }
+                }) { for (eye in logoEyes) drawPath(eye, logoEyeInk(color)) }
+            }
+        }
+    }
+}
+
+/** How far the tile's eyes go when it looks all the way to one side. */
+private const val EYES_GO = 22f
+
+/** What stands in for a body where there is none to draw. It is round, so it never rolls. */
+private fun flat(id: String) = BotDrawing(botTraits(id), BotShape.CIRCLE, Color.Gray)
+
+/** Draws [content] as a body in [pose]: shifted, leant, and stretched from the point it stands on. */
+private inline fun DrawScope.moved(pose: BotPose?, content: DrawScope.() -> Unit) {
+    if (pose == null) return content()
+    val unit = size.width / BOT_CANVAS
+    withTransform({
+        translate(pose[Channel.X].toFloat() * unit, (pose[Channel.Y] + pose[Channel.FLOAT]).toFloat() * unit)
+        rotate(pose[Channel.TILT].toFloat(), center)
+        scale(BotFrame.widthOf(pose).toFloat(), BotFrame.heightOf(pose).toFloat(), Offset(center.x, size.height))
+    }) { content() }
 }
 
 private fun Modifier.seenAt(seat: Seat, state: BotState): Modifier = onPlaced { seat.at = it }.then(
@@ -144,6 +188,3 @@ private fun rememberTurningBot(drawing: BotDrawing, size: Dp, state: BotState, s
     }
     return bot
 }
-
-/** Smaller bots than this, in dp, do not turn to the pointer: nobody could see it. */
-private const val GAZE_MIN_SIZE = 24f

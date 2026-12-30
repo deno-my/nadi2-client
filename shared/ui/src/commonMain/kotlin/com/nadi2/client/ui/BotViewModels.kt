@@ -24,10 +24,10 @@ import com.nadi2.client.data.bots.SwitchChange
 import com.nadi2.client.data.bots.ToolsChange
 import com.nadi2.client.data.bots.isBotPhoto
 import com.nadi2.client.data.memory.MemoryOwner
-import com.nadi2.client.ui.components.avatarFamily
-import com.nadi2.client.ui.components.avatarSeed
+import com.nadi2.client.ui.bots.BotShape
 import com.nadi2.client.ui.components.lookColor
 import com.nadi2.client.ui.components.lookWithColor
+import com.nadi2.client.ui.components.lookWithShape
 import com.nadi2.client.ui.memory.MemoryViewModel
 import com.nadi2.client.ui.memory.SuggestedMemories
 import com.nadi2.client.ui.resources.Res
@@ -148,19 +148,16 @@ sealed interface BotMessage {
     data class Server(val text: String) : BotMessage
 }
 
-/** One of the body shapes the New bot form offers, and an id that draws it for the preview. */
+/** One of the body shapes the New bot form offers. */
 @Immutable
-data class AvatarLook(val label: StringResource, val family: Int) {
-    /** An id whose seed picks [family], so the preview draws the shape the server will give the bot. */
-    val previewId: String = (0..10_000).asSequence().map { "look-$it" }.first { avatarFamily(avatarSeed(it)) == family }
-}
+data class AvatarLook(val label: StringResource, val shape: BotShape)
 
 /** Cloud, round, drop and flower: the looks of the approved New bot mockup. */
 val AvatarLooks: List<AvatarLook> = listOf(
-    AvatarLook(Res.string.bot_look_cloud, 0),
-    AvatarLook(Res.string.bot_look_round, 2),
-    AvatarLook(Res.string.bot_look_drop, 1),
-    AvatarLook(Res.string.bot_look_flower, 3),
+    AvatarLook(Res.string.bot_look_cloud, BotShape.CLOUD),
+    AvatarLook(Res.string.bot_look_round, BotShape.CIRCLE),
+    AvatarLook(Res.string.bot_look_drop, BotShape.DROP),
+    AvatarLook(Res.string.bot_look_flower, BotShape.FLOWER),
 )
 
 /** The look the New bot form starts with. */
@@ -471,9 +468,8 @@ class NewBotViewModel(
         if (!form.canSubmit) return
         val bot = NewBot(
             name = form.name.text.toString().trim(),
-            color = form.avatarValue,
             // A photo replaces the body, so the look is not sent with one.
-            avatarFamily = form.look?.takeIf { form.photo == null }?.let { AvatarLooks[it].family },
+            color = form.photo ?: form.look?.let { lookWithShape(form.color, AvatarLooks[it].shape) } ?: form.color,
             instructions = form.instructions.text.toString().trim(),
             model = form.model,
             thinkingLevel = form.thinking.takeIf { form.model != null },

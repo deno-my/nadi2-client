@@ -247,6 +247,15 @@ class BotDrawingTest {
     }
 
     @Test
+    fun aBotAtRestStaysInItsOwnBoxAsPicturesOutsideTheAppAreCutThere() {
+        val frame = BotFrame()
+        for (shape in BotShape.entries) {
+            BotPuppet.drawStill(frame, botTraits("b1"), moldOf(shape), BotState.REST, small = true)
+            assertTrue(frame.skin.all { it in 0.0..BOT_CANVAS.toDouble() }, "$shape ${frame.skin.min()} ${frame.skin.max()}")
+        }
+    }
+
+    @Test
     fun aBotTurnsToThePointerAndBack() {
         val bot = puppet(BotState.REST)
         val frame = BotFrame()

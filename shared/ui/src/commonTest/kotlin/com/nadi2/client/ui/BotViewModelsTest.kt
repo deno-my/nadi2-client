@@ -15,8 +15,6 @@ import com.nadi2.client.data.bots.ModelChange
 import com.nadi2.client.data.bots.ModelChoice
 import com.nadi2.client.data.bots.NewBot
 import com.nadi2.client.data.bots.SwitchChange
-import com.nadi2.client.ui.components.avatarFamily
-import com.nadi2.client.ui.components.avatarSeed
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_error_network
 import com.nadi2.client.ui.resources.bot_photo_refused
@@ -464,7 +462,7 @@ class NewBotViewModelTest {
         assertTrue(vm.state.value.form.busy)
         advanceUntilIdle()
         assertEquals(
-            NewBot("Meal planner", "#F5A03C", AvatarLooks[1].family, "Plan meals for the week", ModelChange.To("openai", "gpt-6"), "high"),
+            NewBot("Meal planner", "#F5A03C::shape_5", "Plan meals for the week", ModelChange.To("openai", "gpt-6"), "high"),
             bots.created.single(),
         )
         assertEquals("b9", vm.state.value.created?.id)
@@ -484,12 +482,6 @@ class NewBotViewModelTest {
         assertEquals("Meal planner", vm.state.value.form.name.text.toString())
         assertEquals(REFUSED_TEXT, vm.state.value.form.error)
         assertTrue(vm.state.value.form.canSubmit, "it can be tried again")
-    }
-
-    @Test
-    fun eachLookPreviewDrawsItsOwnBody() {
-        assertEquals(listOf(0, 2, 1, 3), AvatarLooks.map { it.family })
-        AvatarLooks.forEach { assertEquals(it.family, avatarFamily(avatarSeed(it.previewId))) }
     }
 }
 

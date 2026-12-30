@@ -24,16 +24,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nadi2.client.data.bots.isBotPhoto
+import com.nadi2.client.ui.bots.BotDrawing
+import com.nadi2.client.ui.bots.BotFigure
+import com.nadi2.client.ui.bots.BotState
+import com.nadi2.client.ui.bots.LogoBot
+import com.nadi2.client.ui.bots.botTraits
+import com.nadi2.client.ui.bots.movedAs
 import com.nadi2.client.ui.cards.LocalRemoteImages
 import com.nadi2.client.ui.photo.LocalBotPhotos
 import com.nadi2.client.ui.theme.Nadi2Theme
 
 /**
- * A bot as the other Nadi2 apps draw it, from its stored avatar value [color] (see [botLook]): the
- * body of this [id] or a chosen shape in the bot's colour, with two bar eyes. A [working] bot moves, as on the web: its body and outline shift and its eyes
- * look around. A photo moves as that body does. Either has the small green dot at the bottom right.
- * A resting bot holds still, but a drawn one turns toward the pointer while its row is hovered
- * (see [followedByAvatars]). With Reduce Motion on nothing moves.
+ * A bot, from its stored avatar value [color] (see [botLook]): its shape in its colour, with a face,
+ * or its photo. A [working] bot moves: a drawn one shows on its face what it does, and a photo moves
+ * as that body does. Either has the small green dot at the bottom right. A resting bot holds still,
+ * but turns toward the pointer while its row is hovered (see [followedByAvatars]). With Reduce Motion on nothing moves.
  */
 @Composable
 fun BotAvatar(
@@ -47,8 +52,8 @@ fun BotAvatar(
     /** The green dot of a [working] bot; off where one dot stands for several bots. */
     dot: Boolean = working,
 ) {
-    val colors = Nadi2Theme.colors
     val look = remember(color, id, logo) { botLook(color, id, logo) }
+    val state = if (working) BotState.THINKING else BotState.REST
     // A photo replaces the body once it has loaded; the body shows until then, or if it fails.
     val photos = LocalBotPhotos.current
     val photoValue = color?.takeIf(::isBotPhoto)
@@ -58,9 +63,12 @@ fun BotAvatar(
     Box(modifier.size(size)) {
         val image = photo
         if (image != null) {
-            Image(image, contentDescription = null, Modifier.size(size).movedAtWork(id, working).clip(CircleShape), contentScale = ContentScale.Crop)
+            Image(image, contentDescription = null, Modifier.size(size).movedAs(id, state).clip(CircleShape), contentScale = ContentScale.Crop)
         } else {
-            DrawnBot(look, id, size, working)
+            when (val shape = look.shape) {
+                null -> LogoBot(look.color, id, size, state)
+                else -> BotFigure(remember(id, look) { BotDrawing(botTraits(id), shape, look.body) }, id, size, state)
+            }
         }
         if (dot) WorkingDot(size)
     }
