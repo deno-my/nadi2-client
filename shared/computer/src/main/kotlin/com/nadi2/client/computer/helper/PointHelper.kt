@@ -102,6 +102,12 @@ class PointHelper internal constructor(
         ask("restore", JsonObject(emptyMap()))
     }
 
+    override suspend fun end() = withContext(NonCancellable) {
+        val old = asking.withLock { helper.also { helper = null; last = null } }
+        // Nobody waits for it, and whoever points again meanwhile gets another session.
+        if (old != null) scope.launch { old.stop() }
+    }
+
     /** Null when the helper could not be started or stopped by itself; the next question starts another. */
     private suspend fun ask(method: String, params: JsonObject, renew: Boolean = false): HelperAnswer? = try {
         asking.withLock {

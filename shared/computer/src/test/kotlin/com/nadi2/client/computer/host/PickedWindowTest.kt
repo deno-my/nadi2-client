@@ -24,6 +24,9 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -31,6 +34,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
@@ -55,7 +59,11 @@ import org.junit.Assume.assumeTrue
 class PickedWindowTest {
     private val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1))
     private val binary: String? = System.getenv("NADI2_HELPER_DEMO")
-    private var pointing: HelperProcess? = null
+    private val started = mutableListOf<HelperProcess>()
+
+    /** The one of the app. Of two that run from this file, only one would take pictures. */
+    private val shared by lazy { SharedHelper { HelperProcess.start(listOf(copy.toString(), "--demo", "--alone")).also(started::add) } }
+    private val copy by lazy { Files.createTempFile("nadi2-helper-picked", "").also { Files.copy(Path.of(binary!!), it, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES) } }
     private var picture = byteArrayOf()
     private lateinit var message: JsonObject
 
@@ -81,13 +89,14 @@ class PickedWindowTest {
 
     @AfterTest
     fun tearDown() = runBlocking {
-        pointing?.stop()
+        started.forEach { it.stop() }
+        if (started.isNotEmpty()) Files.delete(copy)
         scope.cancel()
     }
 
     /** Marks a part of the window of App 100 with one button in it, and asks about that. The helper for pointing stays, as it does behind the answer. */
     private suspend fun askAboutTheButton() = withTimeout(20.seconds) {
-        val helper = PointHelper(3.seconds, SharedHelper { HelperProcess.start(listOf(binary!!, "--demo")).also { pointing = it } })
+        val helper = PointHelper(3.seconds, shared)
         val asked = CompletableDeferred<PointQuestion>()
         withContext(scope.coroutineContext) {
             val pointer = Pointing(scope, listOf(PointBot("bot", "Shop helper", "s")), { helper.at(it, listOf(5)) }, { helper.take(it, listOf(5)) }, ask = asked::complete)
@@ -108,12 +117,14 @@ class PickedWindowTest {
         val pick = askAboutTheButton()
         assertEquals(listOf("region", "Window 11", "f1"), listOf("role", "windowTitle", "imageArtifactId").map { pick.text(it) })
         assertFalse("Colour" in message.toString(), "what else is in the window is not sent by itself")
-        val screen = HelperScreen(scope, NoApps, FakePermissions(), { HelperBackend.start(listOf(binary!!, "--demo")) })
+        val screen = HelperScreen(scope, NoApps, FakePermissions(), { HelperBackend.start(shared) })
         val computer = TestComputer(scope, used = screen)
         try {
             val seen = computer.ask("""{"method":"screenObserve","botId":"bot","app":${JsonText(pick.text("app")!!)}}""")
             assertNull(seen.error)
             assertEquals(pick.text("windowTitle"), seen.fields.text("title"))
+            assertNotNull(seen.fields["image"], "pointing took a picture before, and its answer is still open")
+            assertEquals(1, started.size)
             for (outside in listOf("TextField \"Name\"", "PopUpButton \"Colour\"")) assertContains(seen.fields.text("tree")!!, outside)
         } finally {
             computer.delete()

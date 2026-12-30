@@ -116,6 +116,8 @@ internal class HelperScreen(
             if (!allowed()) {
                 permissions.askAccessibility()
                 permissions.askScreenRecording()
+                // It was told no when it started, so it would only be in the way of one that knows more.
+                forget()
                 throw HostRefusal(NEEDS_PERMISSION)
             }
             use(helper())
@@ -174,7 +176,10 @@ internal class HelperScreen(
                 RefusalReason.NotInFront -> "$window is not in front, so that would go to another app. Ask the user to bring it to the front, or press and set its elements by number."
                 RefusalReason.WindowGone -> "$window closed or changed. Observe it again."
                 RefusalReason.UserTookOver -> "The user moved the mouse, so nothing was done. Try again once they are finished."
-                RefusalReason.NoPermission -> NEEDS_PERMISSION
+                RefusalReason.NoPermission -> {
+                    forget()
+                    NEEDS_PERMISSION
+                }
                 RefusalReason.Cancelled -> STOPPED
                 RefusalReason.OutsideWindow, RefusalReason.Other -> error.message.orEmpty()
             }

@@ -41,17 +41,21 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
+/** The one that all below share, as two that take pictures block each other. Null in an app without it, as below. */
+internal fun macHelper(): SharedHelper? = MacUpdateSource.runningBundle()?.let { helperIn(it.toPath(), COMPUTER_HELPER) }?.let(::SharedHelper)
+
 /**
  * This Mac for the person's bots, off until they turn it on. Null in an app without the helper: one that runs
  * from Gradle, whose permissions would be those of the terminal it was started from, and on other systems.
  */
-internal fun macComputer(session: SessionManager, secrets: SecureStore, preferences: LocalPreferences, onQuestion: () -> Unit): MacBotComputer? {
+internal fun macComputer(session: SessionManager, secrets: SecureStore, preferences: LocalPreferences, shared: SharedHelper?, onQuestion: () -> Unit): MacBotComputer? {
+    if (shared == null) return null
     val bundle = MacUpdateSource.runningBundle() ?: return null
-    val helper = helperIn(bundle.toPath(), "nadi2-computer-helper") ?: return null
+    val helper = helperIn(bundle.toPath(), COMPUTER_HELPER) ?: return null
     // A development build has a folder of its own, as it has settings of its own.
     val root = Path.of(System.getProperty("user.home"), "Library/Application Support", MacUpdateSource.idOf(bundle) ?: return null, "computers")
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val computer = MacBotComputer(session, secrets, preferences, scope, MacBotComputerFiles(root, helper, apps = helperIn(bundle.toPath(), "nadi2-mac-apps")), ::isPersonsPress)
+    val computer = MacBotComputer(session, secrets, preferences, scope, MacBotComputerFiles(root, helper, apps = helperIn(bundle.toPath(), "nadi2-mac-apps")), shared, ::isPersonsPress)
     // A bot asks while the person is mostly somewhere else.
     scope.launch { computer.state.map { it.question }.distinctUntilChanged().filterNotNull().collect { onQuestion() } }
     // Every way the app ends comes by here, also signing out of the Mac.
@@ -66,12 +70,11 @@ internal fun macSpeech(): SystemSpeech? = MacUpdateSource.runningBundle()?.let {
  * Point and Ask; null while it is hidden, and in an app without the helper, as above. What it needs of the person,
  * a sign-in or a permission, is in the app's [window].
  */
-internal fun macPointAsk(preferences: LocalPreferences, settings: AppSettingsStore, shell: AppShell, commands: AppCommands, window: MainWindow, computer: () -> BotComputer?): PointAsk? {
-    val helper = MacUpdateSource.runningBundle()?.let { helperIn(it.toPath(), "nadi2-computer-helper") } ?: return null
-    // Its helper starts with the first time of pointing.
+internal fun macPointAsk(preferences: LocalPreferences, settings: AppSettingsStore, shell: AppShell, commands: AppCommands, window: MainWindow, shared: SharedHelper?, computer: () -> BotComputer?): PointAsk? {
+    if (shared == null) return null
     var pointing: MacPointing? = null
     val pointAsk = MacPointAsk.orNull(preferences) { pointing?.toggle() } ?: return null
-    pointing = MacPointing.create(pointAsk.state.map { it.on }, PointHelper(SharedHelper(helper)), shell, settings, preferences, MacSystem::screenLocked, openApp = { bot ->
+    pointing = MacPointing.create(pointAsk.state.map { it.on }, PointHelper(shared), shell, settings, preferences, MacSystem::screenLocked, openApp = { bot ->
         window.show()
         if (bot != null) commands.send(AppCommand.OpenChat(bot.id, null, bot.spaceId))
     }, openSettings = { computer()?.openSettings(ComputerPermission.SCREEN_RECORDING) }) { need ->
@@ -113,5 +116,7 @@ private fun onSleep(gone: () -> Unit) {
         override fun userSessionActivated(e: UserSessionEvent?) = Unit
     })
 }
+
+private const val COMPUTER_HELPER = "nadi2-computer-helper"
 
 private fun helperIn(bundle: Path, name: String): Path? = bundle.resolve("Contents/Helpers/$name").takeIf(Files::isExecutable)

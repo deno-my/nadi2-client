@@ -149,6 +149,7 @@ class HelperScreenTest {
         assertContains(assertFailsWith<HostRefusal> { screen.observe("Notes", null) }.message.orEmpty(), "Settings > Computers")
         assertEquals(1, allowed.asked)
         assertEquals(emptyList(), driver.done)
+        assertTrue(driver.closed, "it knows nothing newer, so it is in the way of another")
         // Allowed since, which only a helper that started after it knows.
         driver.allowed = ComputerUsePermissions(screenRecording = true, accessibility = true)
         assertEquals("Notes", screen.observe("Notes", null).at("app"))

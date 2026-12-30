@@ -6,6 +6,9 @@ import com.nadi2.client.computer.RefusalReason
 import com.nadi2.client.computer.ScreenPoint
 import com.nadi2.client.computer.Screenshot
 import com.nadi2.client.computer.UiTree
+import com.nadi2.client.computer.live.LiveWindows
+import com.nadi2.client.data.point.PointTaken
+import com.nadi2.client.data.point.ScreenBox
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -13,8 +16,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assume.assumeTrue
 
 /**
@@ -68,7 +75,55 @@ class HelperDemoTest {
         }
     }
 
-    /** Two helpers of one program file, as two parts of the app start them. */
+    /** Bots, Point and Ask and Live Assist in one helper: each takes pictures, and whoever is done or stays idle is in nobody's way. */
+    @Test
+    fun allPartsOfTheAppGetPicturesFromOneHelper() = runBlocking<Unit> {
+        val binary = System.getenv("NADI2_HELPER_DEMO")
+        assumeTrue("NADI2_HELPER_DEMO is not set", binary != null)
+        val program = Files.createTempFile("nadi2-helper-shared", "")
+        Files.copy(Path.of(binary), program, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
+        val command = listOf(program.toString(), "--demo", "--alone")
+        val started = mutableListOf<HelperProcess>()
+        val shared = SharedHelper { HelperProcess.start(command).also(started::add) }
+        val area = ScreenBox(110, 110, 60, 40)
+        val pointing = PointHelper(shared)
+        try {
+            assertNull(pointing.begin())
+            assertIs<PointTaken.Picture>(pointing.take(area, emptyList()))
+            // Pointing stays open, as behind an answer that is being read.
+            val bot = HelperBackend.start(shared)
+            val window = bot.windows().first()
+            bot.open(window)
+            val seen = assertIs<Screenshot.Image>(bot.screenshot())
+
+            // Another one for the page with the permissions, which takes no picture, whichever ends first.
+            val check = HelperBackend.start(command)
+            assertTrue(check.permissions().screenRecording)
+            assertIs<Screenshot.Image>(bot.screenshot())
+            check.close()
+
+            val live = LiveWindows.start(shared)
+            live.open(live.at(ScreenPoint(150.0, 130.0), emptyList())).picture()
+            assertIs<PointTaken.Picture>(pointing.take(area, emptyList()))
+            bot.click(ClickTarget.OnScreen(ScreenPoint(150.0, 130.0), seen.frame))
+            live.close()
+            assertIs<Screenshot.Image>(bot.screenshot())
+            pointing.end()
+            assertIs<Screenshot.Image>(bot.screenshot())
+            assertEquals(1, started.size)
+
+            bot.close()
+            withTimeout(10.seconds) { while (started.single().isAlive) delay(5) }
+            assertNull(pointing.begin())
+            assertIs<PointTaken.Picture>(pointing.take(area, emptyList()))
+            assertEquals(2, started.size)
+        } finally {
+            started.forEach { it.stop() }
+            Files.delete(program)
+        }
+    }
+
+    /** Two helpers of one program file, as an app that runs twice starts them. */
     @Test
     fun onlyOneOfTwoHelpersTakesPictures() = runBlocking<Unit> {
         val binary = System.getenv("NADI2_HELPER_DEMO")
