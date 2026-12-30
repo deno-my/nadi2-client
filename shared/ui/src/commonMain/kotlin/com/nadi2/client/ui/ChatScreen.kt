@@ -178,6 +178,7 @@ import com.nadi2.client.ui.needsyou.NeedsYouNotice
 import com.nadi2.client.ui.needsyou.NoticePlace
 import com.nadi2.client.ui.needsyou.neededCards
 import com.nadi2.client.ui.needsyou.subject
+import com.nadi2.client.ui.resources.group_settings
 import com.nadi2.client.ui.resources.needs_you_back
 import com.nadi2.client.ui.resources.needs_you_back_unread
 import com.nadi2.client.ui.resources.needs_you_gone
@@ -791,7 +792,7 @@ fun ChatScreen(
                         actions = {
                             if (pins != null) PinnedMessagesButton(pins, pinDetail)
                             if (onOpenProfile != null) {
-                                Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(Res.string.chat_bot_profile), onOpenProfile, tint = colors.mutedForeground, square = true)
+                                Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(if (header.group) Res.string.group_settings else Res.string.chat_bot_profile), onOpenProfile, tint = colors.mutedForeground, square = true)
                             }
                         },
                     ) {
@@ -1031,13 +1032,13 @@ internal fun FileNoticeToast(text: String, modifier: Modifier) {
     )
 }
 
-/** The chat's avatar and name, with [sub] under it; for a bot it opens the bot's profile. */
+/** The chat's avatar and name, with [sub] under it; it opens the bot's profile or the group's settings. */
 @Composable
 internal fun ChatTitle(header: ChatHeader, avatarSize: Dp, onOpenProfile: (() -> Unit)?, sub: String? = null) {
     Row(
         Modifier
             .clip(RoundedCornerShape(Nadi2Radius.control))
-            .then(if (onOpenProfile != null) Modifier.clickable(onClickLabel = stringResource(Res.string.chat_open_bot_profile), role = Role.Button, onClick = onOpenProfile) else Modifier)
+            .then(if (onOpenProfile != null) Modifier.clickable(onClickLabel = stringResource(if (header.group) Res.string.group_settings else Res.string.chat_open_bot_profile), role = Role.Button, onClick = onOpenProfile) else Modifier)
             .padding(horizontal = Nadi2Spacing.xs, vertical = Nadi2Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),

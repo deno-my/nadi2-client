@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Group settings: press a group's name, or the button at the right of the window, to rename it, add and take out bots, or delete it after a question. When its bots were changed elsewhere meanwhile, it says so and shows them as they are now. Delete is there only for who may do it. Shows once the server can; until then the bots can be read.
 - New group chat, in the plus menu and the command menu: pick 2 to 10 bots of a Space, and give the group a name or leave it to take those of its bots. A bot with restricted access is grey and says why. In a shared Space it says that everyone there can see the group, write in it and change it. Shows once the server can.
 - A group in the chat list has the green dot and "Working…" while one of its bots works there, and leaves the list while it is snoozed. Shows once the server can. An open group that was deleted elsewhere, or that has too few bots left, closes with a short note.
 - In a group chat, `@` lists "Everyone" first and then the bots of that group. Everyone asks all of them.

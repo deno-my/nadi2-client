@@ -193,6 +193,12 @@ internal fun OpenChat(
             }
         }
         AppInSight(store::left, store::returned, store::reconnect)
+        // Other bots are in the group now, which the @ list and the names over the replies follow.
+        val membersBefore = remember { arrayOf(row.memberIds) }
+        LaunchedEffect(row.memberIds) {
+            if (row.memberIds != membersBefore[0]) store.load()
+            membersBefore[0] = row.memberIds
+        }
         val pins = remember(ServerRoute.PINS in routes) { if (ServerRoute.PINS in routes) PinsStore(session.appApi { row.spaceId }, row.target) else null }
         DisposableEffect(pins) {
             onPins(pins)
@@ -354,7 +360,7 @@ internal fun OpenChat(
                                 onAddCredit = onAddCredit,
                                 onResubscribe = onResubscribe,
                                 // The picker, or the profile where the message box has none. In a group, the bot's own chat.
-                                onChooseModel = (pickModel ?: onOpenProfile)?.let { { _: String? -> it() } } ?: onOpenBot?.let { { id: String? -> if (id != null) it(id) } },
+                                onChooseModel = (pickModel ?: onOpenProfile.takeIf { row.kind == ChatRow.Kind.BOT })?.let { { _: String? -> it() } } ?: onOpenBot?.let { { id: String? -> if (id != null) it(id) } },
                                 onConnectModel = onConnectModel,
                                 jumpRequest = jumpRequest?.takeIf { it.sideChatId == null }?.messageId ?: showMessage,
                                 jumpToCard = jumpRequest?.toCard == true,
