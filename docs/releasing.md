@@ -110,7 +110,7 @@ The iPhone app has three extensions, each with an App ID and a provisioning prof
 | `Nadi2Widgets` | `com.nadi2.app.widgets` | Widgets and Live Activities |
 | `Nadi2Share` | `com.nadi2.app.expo-sharing-extension` | Sharing to a chat from another app |
 
-The app and its three extensions share the App Group `group.com.nadi2.app`, so their App IDs need the App Groups capability with that group. These are the identifiers of the app before this one, so an update takes the place of the old extensions. A Debug build uses `com.nadi2.app.dev` in all of them, also in the group.
+The app, `Nadi2Widgets` and `Nadi2Share` share the App Group `group.com.nadi2.app`, so their App IDs need the App Groups capability with that group. These are the identifiers of the app before this one, so an update takes the place of the old extensions. A Debug build uses `com.nadi2.app.dev` in all of them, also in the group.
 
 The names inside them are kept too, so a widget someone placed and the server's pushes still find what they name: the widget kind `HomeBots` with its intent `HomeBotsIntent`, and the Live Activity types `WorkActivityAttributes` and `VoiceMessageAttributes`. The server pushes to the topic `<bundle ID>.push-type.liveactivity`, and changes to `WorkActivityAttributes` need a change on the server.
 
@@ -118,7 +118,7 @@ The app keeps the `audio` background mode for a call, a meeting and a message sp
 
 ### Notifications
 
-- iOS: the App ID needs the Push Notifications and Communication Notifications capabilities. The extension that adds the bot's picture has an App ID and a provisioning profile of its own, `com.nadi2.app.notifications`, with the App Group the app keeps the pictures in. A Debug build registers with Apple's sandbox and a Release build with production; the server has to send with the same one, for the same bundle ID.
+- iOS: the App ID needs the Push Notifications and Communication Notifications capabilities. The extension that adds the bot's picture has an App ID and a provisioning profile of its own, `com.nadi2.app.notifications`. A Debug build registers with Apple's sandbox and a Release build with production; the server has to send with the same one, for the same bundle ID.
 - Mac: nothing to set up. macOS lists the app in Notification settings once it has asked.
 
 ## Release process (planned)
