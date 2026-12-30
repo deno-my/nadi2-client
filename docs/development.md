@@ -153,8 +153,10 @@ These builds are not signed or notarized, so macOS may warn when you open them. 
 
 Nothing in the apps starts a call yet. A development build has a sound check, which records and plays through the sound of a call alone, with no server and no account. It plays a test voice, and you can hear what the microphone heard, which shows whether echo cancelling works. What it hears stays in memory.
 
-Build the app with `createDistributable`, quit it if it is open, and start it with `open "apps/desktop/build/compose/binaries/main/app/Nadi Bot.app" --args sound-check`. From Gradle there is no sound, as macOS would ask for the microphone in the name of the terminal.
-The Mac's is in `apps/desktop/src/devTools`, which `devTools` in `build.gradle.kts` adds only to development builds. `DevToolsTest` checks that.
+- Mac: build the app with `createDistributable`, quit it if it is open, and start it with `open "apps/desktop/build/compose/binaries/main/app/Nadi Bot.app" --args sound-check`. From Gradle there is no sound, as macOS would ask for the microphone in the name of the terminal.
+- iPhone: run a Debug build from Xcode and open the link `nadi2dev://sound-check`, for example by typing it in Safari's address field.
+
+The Mac's is in `apps/desktop/src/devTools`, which `devTools` in `build.gradle.kts` adds only to development builds. The iPhone's is in `Calls/SoundCheck.swift`, between `#if DEBUG` and `#endif`. `DevToolsTest` checks both.
 
 ## CLI
 

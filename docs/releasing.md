@@ -114,7 +114,7 @@ The app, `Nadi2Widgets` and `Nadi2Share` share the App Group `group.com.nadi2.ap
 
 The names inside them are kept too, so a widget someone placed and the server's pushes still find what they name: the widget kind `HomeBots` with its intent `HomeBotsIntent`, and the Live Activity types `WorkActivityAttributes` and `VoiceMessageAttributes`. The server pushes to the topic `<bundle ID>.push-type.liveactivity`, and changes to `WorkActivityAttributes` need a change on the server.
 
-The app keeps the `audio` background mode for a message spoken to Siri: iOS would otherwise stop the recording, and the sending after it, while another app is in front.
+The app keeps the `audio` background mode for a call, a meeting and a message spoken to Siri: iOS would otherwise stop the recording, and the sending after it, while another app is in front.
 
 ### Notifications
 
