@@ -105,11 +105,12 @@ internal fun NewGroupFlow(store: ChatListStore, space: ChatSpace, onDismiss: () 
         FormLabel(stringResource(Res.string.group_name))
         // Empty, it shows the name the group would get.
         Nadi2TextField(name, ownName.ifEmpty { stringResource(Res.string.group_name) }, enabled = !busy, inputTransformation = InputTransformation.maxLength(GroupLimits.MAX_NAME), label = stringResource(Res.string.group_name))
+        // Above the bots, so that a long list does not hide it, and not only when the Space is known to
+        // be shared: nobody should be surprised by who reads along.
+        if (space.shared != false) GroupFooter(stringResource(Res.string.group_new_shared, space.title))
         GroupBotsLabel(picked.size)
         if (bots.isNotEmpty()) GroupBotChoices(bots, picked, room = picked.size < GroupLimits.MAX_BOTS, enabled = !busy) { picks.toggle(it.id) }
         GroupFooter(if (bots.count { !it.restricted } < GroupLimits.MIN_BOTS) stringResource(Res.string.group_new_too_few) else stringResource(Res.string.group_new_footer))
-        // Not only when it is known to be shared: nobody should be surprised by who reads along.
-        if (space.shared != false) GroupFooter(stringResource(Res.string.group_new_shared, space.title))
     }
 }
 

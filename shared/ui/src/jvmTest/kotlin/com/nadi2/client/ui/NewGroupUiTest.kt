@@ -2,6 +2,7 @@ package com.nadi2.client.ui
 
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -144,7 +146,9 @@ class NewGroupUiTest {
     fun aSharedSpaceSaysWhoCanSeeTheGroup() {
         for (shared in listOf(true, false)) home(extra = ""","shared":$shared""").open(Nadi2FormFactor.TOUCH, chat = null, shown = "Bot 1.") {
             openForm()
-            assertEquals(shared, shows("Everyone in Home can see this group, write in it and change it."))
+            val line = "Everyone in Home can see this group, write in it and change it."
+            // Seen without scrolling past the bots.
+            if (shared) onNodeWithText(line).assertIsDisplayed() else assertFalse(shows(line))
         }
     }
 
