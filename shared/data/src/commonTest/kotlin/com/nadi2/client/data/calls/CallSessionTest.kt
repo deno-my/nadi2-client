@@ -276,6 +276,35 @@ class CallSessionTest {
     }
 
     @Test
+    fun aPermissionIsShownForAsLongAsItWaits() = runTest {
+        begin()
+        // Nobody has to speak first.
+        asks("ask", MessagePart.Ask("Send the email?", approval = true))
+        assertEquals(CallNote.ApproveOnScreen to true, state.note to state.hearing)
+        say(null)
+        say(null)
+        assertEquals(CallNote.ApproveOnScreen, state.note)
+        asks("code", MessagePart.Secret(SecretKind.CODE, "Code?"), run = "run-2")
+        assertEquals(CallNote.EnterCode, state.note)
+        show { it.copy(runs = it.runs.filter { r -> r.runId != "run-2" }) }
+        assertEquals(CallNote.ApproveOnScreen, state.note)
+        works()
+        assertNull(state.note)
+        finish()
+    }
+
+    @Test
+    fun theStateHasWhatTheClockNeeds() = runTest {
+        begin()
+        pass(42.seconds)
+        assertEquals(42.seconds to 0, state.began?.elapsedNow() to state.seconds)
+        finish()
+        pass(9.seconds)
+        // The clock of a call that is over stands still.
+        assertEquals(42, state.seconds)
+    }
+
+    @Test
     fun nothingIsHeardWhileACodeIsAskedFor() = runTest {
         begin()
         works("run-0")

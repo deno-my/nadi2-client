@@ -40,7 +40,9 @@ class ThreadStores(private val scope: CoroutineScope, waiting: Map<Any, List<Uns
 
     private class Held(val key: Any, val store: ThreadStore, val scope: CoroutineScope) {
         var onScreen = false
-        var beside = false
+
+        /** How many show it beside the app or use it for a call. */
+        var beside = 0
     }
 
     private val open = ArrayList<Held>()
@@ -58,7 +60,7 @@ class ThreadStores(private val scope: CoroutineScope, waiting: Map<Any, List<Uns
     /** The same for a chat shown beside the app. That alone never marks it read: only the app in front of the person does. */
     fun beside(key: Any, make: (CoroutineScope) -> ThreadStore): ThreadStore {
         val held = open.lastOrNull { it.key == key } ?: hold(key, make).also { it.store.inFront(false) }
-        held.beside = true
+        held.beside++
         return held.store
     }
 
@@ -75,14 +77,14 @@ class ThreadStores(private val scope: CoroutineScope, waiting: Map<Any, List<Uns
     fun leave(store: ThreadStore) {
         val held = open.firstOrNull { it.store === store } ?: return store.stop()
         held.onScreen = false
-        if (held.beside) store.inFront(false) else letGo(held)
+        if (held.beside > 0) store.inFront(false) else letGo(held)
     }
 
     /** The chat is no longer shown beside the app. */
     fun leaveBeside(store: ThreadStore) {
         val held = open.firstOrNull { it.store === store } ?: return
-        held.beside = false
-        if (!held.onScreen) letGo(held)
+        held.beside--
+        if (!held.onScreen && held.beside == 0) letGo(held)
     }
 
     private fun letGo(held: Held) {

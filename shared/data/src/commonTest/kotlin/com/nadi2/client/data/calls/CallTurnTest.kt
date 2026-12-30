@@ -9,6 +9,7 @@ import com.nadi2.client.data.thread.ThreadState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CallTurnTest {
@@ -71,5 +72,18 @@ class CallTurnTest {
     @Test
     fun ofSeveralAsksInOneMessageTheFirstCounts() {
         assertEquals(CallTurn.ApproveOnScreen, waiting(approval, question.copy(held = true)).callTurn())
+    }
+
+    @Test
+    fun theCardACallWaitsForIsTheOneItsNoteSpeaksOf() {
+        assertEquals("ask", waiting(approval).callCard(CallNote.ApproveOnScreen)?.id)
+        assertEquals("ask", waiting(secret).callCard(CallNote.EnterCode)?.id)
+        assertNull(waiting(approval).callCard(CallNote.EnterCode))
+        assertNull(waiting(approval).callCard(null))
+        // A question is spoken, and an answered card has nothing left to press.
+        assertNull(waiting(question).callCard(CallNote.ApproveOnScreen))
+        assertNull(waiting(approval.copy(answered = true)).callCard(CallNote.ApproveOnScreen))
+        val others = waiting(secret, runs = listOf(LiveRun("run-1", waiting = true, userId = "other"))).copy(userId = "me")
+        assertNull(others.callCard(CallNote.EnterCode))
     }
 }

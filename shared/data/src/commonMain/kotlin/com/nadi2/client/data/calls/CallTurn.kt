@@ -34,7 +34,7 @@ fun ThreadState.callTurn(own: Set<String> = emptySet()): CallTurn {
         if (!run.waiting || run.isOfAnother(this) || run.runId !in own && runs.size > 1) continue
         val message = messages.lastOrNull { it.runId == run.runId && it.openAsk != null } ?: continue
         val ask = message.openAsk ?: continue
-        return if (ask.approval || ask.draft != null || ask.computer != null) CallTurn.ApproveOnScreen else CallTurn.Answer(run.runId, message.id)
+        return if (ask.onScreenOnly) CallTurn.ApproveOnScreen else CallTurn.Answer(run.runId, message.id)
     }
     return if (working) CallTurn.Addition else CallTurn.Send
 }
@@ -45,6 +45,24 @@ fun ThreadState.callTurn(own: Set<String> = emptySet()): CallTurn {
  */
 val ThreadState.asksForCode: Boolean
     get() = runs.any { run -> run.waiting && messages.any { m -> m.runId == run.runId && m.parts.any { it is MessagePart.Secret && it.waitsForPerson } } }
+
+/**
+ * The message whose card the call's [note] speaks of, to answer it in the call itself. Null when the note
+ * is of something else, or when the chat does not have the card.
+ */
+fun ThreadState.callCard(note: CallNote?): ChatMessage? {
+    val waiting = runs.filter { it.waiting && !it.isOfAnother(this) }.map { it.runId }
+    return messages.lastOrNull { message ->
+        message.runId in waiting && when (note) {
+            CallNote.EnterCode -> message.parts.any { it is MessagePart.Secret && it.waitsForPerson }
+            CallNote.ApproveOnScreen -> message.openAsk?.onScreenOnly == true
+            else -> false
+        }
+    }
+}
+
+/** A yes that was misheard must not allow this, so only a press does. */
+private val MessagePart.Ask.onScreenOnly: Boolean get() = approval || draft != null || computer != null
 
 private val ChatMessage.openAsk: MessagePart.Ask? get() = parts.firstNotNullOfOrNull { part -> (part as? MessagePart.Ask)?.takeIf { it.waitsForPerson } }
 

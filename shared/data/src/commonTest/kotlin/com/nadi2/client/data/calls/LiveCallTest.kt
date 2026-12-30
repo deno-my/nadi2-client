@@ -73,6 +73,7 @@ class LiveCallTest {
     fun theServerSaysWhatTheCallDoes() = runTest {
         begin()
         assertEquals(CallPhase.CONNECTING to false, state.phase to state.hearing)
+        assertNull(state.began)
         server(READY)
         assertEquals(CallPhase.LISTENING to true, state.phase to state.hearing)
         server("""{"type":"phase","phase":"speaking"}""")
@@ -90,6 +91,7 @@ class LiveCallTest {
         hangUp()
         // The server saves and speaks the words of a live call itself.
         assertEquals(listOf("end 7") to emptyList<String>(), work.sent to voice.played)
+        assertEquals(7, state.seconds)
         assertEquals("end", sockets.single().sent.last().getValue("type").jsonPrimitive.content)
     }
 

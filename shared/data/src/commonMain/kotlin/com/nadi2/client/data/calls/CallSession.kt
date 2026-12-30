@@ -38,9 +38,10 @@ enum class CallPhase { CONNECTING, LISTENING, THINKING, SPEAKING, RECONNECTING }
 
 /** A line the call shows, for the screen to word. */
 sealed interface CallNote {
+    /** The bot waits for a permission, which is given on the screen. The call goes on listening. */
     data object ApproveOnScreen : CallNote
 
-    /** Hang up, then enter the code on the screen. */
+    /** The bot waits for a password or a code, which is entered on the screen. The call does not listen until then. */
     data object EnterCode : CallNote
 
     data object DidNotCatch : CallNote
@@ -79,8 +80,12 @@ data class CallState(
     val muted: Boolean = false,
     val note: CallNote? = null,
     val lines: List<CallLine> = emptyList(),
+    /** When the call began, for its clock. Null until the bot can hear the person. */
+    val began: ComparableTimeMark? = null,
     /** Set once the call is over. */
     val end: CallEnd? = null,
+    /** How long the call was, once it is over. */
+    val seconds: Int = 0,
 )
 
 /** What a call asks of the server, in the chat and the space it began in. */
@@ -183,6 +188,7 @@ class CallSession(
     // The microphone.
     private var loaded = false
     private var codeAsked = false
+    private var approvalAsked = false
     private var listening: Job? = null
     private var listens = 0
     private var silentTurns = 0
@@ -223,7 +229,7 @@ class CallSession(
     private var live = line != null
     private var lineJob: Job? = null
     private var ready = false
-    private var beganAt: ComparableTimeMark? = null
+    private val beganAt: ComparableTimeMark? get() = mutableState.value.began
 
     /** Goes through the whole call, once. It ends with [CallState.end], after the server knows that. Cancelling it ends the call without a word to the server. */
     suspend fun run() = coroutineScope {
@@ -241,13 +247,13 @@ class CallSession(
                 end = scope.handle(inbox.receive())
                 if (end == null) scope.settle()
             }
-            seconds = beganAt?.elapsedNow()?.inWholeSeconds?.toInt() ?: 0
         } finally {
+            seconds = beganAt?.elapsedNow()?.inWholeSeconds?.toInt() ?: 0
             queue?.stop()
             sound?.flush()
             withContext(NonCancellable) { listening?.cancelAndJoin() }
             microphone.giveBack(MicrophoneUser.CALL)
-            mutableState.update { it.copy(hearing = false, end = end ?: CallEnd.HungUp) }
+            mutableState.update { it.copy(hearing = false, end = end ?: CallEnd.HungUp, seconds = seconds) }
             if (end == null) scope.coroutineContext.job.cancel()
         }
         line?.hangUp()
@@ -268,8 +274,7 @@ class CallSession(
     }
 
     private fun CoroutineScope.startTurns(first: String) {
-        beganAt = beganAt ?: time.markNow()
-        mutableState.update { it.copy(phase = CallPhase.LISTENING, note = if (ears == null) CallNote.CannotHear else it.note) }
+        mutableState.update { it.copy(phase = CallPhase.LISTENING, began = it.began ?: time.markNow(), note = if (ears == null) CallNote.CannotHear else it.note) }
         if (first.isNotBlank()) say(first, runId = null)
     }
 
@@ -322,7 +327,12 @@ class CallSession(
         val may = loaded && !codeAsked && !now.muted && !botEnded
         // A live call also listens while the bot speaks, and while its connection is away: the line keeps what is said.
         val open = may && if (live) ready else phase == CallPhase.LISTENING && ears != null
-        val note = if (codeAsked) CallNote.EnterCode else now.note.takeIf { it != CallNote.EnterCode }
+        // What waits on the screen is told for as long as it waits.
+        val note = when {
+            codeAsked -> CallNote.EnterCode
+            approvalAsked -> CallNote.ApproveOnScreen
+            else -> now.note.takeIf { it != CallNote.EnterCode && it != CallNote.ApproveOnScreen }
+        }
         if (!live) if (open) listen() else closeMicrophone()
         mutableState.update { it.copy(phase = phase, hearing = open, note = note) }
     }
@@ -369,11 +379,8 @@ class CallSession(
         if (spoken.isEcho(text)) return null
         silentTurns = 0
         val turn = chat.value.callTurn(own)
-        if (turn == CallTurn.ApproveOnScreen) {
-            note(CallNote.ApproveOnScreen)
-            return null
-        }
-        if (turn == CallTurn.EnterCode) return null
+        // The call shows what waits on the screen.
+        if (turn == CallTurn.ApproveOnScreen || turn == CallTurn.EnterCode) return null
         mutableState.update { it.copy(note = null, lines = it.lines + CallLine(mine = true, text)) }
         sending = true
         when (turn) {
@@ -454,6 +461,7 @@ class CallSession(
         codeAsked = state.asksForCode
         state.messages.filter { it.callId == callId }.mapNotNullTo(own) { it.runId }
         if (followed) state.runTriggers.filterValues { it == FOLLOW_UP }.keys.filterTo(own) { it !in before }
+        approvalAsked = state.callTurn(own) == CallTurn.ApproveOnScreen
         if (live) return null
         val end = state.messages.lastOrNull { it.id !in done && it.role == MessageRole.BOT && it.parts.any { part -> part is MessagePart.VoiceCall && part.callId == callId } }
         if (!refused && !botEnded) sayReplies(state)
@@ -560,8 +568,7 @@ class CallSession(
         when (event) {
             LineEvent.Ready -> {
                 ready = true
-                beganAt = time.markNow()
-                phase(CallPhase.LISTENING)
+                mutableState.update { it.copy(phase = CallPhase.LISTENING, began = time.markNow()) }
             }
             is LineEvent.Sound -> sound?.play(event)
             LineEvent.Interrupted -> sound?.flush()
