@@ -357,6 +357,11 @@ fun main(args: Array<String>) {
                 if (phone) scene.press("General")
                 scene.reveal("Notifications")
             }) { Home(Destination.SETTINGS) }
+            shot("settings-licences", ready = inSettings, setup = { server.account = FakeAccount() }, interact = { scene ->
+                if (phone) scene.press("General")
+                scene.reveal("Licences")
+                scene.press("Licences")
+            }) { Home(Destination.SETTINGS) }
             shot("3d-access-and-data", ready = inSettings, setup = { server.account = FakeAccount() }, interact = { scene ->
                 if (phone) scene.press("Aina Rahman")
                 scene.settle(millis = 500)
