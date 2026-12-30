@@ -106,6 +106,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     /** The first space has a group of three bots too, called [TRIP]. */
     @Volatile
     var trip = false
+    var tripGroup = FakeTripGroup(this)
 
     /** What a chat says was read before it was opened; null for nothing unread. */
     @Volatile
@@ -142,6 +143,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         peerHistorySlow = false
         peerOlderOnly = false
         trip = false
+        tripGroup = FakeTripGroup(this)
         unreadAfterSeq = null
         sideChats = "[]"
         today = false
@@ -309,6 +311,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 if (providers.checking && path == "/api/app/models/credentials" && request.method.value == "POST") kotlinx.coroutines.awaitCancellation()
                 providers.answer(request.method.value, path, body)?.let { return@addHandler respond(it.body, HttpStatusCode.fromValue(it.status), json) }
             }
+            tripGroup.answer(request.url.encodedPath.removePrefix("/api/app/"), bodyText(request))?.let { (status, answer) ->
+                return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
+            }
             apps.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { (status, answer) ->
                 return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
             }
@@ -441,7 +446,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
                 } else {
                     spacesServed.incrementAndGet()
-                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList(), spaces, sections, removedGroups, trip).let(chatFiles::spaces).let(organization::spaces).let { if (account.unifiedInbox) inOrganizations(it) else if (account.twoOrganizations) ofOrganization(it, second = request.headers["x-nadi2-space-id"].orEmpty() !in listOf("", "personal")) else it }.let(phone::dressed), HttpStatusCode.OK, json)
+                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList(), spaces, sections, removedGroups, tripGroup.takeIf { trip }, tripGroup.restricted).let(chatFiles::spaces).let(organization::spaces).let { if (account.unifiedInbox) inOrganizations(it) else if (account.twoOrganizations) ofOrganization(it, second = request.headers["x-nadi2-space-id"].orEmpty() !in listOf("", "personal")) else it }.let(phone::dressed), HttpStatusCode.OK, json)
                 }
                 "/api/app/models" -> respond(MODELS_JSON, HttpStatusCode.OK, json)
                 "/api/app/models/credentials" -> respond(CREDENTIALS_JSON, HttpStatusCode.OK, json)
@@ -931,14 +936,14 @@ private fun inOrganizations(json: String): String = json
     .replace(""""isDefault":true,"hasContent"""", """"isDefault":true,"inboxOrganization":{"id":"o1","name":"Personal"},"hasContent"""")
     .replace(""""isDefault":false,"hasContent"""", """"isDefault":false,"inboxOrganization":{"id":"o2","name":"Acme"},"hasContent"""")
 
-private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, chats: Map<String, FakeChat>, more: List<String>, spaces: List<FakeSpace>, sections: Map<String, String>, removedGroups: Set<String>, trip: Boolean): String {
+private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, chats: Map<String, FakeChat>, more: List<String>, spaces: List<FakeSpace>, sections: Map<String, String>, removedGroups: Set<String>, trip: FakeTripGroup?, restricted: Set<String>): String {
     val now = Clock.System.now()
     fun at(ago: kotlin.time.Duration) = (now - ago).toString()
 
     fun bot(id: String, space: String, name: String, color: String, preview: String, ago: kotlin.time.Duration): String? {
         val chat = chats[id] ?: FakeChat()
         if (chat.archived || chat.removed) return null
-        return """{"id":"$id","spaceId":"$space","name":"$name","title":"","color":"$color","notifyOnFinish":false,"pinned":${chat.pinned},
+        return """{"id":"$id","spaceId":"$space","name":"$name","title":${JsonPrimitive(profiles.firstOrNull { it.id == id }?.description.orEmpty())},"color":"$color","notifyOnFinish":false,"pinned":${chat.pinned},${if (id in restricted) "\"access\":\"selected\"," else ""}
             "sectionId":${chat.section?.let { "\"$it\"" }},"unread":${chat.unread},"snoozedUntil":${chat.snoozedUntil?.let { "\"$it\"" }},"parentBotId":null,"preview":"$preview","status":"${if (id in working) "running" else "idle"}","updatedAt":"${at(ago)}"}"""
     }
 
@@ -974,13 +979,9 @@ private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, cha
         "${member(FakeBots.WRITER, "Writer", writer)},${member(FakeBots.RESEARCHER, "Researcher", researcher)}",
         "Writer: The first draft is in the doc.", 10.days,
     )
-    val penang = group(
-        FakeNadi2Server.TRIP, "personal", FakeNadi2Server.TRIP,
-        "${member(FakeBots.TRAVEL, "Travel planner", travel)},${member(FakeBots.RESEARCHER, "Researcher", researcher)},${member(FakeBots.WRITER, "Writer", writer)}",
-        "Two days in Penang, ferry, old streets and good food. Are you in?", 6.minutes,
-    )
-    val personal = """{"id":"personal","name":"Personal","isDefault":true,"hasContent":true,"canRename":true,"canDelete":false,"shared":${spaces.firstOrNull { it.id == "personal" }?.shared},"botCount":${personalBots.size},"bots":[${personalBots.filterNotNull().joinToString(",")}],
-        "groups":[${listOfNotNull(family.takeUnless { FakeGroups.FAMILY in removedGroups }, penang.takeIf { trip }).joinToString(",")}],"externalConversations":[],"botSections":[${sections.entries.withIndex().joinToString(",") { (i, s) ->
+    val penang = trip?.json()
+    val personal = """{"id":"personal","name":${JsonPrimitive(spaces.firstOrNull { it.id == "personal" }?.name ?: "Personal")},"isDefault":true,"hasContent":true,"canRename":true,"canDelete":false,"shared":${spaces.firstOrNull { it.id == "personal" }?.shared},"botCount":${personalBots.size},"bots":[${personalBots.filterNotNull().joinToString(",")}],
+        "groups":[${listOfNotNull(family.takeUnless { FakeGroups.FAMILY in removedGroups }, penang).joinToString(",")}],"externalConversations":[],"botSections":[${sections.entries.withIndex().joinToString(",") { (i, s) ->
         """{"id":"${s.key}","name":${JsonPrimitive(s.value)},"position":$i,"createdAt":"${at(9.days)}","updatedAt":"${at(9.days)}"}"""
     }}]}"""
     // The other spaces have a few bots with work in them, so their tabs have something to say.

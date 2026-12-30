@@ -1941,10 +1941,10 @@ internal fun ImageComposeScene.row(name: String) =
     nodes().first { n -> SemanticsActions.CustomActions in n.config && n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == name } }.boundsInRoot
 
 /** Right-clicks a chat in the list, or with [touch] presses and holds it. */
-private fun ImageComposeScene.openRowMenu(name: String, touch: Boolean) = openMenuAt(row(name).center, touch)
+internal fun ImageComposeScene.openRowMenu(name: String, touch: Boolean) = openMenuAt(row(name).center, touch)
 
 /** Moves a finger [points] to the side over a chat in the list, and lifts it with [release]. */
-private fun ImageComposeScene.drag(name: String, points: Float, release: Boolean = false) {
+internal fun ImageComposeScene.drag(name: String, points: Float, release: Boolean = false) {
     val from = row(name).center + Offset(if (points < 0) 150 * DENSITY else 0f, 0f)
     sendPointerEvent(PointerEventType.Press, from, type = PointerType.Touch)
     render(clock)
