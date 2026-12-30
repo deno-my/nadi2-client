@@ -112,6 +112,7 @@ import com.nadi2.client.ui.resources.forgot_back
 import com.nadi2.client.ui.resources.forgot_sent
 import com.nadi2.client.ui.resources.forgot_submit
 import com.nadi2.client.ui.resources.forgot_title
+import com.nadi2.client.ui.resources.read_cannot_play
 import com.nadi2.client.ui.resources.sharing_needed
 import com.nadi2.client.ui.resources.signin_back
 import com.nadi2.client.ui.resources.signin_code_new
@@ -593,6 +594,7 @@ private val OWN_MESSAGES: Map<String, StringResource> by lazy {
         AppMessages.SERVER_ADDRESS to Res.string.error_server_address,
         AppMessages.SIGN_IN_NOT_SAVED to Res.string.error_sign_in_save,
         AppMessages.SIGN_IN_EXPIRED to Res.string.error_sign_in_expired,
+        AppMessages.VOICE_CANNOT_PLAY to Res.string.read_cannot_play,
     )
 }
 

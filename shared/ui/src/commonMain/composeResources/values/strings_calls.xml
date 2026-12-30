@@ -15,6 +15,7 @@
     <string name="call_enter_code">Enter the code on screen. The call listens again after that.</string>
     <string name="call_ended">Call ended</string>
     <string name="call_lost">The connection was lost.</string>
+    <string name="call_sound_lost">The call ended because its sound was interrupted.</string>
     <string name="call_again">Call again</string>
     <string name="call_mute">Mute</string>
     <string name="call_unmute">Unmute</string>

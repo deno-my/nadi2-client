@@ -70,6 +70,9 @@ sealed interface CallEnd {
     /** The connection of a live call dropped and did not come back. */
     data object ConnectionLost : CallEnd
 
+    /** The microphone and the speaker stopped working, or never did. [why] says what happened to them. */
+    data class SoundLost(val why: AudioEnd) : CallEnd
+
     data class Failed(val error: Nadi2Error) : CallEnd
 }
 
@@ -108,6 +111,18 @@ interface CallEars {
     suspend fun words(recording: VoiceRecording): Nadi2Result<String>
 }
 
+/** The microphone and the speaker of a call. They are used together, and only while the call goes on. */
+interface CallDevice {
+    /**
+     * Opens both and keeps them until it is cancelled, or until they do not work. [open] is told when they can be
+     * used, and when something else, such as a phone call, has them for a while. It runs once.
+     */
+    suspend fun run(open: (Boolean) -> Unit): AudioEnd
+
+    /** Nothing is heard while the person is [muted]. */
+    fun mute(muted: Boolean)
+}
+
 /** Plays what comes over the line of a live call. */
 interface CallSound {
     fun play(sound: LineEvent.Sound)
@@ -137,6 +152,8 @@ class CallSession(
     private val tell: (RunFailure) -> String,
     private val line: LiveLine? = null,
     private val sound: CallSound? = null,
+    /** Null when something else sees to the microphone and the speaker. */
+    private val device: CallDevice? = null,
     private val greeting: String = "",
     private val microphone: MicrophoneTurn = MicrophoneTurn.device,
     private val time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
@@ -158,6 +175,12 @@ class CallSession(
         class Line(val event: LineEvent) : Inside
 
         class LineOver(val end: LineEnd) : Inside
+
+        class Device(val open: Boolean) : Inside
+
+        class DeviceOver(val end: AudioEnd) : Inside
+
+        class StillWorking(val number: Int) : Inside
 
         class Mute(val muted: Boolean) : Inside
 
@@ -193,6 +216,13 @@ class CallSession(
     private var listens = 0
     private var silentTurns = 0
 
+    /** The microphone and the speaker can be used now. */
+    private var deviceOpen = device == null
+    private var deviceMuted = false
+
+    /** What the call says first, while it waits for the microphone and the speaker to open. */
+    private var opening: String? = null
+
     // The turn that goes on.
     private var understanding = false
 
@@ -200,6 +230,11 @@ class CallSession(
     private var later: Inside.Understood? = null
     private var sending = false
     private val sends = ArrayList<Job>()
+
+    // A bot that works for long can be spoken to meanwhile.
+    private var working: Job? = null
+    private var workings = 0
+    private var worksForLong = false
 
     /** The replies the call asked for, and those of them that nothing came of yet. */
     private val own = HashSet<String>()
@@ -240,7 +275,9 @@ class CallSession(
         val scope = CoroutineScope(coroutineContext + Job(coroutineContext.job))
         var end: CallEnd? = null
         var seconds = 0
+        var sounds: Job? = null
         try {
+            sounds = device?.let { scope.launch { inbox.send(Inside.DeviceOver(it.run { open -> inbox.trySend(Inside.Device(open)) })) } }
             scope.launch { chat.collect { inbox.send(Inside.Chat(it)) } }
             if (live) scope.startLine() else scope.startTurns(greeting)
             while (end == null) {
@@ -251,7 +288,10 @@ class CallSession(
             seconds = beganAt?.elapsedNow()?.inWholeSeconds?.toInt() ?: 0
             queue?.stop()
             sound?.flush()
-            withContext(NonCancellable) { listening?.cancelAndJoin() }
+            withContext(NonCancellable) {
+                listening?.cancelAndJoin()
+                sounds?.cancelAndJoin()
+            }
             microphone.giveBack(MicrophoneUser.CALL)
             mutableState.update { it.copy(hearing = false, end = end ?: CallEnd.HungUp, seconds = seconds) }
             if (end == null) scope.coroutineContext.job.cancel()
@@ -274,6 +314,11 @@ class CallSession(
     }
 
     private fun CoroutineScope.startTurns(first: String) {
+        if (!deviceOpen && beganAt == null) {
+            // Nobody is told to speak before they can be heard.
+            opening = first
+            return
+        }
         mutableState.update { it.copy(phase = CallPhase.LISTENING, began = it.began ?: time.markNow(), note = if (ears == null) CallNote.CannotHear else it.note) }
         if (first.isNotBlank()) say(first, runId = null)
     }
@@ -298,6 +343,15 @@ class CallSession(
                     return understood(it.result)
                 }
             }
+            is Inside.Device -> {
+                deviceOpen = what.open
+                if (what.open) opening?.let {
+                    opening = null
+                    startTurns(it)
+                }
+            }
+            is Inside.DeviceOver -> return CallEnd.SoundLost(what.end)
+            is Inside.StillWorking -> if (what.number == workings) worksForLong = true
             is Inside.Mute -> {
                 mutableState.update { it.copy(muted = what.muted) }
                 if (!what.muted) {
@@ -319,14 +373,21 @@ class CallSession(
     private fun CoroutineScope.settle() {
         val phase = when {
             live -> mutableState.value.phase
+            opening != null -> CallPhase.CONNECTING
             speaking -> CallPhase.SPEAKING
             understanding || sending || awaited.isNotEmpty() -> CallPhase.THINKING
             else -> CallPhase.LISTENING
         }
         val now = mutableState.value
-        val may = loaded && !codeAsked && !now.muted && !botEnded
+        if (now.muted != deviceMuted) {
+            deviceMuted = now.muted
+            device?.mute(now.muted)
+        }
+        val works = !live && phase == CallPhase.THINKING && !understanding && !sending && goodbye == null
+        if (works) startWorking() else stopWorking()
+        val may = loaded && deviceOpen && !codeAsked && !now.muted && !botEnded
         // A live call also listens while the bot speaks, and while its connection is away: the line keeps what is said.
-        val open = may && if (live) ready else phase == CallPhase.LISTENING && ears != null
+        val open = may && if (live) ready else ears != null && (phase == CallPhase.LISTENING || works && worksForLong)
         // What waits on the screen is told for as long as it waits.
         val note = when {
             codeAsked -> CallNote.EnterCode
@@ -350,13 +411,31 @@ class CallSession(
         listens++
     }
 
+    /** After a while the call listens beside the work, so that the person can add something or take it back. */
+    private fun CoroutineScope.startWorking() {
+        if (working != null) return
+        val number = ++workings
+        working = launch {
+            delay(LONG_WORK)
+            inbox.send(Inside.StillWorking(number))
+        }
+    }
+
+    private fun stopWorking() {
+        working?.cancel()
+        working = null
+        worksForLong = false
+        workings++
+    }
+
     private fun note(note: CallNote?) = mutableState.update { it.copy(note = note) }
 
     private fun CoroutineScope.recorded(result: Nadi2Result<VoiceRecording?>): CallEnd? {
         when (result) {
             is Nadi2Result.Failure -> return failed(result.error)
             is Nadi2Result.Success -> {
-                val recording = result.value ?: return nothingHeard()
+                // Nobody has to say anything to a bot at work.
+                val recording = result.value ?: return if (mutableState.value.phase == CallPhase.THINKING) null else nothingHeard()
                 understanding = true
                 launch { inbox.send(Inside.Understood(checkNotNull(ears).words(recording))) }
             }
@@ -619,6 +698,9 @@ class CallSession(
 
         /** How long the bot has to answer a goodbye. */
         val GOODBYE_WAIT = 20.seconds
+
+        /** How long the bot works before the person can speak to it meanwhile. */
+        val LONG_WORK = 10.seconds
         private val LAST_SEND = 60.seconds
         private val LAST_WORDS = 3.seconds
         private const val SILENT_TURNS = 2

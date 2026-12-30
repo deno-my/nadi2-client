@@ -51,6 +51,8 @@ class VoiceApiTest {
         answer = """{"text":" Hello there. "}"""
         assertEquals("Hello there.", api().transcribe(VoiceRecording("hi".encodeToByteArray(), "audio/m4a"), "ms").getOrNull())
         assertEquals("""POST /voice/transcribe {"audioBase64":"aGk=","mimeType":"audio/m4a","language":"ms"}""", sent.single())
+        api().transcribe(VoiceRecording("hi".encodeToByteArray(), "audio/wav"), null, "call-0001")
+        assertEquals("""POST /voice/transcribe {"audioBase64":"aGk=","mimeType":"audio/wav","callId":"call-0001"}""", sent.last())
     }
 
     @Test

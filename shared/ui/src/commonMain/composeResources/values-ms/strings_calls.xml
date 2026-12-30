@@ -15,6 +15,7 @@
     <string name="call_enter_code">Masukkan kod pada skrin. Selepas itu panggilan mendengar semula.</string>
     <string name="call_ended">Panggilan tamat</string>
     <string name="call_lost">Sambungan terputus.</string>
+    <string name="call_sound_lost">Panggilan tamat kerana bunyinya terganggu.</string>
     <string name="call_again">Panggil semula</string>
     <string name="call_mute">Senyapkan</string>
     <string name="call_unmute">Nyahsenyap</string>

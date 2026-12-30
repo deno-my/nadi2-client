@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.calls.AudioEnd
 import com.nadi2.client.data.calls.CallEnd
 import com.nadi2.client.data.calls.CallNote
 import com.nadi2.client.data.calls.CallPhase
@@ -66,11 +67,14 @@ import com.nadi2.client.ui.resources.call_listening
 import com.nadi2.client.ui.resources.call_lost
 import com.nadi2.client.ui.resources.call_mute
 import com.nadi2.client.ui.resources.call_muted
+import com.nadi2.client.ui.resources.call_not_allowed
 import com.nadi2.client.ui.resources.call_not_listening
 import com.nadi2.client.ui.resources.call_reconnecting
+import com.nadi2.client.ui.resources.call_sound_lost
 import com.nadi2.client.ui.resources.call_speaking
 import com.nadi2.client.ui.resources.call_thinking
 import com.nadi2.client.ui.resources.call_unmute
+import com.nadi2.client.ui.resources.dictate_no_microphone
 import com.nadi2.client.ui.resources.dictate_no_voice
 import com.nadi2.client.ui.resources.dictate_nothing
 import com.nadi2.client.ui.resources.meeting_in_use
@@ -133,6 +137,13 @@ private fun CallEnd.reason(): String? = when (this) {
     CallEnd.HungUp, CallEnd.ByBot -> null
     CallEnd.ConnectionLost -> stringResource(Res.string.call_lost)
     CallEnd.MicrophoneTaken -> stringResource(Res.string.meeting_in_use)
+    is CallEnd.SoundLost -> stringResource(
+        when (why) {
+            AudioEnd.MICROPHONE_REFUSED -> Res.string.call_not_allowed
+            AudioEnd.NO_MICROPHONE -> Res.string.dictate_no_microphone
+            AudioEnd.INTERRUPTED, AudioEnd.FAILED, AudioEnd.CLOSED -> Res.string.call_sound_lost
+        },
+    )
     is CallEnd.Failed -> error.userText()
 }
 

@@ -90,10 +90,10 @@ class VoiceApi(private val transport: AppApiTransport) {
     suspend fun lookup(provider: String, voiceId: String): Nadi2Result<VoiceOption> =
         transport.get("/voice/lookup", listOf("provider" to provider, "voiceId" to voiceId.trim()), VoiceOption.serializer())
 
-    /** The words in [recording], empty when it holds none. [language] is the one to expect, such as `ms`. */
+    /** The words in [recording], empty when it holds none. [language] is the one to expect, such as `ms`, and [callId] the call it was said in. */
     @OptIn(ExperimentalEncodingApi::class)
-    suspend fun transcribe(recording: VoiceRecording, language: String?): Nadi2Result<String> {
-        val body = listOfNotNull("audioBase64" to Base64.encode(recording.bytes), "mimeType" to recording.mimeType, language?.let { "language" to it })
+    suspend fun transcribe(recording: VoiceRecording, language: String?, callId: String? = null): Nadi2Result<String> {
+        val body = listOfNotNull("audioBase64" to Base64.encode(recording.bytes), "mimeType" to recording.mimeType, language?.let { "language" to it }, callId?.let { "callId" to it })
         return withTimeoutOrNull(ANSWER_TIME) { transport.send("POST", "/voice/transcribe", emptyList(), json(body), JsonObject.serializer(), Transcript.serializer()) }
             ?.map { it.text.trim() }
             ?: Nadi2Result.Failure(Nadi2Error.Http(408, "Transcription request timed out.", TIMED_OUT))
