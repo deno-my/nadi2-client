@@ -230,7 +230,7 @@ private fun Exchange(panel: AnswerPanel, talk: AnswerPanel.Talk, modifier: Modif
                                 if (line != null && row.runs.isNotEmpty()) WorkingRow(workingBots(row.runs, header, emptyMap()), workingWords(line))
                             }
                             is ChatRowItem.Live -> LiveReply(row.run, header, emptyMap())
-                            is ChatRowItem.Failed -> FailedReply(row.failure, RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } })
+                            is ChatRowItem.Failed -> FailedReply(row.failure, RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } }, botName = bot.name)
                             is ChatRowItem.Item -> (row.item as? ChatItem.Call)?.let { CallCard(it.call, bot.name, wide = false) } ?: (row.item as? ChatItem.Message)?.let { item ->
                                 val there = item.message.parts.filter { it.needsChat }
                                 val rest = item.message.parts - there

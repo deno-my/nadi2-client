@@ -26,6 +26,7 @@ import com.nadi2.client.ui.components.ErrorCard
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.billing_add_credit
 import com.nadi2.client.ui.resources.billing_resubscribe
+import com.nadi2.client.ui.resources.chat_bot_fallback_name
 import com.nadi2.client.ui.resources.chat_failure_stopped_text
 import com.nadi2.client.ui.resources.chat_failure_stopped_title
 import com.nadi2.client.ui.resources.chat_failure_unfinished_title
@@ -64,6 +65,8 @@ import com.nadi2.client.ui.resources.run_error_model_not_connected
 import com.nadi2.client.ui.resources.run_error_needs_ai_own
 import com.nadi2.client.ui.resources.run_error_needs_ai_text
 import com.nadi2.client.ui.resources.run_error_needs_ai_title
+import com.nadi2.client.ui.resources.run_error_no_credit_text
+import com.nadi2.client.ui.resources.run_error_no_credit_title
 import com.nadi2.client.ui.resources.run_error_no_model
 import com.nadi2.client.ui.resources.run_error_not_on_credits
 import com.nadi2.client.ui.resources.run_error_output_cut
@@ -115,12 +118,14 @@ data class RunErrorFixes(
  * offered only when the same model may work the next time.
  */
 @Composable
-internal fun FailedReply(failure: RunFailure, fixes: RunErrorFixes, onRetry: () -> Unit) {
+internal fun FailedReply(failure: RunFailure, fixes: RunErrorFixes, onRetry: () -> Unit, botName: String? = null) {
     val error = remember(failure.message) { runErrorOf(failure.message) }
     val stopped = remember(failure.message) { STOPPED.containsMatchIn(failure.message) }
     var details by remember { mutableStateOf(false) }
-    val needsAi = error.summary == RunErrorSummary.CREDITS_EXHAUSTED || error.summary == RunErrorSummary.CREDITS_NOT_CHOSEN
-    val title = stringResource(
+    // Credit that ran out is told as that. Who has not chosen an AI yet is asked to connect one.
+    val noCredit = error.summary == RunErrorSummary.CREDITS_EXHAUSTED
+    val needsAi = error.summary == RunErrorSummary.CREDITS_NOT_CHOSEN
+    val title = if (noCredit && !stopped) stringResource(Res.string.run_error_no_credit_title, botName ?: stringResource(Res.string.chat_bot_fallback_name)) else stringResource(
         when {
             stopped -> Res.string.chat_failure_stopped_title
             needsAi -> Res.string.run_error_needs_ai_title
@@ -131,12 +136,13 @@ internal fun FailedReply(failure: RunFailure, fixes: RunErrorFixes, onRetry: () 
     )
     val text = when {
         stopped -> stringResource(Res.string.chat_failure_stopped_text)
+        noCredit -> stringResource(Res.string.run_error_no_credit_text)
         needsAi -> stringResource(if (fixes.onAddCredit != null) Res.string.run_error_needs_ai_text else Res.string.run_error_needs_ai_own)
         else -> error.text()
     }
     val connect = stringResource(
         when {
-            needsAi -> Res.string.run_error_connect_ai
+            needsAi || noCredit -> Res.string.run_error_connect_ai
             error.kind == RunErrorKind.AUTH -> Res.string.run_error_replace_key
             else -> Res.string.run_error_connect_model
         },
@@ -146,7 +152,11 @@ internal fun FailedReply(failure: RunFailure, fixes: RunErrorFixes, onRetry: () 
     val resubscribe = stringResource(Res.string.billing_resubscribe)
     val actions = if (stopped) emptyList() else when (error.recovery) {
         RunErrorRecovery.MODEL -> listOf(fixes.onChooseModel?.let { pick -> choose to { pick(failure.botId) } })
-        RunErrorRecovery.CONNECTION -> listOf(fixes.onConnect?.let { connect to it }, fixes.onAddCredit?.takeIf { needsAi }?.let { credit to it })
+        RunErrorRecovery.CONNECTION -> {
+            val connects = fixes.onConnect?.let { connect to it }
+            val adds = fixes.onAddCredit?.takeIf { needsAi || noCredit }?.let { credit to it }
+            if (noCredit) listOf(adds, connects) else listOf(connects, adds)
+        }
         RunErrorRecovery.CREDIT -> listOf(fixes.onAddCredit?.let { credit to it })
         RunErrorRecovery.SUBSCRIPTION -> listOf(fixes.onResubscribe?.let { resubscribe to it })
         null -> emptyList()
@@ -155,7 +165,7 @@ internal fun FailedReply(failure: RunFailure, fixes: RunErrorFixes, onRetry: () 
         ErrorCard(
             title, text,
             onRetry = if (failure.retryable && (stopped || error.offersRetry)) onRetry else null,
-            onDetails = if (text != error.details) ({ details = !details }) else null,
+            onDetails = if (text != error.details && !noCredit) ({ details = !details }) else null,
             actions = actions,
         )
         if (details) SelectionContainer {

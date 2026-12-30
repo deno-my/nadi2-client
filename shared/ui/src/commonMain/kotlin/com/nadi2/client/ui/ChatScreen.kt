@@ -923,7 +923,7 @@ fun ChatScreen(
                                             WorkingRow(workingBots(row.runs, header, members), workingWords(workingLine), names = names)
                                         } }
                                         is ChatRowItem.Live -> SwipedRow(swipe, row.key, time = { null }) { LiveReply(row.run, header, members, showAuthor = startsRun(rows, row)) }
-                                        is ChatRowItem.Failed -> FailedReply(row.failure, if (readOnlyBanner == null) fixes else RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } })
+                                        is ChatRowItem.Failed -> FailedReply(row.failure, if (readOnlyBanner == null) fixes else RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } }, botName = row.failure.botId?.let { members[it]?.name } ?: header.title)
                                         is ChatRowItem.Item -> when (val item = row.item) {
                                             is ChatItem.Separator -> DateSeparator(item.text)
                                             is ChatItem.Unread -> UnreadDivider()

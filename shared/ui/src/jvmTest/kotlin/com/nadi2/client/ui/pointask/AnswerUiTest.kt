@@ -103,6 +103,17 @@ class AnswerUiTest {
     }
 
     @Test
+    fun creditThatRanOutNamesTheBot() {
+        val server = FakeChat()
+        panel(server) {
+            server.begins()
+            server.event(31, "run.failed", """{"error":"Not enough model credits. Add credits in Billing or connect your own API key.","retryable":true}""")
+            waitFor("Shop helper could not answer")
+            waitFor("There is not enough model credit.")
+        }
+    }
+
+    @Test
     fun enterAsksMoreAndShiftEnterStartsALine() {
         val server = FakeChat()
         panel(server) {
