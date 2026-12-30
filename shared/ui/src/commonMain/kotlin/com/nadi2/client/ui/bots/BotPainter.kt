@@ -6,11 +6,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import kotlin.math.exp
 import kotlin.math.pow
@@ -27,9 +27,9 @@ internal const val BOT_CANVAS = 100f
 internal const val BOT_MARGIN = 30f
 
 /**
- * Draws a [BotFrame] in [tones]. A [small] one has two plain strokes for its light and shade, where a
- * larger one has enough of them, each a little wider and fainter, to look blurred. No blur is asked
- * of the system: some have none, and it costs more than the strokes.
+ * Draws a [BotFrame] in [tones]. A [small] one has two plain bands along its edge for its light and
+ * shade, where a larger one has enough of them, each a little wider and fainter, to look blurred. No blur is asked
+ * of the system: some have none, and it costs more than the bands.
  */
 internal class BotPainter(tones: BotTones, private val small: Boolean, private val finish: BotFinish = BotFinish.Gloss) {
     private val ink = tones.ink
@@ -43,52 +43,71 @@ internal class BotPainter(tones: BotTones, private val small: Boolean, private v
 
     private val skin = Path()
     private val streak = Path()
-    private val eyes = arrayOf(Path(), Path())
+    private val eyes = Path()
+    private val sparks = Path()
 
     /**
-     * Draws [frame] with its canvas at the drawing's size. A sweep of light has crossed [gleam] of
-     * the body. On a clean picture ([clean]) nothing is under the bot, so its lights need no layer of their own.
+     * Draws [frame] with its canvas [side] pixels wide. A sweep of light has crossed [gleam] of
+     * the body. A [clean] picture has nothing under the bot, and is drawn once and kept, so it gets the
+     * finest light.
      */
-    fun DrawScope.paint(frame: BotFrame, gleam: Double = 0.0, clean: Boolean = false) {
+    fun DrawScope.paint(frame: BotFrame, side: Float = size.minDimension, gleam: Double = 0.0, clean: Boolean = false) {
         curve(skin, frame.skin)
         curve(streak, frame.streak)
-        for (side in 0..1) if (frame.eyeShown[side]) curve(eyes[side], frame.eyes[side])
-        val unit = size.minDimension / BOT_CANVAS
+        eyes.rewind()
+        sparks.rewind()
+        for (eye in 0..1) if (frame.eyeShown[eye]) {
+            addCurve(eyes, frame.eyes[eye])
+            val x = frame.sparks[eye * 4].toFloat()
+            val y = frame.sparks[eye * 4 + 1].toFloat()
+            val width = frame.sparks[eye * 4 + 2].toFloat()
+            val height = frame.sparks[eye * 4 + 3].toFloat()
+            if (width > 0f) sparks.addOval(Rect(x - width, y - height, x + width, y + height))
+        }
+        val unit = side / BOT_CANVAS
         withTransform({
             scale(unit, unit, Offset.Zero)
             translate(frame.x.toFloat(), frame.y.toFloat())
         }) {
-            if (clean) shapeUp(frame, gleam) else drawIntoCanvas { canvas ->
-                canvas.saveLayer(skin.getBounds().inflate(1f), LAYER)
-                shapeUp(frame, gleam)
-                canvas.restore()
-            }
+            drawPath(skin, body)
+            if (clean) light(frame) else movingLight(frame, gleam)
             if (finish.polish > 0f) polish(frame)
-            for (side in 0..1) if (frame.eyeShown[side]) drawPath(eyes[side], ink)
-            for (side in 0..1) {
-                val width = frame.sparks[side * 4 + 2].toFloat()
-                val height = frame.sparks[side * 4 + 3].toFloat()
-                if (!frame.eyeShown[side] || width <= 0f) continue
-                drawOval(Color.White, Offset(frame.sparks[side * 4].toFloat() - width, frame.sparks[side * 4 + 1].toFloat() - height), Size(width * 2, height * 2), alpha = 0.95f)
-            }
+            drawPath(eyes, ink)
+            drawPath(sparks, Color.White, alpha = 0.95f)
         }
     }
 
-    /** The body, and on nothing but the body its light and shade. */
-    private fun DrawScope.shapeUp(frame: BotFrame, gleam: Double) {
-        drawPath(skin, body)
+    /** Light and shade along the edge, on nothing but the body. */
+    private fun DrawScope.light(frame: BotFrame) {
         if (finish.rim <= 0f) return
-        if (frame.glow > 0) drawRect(light, Offset.Zero, Size(BOT_CANVAS, BOT_CANVAS), alpha = frame.glow.toFloat(), blendMode = BlendMode.SrcAtop)
-        if (small) {
-            drawPath(skin, shade, alpha = finish.rim * 0.6f, style = SMALL_SHADE, blendMode = BlendMode.SrcAtop)
-            drawPath(skin, edge, alpha = finish.edge * 0.7f, style = SMALL_EDGE, blendMode = BlendMode.SrcAtop)
-        } else {
-            for (fold in SHADE) drawPath(skin, shade, alpha = finish.rim * fold.alpha, style = fold.stroke, blendMode = BlendMode.SrcAtop)
-            for (fold in EDGE) drawPath(skin, edge, alpha = finish.edge * fold.alpha, style = fold.stroke, blendMode = BlendMode.SrcAtop)
+        if (frame.glow > 0) drawPath(skin, light, alpha = frame.glow.toFloat())
+        for (fold in if (small) SMALL_SHADE else SHADE) drawPath(skin, shade, alpha = finish.rim * fold.alpha, style = Stroke(fold.depth * 2), blendMode = BlendMode.SrcAtop)
+        for (fold in if (small) SMALL_EDGE else EDGE) drawPath(skin, edge, alpha = finish.edge * fold.alpha, style = Stroke(fold.depth * 2), blendMode = BlendMode.SrcAtop)
+    }
+
+    /**
+     * The same on a bot that moves, drawn many times a second. Filled rings cost less than
+     * strokes and need nothing to keep them on the body. Their inner side is less exact, which is not seen in a soft light.
+     */
+    private fun DrawScope.movingLight(frame: BotFrame, gleam: Double) {
+        if (finish.rim <= 0f) return
+        if (frame.glow > 0) drawPath(skin, light, alpha = frame.glow.toFloat())
+        for (fold in if (small) SMALL_SHADE else MOVING_SHADE) drawPath(ringOf(frame, fold.depth), shade, alpha = finish.rim * fold.alpha)
+        for (fold in if (small) SMALL_EDGE else MOVING_EDGE) drawPath(ringOf(frame, fold.depth), edge, alpha = finish.edge * fold.alpha)
+        if (gleam > 0 && gleam < 1) clipPath(skin) {
+            withTransform({ translate((gleam * SWEEP).toFloat(), 0f) }) { drawPath(GleamPath, GLEAM, alpha = 0.55f) }
         }
-        if (gleam > 0 && gleam < 1) withTransform({ translate((gleam * SWEEP).toFloat(), 0f) }) {
-            drawPath(GleamPath, GLEAM, alpha = 0.55f, blendMode = BlendMode.SrcAtop)
-        }
+    }
+
+    private val ring = Path().apply { fillType = PathFillType.EvenOdd }
+    private val inside = DoubleArray(RAYS * 2)
+
+    /** What lies between the edge and a line [depth] inside it. */
+    private fun ringOf(frame: BotFrame, depth: Float): Path {
+        for (index in inside.indices) inside[index] = frame.skin[index] + frame.inward[index] * depth
+        curve(ring, frame.skin)
+        addCurve(ring, inside, skip = 2)
+        return ring
     }
 
     private fun DrawScope.polish(frame: BotFrame) {
@@ -116,16 +135,19 @@ internal class BotPainter(tones: BotTones, private val small: Boolean, private v
         curve(path, unitPoints)
     }
 
-    /** One of the strokes that add up to a soft one. */
-    private class Fold(val stroke: Stroke, val alpha: Float)
+    /** One of the bands along the edge that add up to a soft one: how far inside it goes, and how strong it is. */
+    private class Fold(val depth: Float, val alpha: Float)
 
     private companion object {
-        val LAYER = Paint()
-        val SMALL_SHADE = Stroke(11f)
-        val SMALL_EDGE = Stroke(5f)
+        val SMALL_SHADE = listOf(Fold(5.5f, 0.6f))
+        val SMALL_EDGE = listOf(Fold(2.5f, 0.7f))
         const val SWEEP = 184
         val SHADE = folds(width = 17.0, blur = 4.4, count = 14)
         val EDGE = folds(width = 5.0, blur = 1.5, count = 7)
+
+        /** For a bot that moves: each band costs, and nobody looks as closely. */
+        val MOVING_SHADE = folds(width = 17.0, blur = 4.4, count = 5)
+        val MOVING_EDGE = folds(width = 5.0, blur = 1.5, count = 3)
         val REFLECTION = Brush.linearGradient(0f to Color.White, 1f to Color.White.copy(alpha = 0.12f), start = Offset(0.2f, -0.2f), end = Offset(0.8f, 1.25f))
         val GLEAM = Brush.linearGradient(
             0f to Color.White.copy(alpha = 0f), 0.5f to Color.White, 1f to Color.White.copy(alpha = 0f),
@@ -156,7 +178,7 @@ internal class BotPainter(tones: BotTones, private val small: Boolean, private v
                 val goal = blurredAt(far - most / count / 2, width / 2, blur)
                 val alpha = (goal - strength) / (1 - strength)
                 strength = goal
-                Fold(Stroke((far * 2).toFloat()), alpha.toFloat())
+                Fold(far.toFloat(), alpha.toFloat())
             }
         }
 
@@ -172,16 +194,21 @@ internal class BotPainter(tones: BotTones, private val small: Boolean, private v
             return if (value >= 0) 1 - tail else tail
         }
 
-        /** Fills [path] with the closed curve that goes by the middles between [points], bending towards each point. */
-        fun curve(path: Path, points: DoubleArray) {
+        /** Fills [path] with the closed curve that goes by the middles between [points], bending towards each. It takes one point in [skip]. */
+        fun curve(path: Path, points: DoubleArray, skip: Int = 1) {
             path.rewind()
-            val count = points.size / 2
-            path.moveTo(((points[count * 2 - 2] + points[0]) / 2).toFloat(), ((points[count * 2 - 1] + points[1]) / 2).toFloat())
-            for (index in 0 until count) {
-                val next = (index + 1) % count
-                val x = points[index * 2]
-                val y = points[index * 2 + 1]
-                path.quadraticTo(x.toFloat(), y.toFloat(), ((x + points[next * 2]) / 2).toFloat(), ((y + points[next * 2 + 1]) / 2).toFloat())
+            addCurve(path, points, skip)
+        }
+
+        fun addCurve(path: Path, points: DoubleArray, skip: Int = 1) {
+            val step = skip * 2
+            val end = points.size
+            path.moveTo(((points[end - step] + points[0]) / 2).toFloat(), ((points[end - step + 1] + points[1]) / 2).toFloat())
+            for (index in 0 until end step step) {
+                val next = (index + step) % end
+                val x = points[index]
+                val y = points[index + 1]
+                path.quadraticTo(x.toFloat(), y.toFloat(), ((x + points[next]) / 2).toFloat(), ((y + points[next + 1]) / 2).toFloat())
             }
             path.close()
         }

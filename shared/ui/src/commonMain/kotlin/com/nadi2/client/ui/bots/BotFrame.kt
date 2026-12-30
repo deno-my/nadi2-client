@@ -59,6 +59,9 @@ internal class BotFrame {
     /** Edge of the body, one point for each ray. */
     val skin = DoubleArray(RAYS * 2)
 
+    /** For each point of [skin], the way to go for a line that runs one unit inside it. */
+    val inward = DoubleArray(RAYS * 2)
+
     /** How far the whole bot is moved. */
     var x = 0.0
         private set
@@ -168,6 +171,19 @@ internal class BotFrame {
             soft[ray * 2] = lerp(middleX, skin[ray * 2], share)
             soft[ray * 2 + 1] = lerp(middleY, skin[ray * 2 + 1], share)
         }
+        for (ray in 0 until RAYS) {
+            val before = (ray + RAYS - 1) % RAYS
+            val after = (ray + 1) % RAYS
+            val alongX = skin[after * 2] - skin[before * 2]
+            val alongY = skin[after * 2 + 1] - skin[before * 2 + 1]
+            val toX = middleX - skin[ray * 2]
+            val toY = middleY - skin[ray * 2 + 1]
+            // Toward the middle, and farther where the edge runs that way too. So the line never crosses itself.
+            val straight = abs(alongX * toY - alongY * toX) / max(1e-6, hypot(alongX, alongY))
+            val far = min(1 / max(1e-6, straight), STEEPEST / max(1e-6, reaches[ray]))
+            inward[ray * 2] = toX * far
+            inward[ray * 2 + 1] = toY * far
+        }
         val turn = pose[ROLL] + pose[TILT] * DEGREE
         for (step in 0 until STREAK_POINTS) {
             softEdgeAt(lerp(STREAK_FROM, STREAK_TO, step.toDouble() / (STREAK_POINTS - 1)) - turn)
@@ -275,6 +291,7 @@ internal class BotFrame {
 
         fun heightOf(pose: BotPose): Double = pose[PUFF] * (1 - pose[SQUASH]) * (1 - pose[SAG] * 0.07)
 
+        private const val STEEPEST = 2.2
         private const val OUTER = 0.86
         private const val INNER = 0.69
         private const val STREAK_FROM = -2.74

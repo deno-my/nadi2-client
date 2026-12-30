@@ -81,7 +81,7 @@ class HoverPointer {
     }
 }
 
-private val LocalHoverPointer = compositionLocalOf<HoverPointer?> { null }
+internal val LocalHoverPointer = compositionLocalOf<HoverPointer?> { null }
 
 /** Tells [pointer] where the mouse or pen is while it is over this element. Touch has no hover. */
 fun Modifier.followedByAvatars(pointer: HoverPointer): Modifier =

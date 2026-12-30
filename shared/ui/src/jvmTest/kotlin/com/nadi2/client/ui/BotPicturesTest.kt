@@ -1,5 +1,6 @@
 package com.nadi2.client.ui
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
@@ -15,12 +16,14 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import com.nadi2.client.ui.bots.BotColor
+import com.nadi2.client.ui.bots.BotDrawing
 import com.nadi2.client.ui.bots.BotFrame
 import com.nadi2.client.ui.bots.BotPainter
 import com.nadi2.client.ui.bots.BotPuppet
 import com.nadi2.client.ui.bots.BotShape
 import com.nadi2.client.ui.bots.BotState
 import com.nadi2.client.ui.bots.botTraits
+import com.nadi2.client.ui.bots.drawStillBot
 import com.nadi2.client.ui.bots.moldOf
 import com.nadi2.client.ui.bots.tonesOf
 import com.nadi2.client.ui.theme.tokenColor
@@ -65,29 +68,37 @@ class BotPicturesTest {
         val pitch = (size * 1.4f).roundToInt() * density.toFloat()
         val ours = draw(bots, theirs, columns, size * density, pitch, small = size < 48)
         write(name, theirs, ours)
+        val moving = draw(bots, theirs, columns, size * density, pitch, small = size < 48, moving = true)
+        write("$name-moving", ours, moving)
         // The same bots as if none did anything, which a picture of another state must be further from.
         val resting = draw(bots.map { Bot(it.shape, it.color) }, theirs, columns, size * density, pitch, small = size < 48)
         bots.forEachIndexed { index, bot ->
             val cell = IntOffset((index % columns * pitch).toInt(), (index / columns * pitch).toInt())
             val off = distance(theirs, ours, cell, pitch.toInt())
             val label = "$name ${bot.shape} ${bot.color} ${bot.state}"
-            println("$label: $off")
+            println("$label: $off, moving ${distance(ours, moving, cell, pitch.toInt())}")
             assertTrue(off < WITHIN, "$label is $off off")
+            // It must not change its looks as it begins to move.
+            assertTrue(distance(ours, moving, cell, pitch.toInt()) < WITHIN, "$label moving is ${distance(ours, moving, cell, pitch.toInt())} off")
             if (bot.state != BotState.REST) assertTrue(distance(theirs, resting, cell, pitch.toInt()) > off * 2.5, "$label is told from a bot at rest")
         }
     }
 
-    private fun draw(bots: List<Bot>, like: ImageBitmap, columns: Int, side: Int, pitch: Float, small: Boolean): ImageBitmap {
+    private fun draw(bots: List<Bot>, like: ImageBitmap, columns: Int, side: Int, pitch: Float, small: Boolean, moving: Boolean = false): ImageBitmap {
         val picture = ImageBitmap(like.width, like.height)
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(picture), Size(like.width.toFloat(), like.height.toFloat())) {
             drawRect(Color.White)
             bots.forEachIndexed { index, bot ->
                 val at = (pitch - side) / 2
+                val drawing = BotDrawing(botTraits("bot-1"), bot.shape, tokenColor(bot.color.hex))
                 translate(index % columns * pitch + at, index / columns * pitch + at) {
-                    val frame = BotFrame()
-                    BotPuppet.drawStill(frame, botTraits("bot-1"), moldOf(bot.shape), bot.state, small)
-                    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, drawContext.canvas, Size(side.toFloat(), side.toFloat())) {
-                        with(BotPainter(tonesOf(tokenColor(bot.color.hex)), small)) { paint(frame) }
+                    if (moving) {
+                        val frame = BotFrame()
+                        BotPuppet.drawStill(frame, drawing.traits, moldOf(bot.shape), bot.state, small)
+                        with(BotPainter(tonesOf(drawing.color), small)) { paint(frame, side.toFloat()) }
+                    } else {
+                        val still = drawStillBot(drawing, bot.state, side.toFloat(), small)
+                        drawImage(still.image, Offset(-still.margin.toFloat(), -still.margin.toFloat()))
                     }
                 }
             }
@@ -116,8 +127,8 @@ class BotPicturesTest {
         val both = ImageBitmap(theirs.width * 2, theirs.height)
         Canvas(both).run {
             val paint = androidx.compose.ui.graphics.Paint()
-            drawImage(theirs, androidx.compose.ui.geometry.Offset.Zero, paint)
-            drawImage(ours, androidx.compose.ui.geometry.Offset(theirs.width.toFloat(), 0f), paint)
+            drawImage(theirs, Offset.Zero, paint)
+            drawImage(ours, Offset(theirs.width.toFloat(), 0f), paint)
         }
         val file = File("build/bots/$name.png").apply { parentFile.mkdirs() }
         file.writeBytes(Image.makeFromBitmap(both.asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes)
