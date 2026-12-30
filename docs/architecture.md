@@ -53,7 +53,7 @@ What the UI talks to:
 
 - `SessionManager`: signs in and out, keeps the app token, and exposes the `SessionState`.
 - `SocialSignIn`: Apple and Google on each platform. `IosSocialSignIn` and `DesktopSocialSignIn` show Apple's own sheet, and Google's page in the system's sign-in window or browser.
-- `OnboardingViewModel` (shared/ui): the first steps of a new account, in order: survey, plan, AI, first bot. `Nadi2App` shows them before the chat list until they are done, and again for the next person after a sign-out.
+- `OnboardingViewModel` (shared/ui): the first steps of a new account, in order: plan, AI, first bot. `Nadi2App` shows them before the chat list until they are done, and again for the next person after a sign-out.
 - `PlanSale` (shared/ui): how a plan is paid for. `Store` is the App Store, through `StoreKitBridge`, which `StoreKitShop.swift` implements; a transaction is finished only once the server has it. `Browser` opens the server's checkout and reads the plan again when the window comes back to the front.
 - `HomeNoticesViewModel` (shared/ui): the "email not verified" banner and the time zone question. The banner (`EmailBanner`) has one layout everywhere, and sits over the Space tabs: on top of the sidebar on a computer, under the top row on a phone.
 - `SecureStore`, with `KeychainSecureStore` (iOS), `AndroidKeystoreSecureStore` (Android), `KeyringSecureStore` (desktop JVM) and `InMemorySecureStore` (tests, web, and the desktop fallback). `SessionTokenStore` keeps one token per server on top of it.
