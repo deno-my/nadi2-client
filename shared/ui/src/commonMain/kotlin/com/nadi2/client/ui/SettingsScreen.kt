@@ -136,6 +136,7 @@ import com.nadi2.client.ui.resources.settings_time_zone_unset
 import com.nadi2.client.ui.resources.settings_time_zone_use
 import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.settings_unified_inbox
+import com.nadi2.client.ui.resources.settings_licences
 import com.nadi2.client.ui.resources.settings_version
 import com.nadi2.client.ui.resources.sharing_title
 import com.nadi2.client.ui.resources.zone_failed
@@ -233,6 +234,7 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, onClose: () -> Unit
             onDensityChange = viewModel::setDensity,
             onUnifiedInboxChange = viewModel::setUnifiedInbox,
             onCustomStyle = viewModel::makeCustomStyle,
+            onLicences = { if (it) viewModel.openGeneral(GeneralPage.LICENCES) else viewModel.closeGeneral() },
             models = SettingsPages(
                 title = providerPageTitle(providersState),
                 page = providersState.page,
@@ -290,6 +292,8 @@ fun SettingsContent(
     onDensityChange: (ListDensity) -> Unit = {},
     onUnifiedInboxChange: (Boolean) -> Unit = {},
     onCustomStyle: () -> Unit = {},
+    /** Opens the licences, or goes back from them. */
+    onLicences: (open: Boolean) -> Unit = {},
     /** The shown one of [ServedSettingsPages]. */
     area: SettingsPages? = null,
 ) {
@@ -299,9 +303,11 @@ fun SettingsContent(
     val sharing = account.sharing?.takeIf { accountState.step == AccountStep.Sharing }?.let { SettingsPages(sharingTitle, AccountStep.Sharing, { account.close() }) { AiSharingPage(it) } }
     val meetings = LocalMeetings.current
     when (val shown = state.shownPage) {
-        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> if (sharing != null) ownPages(sharing) else if (meetings?.listInSettings == true) ownPages(
+        SettingsPage.GENERAL, SettingsPage.ACCOUNT -> if (sharing != null) ownPages(sharing) else if (state.generalPage == GeneralPage.LICENCES) ownPages(
+            SettingsPages(stringResource(Res.string.settings_licences), GeneralPage.LICENCES, { onLicences(false) }) { LicencesPage() },
+        ) else if (meetings?.listInSettings == true) ownPages(
             SettingsPages(stringResource(Res.string.meeting_settings), meetings.meetingInSettings ?: meetings, { meetings.backInSettings() }) { if (meetings.meetingInSettings != null) MeetingInSettings(meetings) else AllMeetings(meetings) },
-        ) else DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange, onSoundsChange, onOpenLinksChange, onShortRepliesChange, onDensityChange, onUnifiedInboxChange, onCustomStyle) }
+        ) else DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange, onSoundsChange, onOpenLinksChange, onShortRepliesChange, onDensityChange, onUnifiedInboxChange, onCustomStyle, { onLicences(true) }) }
         SettingsPage.MODELS -> ownPages(models)
         SettingsPage.BILLING -> ownPages(billing)
         // A place of its own here, outside Settings.
@@ -452,6 +458,7 @@ private fun GeneralSettings(
     onDensityChange: (ListDensity) -> Unit,
     onUnifiedInboxChange: (Boolean) -> Unit,
     onCustomStyle: () -> Unit,
+    onLicences: () -> Unit,
 ) {
     val accountState by account.state.collectAsStateWithLifecycle()
     AccountSection(account, accountState, state.account)
@@ -496,12 +503,10 @@ private fun GeneralSettings(
         icon = Nadi2Icons.LogOut,
         enabled = !state.signingOut,
     )
-    Text(
-        stringResource(Res.string.settings_version, AppInfo.NAME, appVersion()),
-        Modifier.fillMaxWidth(),
-        color = Nadi2Theme.colors.faintForeground,
-        style = Nadi2Theme.type.footnote,
-    )
+    Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
+        Text(stringResource(Res.string.settings_version, AppInfo.NAME, appVersion()), color = Nadi2Theme.colors.faintForeground, style = Nadi2Theme.type.footnote)
+        LinkText(stringResource(Res.string.settings_licences), onLicences)
+    }
 }
 
 /** `Asia/Kuala_Lumpur` as it is shown. */
@@ -550,6 +555,8 @@ internal fun PhoneGeneral(state: SettingsUiState, viewModel: SettingsViewModel) 
     MeetingSettings()
     NotificationSettings(state, viewModel::setSounds)
     LiveCardSettings()
+    val licences = stringResource(Res.string.settings_licences)
+    SettingsSection(null) { row(licences, trailing = SettingsTrailing.Chevron, onClick = { viewModel.openGeneral(GeneralPage.LICENCES) }) }
 }
 
 /** The switches for how chats look and behave. */

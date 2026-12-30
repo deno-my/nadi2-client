@@ -81,6 +81,24 @@ class DesktopSettingsUiTest {
     }
 
     @Test
+    fun theLicencesOpenUnderTheVersionAndGoBack() = runComposeUiTest {
+        var state by mutableStateOf(SettingsUiState(Account("Aina Rahman", "aina@example.com", "nadi2.test")))
+        val empty = SettingsPages("", Unit, null) {}
+        val account = account(FakeAccountSettings())
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                Box(Modifier.requiredSize(900.dp, 768.dp)) {
+                    SettingsContent(state, account, {}, {}, {}, {}, models = empty, billing = empty, onLicences = { state = state.copy(generalPage = if (it) GeneralPage.LICENCES else null) })
+                }
+            }
+        }
+        onNodeWithText("Licences").performScrollTo().performClick()
+        for (part in listOf("Botijo", BOTIJO_COPYRIGHT) + MIT_LICENSE) onNodeWithText(part).assertExists()
+        onNodeWithContentDescription("Back").performClick()
+        onNodeWithText("Preferences").assertExists()
+    }
+
+    @Test
     fun theChatSwitchesChange() = runComposeUiTest {
         var state by mutableStateOf(SettingsUiState(Account("Aina Rahman", "aina@example.com", "nadi2.test")))
         val empty = SettingsPages("", Unit, null) {}

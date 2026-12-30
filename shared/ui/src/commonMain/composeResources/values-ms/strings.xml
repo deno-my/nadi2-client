@@ -41,6 +41,8 @@
     <string name="settings_sign_out_confirm_computer">Anda perlu log masuk semula untuk melihat chat anda pada komputer ini.</string>
     <string name="settings_sign_out_confirm_device">Anda perlu log masuk semula untuk melihat chat anda pada peranti ini.</string>
     <string name="settings_signing_out">Sedang log keluar</string>
+    <string name="settings_licences">Lesen</string>
+    <string name="licences_bots">Bot dilukis dengan versi Botijo yang dibuat untuk apl ini.</string>
     <string name="settings_version">%1$s %2$s</string>
     <string name="common_back">Kembali</string>
     <string name="common_cancel">Batal</string>
