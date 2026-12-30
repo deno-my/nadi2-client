@@ -21,6 +21,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Rule
+import org.junit.rules.TestRule
 
 /**
  * Paste on a live screen, in the Mac's own WebKit and a window that is never shown. The page stands
@@ -28,6 +30,9 @@ import kotlin.test.assertTrue
  * place of the person's. Does nothing on other systems.
  */
 class ScreenPasteTest {
+    @get:Rule
+    val ownProcess: TestRule = OwnProcess()
+
     private val said = LinkedBlockingQueue<String>()
 
     @Volatile
@@ -50,6 +55,7 @@ class ScreenPasteTest {
                     send(send(cls("NSWindow"), "alloc"), "initWithContentRect:styleMask:backing:defer:", NSRect.ByValue(0.0, 0.0, 400.0, 300.0), 0L, BUFFERED, 0)
                         .also { content = send(it, "contentView") }
                 }
+                assertTrue(main { Pointer.nativeValue(send(window, "windowNumber")) } > 0, "this process gets no real window")
                 web.place(Rect(0f, 0f, 400f, 300f))
                 web.open("http://127.0.0.1:${server.address.port}/")
                 assertEquals("ready", said.poll(20, TimeUnit.SECONDS))
