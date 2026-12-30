@@ -49,7 +49,8 @@ class ScreenPasteTest {
         val web = MacWebView(screen = MacWebView.Screen({ true }, screenBootScript(ownKeys = false), controlled = { control }, onMessage = { said += it }, onFailed = { said += "failed" }), holder = { content })
         try {
             OwnClipboard().use { clipboard ->
-                val window = main { hiddenWindow().also { content = send(it, "contentView") } }
+                val window = hiddenWindow()
+                content = main { send(window, "contentView") }
                 try {
                     web.place(Rect(0f, 0f, 400f, 300f))
                     web.open("http://127.0.0.1:${server.address.port}/")

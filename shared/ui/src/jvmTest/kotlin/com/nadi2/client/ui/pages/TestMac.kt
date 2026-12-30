@@ -7,6 +7,7 @@ import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import org.junit.Assume.assumeTrue
 
 /** The Mac's own objects, for the tests that need them. */
 internal object TestMac {
@@ -31,7 +32,16 @@ internal object TestMac {
 
     fun string(value: String): Pointer? = value.encodeToByteArray().let { send(cls("NSString"), "stringWithUTF8String:", Memory(it.size + 1L).apply { write(0, it, 0, it.size); setByte(it.size.toLong(), 0) }) }
 
-    /** A window that is never shown. Main thread only. */
-    fun hiddenWindow(): Pointer? =
-        send(send(cls("NSWindow"), "alloc"), "initWithContentRect:styleMask:backing:defer:", NSRect.ByValue(0.0, 0.0, 400.0, 300.0), 0L, BUFFERED, 0)
+    /**
+     * A window that is never shown. Without a connection to the window server its number stays 0, as
+     * can happen to the process of a whole test run. AppKit then ends that process once a page with an
+     * http address is up, so the test is skipped.
+     */
+    fun hiddenWindow(): Pointer? {
+        val window = main { send(send(cls("NSWindow"), "alloc"), "initWithContentRect:styleMask:backing:defer:", NSRect.ByValue(0.0, 0.0, 400.0, 300.0), 0L, BUFFERED, 0) }
+        val number = main { Pointer.nativeValue(send(window, "windowNumber")) }
+        if (number <= 0) main { send(window, "release") }
+        assumeTrue("this process has no window server", number > 0)
+        return window
+    }
 }

@@ -132,6 +132,7 @@ class ScreenCloseTest {
     @Test
     fun theAppQuitsWhileAClosedScreenIsHeld() {
         if (!MacWebView.available) return
+        hiddenWindow().let { window -> main { send(window, "release") } }
         val java = File(System.getProperty("java.home"), "bin/java").path
         val process = ProcessBuilder(java, "-Djava.awt.headless=true", "-cp", System.getProperty("java.class.path"), QuitsWhileHeld::class.java.name).redirectErrorStream(true).start()
         val said = process.inputStream.bufferedReader().readText()
@@ -156,7 +157,7 @@ class ScreenCloseTest {
     private class Hidden : AutoCloseable {
         val said = LinkedBlockingQueue<String>()
         val server = ScreenServer()
-        private val window = main { hiddenWindow() }
+        private val window = hiddenWindow()
         val content: Pointer? = main { send(window, "contentView") }
 
         /** Opens the server's page as a live screen, and with [wait] waits until it is connected. */
