@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -234,7 +235,8 @@ internal fun CallButton(
             Modifier.size(size).then(if (ringed) Modifier.border(2.dp, colors.ring, CircleShape).padding(3.dp) else Modifier).clip(CircleShape).background(fill),
             contentAlignment = Alignment.Center,
         ) { Nadi2Icon(icon, size * 0.42f, ink) }
-        if (label != null) Text(label, Modifier.clearAndSetSemantics {}, color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1, softWrap = false)
+        // A longer word of another language goes past the button's room, and is not cut off.
+        if (label != null) Text(label, Modifier.wrapContentWidth(unbounded = true).clearAndSetSemantics {}, color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1, softWrap = false)
     }
 }
 
