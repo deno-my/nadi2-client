@@ -28,6 +28,11 @@ enum class ServerRoute(
     REMOVE_SECTION("POST", "/bot-sections/{sectionId}/remove"),
     DUPLICATE_BOT("POST", "/bots/{botId}/duplicate"),
     BOT_TEMPLATES("GET", "/bot-templates"),
+    CREATE_GROUP("POST", "/groups"),
+
+    /** A group's name, its bots and whether it is pinned. */
+    CHANGE_GROUP("POST", "/groups/{groupId}"),
+    REMOVE_GROUP("POST", "/groups/{groupId}/remove"),
     REMOVE_BOT("POST", "/bots/{botId}/remove"),
     CLEAR_CHAT("POST", "/thread/clear"),
     EXPORT_CHAT("GET", "/thread/export"),

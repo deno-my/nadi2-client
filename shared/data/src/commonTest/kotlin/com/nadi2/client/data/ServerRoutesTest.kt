@@ -38,6 +38,16 @@ class ServerRoutesTest {
     }
 
     @Test
+    fun aServerThatOnlyReadsGroupsCannotChangeThem() = runTest {
+        val read = """"/groups":{"get":{}%s},"/groups/{groupId}":{"get":{}%s}"""
+        assertEquals(emptySet(), serverRoutes(transport("""{"paths":{${read.replace("%s", "")}}}""")))
+        assertEquals(
+            setOf(ServerRoute.CREATE_GROUP, ServerRoute.CHANGE_GROUP, ServerRoute.REMOVE_GROUP),
+            serverRoutes(transport("""{"paths":{${read.replace("%s", ",\"post\":{}")},"/groups/{groupId}/remove":{"post":{}}}}""")),
+        )
+    }
+
+    @Test
     fun everyRouteIsOneOfItsOwn() {
         val routes = ServerRoute.entries.map { "${it.method} ${it.path}" }
         assertEquals(emptyList(), ServerRoute.entries.groupBy { Triple(it.method, it.path, it.field) }.filterValues { it.size > 1 }.keys.toList())

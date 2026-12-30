@@ -1760,7 +1760,20 @@
                                 "type": "string",
                                 "default": "shared"
                               },
+                              "access": {
+                                "enum": [
+                                  "space",
+                                  "selected"
+                                ],
+                                "type": "string"
+                              },
                               "canChangeConversationMode": {
+                                "type": "boolean"
+                              },
+                              "canEdit": {
+                                "type": "boolean"
+                              },
+                              "canManageAccess": {
                                 "type": "boolean"
                               },
                               "disabledBuiltinTools": {
@@ -1909,6 +1922,9 @@
                                   ]
                                 }
                               },
+                              "threadStatus": {
+                                "type": "string"
+                              },
                               "threadId": {
                                 "type": "string",
                                 "minLength": 1
@@ -1928,6 +1944,12 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "muted": {
+                                "type": "boolean"
+                              },
+                              "canDelete": {
+                                "type": "boolean"
                               },
                               "updatedAt": {
                                 "type": "string"
@@ -2305,6 +2327,19 @@
                                   ],
                                   "type": "string",
                                   "default": "shared"
+                                },
+                                "access": {
+                                  "enum": [
+                                    "space",
+                                    "selected"
+                                  ],
+                                  "type": "string"
+                                },
+                                "canEdit": {
+                                  "type": "boolean"
+                                },
+                                "canManageAccess": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -2387,6 +2422,9 @@
                                     ]
                                   }
                                 },
+                                "threadStatus": {
+                                  "type": "string"
+                                },
                                 "preview": {
                                   "type": "string"
                                 },
@@ -2402,6 +2440,12 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "muted": {
+                                  "type": "boolean"
+                                },
+                                "canDelete": {
+                                  "type": "boolean"
                                 },
                                 "updatedAt": {
                                   "type": "string"
@@ -2805,6 +2849,19 @@
                             ],
                             "type": "string",
                             "default": "shared"
+                          },
+                          "access": {
+                            "enum": [
+                              "space",
+                              "selected"
+                            ],
+                            "type": "string"
+                          },
+                          "canEdit": {
+                            "type": "boolean"
+                          },
+                          "canManageAccess": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -2887,6 +2944,9 @@
                               ]
                             }
                           },
+                          "threadStatus": {
+                            "type": "string"
+                          },
                           "preview": {
                             "type": "string"
                           },
@@ -2902,6 +2962,12 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "muted": {
+                            "type": "boolean"
+                          },
+                          "canDelete": {
+                            "type": "boolean"
                           },
                           "updatedAt": {
                             "type": "string"
@@ -3325,6 +3391,9 @@
                           ]
                         }
                       },
+                      "threadStatus": {
+                        "type": "string"
+                      },
                       "threadId": {
                         "type": "string",
                         "minLength": 1
@@ -3344,6 +3413,12 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "muted": {
+                        "type": "boolean"
+                      },
+                      "canDelete": {
+                        "type": "boolean"
                       },
                       "updatedAt": {
                         "type": "string"
@@ -3367,6 +3442,188 @@
                       "createdAt"
                     ]
                   }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/space"
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ]
+      },
+      "post": {
+        "operationId": "groups.create",
+        "description": "Makes a group chat of 2 to 10 different bots of the space. Everyone in the space can see it, write in it and change it, so a bot with restricted access answers 409.",
+        "tags": [
+          "Spaces"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "botIds": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 10,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "botIds"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "spaceId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "pinned": {
+                      "type": "boolean"
+                    },
+                    "sectionId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "archivedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "members": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "botId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "color": {
+                            "type": "string"
+                          },
+                          "avatarSet": {
+                            "enum": [
+                              "organic",
+                              "nadi2"
+                            ],
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "botId",
+                          "name",
+                          "color"
+                        ]
+                      }
+                    },
+                    "threadStatus": {
+                      "type": "string"
+                    },
+                    "threadId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "preview": {
+                      "type": "string"
+                    },
+                    "unread": {
+                      "type": "boolean"
+                    },
+                    "snoozedUntil": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "muted": {
+                      "type": "boolean"
+                    },
+                    "canDelete": {
+                      "type": "boolean"
+                    },
+                    "updatedAt": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "spaceId",
+                    "name",
+                    "pinned",
+                    "sectionId",
+                    "archivedAt",
+                    "members",
+                    "threadId",
+                    "preview",
+                    "unread",
+                    "updatedAt",
+                    "createdAt"
+                  ]
                 }
               }
             }
@@ -3487,6 +3744,9 @@
                         ]
                       }
                     },
+                    "threadStatus": {
+                      "type": "string"
+                    },
                     "threadId": {
                       "type": "string",
                       "minLength": 1
@@ -3506,6 +3766,12 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "muted": {
+                      "type": "boolean"
+                    },
+                    "canDelete": {
+                      "type": "boolean"
                     },
                     "updatedAt": {
                       "type": "string"
@@ -6743,6 +7009,267 @@
             "$ref": "#/components/responses/Error"
           }
         }
+      },
+      "post": {
+        "operationId": "groups.update",
+        "description": "Changes what is sent and leaves the rest. `botIds` replaces all the group's bots: send it only to change them, with the ones the app shows as `expectedBotIds`. When they are no longer the group's bots it answers 404 and changes nothing, so read the group again.",
+        "tags": [
+          "Spaces"
+        ],
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/space"
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "botIds": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 10,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "expectedBotIds": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "pinned": {
+                    "type": "boolean"
+                  },
+                  "sectionId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "spaceId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "pinned": {
+                      "type": "boolean"
+                    },
+                    "sectionId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "archivedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "members": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "botId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "color": {
+                            "type": "string"
+                          },
+                          "avatarSet": {
+                            "enum": [
+                              "organic",
+                              "nadi2"
+                            ],
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "botId",
+                          "name",
+                          "color"
+                        ]
+                      }
+                    },
+                    "threadStatus": {
+                      "type": "string"
+                    },
+                    "threadId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "preview": {
+                      "type": "string"
+                    },
+                    "unread": {
+                      "type": "boolean"
+                    },
+                    "snoozedUntil": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "muted": {
+                      "type": "boolean"
+                    },
+                    "canDelete": {
+                      "type": "boolean"
+                    },
+                    "updatedAt": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "spaceId",
+                    "name",
+                    "pinned",
+                    "sectionId",
+                    "archivedAt",
+                    "members",
+                    "threadId",
+                    "preview",
+                    "unread",
+                    "updatedAt",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/remove": {
+      "post": {
+        "operationId": "groups.remove",
+        "description": "Deletes the group and its messages for everyone, for good. Only the person who made it or the space's owner may, where its `canDelete` is true; anyone else gets 403.",
+        "tags": [
+          "Spaces"
+        ],
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/space"
+          },
+          {
+            "$ref": "#/components/parameters/clientBuild"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
       }
     },
     "/bots": {
@@ -7004,7 +7531,20 @@
                         "type": "string",
                         "default": "shared"
                       },
+                      "access": {
+                        "enum": [
+                          "space",
+                          "selected"
+                        ],
+                        "type": "string"
+                      },
                       "canChangeConversationMode": {
+                        "type": "boolean"
+                      },
+                      "canEdit": {
+                        "type": "boolean"
+                      },
+                      "canManageAccess": {
                         "type": "boolean"
                       },
                       "disabledBuiltinTools": {
