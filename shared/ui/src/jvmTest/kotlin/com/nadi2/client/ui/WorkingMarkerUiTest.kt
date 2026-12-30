@@ -29,11 +29,14 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runComposeUiTest
@@ -79,6 +82,7 @@ import androidx.compose.ui.unit.Density
 import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.data.thread.ModelWait
 import com.nadi2.client.data.thread.StepKind
+import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.WorkingLine
 import com.nadi2.client.ui.components.workingWords
 import kotlin.time.Clock
@@ -443,5 +447,92 @@ class WorkingMarkerUiTest {
         val photos = BotPhotos { error("a data URL is not fetched") }
         runBlocking { photos.image(value) }
         return photos to value
+    }
+
+    private val planner = ChatMember("planner", "Travel planner", "#A97EFE")
+    private val writer = ChatMember("writer", "Writer", "#A27952")
+
+    private fun group(chat: FakeChat, form: Nadi2FormFactor, block: ComposeUiTest.(ThreadStore) -> Unit) = runComposeUiTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val store = chat.store(scope).also { it.start() }
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = form) {
+                ChatScreen(store, ChatHeader("Penang trip", botColor = null, group = true, members = listOf(planner, writer), avatar = {}), wide = form == Nadi2FormFactor.DESKTOP, onBack = {})
+            }
+        }
+        waitUntil(timeoutMillis = 5_000) { store.state.value.live }
+        block(store)
+        scope.cancel()
+    }
+
+    /** Each has its name, its own step and one dot, on a line of its own. A screen reader says name and step together, once. */
+    @Test
+    fun twoBotsAtWorkInAGroupHaveALineEach() {
+        for (form in Nadi2FormFactor.entries) {
+            val chat = FakeChat(listOf(FakeChat.message("m1", 1, "user", "Plan it.")), threadExtra = ""","activeRuns":[${run("r1", "planner")},${run("r2", "writer")}]""")
+            group(chat, form) { store ->
+                waitUntil(timeoutMillis = 5_000) { store.state.value.writing.size == 2 }
+                chat.event(11, "agent.tool.called", """{"name":"web_search","executionId":"x1"}""", runId = "r1")
+                waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Searching the web").fetchSemanticsNodes().isNotEmpty() }
+                // The name is also over the steps of its reply, as over any message of a bot.
+                val planning = onNode(hasText("Travel planner") and hasText("Searching the web")).assertExists("$form").getUnclippedBoundsInRoot()
+                val writing = onNode(hasText("Writer") and hasText("Thinking")).assertExists("$form").getUnclippedBoundsInRoot()
+                for (words in listOf("Writer", "Searching the web", "Thinking")) onAllNodesWithText(words).assertCountEquals(1)
+                onAllNodesWithContentDescription("Writer", substring = true).assertCountEquals(0)
+                assertTrue(writing.top >= planning.bottom, "$form")
+                // Over the steps and beside the work, the name begins at the same place.
+                assertEquals(1, onAllNodesWithText("Travel planner", useUnmergedTree = true).fetchSemanticsNodes().also { assertEquals(2, it.size) }.map { it.boundsInRoot.left }.distinct().size, "$form")
+                // One of them is done: the other keeps its line.
+                chat.event(12, "run.completed", "{}", runId = "r1")
+                waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Searching the web").fetchSemanticsNodes().isEmpty() }
+                onNode(hasText("Writer") and hasText("Thinking")).assertExists("$form")
+            }
+        }
+    }
+
+    /** The room for one line is always there, so the chat does not move as a bot of a group begins. */
+    @Test
+    fun theChatStaysWhereItIsAsOneBotOfAGroupBeginsToWork() {
+        for (form in Nadi2FormFactor.entries) {
+            val chat = FakeChat(listOf(FakeChat.message("m1", 1, "user", "Plan it.")))
+            group(chat, form) {
+                waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Plan it.").fetchSemanticsNodes().isNotEmpty() }
+                waitForIdle()
+                val before = onNodeWithText("Plan it.").getUnclippedBoundsInRoot()
+                chat.event(10, "run.started", """{"trigger":"user"}""")
+                waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Thinking").fetchSemanticsNodes().isNotEmpty() }
+                waitForIdle()
+                assertEquals(before, onNodeWithText("Plan it.").getUnclippedBoundsInRoot(), "$form")
+            }
+        }
+    }
+
+    /** How far away the newest message is counts every line under it: past three it is out of sight, past two not yet. */
+    @Test
+    fun eachLineCountsForTheWayToTheNewestMessage() {
+        val long = (1..30).map { FakeChat.message("l$it", it, "user", "Line $it") }
+        for (bots in listOf(2, 3)) for (form in Nadi2FormFactor.entries) {
+            val runs = listOf("planner", "writer", "researcher").take(bots).joinToString(",") { run("r-$it", it) }
+            group(FakeChat(long, threadExtra = ""","activeRuns":[$runs]"""), form) {
+                waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Thinking").fetchSemanticsNodes().size == bots }
+                onNode(hasScrollToIndexAction()).performScrollToIndex(1)
+                waitForIdle()
+                onAllNodesWithContentDescription("Jump to the newest message").assertCountEquals(if (bots == 3) 1 else 0)
+            }
+        }
+    }
+
+    @Test
+    fun aLongNameLeavesRoomForTheStep() = runComposeUiTest {
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.TOUCH) {
+                Box(Modifier.width(335.dp)) { WorkingRow(listOf(AvatarMember("writer", "#A27952")), "Searching the web", name = "Writer of long letters to the whole family and to all our friends") }
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        val word = onNodeWithText("Searching the web", useUnmergedTree = true)
+        word.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        assertTrue(word.getUnclippedBoundsInRoot().let { it.right - it.left } >= 90.dp)
+        assertEquals(1, layouts.single().lineCount)
     }
 }

@@ -1,10 +1,12 @@
 package com.nadi2.client.ui
 
+import com.nadi2.client.data.thread.BotAtWork
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.LiveRun
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
 import com.nadi2.client.data.thread.RunFailure
+import com.nadi2.client.data.thread.WorkingLine
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Instant
@@ -26,19 +28,21 @@ class ChatRowsTest {
         assertEquals(listOf("m1", "m2", "m3", "run-r1", "run-r2", "working"), rows(messages + mine("m3", 3), "r1", "r2"))
     }
 
+    private fun atWork(vararg runs: String) = runs.map { BotAtWork(listOf(LiveRun(it)), WorkingLine.Thinking) }
+
     /** Bots at work together share the last row, and one with nothing written yet has no other. */
     @Test
     fun botsAtWorkShareOneRowAtTheEnd() {
-        val rows = chatRows(emptyList(), emptyList(), listOf(LiveRun("r1"), LiveRun("r2", text = "so far")))
+        val rows = chatRows(emptyList(), emptyList(), listOf(LiveRun("r1"), LiveRun("r2", text = "so far")), atWork("r1", "r2"))
         assertEquals(listOf("run-r2", "working"), rows.map { it.key })
-        assertEquals(listOf("r1", "r2"), (rows.last() as ChatRowItem.Working).runs.map { it.runId })
+        assertEquals(atWork("r1", "r2"), (rows.last() as ChatRowItem.Working).bots)
     }
 
     @Test
     fun theirRowSaysNothingWhileOneWritesAndKeepsItsRoom() {
-        val rows = chatRows(emptyList(), emptyList(), listOf(LiveRun("r1"), LiveRun("r2", text = "so far")), atWork = false)
+        val rows = chatRows(emptyList(), emptyList(), listOf(LiveRun("r1"), LiveRun("r2", text = "so far")), atWork = emptyList())
         assertEquals(listOf("run-r2", "working"), rows.map { it.key })
-        assertEquals(emptyList(), (rows.last() as ChatRowItem.Working).runs)
+        assertEquals(emptyList(), (rows.last() as ChatRowItem.Working).bots)
         assertEquals(listOf("m1", "working"), rows(listOf(mine("m1", 1))))
     }
 

@@ -99,7 +99,7 @@ import com.nadi2.client.data.thread.sideChatQuestion
 import com.nadi2.client.data.thread.sideChatStart
 import com.nadi2.client.data.thread.transcriptView
 import com.nadi2.client.data.thread.unreadDividerId
-import com.nadi2.client.data.thread.workingLine
+import com.nadi2.client.data.thread.botsAtWork
 import com.nadi2.client.data.vault.VaultItem
 import com.nadi2.client.data.voice.MicrophoneTurn
 import com.nadi2.client.data.voice.MicrophoneUser
@@ -142,9 +142,7 @@ import com.nadi2.client.ui.components.OfflineBanner
 import com.nadi2.client.ui.components.PaneHeader
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.UnreadDivider
-import com.nadi2.client.ui.components.WorkingRow
 import com.nadi2.client.ui.components.workingRowHeight
-import com.nadi2.client.ui.components.workingWords
 import com.nadi2.client.ui.components.TextSelecting
 import com.nadi2.client.ui.components.cannotReach
 import com.nadi2.client.ui.components.endsTextSelection
@@ -439,7 +437,10 @@ fun ChatScreen(
     peerChat?.let { open -> LaunchedEffect(open) { open.chat.follow(store.state) } }
     val members = remember(state.members, header.members, knownBots) { (knownBots + header.members + state.members).associateBy { it.botId } }
     val listState = rememberLazyListState()
-    val room = rememberChatBottomRoom(listState, wideGap = if (!wide) null else if (narrow) 12.dp else 18.dp)
+    // From all of what the bots do, also what Settings leaves out of the reply, as on the web. None for a bot whose reply is written in sight.
+    val atWork = remember(state.writing, header.group, choices.streamReplies) { botsAtWork(state.writing, header.group, streamed = choices.streamReplies) }
+    val workingRoom = workingRoom(atWork.size)
+    val room = rememberChatBottomRoom(listState, wideGap = if (!wide) null else if (narrow) 12.dp else 18.dp, workingRoom)
     val swipe = rememberChatSwipe()
     val trackpad = if (Nadi2Theme.isDesktop) rememberTrackpadReplies(swipe) else null
     val find = remember(store) { FindInChatState() }
@@ -628,8 +629,6 @@ fun ChatScreen(
     var dragging by remember { mutableStateOf(false) }
     // A reply that waits for an answer shows as its card, not as being written.
     val writing = remember(state.writing, choices) { state.writing.map { it.shown(choices) } }
-    // From all of what the bots do, also what Settings leaves out of the reply, as on the web. Null while a reply is written in sight.
-    val workingLine = remember(state.writing, choices.streamReplies) { workingLine(state.writing, streamed = choices.streamReplies) }
     // A plan that ended is told over the message box, once, and not as a failed reply.
     val fixes = RunErrorFixes(onChooseModel, onConnectModel, onAddCredit, onResubscribe)
     val botsPaused = readOnlyBanner == null && state.failures.any { it.message.trim() == PLAN_ENDED }
@@ -642,7 +641,7 @@ fun ChatScreen(
         val waits = cardHost != null && (rule.messageId in state.answers || cardRules.waits(rule.messageId))
         if (waits) CardRuleHost(cardRules, rule, state.answers[rule.messageId]) else LaunchedEffect(rule) { cardRules.close() }
     }
-    val rows = remember(items, failures, writing, workingLine != null) { chatRows(items, failures, writing, atWork = workingLine != null) }
+    val rows = remember(items, failures, writing, atWork) { chatRows(items, failures, writing, atWork) }
     val latestRows by rememberUpdatedState(rows)
     // What waits for the person here, also in messages that are not loaded, where the server lists it.
     val needsYou = LocalNeedsYou.current
@@ -884,10 +883,9 @@ fun ChatScreen(
                                 Box(width) {
                                     when (row) {
                                         // As high without a bot at work, so that nothing moves as one begins or ends.
-                                        is ChatRowItem.Working -> Box(Modifier.pulledUp(Nadi2Theme.dimens.messageGap - WorkingGap).heightIn(min = workingRowHeight()), contentAlignment = Alignment.CenterStart) { if (workingLine != null && row.runs.isNotEmpty()) {
-                                            val names = if (header.group) row.runs.mapNotNull { run -> run.botId?.let { members[it] }?.name }.distinct().joinToString().ifEmpty { null } else null
-                                            WorkingRow(workingBots(row.runs, header, members), workingWords(workingLine), names = names)
-                                        } }
+                                        is ChatRowItem.Working -> Box(Modifier.pulledUp(Nadi2Theme.dimens.messageGap - WorkingGap).heightIn(min = workingRowHeight()), contentAlignment = Alignment.CenterStart) {
+                                            WorkingRows(row.bots, header, members)
+                                        }
                                         is ChatRowItem.Live -> SwipedRow(swipe, row.key, time = { null }) { LiveReply(row.run, header, members, showAuthor = startsRun(rows, row)) }
                                         is ChatRowItem.Failed -> FailedReply(row.failure, if (readOnlyBanner == null) fixes else RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } }, botName = row.failure.botId?.let { members[it]?.name } ?: header.title)
                                         is ChatRowItem.Item -> when (val item = row.item) {
@@ -930,7 +928,7 @@ fun ChatScreen(
                         FindBar(find, matches.size, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 12.dp))
                     }
                     JumpToNewest(
-                        rememberAwayFromNewest(listState, room = workingRoom()),
+                        rememberAwayFromNewest(listState, room = workingRoom),
                         onClick = { scope.launch { listState.animateScrollToItem(0) } },
                         modifier = Modifier.align(Alignment.BottomCenter).roomBelow(room::covered).padding(bottom = 12.dp),
                     )
