@@ -18,8 +18,10 @@ import platform.CoreGraphics.CGRectZero
 import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSError
 import platform.Foundation.NSHTTPURLResponse
+import platform.Foundation.NSSelectorFromString
 import platform.Foundation.NSURL
 import platform.Foundation.NSURLRequest
+import platform.Foundation.setValue
 import platform.UIKit.UIScrollView
 import platform.UIKit.UIScrollViewContentInsetAdjustmentBehavior
 import platform.WebKit.WKNavigation
@@ -36,7 +38,12 @@ import platform.WebKit.WKUserScriptInjectionTime
 import platform.WebKit.WKWebView
 import platform.WebKit.WKWebViewConfiguration
 import platform.WebKit.WKWebsiteDataStore
+import platform.darwin.DISPATCH_TIME_NOW
+import platform.darwin.NSEC_PER_MSEC
 import platform.darwin.NSObject
+import platform.darwin.dispatch_after
+import platform.darwin.dispatch_get_main_queue
+import platform.darwin.dispatch_time
 
 actual val screenWebAvailable: Boolean = true
 
@@ -51,18 +58,7 @@ actual fun ScreenWeb(frame: ScreenFrame, modifier: Modifier) {
         val page = remember { ScreenPage(frame.address::holds, { latest.heard(it) }, { latest.onSay(ScreenPageState.FAILED) }) }
         UIKitView(
             factory = {
-                val controller = WKUserContentController().apply {
-                    addUserScript(WKUserScript(screenBootScript(ownKeys = frame.keys != null), WKUserScriptInjectionTime.WKUserScriptInjectionTimeAtDocumentStart, forMainFrameOnly = true))
-                    addScriptMessageHandler(page, name = SCREEN_BRIDGE)
-                }
-                val web = WKWebView(CGRectZero.readValue(), WKWebViewConfiguration().apply {
-                    websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore()
-                    userContentController = controller
-                }).apply {
-                    navigationDelegate = page
-                    scrollView.scrollEnabled = false
-                    scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentBehavior.UIScrollViewContentInsetAdjustmentNever
-                }
+                val web = screenWebView(page, ownKeys = frame.keys != null)
                 frame.keys?.attach { script -> web.evaluateJavaScript(script, completionHandler = null) }
                 NSURL.URLWithString(frame.address.open())?.let { web.loadRequest(NSURLRequest.requestWithURL(it)) }
                 MagnifiedScreen(web)
@@ -77,8 +73,23 @@ actual fun ScreenWeb(frame: ScreenFrame, modifier: Modifier) {
     }
 }
 
+internal fun screenWebView(page: ScreenPage, ownKeys: Boolean): WKWebView {
+    val controller = WKUserContentController().apply {
+        addUserScript(WKUserScript(screenBootScript(ownKeys), WKUserScriptInjectionTime.WKUserScriptInjectionTimeAtDocumentStart, forMainFrameOnly = true))
+        addScriptMessageHandler(page, name = SCREEN_BRIDGE)
+    }
+    return WKWebView(CGRectZero.readValue(), WKWebViewConfiguration().apply {
+        websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore()
+        userContentController = controller
+    }).apply {
+        navigationDelegate = page
+        scrollView.scrollEnabled = false
+        scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentBehavior.UIScrollViewContentInsetAdjustmentNever
+    }
+}
+
 /** The page, wider than its place when it is seen close up. One finger is the computer's mouse, so two move it. */
-private class MagnifiedScreen(private val web: WKWebView) : UIScrollView(CGRectZero.readValue()) {
+internal class MagnifiedScreen(private val web: WKWebView) : UIScrollView(CGRectZero.readValue()) {
     private var scale = 1.0
     private var laidOut = Triple(0.0, 0.0, 0.0)
 
@@ -107,16 +118,39 @@ private class MagnifiedScreen(private val web: WKWebView) : UIScrollView(CGRectZ
         setContentSize(CGSizeMake(width * scale, height))
     }
 
-    fun close() {
-        web.stopLoading()
-        web.navigationDelegate = null
+    /**
+     * Takes the page away and ends it at once. An empty document stands in for it, which ends its
+     * connection; without that it stayed open until Kotlin cleaned up the view, half a minute later.
+     * The view is kept for at least [heldMs]. On a Mac the app ends when one goes just as Screen Time
+     * answers WebKit about its address, and the iPhone's WebKit asks the same.
+     */
+    fun close(heldMs: Long = SCREEN_HELD_MS) {
+        web.navigationDelegate = onlyEmpty
         web.configuration.userContentController.removeScriptMessageHandlerForName(SCREEN_BRIDGE)
+        web.stopLoading()
         web.removeFromSuperview()
+        // A page that keeps trying to leave would keep the empty one from coming. Kotlin does not know this deprecated switch by name.
+        val preferences = web.configuration.preferences
+        if (preferences.respondsToSelector(NSSelectorFromString("setJavaScriptEnabled:"))) preferences.setValue(false, forKey = "javaScriptEnabled")
+        web.loadHTMLString("", baseURL = null)
+        val held = web
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, heldMs * NSEC_PER_MSEC.toLong()), dispatch_get_main_queue()) { held.navigationDelegate = null }
+    }
+}
+
+/** The delegate of every closed screen, kept here as a web view holds its own weakly. */
+private val onlyEmpty = OnlyEmpty()
+
+/** Lets a closed screen go nowhere but to its empty document. */
+private class OnlyEmpty : NSObject(), WKNavigationDelegateProtocol {
+    override fun webView(webView: WKWebView, decidePolicyForNavigationAction: WKNavigationAction, decisionHandler: (WKNavigationActionPolicy) -> Unit) {
+        val empty = decidePolicyForNavigationAction.request.URL?.absoluteString == "about:blank"
+        decisionHandler(if (empty) WKNavigationActionPolicy.WKNavigationActionPolicyAllow else WKNavigationActionPolicy.WKNavigationActionPolicyCancel)
     }
 }
 
 /** Hears the page, and keeps the view on the server it came from. */
-private class ScreenPage(private val holds: (url: String) -> Boolean, private val onMessage: (String) -> Unit, private val onFailed: () -> Unit) :
+internal class ScreenPage(private val holds: (url: String) -> Boolean, private val onMessage: (String) -> Unit, private val onFailed: () -> Unit) :
     NSObject(), WKScriptMessageHandlerProtocol, WKNavigationDelegateProtocol {
     override fun userContentController(userContentController: WKUserContentController, didReceiveScriptMessage: WKScriptMessage) {
         (didReceiveScriptMessage.body as? String)?.let(onMessage)

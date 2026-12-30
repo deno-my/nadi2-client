@@ -58,8 +58,11 @@ jobs:
           NADI2_MAC_APPS_DEMO: ${{ github.workspace }}/shared/computer/build/mac-demo/nadi2-mac-apps
         run: ./gradlew :shared:computer:test
 
-      - name: Check the window of Point and Ask, which depends on Java
-        run: ./gradlew :shared:ui:jvmTest --tests '*PointWindowTest' --tests '*PressGuardTest'
+      # With CI set, as it is here, these tests fail where they would be skipped on a Mac without a desktop.
+      - name: Check the window of Point and Ask, which depends on Java, and a bot's live screen
+        run: >
+          ./gradlew :shared:ui:jvmTest --tests '*PointWindowTest' --tests '*PressGuardTest'
+          --tests '*ScreenCloseTest' --tests '*ScreenPasteTest'
 
       - name: Build the macOS desktop app
         run: ./gradlew :apps:desktop:compileKotlin :apps:desktop:createDistributable
