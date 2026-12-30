@@ -1,0 +1,139 @@
+package com.nadi2.client.ui
+
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import com.nadi2.client.ui.bots.BotColor
+import com.nadi2.client.ui.bots.BotFrame
+import com.nadi2.client.ui.bots.BotPainter
+import com.nadi2.client.ui.bots.BotPuppet
+import com.nadi2.client.ui.bots.BotShape
+import com.nadi2.client.ui.bots.BotState
+import com.nadi2.client.ui.bots.botTraits
+import com.nadi2.client.ui.bots.moldOf
+import com.nadi2.client.ui.bots.tonesOf
+import com.nadi2.client.ui.theme.tokenColor
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+
+/**
+ * The drawn bots beside upstream's own output, which a browser drew from its SVG (`resources/bots`).
+ * Each test writes both and what differs to `build/bots`, upstream's on the left.
+ */
+@OptIn(ExperimentalTestApi::class)
+class BotPicturesTest {
+    private class Bot(val shape: BotShape, val color: BotColor, val state: BotState = BotState.REST)
+
+    private val shapes = BotShape.entries.map { Bot(it, BotColor.TEAL) }
+    private val colors = BotColor.entries.map { Bot(BotShape.CAT, it) }
+    private val states = BotState.entries.sortedBy { ORDER.indexOf(it) }.mapIndexed { i, state -> Bot(BotShape.entries[i * 5 % 18], BotColor.entries[i], state) }
+
+    @Test
+    fun everyShapeIsAsUpstreamDrawsIt() = compare("shapes-large", shapes, columns = 6, size = 100, density = 1)
+
+    @Test
+    fun everyStateIsAsUpstreamDrawsIt() = compare("states-large", states, columns = 5, size = 100, density = 1)
+
+    @Test
+    fun everyColourIsAsUpstreamDrawsIt() = compare("colors-large", colors, columns = 4, size = 100, density = 1)
+
+    @Test
+    fun aSmallBotIsAsUpstreamDrawsIt() {
+        compare("shapes-small", shapes, columns = 6, size = 44, density = 2)
+        compare("states-small", states, columns = 5, size = 44, density = 2)
+    }
+
+    private fun compare(name: String, bots: List<Bot>, columns: Int, size: Int, density: Int) = runComposeUiTest {
+        val theirs = Image.makeFromEncoded(javaClass.getResourceAsStream("/bots/$name.png")!!.readBytes()).toComposeImageBitmap()
+        val pitch = (size * 1.4f).roundToInt() * density.toFloat()
+        val ours = draw(bots, theirs, columns, size * density, pitch, small = size < 48)
+        write(name, theirs, ours)
+        // The same bots as if none did anything, which a picture of another state must be further from.
+        val resting = draw(bots.map { Bot(it.shape, it.color) }, theirs, columns, size * density, pitch, small = size < 48)
+        bots.forEachIndexed { index, bot ->
+            val cell = IntOffset((index % columns * pitch).toInt(), (index / columns * pitch).toInt())
+            val off = distance(theirs, ours, cell, pitch.toInt())
+            val label = "$name ${bot.shape} ${bot.color} ${bot.state}"
+            println("$label: $off")
+            assertTrue(off < WITHIN, "$label is $off off")
+            if (bot.state != BotState.REST) assertTrue(distance(theirs, resting, cell, pitch.toInt()) > off * 2.5, "$label is told from a bot at rest")
+        }
+    }
+
+    private fun draw(bots: List<Bot>, like: ImageBitmap, columns: Int, side: Int, pitch: Float, small: Boolean): ImageBitmap {
+        val picture = ImageBitmap(like.width, like.height)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(picture), Size(like.width.toFloat(), like.height.toFloat())) {
+            drawRect(Color.White)
+            bots.forEachIndexed { index, bot ->
+                val at = (pitch - side) / 2
+                translate(index % columns * pitch + at, index / columns * pitch + at) {
+                    val frame = BotFrame()
+                    BotPuppet.drawStill(frame, botTraits("bot-1"), moldOf(bot.shape), bot.state, small)
+                    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, drawContext.canvas, Size(side.toFloat(), side.toFloat())) {
+                        with(BotPainter(tonesOf(tokenColor(bot.color.hex)), small)) { paint(frame) }
+                    }
+                }
+            }
+        }
+        return picture
+    }
+
+    /** How far two pictures are apart over the pixels either has drawn on, on average: 0 is the same, 1 is black for white. */
+    private fun distance(first: ImageBitmap, second: ImageBitmap, cell: IntOffset, side: Int): Double {
+        val a = first.toPixelMap(cell.x, cell.y, side, side)
+        val b = second.toPixelMap(cell.x, cell.y, side, side)
+        var off = 0.0
+        var inked = 0
+        for (y in 0 until side) for (x in 0 until side) {
+            val p = a[x, y]
+            val q = b[x, y]
+            if (p == Color.White && q == Color.White) continue
+            off += (abs(p.red - q.red) + abs(p.green - q.green) + abs(p.blue - q.blue)) / 3.0
+            inked++
+        }
+        assertTrue(inked > 500, "something was drawn")
+        return off / inked
+    }
+
+    private fun write(name: String, theirs: ImageBitmap, ours: ImageBitmap) {
+        val both = ImageBitmap(theirs.width * 2, theirs.height)
+        Canvas(both).run {
+            val paint = androidx.compose.ui.graphics.Paint()
+            drawImage(theirs, androidx.compose.ui.geometry.Offset.Zero, paint)
+            drawImage(ours, androidx.compose.ui.geometry.Offset(theirs.width.toFloat(), 0f), paint)
+        }
+        val file = File("build/bots/$name.png").apply { parentFile.mkdirs() }
+        file.writeBytes(Image.makeFromBitmap(both.asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+    }
+
+    @Test
+    fun theStatesAreAllThere() = assertEquals(BotState.entries.toSet(), ORDER.toSet())
+
+    private companion object {
+        /** The two draw the same shapes with other edges: one browser, one Skia. That much is all that may differ. */
+        const val WITHIN = 0.02
+
+        /** The order of the states in the pictures. */
+        val ORDER = listOf(
+            BotState.REST, BotState.THINKING, BotState.SEARCHING, BotState.READING, BotState.WORKING, BotState.WRITING, BotState.WAITING,
+            BotState.SUCCESS, BotState.ERROR, BotState.CONFUSED, BotState.SLEEPING, BotState.LISTENING, BotState.SPEAKING,
+        )
+    }
+}
