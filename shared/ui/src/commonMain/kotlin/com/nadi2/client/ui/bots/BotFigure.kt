@@ -32,6 +32,7 @@ import com.nadi2.client.ui.components.LocalHoverPointer
 import com.nadi2.client.ui.components.untilAvatarFrame
 import com.nadi2.client.ui.components.whileSeen
 import com.nadi2.client.ui.theme.LocalReduceMotion
+import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -45,13 +46,15 @@ private class Seat {
 }
 
 /**
- * The drawn bot [id] in [state]. It moves while the state does and it can be seen: not in a hidden
+ * The bot [id] with this [look], in [state]. It moves while the state does and it can be seen: not in a hidden
  * window, not scrolled away, and not with Reduce Motion on, which shows each state's still pose. At
  * rest it holds still and asks for no frames, but on a computer it turns toward the pointer over its row.
  * Without [news] it was in [state] before the app looked, and does not hop or cheer as it comes to it.
  */
 @Composable
-internal fun BotFigure(drawing: BotDrawing, id: String, size: Dp, state: BotState, modifier: Modifier = Modifier, news: Boolean = true) {
+internal fun BotFigure(look: BotDrawing, id: String, size: Dp, state: BotState, modifier: Modifier = Modifier, news: Boolean = true) {
+    val onDark = Nadi2Theme.colors.isDark
+    val drawing = remember(look, onDark) { look.copy(onDark = onDark) }
     val seat = remember { Seat() }
     val bot = rememberLiveBot(drawing, id, state, news, seat)
     val turning = rememberTurningBot(drawing, size, state, seat)

@@ -19,7 +19,6 @@ import com.nadi2.client.ui.bots.Channel.WINK
 import com.nadi2.client.ui.bots.Channel.X
 import com.nadi2.client.ui.bots.Channel.Y
 import com.nadi2.client.ui.bots.Channel.YAW
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.cos
@@ -47,12 +46,9 @@ private const val HALF_HEIGHT = 40.0
 /** Points in the outline of an eye. */
 internal const val EYE_POINTS = 32
 
-/** Points along each side of the reflection. */
-private const val STREAK_POINTS = 10
-
 /**
- * One drawing of a bot as numbers, in its 100 by 100 canvas: the edge of the body, the eyes and the
- * reflections. The same arrays are filled again for each frame. Outlines are x and y in turn, and
+ * One drawing of a bot as numbers, in its 100 by 100 canvas: the edge of the body and the eyes.
+ * The same arrays are filled again for each frame. Outlines are x and y in turn, and
  * the curve through them goes by the middles between the points (see `curve`).
  */
 internal class BotFrame {
@@ -70,15 +66,6 @@ internal class BotFrame {
     var glow = 0.0
         private set
 
-    /** Far side of the reflection, then its near side back. */
-    val streak = DoubleArray(STREAK_POINTS * 4)
-    var spotX = 0.0
-        private set
-    var spotY = 0.0
-        private set
-    var spotRadius = 0.0
-        private set
-
     val eyes = arrayOf(DoubleArray(EYE_POINTS * 2), DoubleArray(EYE_POINTS * 2))
 
     /** Whether each eye is on the side of the body that faces the front. */
@@ -89,9 +76,6 @@ internal class BotFrame {
 
     /** The edge before the body is stretched and leant, which is where the face lives. */
     private val edge = DoubleArray(RAYS * 2)
-    private val soft = DoubleArray(RAYS * 2)
-    private val reaches = DoubleArray(RAYS)
-    private val calm = DoubleArray(RAYS)
 
     // How the body carries a point along, set by [fillBody].
     private var leanCos = 1.0
@@ -113,7 +97,7 @@ internal class BotFrame {
         y = pose[Y] + pose[FLOAT]
         glow = pose[GLOW].coerceIn(0.0, 1.0)
         fillBody(mold, pose, time)
-        fillShine(mold, pose)
+        fillInward()
         fillEyes(mold, gap, pose, gaze, crossed, small)
     }
 
@@ -155,22 +139,10 @@ internal class BotFrame {
         carriedY = baseY + ground - above * height
     }
 
-    /** The reflection follows the edge from inside, without going round every ear. */
-    private fun fillShine(mold: Mold, pose: BotPose) {
+    private fun fillInward() {
         settle(0.0, 0.0)
         val middleX = carriedX
         val middleY = carriedY
-        for (ray in 0 until RAYS) {
-            reaches[ray] = hypot(skin[ray * 2] - middleX, skin[ray * 2 + 1] - middleY)
-            calm[ray] = reaches[ray]
-        }
-        for (step in 0 until RAYS * 2) calm[(step + 1) % RAYS] = min(calm[(step + 1) % RAYS], calm[step % RAYS] * SLOPE)
-        for (step in RAYS * 2 downTo 1) calm[(step - 1) % RAYS] = min(calm[(step - 1) % RAYS], calm[step % RAYS] * SLOPE)
-        for (ray in 0 until RAYS) {
-            val share = if (reaches[ray] == 0.0) 0.0 else calm[ray] / reaches[ray]
-            soft[ray * 2] = lerp(middleX, skin[ray * 2], share)
-            soft[ray * 2 + 1] = lerp(middleY, skin[ray * 2 + 1], share)
-        }
         for (ray in 0 until RAYS) {
             val before = (ray + RAYS - 1) % RAYS
             val after = (ray + 1) % RAYS
@@ -180,43 +152,10 @@ internal class BotFrame {
             val toY = middleY - skin[ray * 2 + 1]
             // Toward the middle, and farther where the edge runs that way too. So the line never crosses itself.
             val straight = abs(alongX * toY - alongY * toX) / max(1e-6, hypot(alongX, alongY))
-            val far = min(1 / max(1e-6, straight), STEEPEST / max(1e-6, reaches[ray]))
+            val far = min(1 / max(1e-6, straight), STEEPEST / max(1e-6, hypot(toX, toY)))
             inward[ray * 2] = toX * far
             inward[ray * 2 + 1] = toY * far
         }
-        val turn = pose[ROLL] + pose[TILT] * DEGREE
-        for (step in 0 until STREAK_POINTS) {
-            softEdgeAt(lerp(STREAK_FROM, STREAK_TO, step.toDouble() / (STREAK_POINTS - 1)) - turn)
-            val bulge = sin(PI * (step + 0.35) / (STREAK_POINTS - 1 + 0.7))
-            val fat = (OUTER - INNER) / 2 * sqrt(bulge)
-            val far = (OUTER + INNER) / 2 + fat
-            val near = (OUTER + INNER) / 2 - fat
-            val back = STREAK_POINTS * 2 - 1 - step
-            streak[step * 2] = lerp(middleX, carriedX, far)
-            streak[step * 2 + 1] = lerp(middleY, carriedY, far)
-            streak[back * 2] = lerp(middleX, carriedX, near)
-            streak[back * 2 + 1] = lerp(middleY, carriedY, near)
-        }
-        softEdgeAt(SPOT_ANGLE - turn)
-        spotX = lerp(middleX, carriedX, SPOT_REACH)
-        spotY = lerp(middleY, carriedY, SPOT_REACH)
-        spotRadius = ((mold.room * pose[PUFF] - CROWDED) / 5).coerceIn(0.0, SPOT)
-    }
-
-    private fun softEdgeAt(angle: Double) {
-        val ray = angle / TAU * RAYS
-        val first = floor(ray)
-        val rest = ray - first
-        var x = 0.0
-        var y = 0.0
-        for (at in KERNEL.indices) {
-            val index = (first.toInt() + KERNEL[at]).mod(RAYS)
-            val next = (index + 1) % RAYS
-            x += lerp(soft[index * 2], soft[next * 2], rest) * KERNEL_WEIGHTS[at]
-            y += lerp(soft[index * 2 + 1], soft[next * 2 + 1], rest) * KERNEL_WEIGHTS[at]
-        }
-        carriedX = x / KERNEL_WEIGHT
-        carriedY = y / KERNEL_WEIGHT
     }
 
     private fun fillEyes(mold: Mold, gap: Double, pose: BotPose, gaze: Gaze, crossed: Boolean, small: Boolean) {
@@ -292,18 +231,6 @@ internal class BotFrame {
         fun heightOf(pose: BotPose): Double = pose[PUFF] * (1 - pose[SQUASH]) * (1 - pose[SAG] * 0.07)
 
         private const val STEEPEST = 2.2
-        private const val OUTER = 0.86
-        private const val INNER = 0.69
-        private const val STREAK_FROM = -2.74
-        private const val STREAK_TO = -1.74
-        private const val SPOT_ANGLE = -2.96
-        private const val SPOT_REACH = 0.79
-        private const val SPOT = 2.0
-        private const val CROWDED = 12.0
-        private val SLOPE = exp(TAU / RAYS * 0.7)
-        private val KERNEL = intArrayOf(-6, -3, 0, 3, 6)
-        private val KERNEL_WEIGHTS = DoubleArray(KERNEL.size) { exp(-(KERNEL[it] / 4.4).pow(2)) }
-        private val KERNEL_WEIGHT = KERNEL_WEIGHTS.sum()
 
         private const val GAP = 9.9
         private const val LIFT = 2.6

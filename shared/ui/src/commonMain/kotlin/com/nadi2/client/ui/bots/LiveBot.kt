@@ -98,12 +98,12 @@ internal class LiveBot(private val drawing: BotDrawing) {
         val puppet = puppet
         if (now == 0 || puppet == null) return false
         val index = if (small) 1 else 0
-        val drawn = drawn[index] ?: Drawn(BotPainter(tonesOf(drawing.color), small)).also { drawn[index] = it }
+        val drawn = drawn[index] ?: Drawn(BotPainter(tonesOf(drawing.color, drawing.onDark), small)).also { drawn[index] = it }
         if (drawn.of != now) {
             puppet.draw(drawn.frame, small)
             drawn.of = now
         }
-        with(drawn.painter) { paint(drawn.frame, gleam = puppet.gleam) }
+        with(drawn.painter) { paint(drawn.frame) }
         return true
     }
 

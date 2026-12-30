@@ -11,9 +11,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.ceil
 
-/** Everything about how a bot looks but what it is doing. */
+/** Everything about how a bot looks but what it is doing. One [onDark] is on a dark page, which [BotFigure] sees to. */
 @Immutable
-internal data class BotDrawing(val traits: BotTraits, val shape: BotShape, val color: Color)
+internal data class BotDrawing(val traits: BotTraits, val shape: BotShape, val color: Color, val onDark: Boolean = false)
 
 /** How far a still bot may go past its canvas on each side, in its own units. */
 internal const val STILL_MARGIN = 12f
@@ -33,7 +33,7 @@ internal fun drawStillBot(drawing: BotDrawing, state: BotState, side: Float, sma
     BotPuppet.drawStill(frame, drawing.traits, moldOf(drawing.shape), state, small)
     CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(whole.toFloat(), whole.toFloat())) {
         translate(margin.toFloat(), margin.toFloat()) {
-            with(BotPainter(tonesOf(drawing.color), small)) { paint(frame, side = side, clean = true) }
+            with(BotPainter(tonesOf(drawing.color, drawing.onDark), small)) { paint(frame, side = side, clean = true) }
         }
     }
     return StillBot(image, margin)

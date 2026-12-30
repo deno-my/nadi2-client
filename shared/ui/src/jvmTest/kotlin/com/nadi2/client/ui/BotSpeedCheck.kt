@@ -10,14 +10,30 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.bots.BotColor
+import com.nadi2.client.ui.bots.BotFrame
+import com.nadi2.client.ui.bots.BotPainter
+import com.nadi2.client.ui.bots.BotPuppet
+import com.nadi2.client.ui.bots.BotShape
+import com.nadi2.client.ui.bots.BotState
+import com.nadi2.client.ui.bots.botTraits
+import com.nadi2.client.ui.bots.moldOf
+import com.nadi2.client.ui.bots.tonesOf
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ChatRowItem
 import com.nadi2.client.ui.components.LocalAvatarClock
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.theme.tokenColor
 import java.io.File
 import java.lang.management.ManagementFactory
 import java.util.concurrent.Executor
@@ -118,6 +134,39 @@ private fun inMemory(drawing: Drawing, phone: Boolean) {
     }
 }
 
+/** Only the painting of [BOTS] bots that all move, each in another shape, colour and moment of its work. */
+private fun crowd(size: Int, small: Boolean) {
+    val side = size * 2
+    val columns = 10
+    val picture = ImageBitmap(columns * side, BOTS / columns * side)
+    val canvas = Canvas(picture)
+    val bots = List(BOTS) { index ->
+        val shape = BotShape.entries[index % BotShape.entries.size]
+        val traits = botTraits("speed-$index")
+        val puppet = BotPuppet(traits, moldOf(shape), BotState.WORKING)
+        repeat(index) { puppet.advance(0.1) }
+        puppet to BotPainter(tonesOf(tokenColor(BotColor.entries[index % BotColor.entries.size].hex)), small)
+    }
+    val frame = BotFrame()
+    fun step() {
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, canvas, Size(picture.width.toFloat(), picture.height.toFloat())) {
+            drawRect(Color.White)
+            bots.forEachIndexed { index, (puppet, painter) ->
+                puppet.advance(1 / 30.0)
+                puppet.draw(frame, small)
+                translate(index % columns * side.toFloat(), index / columns * side.toFloat()) { with(painter) { paint(frame, side.toFloat()) } }
+            }
+        }
+    }
+    repeat(40) { step() }
+    val costs = List(60) {
+        val before = threads.currentThreadCpuTime
+        step()
+        (threads.currentThreadCpuTime - before) / 1e6
+    }
+    println("$BOTS moving bots of $size points, a frame: ${costs.told()}")
+}
+
 private suspend fun LazyListState.scrollToPosition(by: Float) {
     dispatchRawDelta(by)
 }
@@ -172,6 +221,17 @@ private fun ComposeWindow.frames() = androidx.compose.runtime.BroadcastFrameCloc
 }
 
 fun main(args: Array<String>) {
+    // A scene brings the graphics with it, which pictures drawn without one need too.
+    ImageComposeScene(1, 1) {}.close()
+    if (args.firstOrNull() == "crowd") {
+        // The first round warms everything up.
+        for (round in 0..2) {
+            println("round $round")
+            crowd(size = 44, small = true)
+            crowd(size = 92, small = false)
+        }
+        return
+    }
     if (args.firstOrNull() == "window") {
         val file = File(args[1])
         file.writeText("")
@@ -184,5 +244,7 @@ fun main(args: Array<String>) {
     System.setOut(java.io.PrintStream(java.io.OutputStream.nullOutputStream()))
     for (drawing in Drawing.entries) inMemory(drawing, phone = false)
     System.setOut(out)
+    crowd(size = 44, small = true)
+    crowd(size = 92, small = false)
     for (phone in listOf(false, true)) for (drawing in Drawing.entries) inMemory(drawing, phone)
 }

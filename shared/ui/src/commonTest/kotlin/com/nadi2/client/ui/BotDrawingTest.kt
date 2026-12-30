@@ -10,6 +10,7 @@ import com.nadi2.client.ui.bots.BotFrame
 import com.nadi2.client.ui.bots.BotPuppet
 import com.nadi2.client.ui.bots.BotShape
 import com.nadi2.client.ui.bots.BotState
+import com.nadi2.client.ui.bots.BotTones
 import com.nadi2.client.ui.bots.botTraits
 import com.nadi2.client.ui.bots.moldOf
 import com.nadi2.client.ui.bots.tonesOf
@@ -101,31 +102,44 @@ class BotDrawingTest {
         }
     }
 
+    /** What upstream's code makes of each colour once it is given this app's palest and darkest edge. */
     @Test
-    fun everyColourHasUpstreamsLightAndShade() {
+    fun everyColourHasItsLightAndShade() {
         val expected = mapOf(
-            BotColor.TANGERINE to "#fdb37e #ff7f32 #e24e22 #ffd9bc #c81c20 #feaf6f #270c0e",
-            BotColor.HONEY to "#fee187 #ffc02e #e4950e #fff0bd #cb760d #fee794 #250f02",
-            BotColor.LIME to "#d6ed58 #a5dc3a #56c027 #ecfc8b #08a540 #def11a #021c0d",
-            BotColor.LEAF to "#8be37b #3ecb6b #1ba370 #b8f9a4 #0f8468 #77e74c #001b16",
-            BotColor.MINT to "#9ff8c9 #6fe3bd #0fc1ab #cbffdf #15a09a #9efec7 #001b1c",
-            BotColor.TEAL to "#65d6c2 #14b8b0 #039198 #9cefdc #127280 #14d9bb #001a21",
-            BotColor.SKY to "#86d4fd #45b6ff #388ce6 #c3ebff #366bd0 #78d4ff #0e142a",
-            BotColor.COBALT to "#60a2fc #3b6cff #4834e0 #9dc7fc #4500b5 #3c96fe #141229",
-            BotColor.GRAPE to "#b38afc #8457ff #5e29e6 #d1b8fc #4810b8 #b076fd #141229",
-            BotColor.LILAC to "#dbc2fe #b9a2ff #8a83e5 #efe2fe #7066cb #ddc0fe #141229",
-            BotColor.BUBBLEGUM to "#feb4cb #ff7cc0 #d357b5 #fedce4 #af39ac #fcb3c7 #1f0e22",
-            BotColor.ROSE to "#fca0a4 #ff5c86 #d72a7f #fecccb #ad1378 #fd9899 #230d1d",
-            BotColor.CHERRY to "#fc8a75 #f43f4b #c6104e #febdad #970f4c #fe795c #250c17",
-            BotColor.PEACH to "#fdceb8 #ffa78c #df7f76 #ffece2 #c46067 #fed1ba #270c12",
-            BotColor.MILK to "#fefaf0 #f4eee4 #d2c9c0 #f3f0e8 #b7ada4 #fffffe #260f02",
-            BotColor.INK to "#595e6a #2b2e3a #13131f #888e97 #03030b #3d4553 #ffffff",
+            BotColor.TANGERINE to "#fdb37e #ff7f32 #e24e22 #ffcca4 #c81c20 #270c0e",
+            BotColor.HONEY to "#fedf7e #ffc02e #e4950e #f1d679 #cb760d #250f02",
+            BotColor.LIME to "#d6ed58 #a5dc3a #56c027 #d4e272 #08a540 #021c0d",
+            BotColor.LEAF to "#8be37b #3ecb6b #1ba370 #acec98 #0f8468 #001b16",
+            BotColor.MINT to "#9ff8c9 #6fe3bd #0fc1ab #a7e9c2 #15a09a #001b1c",
+            BotColor.TEAL to "#65d6c2 #14b8b0 #039198 #97ebd7 #127280 #001a21",
+            BotColor.SKY to "#86d4fd #45b6ff #388ce6 #a6e1fe #366bd0 #0e142a",
+            BotColor.COBALT to "#60a2fc #3b6cff #4834e0 #9dc7fc #4500b5 #141229",
+            BotColor.GRAPE to "#b38afc #8457ff #5e29e6 #d1b8fc #4810b8 #141229",
+            BotColor.LILAC to "#dbc2fe #b9a2ff #8a83e5 #e3ccfd #7066cb #141229",
+            BotColor.BUBBLEGUM to "#feb4cb #ff7cc0 #d357b5 #ffc5d5 #af39ac #1f0e22",
+            BotColor.ROSE to "#fca0a4 #ff5c86 #d72a7f #fdc8c7 #ad1378 #230d1d",
+            BotColor.CHERRY to "#fc8a75 #f43f4b #c6104e #febdad #970f4c #250c17",
+            BotColor.PEACH to "#fdceb8 #ffa78c #df7f76 #fdcbb1 #c46067 #270c12",
+            BotColor.MILK to "#f2efe5 #f4eee4 #d2c9c0 #dad7d0 #b7ada4 #260f02",
+            BotColor.INK to "#595e6a #2b2e3a #2d2d3a #888e97 #343442 #ffffff",
         )
         assertEquals(BotColor.entries.toSet(), expected.keys)
-        for ((color, tones) in expected) tonesOf(tokenColor(color.hex)).run {
-            assertEquals(tones, listOf(lit, base, deep, rim, dark, glow, ink).joinToString(" ", transform = ::hex), color.name)
-        }
+        for ((color, tones) in expected) assertEquals(tones, tonesOf(tokenColor(color.hex)).text(), color.name)
     }
+
+    @Test
+    fun onADarkPageOnlyInkLooksDifferent() {
+        for (color in BotColor.entries - BotColor.INK) assertEquals(tonesOf(tokenColor(color.hex)), tonesOf(tokenColor(color.hex), onDark = true), color.name)
+        assertEquals("#595e6a #2b2e3a #2d2d3a #888e97 #616171 #ffffff", tonesOf(tokenColor(BotColor.INK.hex), onDark = true).text())
+    }
+
+    @Test
+    fun coloursThatAreNearlyTheSameStayNearlyTheSameOnADarkPage() {
+        val greys = (0x10..0x90).map { tonesOf(Color(it, it, it), onDark = true).dark.red }
+        for ((darker, lighter) in greys.zipWithNext()) assertTrue(abs(darker - lighter) < 0.03, "$darker beside $lighter")
+    }
+
+    private fun BotTones.text() = listOf(lit, base, deep, rim, dark, ink).joinToString(" ", transform = ::hex)
 
     private fun hex(color: Color) = "#" + listOf(color.red, color.green, color.blue).joinToString("") { (it * 255 + 0.5f).toInt().toString(16).padStart(2, '0') }
 

@@ -26,6 +26,7 @@ import com.nadi2.client.ui.bots.botTraits
 import com.nadi2.client.ui.bots.drawStillBot
 import com.nadi2.client.ui.bots.moldOf
 import com.nadi2.client.ui.bots.tonesOf
+import com.nadi2.client.ui.theme.DarkColors
 import com.nadi2.client.ui.theme.tokenColor
 import java.io.File
 import kotlin.math.abs
@@ -37,8 +38,10 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 
 /**
- * The drawn bots beside upstream's own output, which a browser drew from its SVG (`resources/bots`).
- * Each test writes both and what differs to `build/bots`, upstream's on the left.
+ * The drawn bots beside what upstream's own code makes of them, which a browser drew from its SVG (`resources/bots`).
+ * That code was given this app's finish first: upstream's matte without the light along the edge, with the glint in the
+ * eyes, the same soft light on a small bot, and the palest and darkest edge of `BotTones`. So they show the
+ * finish, and none of them was drawn by the code they are held against. Each test writes both and what differs to `build/bots`, upstream's on the left.
  */
 @OptIn(ExperimentalTestApi::class)
 class BotPicturesTest {
@@ -58,44 +61,47 @@ class BotPicturesTest {
     fun everyColourIsAsUpstreamDrawsIt() = compare("colors-large", colors, columns = 4, size = 100, density = 1)
 
     @Test
+    fun everyColourIsAsUpstreamDrawsItOnADarkPage() = compare("colors-dark", colors, columns = 4, size = 100, density = 1, page = DarkColors.background)
+
+    @Test
     fun aSmallBotIsAsUpstreamDrawsIt() {
         compare("shapes-small", shapes, columns = 6, size = 44, density = 2)
         compare("states-small", states, columns = 5, size = 44, density = 2)
     }
 
-    private fun compare(name: String, bots: List<Bot>, columns: Int, size: Int, density: Int) = runComposeUiTest {
+    private fun compare(name: String, bots: List<Bot>, columns: Int, size: Int, density: Int, page: Color = Color.White) = runComposeUiTest {
         val theirs = Image.makeFromEncoded(javaClass.getResourceAsStream("/bots/$name.png")!!.readBytes()).toComposeImageBitmap()
         val pitch = (size * 1.4f).roundToInt() * density.toFloat()
-        val ours = draw(bots, theirs, columns, size * density, pitch, small = size < 48)
+        val ours = draw(bots, theirs, columns, size * density, pitch, small = size < 48, page)
         write(name, theirs, ours)
-        val moving = draw(bots, theirs, columns, size * density, pitch, small = size < 48, moving = true)
+        val moving = draw(bots, theirs, columns, size * density, pitch, small = size < 48, page, moving = true)
         write("$name-moving", ours, moving)
         // The same bots as if none did anything, which a picture of another state must be further from.
-        val resting = draw(bots.map { Bot(it.shape, it.color) }, theirs, columns, size * density, pitch, small = size < 48)
+        val resting = draw(bots.map { Bot(it.shape, it.color) }, theirs, columns, size * density, pitch, small = size < 48, page)
         bots.forEachIndexed { index, bot ->
             val cell = IntOffset((index % columns * pitch).toInt(), (index / columns * pitch).toInt())
-            val off = distance(theirs, ours, cell, pitch.toInt())
+            val off = distance(theirs, ours, cell, pitch.toInt(), page)
             val label = "$name ${bot.shape} ${bot.color} ${bot.state}"
-            println("$label: $off, moving ${distance(ours, moving, cell, pitch.toInt())}")
+            println("$label: $off, moving ${distance(ours, moving, cell, pitch.toInt(), page)}")
             assertTrue(off < WITHIN, "$label is $off off")
             // It must not change its looks as it begins to move.
-            assertTrue(distance(ours, moving, cell, pitch.toInt()) < WITHIN, "$label moving is ${distance(ours, moving, cell, pitch.toInt())} off")
-            if (bot.state != BotState.REST) assertTrue(distance(theirs, resting, cell, pitch.toInt()) > off * 2.5, "$label is told from a bot at rest")
+            assertTrue(distance(ours, moving, cell, pitch.toInt(), page) < WITHIN, "$label moving is ${distance(ours, moving, cell, pitch.toInt(), page)} off")
+            if (bot.state != BotState.REST) assertTrue(distance(theirs, resting, cell, pitch.toInt(), page) > off * 2.5, "$label is told from a bot at rest")
         }
     }
 
-    private fun draw(bots: List<Bot>, like: ImageBitmap, columns: Int, side: Int, pitch: Float, small: Boolean, moving: Boolean = false): ImageBitmap {
+    private fun draw(bots: List<Bot>, like: ImageBitmap, columns: Int, side: Int, pitch: Float, small: Boolean, page: Color, moving: Boolean = false): ImageBitmap {
         val picture = ImageBitmap(like.width, like.height)
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(picture), Size(like.width.toFloat(), like.height.toFloat())) {
-            drawRect(Color.White)
+            drawRect(page)
             bots.forEachIndexed { index, bot ->
                 val at = (pitch - side) / 2
-                val drawing = BotDrawing(botTraits("bot-1"), bot.shape, tokenColor(bot.color.hex))
+                val drawing = BotDrawing(botTraits("bot-1"), bot.shape, tokenColor(bot.color.hex), onDark = page != Color.White)
                 translate(index % columns * pitch + at, index / columns * pitch + at) {
                     if (moving) {
                         val frame = BotFrame()
                         BotPuppet.drawStill(frame, drawing.traits, moldOf(bot.shape), bot.state, small)
-                        with(BotPainter(tonesOf(drawing.color), small)) { paint(frame, side.toFloat()) }
+                        with(BotPainter(tonesOf(drawing.color, drawing.onDark), small)) { paint(frame, side.toFloat()) }
                     } else {
                         val still = drawStillBot(drawing, bot.state, side.toFloat(), small)
                         drawImage(still.image, Offset(-still.margin.toFloat(), -still.margin.toFloat()))
@@ -107,7 +113,7 @@ class BotPicturesTest {
     }
 
     /** How far two pictures are apart over the pixels either has drawn on, on average: 0 is the same, 1 is black for white. */
-    private fun distance(first: ImageBitmap, second: ImageBitmap, cell: IntOffset, side: Int): Double {
+    private fun distance(first: ImageBitmap, second: ImageBitmap, cell: IntOffset, side: Int, page: Color): Double {
         val a = first.toPixelMap(cell.x, cell.y, side, side)
         val b = second.toPixelMap(cell.x, cell.y, side, side)
         var off = 0.0
@@ -115,7 +121,7 @@ class BotPicturesTest {
         for (y in 0 until side) for (x in 0 until side) {
             val p = a[x, y]
             val q = b[x, y]
-            if (p == Color.White && q == Color.White) continue
+            if (p == page && q == page) continue
             off += (abs(p.red - q.red) + abs(p.green - q.green) + abs(p.blue - q.blue)) / 3.0
             inked++
         }

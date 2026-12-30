@@ -176,9 +176,6 @@ internal class BotPuppet(private val traits: BotTraits, private val mold: Mold, 
     /** Whether it does something else for a moment on a long job. */
     val isOnBreak: Boolean get() = acts.any { it.gesture in BREAKS }
 
-    /** How far a sweep of light has crossed the body, from 0 to 1. */
-    val gleam: Double get() = acts.firstOrNull { it.gesture.gleams }?.let { ((time - it.start) / it.gesture.seconds).coerceIn(0.0, 1.0) } ?: 0.0
-
     companion object {
         /** Seconds at a job between two breaks. */
         const val SHORTEST_WAIT = 40.0

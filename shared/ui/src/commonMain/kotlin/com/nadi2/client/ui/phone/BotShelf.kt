@@ -60,7 +60,7 @@ class BotShelf(private val folder: SharedFolder, private val png: suspend (BotFa
         const val PICTURES = "home-bot-avatars"
 
         /** Raise it when bots are drawn in another way, or widgets keep the pictures of before. */
-        private const val DRAWN = 3
+        private const val DRAWN = 4
 
         /** The pages the app before this one kept for its widget, each with a key to read it. */
         private val LEFT_BEHIND = listOf("page-widgets.json")

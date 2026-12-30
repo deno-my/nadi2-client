@@ -37,25 +37,14 @@ enum class BotColor(val hex: String) {
 }
 
 /**
- * How a body is finished, as data, so that another finish is another recipe here. There is one and
- * nothing chooses between them yet.
+ * How pale the lit edge of a body gets, and how dark its shaded one, in lightness from 0 to 1. The finish is matte
+ * and has no line of light along the edge, so this is what keeps a pale body off a light page and a dark one off a dark page.
  */
-internal class BotFinish(
-    /** Opacity of the body: where the light falls, in the middle, and away from it. */
-    val lit: Float,
-    val base: Float,
-    val deep: Float,
-    /** Strength of the light and the shadow that make it look round. */
-    val rim: Float,
-    /** Strength of the thin light along the edge. */
-    val edge: Float,
-    /** Strength of the reflections. */
-    val polish: Float,
-) {
-    companion object {
-        val Gloss = BotFinish(lit = 1f, base = 1f, deep = 1f, rim = 1f, edge = 1f, polish = 0.85f)
-    }
-}
+private const val PALEST = 0.88
+private const val DARKEST = 0.33
+
+/** How dark the shaded edge of the darkest bodies gets on a dark page. */
+private const val DARKEST_ON_DARK = 0.5
 
 /** The colours one colour turns into under the light. */
 internal data class BotTones(
@@ -69,8 +58,6 @@ internal data class BotTones(
     val rim: Color,
     /** The darkest part of the shadow. */
     val dark: Color,
-    /** Light that comes back through the body on the shadow side. */
-    val glow: Color,
     val ink: Color,
 )
 
@@ -80,18 +67,19 @@ private const val SUN = 1.745
 private const val NIGHT = 4.974
 private const val DARK_BODY = 0.52
 
-/** The tones of a body in [color], which is opaque. */
-internal fun tonesOf(color: Color): BotTones {
+/** The tones of a body in [color], which is opaque, on a page that is dark if [onDark]. Only a dark body looks different there. */
+internal fun tonesOf(color: Color, onDark: Boolean = false): BotTones {
     val own = toOklch(color)
     val headroom = 1.2 - own.lightness
-    fun shaded(amount: Double) = toColor(own.lightness - 0.11 * amount, own.chroma * (1 + 0.08 * amount), toward(own.hue, NIGHT, 0.2 * amount))
+    // The darker a body is, the more it needs it. It fades out toward the lighter ones, so two like colours never look far apart.
+    val lost = if (onDark) ((DARK_BODY - own.lightness) / (DARK_BODY - DARKEST)).coerceIn(0.0, 1.0) else 0.0
+    fun shaded(amount: Double, least: Double) = toColor(max(least, own.lightness - 0.11 * amount), own.chroma * (1 + 0.08 * amount), toward(own.hue, NIGHT, 0.2 * amount))
     return BotTones(
-        lit = toColor(min(0.985, own.lightness + headroom * 0.2), own.chroma * 0.9, toward(own.hue, SUN, 0.16)),
+        lit = toColor(min(0.985, own.lightness + headroom * 0.2).coerceAtMost(max(own.lightness, PALEST + 0.03)), own.chroma * 0.9, toward(own.hue, SUN, 0.16)),
         base = toColor(own.lightness, own.chroma, own.hue),
-        deep = shaded(1.0),
-        rim = toColor((own.lightness + headroom * 0.38).coerceIn(0.4, max(own.lightness, 0.955)), own.chroma * 0.72, toward(own.hue, SUN, 0.2)),
-        dark = shaded(1.8),
-        glow = toColor(own.lightness + 0.085, own.chroma * 1.2, toward(own.hue, SUN, 0.2)),
+        deep = shaded(1.0, min(own.lightness, DARKEST)),
+        rim = toColor((own.lightness + headroom * 0.38).coerceIn(0.4, max(own.lightness, 0.955)).coerceAtMost(PALEST), own.chroma * 0.72, toward(own.hue, SUN, 0.2)),
+        dark = shaded(1.8, lerp(DARKEST, DARKEST_ON_DARK, lost)),
         ink = if (own.lightness < DARK_BODY) Color.White else toColor(0.2, 0.045, toward(own.hue, NIGHT, 0.5)),
     )
 }

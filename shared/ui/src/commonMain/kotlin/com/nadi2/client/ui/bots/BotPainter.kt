@@ -2,7 +2,6 @@ package com.nadi2.client.ui.bots
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -10,7 +9,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import kotlin.math.exp
 import kotlin.math.pow
@@ -27,33 +25,31 @@ internal const val BOT_CANVAS = 100f
 internal const val BOT_MARGIN = 30f
 
 /**
- * Draws a [BotFrame] in [tones]. A [small] one has two plain bands along its edge for its light and
- * shade, where a larger one has enough of them, each a little wider and fainter, to look blurred. No blur is asked
- * of the system: some have none, and it costs more than the bands.
+ * Draws a [BotFrame] in [tones], with a matte finish: soft light and shade along the edge and no reflections. They are bands,
+ * each a little narrower than the last, that together look blurred. No blur is asked of the system: some have none,
+ * and it costs more than the bands. A [small] bot that moves has fewer of them.
  */
-internal class BotPainter(tones: BotTones, private val small: Boolean, private val finish: BotFinish = BotFinish.Gloss) {
+internal class BotPainter(tones: BotTones, private val small: Boolean) {
     private val ink = tones.ink
-    private val body = Brush.radialGradient(
-        0f to tones.lit.copy(alpha = finish.lit), 0.5f to tones.base.copy(alpha = finish.base), 1f to tones.deep.copy(alpha = finish.deep),
-        center = Offset(34f, 24f), radius = 72f,
+    private val body = Brush.radialGradient(0f to tones.lit, 0.5f to tones.base, 1f to tones.deep, center = Offset(34f, 24f), radius = 72f)
+
+    /** The way the light falls on every body. */
+    private val shade = Brush.linearGradient(
+        0f to tones.rim.copy(alpha = 0.85f), 0.36f to tones.rim.copy(alpha = 0f), 0.42f to tones.dark.copy(alpha = 0f), 0.9f to tones.dark,
+        start = Offset(24f, 12f), end = Offset(76f, 102f),
     )
-    private val shade = along(0f to tones.rim.copy(alpha = 0.85f), 0.36f to tones.rim.copy(alpha = 0f), 0.42f to tones.dark.copy(alpha = 0f), 0.9f to tones.dark)
-    private val edge = along(0f to tones.rim, 0.33f to tones.rim.copy(alpha = 0f), 0.5f to tones.glow.copy(alpha = 0f), 0.9f to tones.glow)
     private val light = Brush.radialGradient(0f to tones.rim.copy(alpha = 0.9f), 1f to tones.rim.copy(alpha = 0f), center = Offset(50f, 52f), radius = 46f)
 
     private val skin = Path()
-    private val streak = Path()
     private val eyes = Path()
     private val sparks = Path()
 
     /**
-     * Draws [frame] with its canvas [side] pixels wide. A sweep of light has crossed [gleam] of
-     * the body. A [clean] picture has nothing under the bot, and is drawn once and kept, so it gets the
-     * finest light.
+     * Draws [frame] with its canvas [side] pixels wide. A [clean] picture has nothing under the bot, and is
+     * drawn once and kept, so it gets the finest light.
      */
-    fun DrawScope.paint(frame: BotFrame, side: Float = size.minDimension, gleam: Double = 0.0, clean: Boolean = false) {
+    fun DrawScope.paint(frame: BotFrame, side: Float = size.minDimension, clean: Boolean = false) {
         curve(skin, frame.skin)
-        curve(streak, frame.streak)
         eyes.rewind()
         sparks.rewind()
         for (eye in 0..1) if (frame.eyeShown[eye]) {
@@ -70,33 +66,24 @@ internal class BotPainter(tones: BotTones, private val small: Boolean, private v
             translate(frame.x.toFloat(), frame.y.toFloat())
         }) {
             drawPath(skin, body)
-            if (clean) light(frame) else movingLight(frame, gleam)
-            if (finish.polish > 0f) polish(frame)
+            if (frame.glow > 0) drawPath(skin, light, alpha = frame.glow.toFloat())
+            if (clean) shade() else movingShade(frame)
             drawPath(eyes, ink)
             drawPath(sparks, Color.White, alpha = 0.95f)
         }
     }
 
     /** Light and shade along the edge, on nothing but the body. */
-    private fun DrawScope.light(frame: BotFrame) {
-        if (finish.rim <= 0f) return
-        if (frame.glow > 0) drawPath(skin, light, alpha = frame.glow.toFloat())
-        for (fold in if (small) SMALL_SHADE else SHADE) drawPath(skin, shade, alpha = finish.rim * fold.alpha, style = Stroke(fold.depth * 2), blendMode = BlendMode.SrcAtop)
-        for (fold in if (small) SMALL_EDGE else EDGE) drawPath(skin, edge, alpha = finish.edge * fold.alpha, style = Stroke(fold.depth * 2), blendMode = BlendMode.SrcAtop)
+    private fun DrawScope.shade() {
+        for (fold in SHADE) drawPath(skin, shade, alpha = STRENGTH * fold.alpha, style = Stroke(fold.depth * 2), blendMode = BlendMode.SrcAtop)
     }
 
     /**
      * The same on a bot that moves, drawn many times a second. Filled rings cost less than
      * strokes and need nothing to keep them on the body. Their inner side is less exact, which is not seen in a soft light.
      */
-    private fun DrawScope.movingLight(frame: BotFrame, gleam: Double) {
-        if (finish.rim <= 0f) return
-        if (frame.glow > 0) drawPath(skin, light, alpha = frame.glow.toFloat())
-        for (fold in if (small) SMALL_SHADE else MOVING_SHADE) drawPath(ringOf(frame, fold.depth), shade, alpha = finish.rim * fold.alpha)
-        for (fold in if (small) SMALL_EDGE else MOVING_EDGE) drawPath(ringOf(frame, fold.depth), edge, alpha = finish.edge * fold.alpha)
-        if (gleam > 0 && gleam < 1) clipPath(skin) {
-            withTransform({ translate((gleam * SWEEP).toFloat(), 0f) }) { drawPath(GleamPath, GLEAM, alpha = 0.55f) }
-        }
+    private fun DrawScope.movingShade(frame: BotFrame) {
+        for (fold in if (small) SMALL_MOVING_SHADE else MOVING_SHADE) drawPath(ringOf(frame, fold.depth), shade, alpha = STRENGTH * fold.alpha)
     }
 
     private val ring = Path().apply { fillType = PathFillType.EvenOdd }
@@ -110,80 +97,57 @@ internal class BotPainter(tones: BotTones, private val small: Boolean, private v
         return ring
     }
 
-    private fun DrawScope.polish(frame: BotFrame) {
-        // The reflection's light follows its own box, so it is drawn in a box of one by one that is stretched to it.
-        val box = streak.getBounds()
-        withTransform({
-            translate(box.left, box.top)
-            scale(box.width, box.height, Offset.Zero)
-        }) {
-            drawPath(unitStreak.also { unit(it, frame.streak, box) }, REFLECTION, alpha = finish.polish)
-        }
-        if (frame.spotRadius > 0) {
-            drawCircle(Color.White, frame.spotRadius.toFloat(), Offset(frame.spotX.toFloat(), frame.spotY.toFloat()), alpha = finish.polish * 0.7f)
-        }
-    }
-
-    private val unitStreak = Path()
-    private val unitPoints = DoubleArray(BotFrame().streak.size)
-
-    private fun unit(path: Path, points: DoubleArray, box: Rect) {
-        for (index in points.indices step 2) {
-            unitPoints[index] = (points[index] - box.left) / box.width
-            unitPoints[index + 1] = (points[index + 1] - box.top) / box.height
-        }
-        curve(path, unitPoints)
-    }
-
     /** One of the bands along the edge that add up to a soft one: how far inside it goes, and how strong it is. */
     private class Fold(val depth: Float, val alpha: Float)
 
     private companion object {
-        val SMALL_SHADE = listOf(Fold(5.5f, 0.6f))
-        val SMALL_EDGE = listOf(Fold(2.5f, 0.7f))
-        const val SWEEP = 184
-        val SHADE = folds(width = 17.0, blur = 4.4, count = 14)
-        val EDGE = folds(width = 5.0, blur = 1.5, count = 7)
+        /** How strong the light and shade are. */
+        const val STRENGTH = 0.72f
 
-        /** For a bot that moves: each band costs, and nobody looks as closely. */
-        val MOVING_SHADE = folds(width = 17.0, blur = 4.4, count = 5)
-        val MOVING_EDGE = folds(width = 5.0, blur = 1.5, count = 3)
-        val REFLECTION = Brush.linearGradient(0f to Color.White, 1f to Color.White.copy(alpha = 0.12f), start = Offset(0.2f, -0.2f), end = Offset(0.8f, 1.25f))
-        val GLEAM = Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0f), 0.5f to Color.White, 1f to Color.White.copy(alpha = 0f),
-            start = Offset(-53.8f, 45f), end = Offset(-21.8f, 53f),
-        )
-        val GleamPath by lazy(LazyThreadSafetyMode.NONE) {
-            Path().apply {
-                moveTo(-40f, -10f)
-                lineTo(-6f, -10f)
-                lineTo(-36f, 110f)
-                lineTo(-70f, 110f)
-                close()
+        /** The band along the edge, as wide as this on both sides of it, under a Gaussian blur. */
+        const val HALF = 8.5
+        const val BLUR = 4.4
+
+        val SHADE = evenFolds(14)
+
+        /** For a bot that moves each band costs, and nobody looks as closely. */
+        val MOVING_SHADE = levelFolds(6)
+        val SMALL_MOVING_SHADE = levelFolds(3)
+
+        /** The blurred band as [count] sharp ones, each narrower than the last by as much. */
+        fun evenFolds(count: Int): List<Fold> {
+            val most = HALF + BLUR * 2.2
+            return foldsOf(List(count) { most * (count - it) / count }) { index -> blurredAt(most * (count - index - 0.5) / count) }
+        }
+
+        /** The same, but each brings it up by as much as the last. With few of them no step stands out as a line. */
+        fun levelFolds(count: Int): List<Fold> {
+            val step = blurredAt(0.0) / (count + 0.5)
+            return foldsOf(List(count) { depthOf(step * (it + 0.5)) }) { index -> step * (index + 1) }
+        }
+
+        /** Bands of these [depths], the widest first. Each brings what is under it up to its own [strength]. */
+        fun foldsOf(depths: List<Double>, strength: (Int) -> Double): List<Fold> {
+            var sofar = 0.0
+            return depths.mapIndexed { index, depth ->
+                val goal = strength(index)
+                Fold(depth.toFloat(), ((goal - sofar) / (1 - sofar)).toFloat()).also { sofar = goal }
             }
         }
 
-        /** The way the light falls on every body. */
-        fun along(vararg stops: Pair<Float, Color>) = Brush.linearGradient(*stops, start = Offset(24f, 12f), end = Offset(76f, 102f))
-
-        /**
-         * A stroke [width] wide under a Gaussian [blur], as [count] sharp ones from the widest to the
-         * narrowest. Each brings what is under it up to the strength the blurred one has there.
-         */
-        fun folds(width: Double, blur: Double, count: Int): List<Fold> {
-            val most = width / 2 + blur * 2.2
-            var strength = 0.0
-            return List(count) { index ->
-                val far = most * (count - index) / count
-                val goal = blurredAt(far - most / count / 2, width / 2, blur)
-                val alpha = (goal - strength) / (1 - strength)
-                strength = goal
-                Fold(far.toFloat(), alpha.toFloat())
+        /** How far inside the edge the blurred band has this [strength]. */
+        private fun depthOf(strength: Double): Double {
+            var near = 0.0
+            var far = HALF + BLUR * 4
+            repeat(30) {
+                val middle = (near + far) / 2
+                if (blurredAt(middle) > strength) near = middle else far = middle
             }
+            return near
         }
 
-        /** How much of a band as wide as twice [half] is left [away] from its middle, once it is blurred. */
-        fun blurredAt(away: Double, half: Double, blur: Double) = spread((away + half) / blur) - spread((away - half) / blur)
+        /** How strong the blurred band is [away] from the edge. */
+        fun blurredAt(away: Double) = spread((away + HALF) / BLUR) - spread((away - HALF) / BLUR)
 
         /** The share of a bell curve below [value]. */
         fun spread(value: Double): Double {

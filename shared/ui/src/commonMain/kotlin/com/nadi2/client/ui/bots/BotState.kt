@@ -237,8 +237,6 @@ internal enum class Gesture(
     val spins: Int = 0,
     /** Whole somersaults. */
     val flips: Int = 0,
-    /** A sweep of light crosses the body. */
-    val gleams: Boolean = false,
 ) {
     HOP(0.5, kick = mapOf(Y to -112.0, SQUASH to -2.6)),
     SHAKE(
@@ -248,7 +246,7 @@ internal enum class Gesture(
             X to doubleArrayOf(0.0, 6.0, 0.0, -5.0, 0.0, 4.0, 0.0, -2.0, 0.0, 1.0, 0.0, 0.0, 0.0),
         ),
     ),
-    CHEER(1.1, mapOf(ARC to doubleArrayOf(1.0, 0.0)), mapOf(Y to -134.0, SQUASH to -3.0), spins = 1, gleams = true),
+    CHEER(1.1, mapOf(ARC to doubleArrayOf(1.0, 0.0)), mapOf(Y to -134.0, SQUASH to -3.0), spins = 1),
     FLIP(0.62, kick = mapOf(Y to -168.0, SQUASH to -3.2), flips = 1),
     ROLL_OVER(
         1.1,
