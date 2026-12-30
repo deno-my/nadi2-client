@@ -7,11 +7,20 @@ import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import kotlin.test.assertTrue
 import org.junit.Assume.assumeTrue
 
 /** The Mac's own objects, for the tests that need them. */
 internal object TestMac {
     private const val BUFFERED = 2L
+
+    /** The build server's Mac has WebKit and windows. A test skipped there would look as if it had passed. */
+    private val mustRun = System.getenv("CI") != null && MacSharePicker.available
+
+    /** Skips the test on other systems. */
+    fun assumeWebKit() = need("this is no Mac with WebKit", MacWebView.available)
+
+    private fun need(missing: String, there: Boolean) = if (mustRun) assertTrue(there, missing) else assumeTrue(missing, there)
 
     /** What [work] gives on the main thread. */
     fun <T> main(work: () -> T): T {
@@ -35,13 +44,13 @@ internal object TestMac {
     /**
      * A window that is never shown. Without a connection to the window server its number stays 0, as
      * can happen to the process of a whole test run. AppKit then ends that process once a page with an
-     * http address is up, so the test is skipped.
+     * http address is up, so the test is skipped. On the build server it fails.
      */
     fun hiddenWindow(): Pointer? {
         val window = main { send(send(cls("NSWindow"), "alloc"), "initWithContentRect:styleMask:backing:defer:", NSRect.ByValue(0.0, 0.0, 400.0, 300.0), 0L, BUFFERED, 0) }
         val number = main { Pointer.nativeValue(send(window, "windowNumber")) }
         if (number <= 0) main { send(window, "release") }
-        assumeTrue("this process has no window server", number > 0)
+        need("this process has no window server", number > 0)
         return window
     }
 }

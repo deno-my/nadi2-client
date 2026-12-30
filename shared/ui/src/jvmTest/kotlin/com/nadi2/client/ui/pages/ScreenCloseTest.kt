@@ -2,6 +2,7 @@ package com.nadi2.client.ui.pages
 
 import androidx.compose.ui.geometry.Rect
 import com.nadi2.client.ui.computers.screenBootScript
+import com.nadi2.client.ui.pages.TestMac.assumeWebKit
 import com.nadi2.client.ui.pages.TestMac.hiddenWindow
 import com.nadi2.client.ui.pages.TestMac.main
 import com.nadi2.client.ui.pages.TestMac.objc
@@ -30,11 +31,12 @@ import kotlin.test.assertTrue
 
 /**
  * Closing a live screen, in the Mac's own WebKit and a window that is never shown. The page and its
- * connection end at once, while the view itself goes later. Does nothing on other systems.
+ * connection end at once, while the view itself goes later. Skipped on other systems.
  */
 class ScreenCloseTest {
     private fun hidden(test: Hidden.() -> Unit) {
-        if (MacWebView.available) Hidden().use(test)
+        assumeWebKit()
+        Hidden().use(test)
     }
 
     @Test
@@ -131,7 +133,7 @@ class ScreenCloseTest {
     /** In a process of its own, as this one is to go on. */
     @Test
     fun theAppQuitsWhileAClosedScreenIsHeld() {
-        if (!MacWebView.available) return
+        assumeWebKit()
         hiddenWindow().let { window -> main { send(window, "release") } }
         val java = File(System.getProperty("java.home"), "bin/java").path
         val process = ProcessBuilder(java, "-Djava.awt.headless=true", "-cp", System.getProperty("java.class.path"), QuitsWhileHeld::class.java.name).redirectErrorStream(true).start()

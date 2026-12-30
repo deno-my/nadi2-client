@@ -3,6 +3,7 @@ package com.nadi2.client.ui.pages
 import androidx.compose.ui.geometry.Rect
 import com.nadi2.client.ui.computers.screenBootScript
 import com.nadi2.client.ui.files.MacPasteboard
+import com.nadi2.client.ui.pages.TestMac.assumeWebKit
 import com.nadi2.client.ui.pages.TestMac.cls
 import com.nadi2.client.ui.pages.TestMac.hiddenWindow
 import com.nadi2.client.ui.pages.TestMac.main
@@ -28,7 +29,7 @@ import kotlin.test.assertTrue
 /**
  * Paste on a live screen, in the Mac's own WebKit and a window that is never shown. The page stands
  * in for the server's: it takes a paste only on its canvas. A clipboard of the test's own is in
- * place of the person's. Does nothing on other systems.
+ * place of the person's. Skipped on other systems.
  */
 class ScreenPasteTest {
     private val said = LinkedBlockingQueue<String>()
@@ -37,7 +38,7 @@ class ScreenPasteTest {
     private var control = true
 
     private fun shows(test: Shown.() -> Unit) {
-        if (!MacWebView.available) return
+        assumeWebKit()
         val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
         server.createContext("/") { call ->
             call.responseHeaders.add("Content-Type", "text/html; charset=utf-8")
