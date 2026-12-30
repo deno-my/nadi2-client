@@ -14,14 +14,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 
-/** Until calls are for everybody, no release and no TestFlight build shows or starts one. */
+/** This test build has calls also where a release has none yet. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 class CallsHiddenTest {
     @BeforeTest
@@ -46,13 +45,13 @@ class CallsHiddenTest {
     }
 
     @Test
-    fun aReleaseShowsNoButtonAndHasNothingThatCouldCall() {
-        assertFalse(CALLS)
+    fun thisTestBuildHasTheButtonAndNothingListensOrCallsBeforeItIsPressed() {
+        assertTrue(CALLS)
         build(development = false) { host ->
-            // The box of a build with calls has the button in the place of Send.
-            waitFor("Send")
-            assertFalse(shows("Call"))
-            assertNull(host)
+            // It is in the place of Send.
+            waitFor("Call")
+            assertFalse(shows("Send"))
+            assertNotNull(host)
         }
         assertEquals(0, sounds.size)
         assertEquals(0, home.lines.opened.size)
