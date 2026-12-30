@@ -2,12 +2,14 @@ package com.nadi2.client.ui.calls
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -148,6 +150,31 @@ class CallScreensUiTest {
         saysAfter("It broke") { copy(note = CallNote.Problem(Nadi2Error.Unexpected("It broke."))) }
         saysAfter("Listening") { copy(note = null) }
         onNodeWithContentDescription("Mute").assertIsEnabled()
+    }
+
+    @Test
+    fun theBotShowsWhatItDoesInTheCall() = open(Nadi2FormFactor.DESKTOP, size = DpSize(1280.dp, 800.dp)) {
+        press("Call")
+        /** The bot at the start of the bar, once the bar [says] this. */
+        fun botAfter(says: String, change: CallState.() -> CallState): List<Int> {
+            calls.show(change)
+            waitFor(bar(says))
+            waitForIdle()
+            val bar = onNodeWithContentDescription(bar(says)).captureToImage().toPixelMap()
+            return (0 until bar.height).flatMap { y -> (0 until 28).map { x -> bar[x, y].hashCode() } }
+        }
+        val rests = botAfter("Calling…") { copy(phase = CallPhase.CONNECTING, began = null) }
+        val states = listOf(
+            rests,
+            botAfter("Listening") { FakeCalls.LISTENING },
+            botAfter("Thinking") { copy(phase = CallPhase.THINKING) },
+            botAfter("Speaking") { copy(phase = CallPhase.SPEAKING) },
+            botAfter("Needs you. Approve or deny it on screen") { copy(phase = CallPhase.LISTENING, note = CallNote.ApproveOnScreen) },
+        )
+        assertEquals(states.size, states.toSet().size, "each state has a look of its own")
+        assertTrue(rests == botAfter("Muted") { copy(note = null, muted = true) }, "it rests while it cannot hear")
+        assertTrue(rests == botAfter("Reconnecting…") { copy(phase = CallPhase.RECONNECTING, muted = false) }, "it rests without a connection")
+        assertTrue(rests == botAfter("Call ended. The connection was lost") { copy(end = CallEnd.ConnectionLost, seconds = 42) }, "it rests after the call")
     }
 
     @Test

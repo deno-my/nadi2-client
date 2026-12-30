@@ -81,6 +81,30 @@ class BotStatesTest {
     }
 
     @Test
+    fun inACallTheCallSaysWhatTheBotDoes() = runTest {
+        val states = states()
+        assertEquals(BotState.REST, states.of("a").state)
+        states.inCall("a", BotState.LISTENING)
+        assertEquals(mood(BotState.LISTENING, true), states.of("a"))
+        states.inCall("a", BotState.THINKING)
+        states.heard("chat", mapOf("a" to BotState.SEARCHING), news = true)
+        assertEquals(BotState.SEARCHING, states.of("a").state, "what it does to answer")
+        states.inCall("a", BotState.SPEAKING)
+        states.heard("chat", emptyMap(), news = true)
+        states.ended("a", failed = false)
+        assertEquals(BotState.SPEAKING, states.of("a").state, "it does not cheer while it speaks")
+        states.inCall("a", BotState.REST)
+        assertEquals(BotState.REST, states.of("a").state)
+        states.heard("chat", mapOf("a" to BotState.WORKING), news = true)
+        assertEquals(BotState.WORKING, states.of("a").state)
+        states.heard("chat", emptyMap(), news = true)
+        advanceTimeBy(3_000)
+        states.inCall("a", BotState.LISTENING)
+        states.inCall("a", null)
+        assertEquals(BotState.REST, states.of("a").state)
+    }
+
+    @Test
     fun whatARunSaysIsTheState() {
         fun after(label: String) = stateOf(listOf(LiveRun("r", "a", heardSeq = 1, calls = LiveCalls(listOf(LiveCall(label))))))
         assertNull(stateOf(emptyList()))
