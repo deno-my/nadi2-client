@@ -105,7 +105,7 @@ internal fun ChatComposer(
                 draft.text, draft.cites, stringResource(Res.string.chat_composer_placeholder, header.title), modifier,
                 tint = quoteTint(header), onShowInChat = { onShowInChat(it.messageId) }, onTooLong = onTooLong,
                 inputTransformation = pasteWatch,
-                outputTransformation = if (picked.isEmpty() && taggedBots.isEmpty()) null else MentionColors(picked, colors.link, draft.bots, botColors),
+                outputTransformation = if (picked.isEmpty() && taggedBots.isEmpty() && !header.group) null else MentionColors(picked, colors.link, draft.bots, botColors, header.group),
                 // The on-screen keyboard's return key sends.
                 keyboardOptions = if (enterSends && !wide) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
                 onKeyboardAction = if (enterSends && !wide) KeyboardActionHandler { onSend() } else null,

@@ -161,7 +161,7 @@ The model button (`ModelChip`) starts with the logo of the company that makes th
 
 An account has a logo of its own (`accountLogo`, drawn by `AccountMark`): the coin for Nadi Bot Credit, else the provider's mark, OpenRouter's included, or its first letter. The coin stands for the account only, never for one model.
 
-The list for `/` and `@` (`ComposerPicker`) lies over the composer and is as wide. It never takes the focus. On a computer the row the keys or the pointer are on is white on blue; a phone lights none. `@` lists the bots of the chat's space with their avatars, and then the apps.
+The list for `/` and `@` (`ComposerPicker`) lies over the composer and is as wide. It never takes the focus. On a computer the row the keys or the pointer are on is white on blue; a phone lights none. `@` lists the bots of the chat's space with their avatars, and then the apps. In a group it lists "Everyone" first, then only the bots of that group, then the apps. Everyone puts `@everyone` in the message in every language, as that is the word the server reads as all bots.
 
 A picked bot's name is in its own colour in the composer on a computer, lighter in dark mode until it has 4.5:1 with the box (`readableOn`), and in the link colour on a phone. In the sent message (`namedBots`) it is a pill in the bubble's text colour at 15%, with the avatar at 15 and the name in medium weight; a phone leaves out the "@".
 

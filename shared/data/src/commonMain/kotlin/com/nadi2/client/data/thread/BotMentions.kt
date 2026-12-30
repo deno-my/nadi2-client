@@ -3,6 +3,12 @@ package com.nadi2.client.data.thread
 /** What a bot is named by with `@`. One without a name goes by "Bot". */
 val ChatMember.mentionName: String get() = name.trim().ifEmpty { "Bot" }
 
+/**
+ * The word that names every bot of a group with `@`. The server reads it in the message's text, in
+ * any language of the app, so it is always this one and no bot goes with it.
+ */
+const val EVERYONE = "everyone"
+
 /** A bot picked with `@`: its `@Name` stands in the message box's text from [start] to [end]. */
 data class BotTag(val start: Int, val end: Int, val bot: ChatMember)
 
@@ -94,6 +100,6 @@ fun namedBots(text: CharSequence, bots: Collection<ChatMember>, group: Boolean =
     // Shared names are looked for too, so that a shorter name does not take their place.
     return mentionSpans(text, byName.keys).mapNotNull { span ->
         val bot = byName.getValue(span.name).singleOrNull()
-        if (bot == null || (group && span.name == "everyone")) null else BotTag(span.start, span.end, bot)
+        if (bot == null || (group && span.name == EVERYONE)) null else BotTag(span.start, span.end, bot)
     }
 }

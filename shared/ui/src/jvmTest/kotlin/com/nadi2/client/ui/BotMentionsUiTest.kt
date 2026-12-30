@@ -41,10 +41,12 @@ import com.nadi2.client.ui.components.botLook
 import com.nadi2.client.ui.quotes.Passage
 import com.nadi2.client.ui.quotes.citeInto
 import com.nadi2.client.ui.theme.DarkColors
+import com.nadi2.client.ui.theme.DesktopLightColors
 import com.nadi2.client.ui.theme.LightColors
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.contrastRatio
+import java.util.Locale
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -73,12 +75,15 @@ class BotMentionsUiTest {
     private val offers = ComposerOffers(apps = listOf(MentionApp("o", "Outlook", connected = true, connectionId = "c-1"), MentionApp("t", "Travel desk", connected = false)))
     private val opened = mutableListOf<String>()
 
+    private val locale = Locale.getDefault()
+
     @BeforeTest
     fun setMain() = Dispatchers.setMain(Dispatchers.Unconfined)
 
     @AfterTest
     fun stop() {
         scope.cancel()
+        Locale.setDefault(locale)
         Dispatchers.resetMain()
     }
 
@@ -347,12 +352,84 @@ class BotMentionsUiTest {
         onNodeWithContentDescription("@Writer").assertDoesNotExist()
     }
 
+    private val trip = ChatHeader(title = "Trip", botColor = null, group = true, members = listOf(writer, planner), avatar = {})
+
     @Test
-    fun inAGroupItsMembersComeFirstUntilANameIsTyped() = chat(header = ChatHeader(title = "Trip", botColor = null, group = true, members = listOf(writer, planner), avatar = {})) {
+    fun aGroupListsEveryoneAndThenOnlyItsOwnBots() = chat(header = trip) {
         type("@")
-        assertEquals(listOf("Travel planner", "Writer", "Nadi"), listed("Nadi", "Writer", "Travel planner"))
+        assertEquals(listOf("Everyone", "Writer", "Travel planner", "Outlook", "Travel desk"), listed("Nadi", "Writer", "Travel planner", "Everyone", "Outlook", "Travel desk"))
+        onNode(hasText("All 2 bots") and inMenu).assertExists()
         type("n")
-        assertEquals(listOf("Nadi", "Travel planner"), listed("Nadi", "Writer", "Travel planner"))
+        assertEquals(listOf("Travel planner"), listed("Nadi", "Writer", "Travel planner").distinct())
+    }
+
+    @Test
+    fun aBotsOwnChatHasNoRowForEveryone() = chat {
+        type("@")
+        assertEquals(emptyList(), listed("Everyone"))
+        type("everyone")
+        onNodeWithTag(COMPOSER_PICKER_TAG).assertDoesNotExist()
+    }
+
+    /** The server finds the word in the text, in English whatever the app's language is, and has no mention of its own for it. */
+    @Test
+    fun pickingEveryoneSendsTheWordTheServerReadsAsAllBots() {
+        for ((language, label) in listOf("en" to "Everyone", "ms" to "Semua")) {
+            Locale.setDefault(Locale.forLanguageTag(language))
+            val fake = FakeChat()
+            chat(fake, header = trip) { draft ->
+                type("@${label.take(2)}")
+                assertEquals(listOf(label), listed(label))
+                press(Key.Enter)
+                assertEquals("@everyone ", draft.text.text.toString())
+                onNodeWithTag(COMPOSER_PICKER_TAG).assertDoesNotExist()
+                type("when do we leave?")
+                press(Key.Enter)
+                sent(fake)
+                assertEquals("@everyone when do we leave?", fake.text())
+                assertEquals(null, fake.mentions()?.takeIf { it != "[]" })
+            }
+        }
+    }
+
+    @Test
+    fun everyoneTypedInFullIsDoneAndGoesWithReturn() {
+        val fake = FakeChat()
+        chat(fake, header = trip) {
+            type("@everyone")
+            onNodeWithTag(COMPOSER_PICKER_TAG).assertDoesNotExist()
+            press(Key.Enter)
+            sent(fake)
+            assertEquals("@everyone", fake.text())
+        }
+    }
+
+    /** "all" wakes them too, but only the whole word: the start of a bot's name must not light the row over that bot. */
+    @Test
+    fun theOtherWordForEveryoneIsFoundOnlyInFull() {
+        val aina = ChatMember("a1", "Aina", "#2A92FE")
+        chat(header = trip.copy(members = listOf(aina, writer))) {
+            type("@a")
+            assertEquals(listOf("Aina"), listed("Everyone", "Aina"))
+            type("ll")
+            assertEquals(listOf("Everyone"), listed("Everyone", "Aina"))
+        }
+        chat(header = trip.copy(members = listOf(ChatMember("a2", "All", "#2A92FE"), writer))) {
+            type("@all")
+            assertEquals(listOf("All"), listed("Everyone", "All"))
+        }
+    }
+
+    @Test
+    fun everyoneIsColouredInTheBoxAsAPickedNameIs() {
+        for (dark in listOf(false, true)) for (group in listOf(true, false)) chat(header = if (group) trip else row.header(), dark = dark) {
+            type("@everyone")
+            waitForIdle()
+            val link = (if (dark) DarkColors else DesktopLightColors).link
+            val pixels = onNode(hasSetTextAction()).captureToImage().toPixelMap()
+            val blue = (0 until pixels.height).sumOf { y -> (0 until pixels.width).count { x -> pixels[x, y] == link } }
+            assertEquals(group, blue > 10, "dark $dark: $blue pixels")
+        }
     }
 
     @Test

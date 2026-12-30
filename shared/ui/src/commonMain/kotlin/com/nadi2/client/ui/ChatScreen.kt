@@ -499,8 +499,8 @@ fun ChatScreen(
     val compacts = !header.group && readOnlyBanner == null && !state.working
     val allOffers = remember(offers, compacts, sideChats, knownBots, header.group, header.members, state.members) {
         offers.copy(
-            bots = knownBots,
-            memberIds = if (header.group) state.members.ifEmpty { header.members }.mapTo(HashSet()) { it.botId } else emptySet(),
+            bots = if (header.group) state.members.ifEmpty { header.members } else knownBots,
+            group = header.group,
             actions = listOfNotNull(SlashAction.COMPACT.takeIf { compacts }) + offers.actions + listOfNotNull(SlashAction.SIDE_CHAT.takeIf { sideChats != null }),
             onAction = {
                 when (it) {
