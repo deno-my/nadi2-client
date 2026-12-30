@@ -103,6 +103,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     @Volatile
     var oneThread = false
 
+    /** The first space has a group of three bots too, called [TRIP]. */
+    @Volatile
+    var trip = false
+
     /** What a chat says was read before it was opened; null for nothing unread. */
     @Volatile
     var unreadAfterSeq: Int? = null
@@ -137,6 +141,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         peerHistoryFails = false
         peerHistorySlow = false
         peerOlderOnly = false
+        trip = false
         unreadAfterSeq = null
         sideChats = "[]"
         today = false
@@ -419,7 +424,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
                 }
                 "/api/app/thread/side-chats" -> if (request.method.value == "POST") respond("""{"id":"side-2"}""", HttpStatusCode.OK, json) else respond(sideChats, HttpStatusCode.OK, json)
-                "/api/app/search" -> respond(FakeSearch.answer(request.url.parameters["q"].orEmpty(), request.headers["x-nadi2-space-id"].orEmpty()), HttpStatusCode.OK, json)
+                "/api/app/search" -> respond(FakeSearch.answer(request.url.parameters["q"].orEmpty(), request.headers["x-nadi2-space-id"].orEmpty(), trip), HttpStatusCode.OK, json)
                 "/api/app/skills" -> respond(SKILLS, HttpStatusCode.OK, json)
                 "/api/app/voice/prepare" -> respond("""{"ready":true,"utterances":["Hello."]}""", HttpStatusCode.OK, json)
                 // The voice never comes, so pictures of a message being read make no sound.
@@ -436,7 +441,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                     respond("""{"id":"$id"}""", HttpStatusCode.OK, json)
                 } else {
                     spacesServed.incrementAndGet()
-                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList(), spaces, sections, removedGroups).let(chatFiles::spaces).let(organization::spaces).let { if (account.unifiedInbox) inOrganizations(it) else if (account.twoOrganizations) ofOrganization(it, second = request.headers["x-nadi2-space-id"].orEmpty() !in listOf("", "personal")) else it }.let(phone::dressed), HttpStatusCode.OK, json)
+                    respond(if (empty) emptySpacesJson() else spacesJson(bots.values.toList(), working, chats, if (showcase) Showcase.bots() else emptyList(), spaces, sections, removedGroups, trip).let(chatFiles::spaces).let(organization::spaces).let { if (account.unifiedInbox) inOrganizations(it) else if (account.twoOrganizations) ofOrganization(it, second = request.headers["x-nadi2-space-id"].orEmpty() !in listOf("", "personal")) else it }.let(phone::dressed), HttpStatusCode.OK, json)
                 }
                 "/api/app/models" -> respond(MODELS_JSON, HttpStatusCode.OK, json)
                 "/api/app/models/credentials" -> respond(CREDENTIALS_JSON, HttpStatusCode.OK, json)
@@ -695,6 +700,8 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     }
 
     companion object {
+        const val TRIP = "Penang trip"
+
         private val WORK_BOTS = listOf(FakeBotProfile("work-bot-0", "Invoices", "Sends and follows up invoices", "", FakeBots.TRAVEL_COLOR, modelProvider = "openrouter", modelId = "anthropic/claude-opus-5.5"))
 
         private fun routineOf(bot: String, id: String, name: String, provider: String, model: String) = bot to
@@ -924,7 +931,7 @@ private fun inOrganizations(json: String): String = json
     .replace(""""isDefault":true,"hasContent"""", """"isDefault":true,"inboxOrganization":{"id":"o1","name":"Personal"},"hasContent"""")
     .replace(""""isDefault":false,"hasContent"""", """"isDefault":false,"inboxOrganization":{"id":"o2","name":"Acme"},"hasContent"""")
 
-private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, chats: Map<String, FakeChat>, more: List<String>, spaces: List<FakeSpace>, sections: Map<String, String>, removedGroups: Set<String>): String {
+private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, chats: Map<String, FakeChat>, more: List<String>, spaces: List<FakeSpace>, sections: Map<String, String>, removedGroups: Set<String>, trip: Boolean): String {
     val now = Clock.System.now()
     fun at(ago: kotlin.time.Duration) = (now - ago).toString()
 
@@ -967,8 +974,13 @@ private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, cha
         "${member(FakeBots.WRITER, "Writer", writer)},${member(FakeBots.RESEARCHER, "Researcher", researcher)}",
         "Writer: The first draft is in the doc.", 10.days,
     )
+    val penang = group(
+        FakeNadi2Server.TRIP, "personal", FakeNadi2Server.TRIP,
+        "${member(FakeBots.TRAVEL, "Travel planner", travel)},${member(FakeBots.RESEARCHER, "Researcher", researcher)},${member(FakeBots.WRITER, "Writer", writer)}",
+        "Two days in Penang, ferry, old streets and good food. Are you in?", 6.minutes,
+    )
     val personal = """{"id":"personal","name":"Personal","isDefault":true,"hasContent":true,"canRename":true,"canDelete":false,"shared":${spaces.firstOrNull { it.id == "personal" }?.shared},"botCount":${personalBots.size},"bots":[${personalBots.filterNotNull().joinToString(",")}],
-        "groups":[${family.takeUnless { FakeGroups.FAMILY in removedGroups }.orEmpty()}],"externalConversations":[],"botSections":[${sections.entries.withIndex().joinToString(",") { (i, s) ->
+        "groups":[${listOfNotNull(family.takeUnless { FakeGroups.FAMILY in removedGroups }, penang.takeIf { trip }).joinToString(",")}],"externalConversations":[],"botSections":[${sections.entries.withIndex().joinToString(",") { (i, s) ->
         """{"id":"${s.key}","name":${JsonPrimitive(s.value)},"position":$i,"createdAt":"${at(9.days)}","updatedAt":"${at(9.days)}"}"""
     }}]}"""
     // The other spaces have a few bots with work in them, so their tabs have something to say.
