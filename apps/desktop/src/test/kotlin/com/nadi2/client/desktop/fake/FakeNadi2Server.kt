@@ -150,6 +150,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         eventsAsked.set(0)
         botsServed.set(0)
         clearedChats.clear()
+        replies.values.forEach { it.cancel() }
+        replies.clear()
+        written.clear()
+        voice.reset()
         bots.clear()
         bots.putAll(FakeBotProfile.initial().associateBy { it.id })
         removedGroups.clear()
@@ -425,7 +429,10 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 "/api/app/skills" -> respond(SKILLS, HttpStatusCode.OK, json)
                 "/api/app/voice/prepare" -> respond("""{"ready":true,"utterances":["Hello."]}""", HttpStatusCode.OK, json)
                 // The voice never comes, so pictures of a message being read make no sound.
-                "/api/app/voice/speak", "/api/app/voice/transcribe" -> kotlinx.coroutines.awaitCancellation()
+                "/api/app/voice/speak", "/api/app/voice/transcribe" -> {
+                    val heard = voice.heard ?: kotlinx.coroutines.awaitCancellation()
+                    respond("""{"text":${JsonPrimitive(heard)}}""", HttpStatusCode.OK, json)
+                }
                 "/api/app/skills/curated" -> respond(CURATED_SKILLS, HttpStatusCode.OK, json)
                 "/api/app/apps/catalog" -> respond(APP_CATALOG, HttpStatusCode.OK, json)
                 "/api/app/apps/accounts" -> respond(APP_ACCOUNTS, HttpStatusCode.OK, json)

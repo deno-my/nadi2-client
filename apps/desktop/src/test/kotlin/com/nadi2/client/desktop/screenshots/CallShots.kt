@@ -108,6 +108,7 @@ internal fun callShots(phone: Boolean, dark: Boolean, add: (CallShot) -> Unit) {
     both("04-muted") { going(it).copy(muted = true) }
     both("05-reconnecting") { going(it).copy(phase = CallPhase.RECONNECTING) }
     both("06-ended", { callThread(it).replace("\"durationSeconds\":252", "\"durationSeconds\":42") }) { going(it).copy(end = CallEnd.ConnectionLost, seconds = 42) }
+    for (large in listOf(false, true)) picture("17-silence-" + if (large) "full" else "bar", { going(it).copy(end = CallEnd.Silence(10), seconds = 642) }, everyLook = true) { call(it, large) }
     // An invented call without a state is one whose microphone was refused.
     picture("07-microphone-refused") { press(it.call) }
     val unanswered = { _: Boolean -> CardScreen(FakeBots.TRAVEL, "Can we leave the hotel later on Sunday?", emptyList(), status = "failed", error = NO_CREDIT).json() }
@@ -156,7 +157,7 @@ internal fun callShots(phone: Boolean, dark: Boolean, add: (CallShot) -> Unit) {
 @Composable
 private fun WithCalls(state: CallState?, microphone: MicrophoneTurn, marks: Boolean, content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
-    val host = remember { CallHost(scope, { _, _ -> if (state == null) CallStart.NoMicrophone else CallStart.Began(MutableStateFlow(state), hangUp = {}, mute = {}) }, microphone) }
+    val host = remember { CallHost(scope, { _, _, _ -> if (state == null) CallStart.NoMicrophone else CallStart.Began(MutableStateFlow(state), hangUp = {}, mute = {}) }, microphone) }
     // The bars of a sound stand still, so that the pictures are the same each time.
     CompositionLocalProvider(LocalCalls provides host, LocalReduceMotion provides true) {
         content()

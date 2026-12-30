@@ -20,7 +20,12 @@ class FakeVoice {
     @Volatile
     var transcribes = true
 
+    /** What the next recording says, for a call. Without it neither words nor a voice ever come. */
+    @Volatile
+    var heard: String? = null
+
     fun reset() {
+        heard = null
         provider = "openai"
         asks = false
         transcribes = true

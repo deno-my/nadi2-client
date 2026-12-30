@@ -205,6 +205,8 @@ fun main(args: Array<String>) {
 
             callShots(phone, dark) { one -> add(Shot(one.name, device, dark, one.ready, one.setup, one.interact, edgeToEdge = true, window = one.window, content = one.content)) }
 
+            runningCallShots(phone) { one -> add(Shot(one.name, device, dark, one.ready, one.setup, one.interact, edgeToEdge = true, content = one.content)) }
+
             // Getting in, each named as its mockup.
             val signInPage: @Composable () -> Unit = {
                 val session = remember { server.session(signedIn = false) }
