@@ -214,7 +214,7 @@ class MacBotComputerTest {
         delay(200)
         assertEquals(0, pairs)
         assertTrue(server.lines.isEmpty())
-        assertTrue(helpers.isEmpty())
+        assertTrue(helpers.isEmpty() && checks.isEmpty())
     }
 
     @Test
@@ -235,7 +235,7 @@ class MacBotComputerTest {
             server.answers("b").map { it.toString() },
         )
         // The terminal needs neither the permissions nor the helper.
-        assertTrue(helpers.isEmpty())
+        assertTrue(helpers.isEmpty() && checks.isEmpty())
         assertNull(computer.state.value.problem)
     }
 
@@ -655,7 +655,7 @@ class MacBotComputerTest {
         eventually("one is allowed") { computer.state.value.allowed == setOf(ComputerPermission.ACCESSIBILITY) }
         permissions.screen = true
         eventually("both are") { computer.state.value.allowed == setOf(ComputerPermission.SCREEN_RECORDING, ComputerPermission.ACCESSIBILITY) }
-        assertTrue(helpers.isEmpty(), "a helper was asked about the screen, which nobody wanted to know")
+        assertTrue(helpers.isEmpty() && checks.isEmpty(), "a helper was asked about the screen, which nobody wanted to know")
         watching.cancel()
     }
 
@@ -667,7 +667,8 @@ class MacBotComputerTest {
         val computer = signedIn()
         val watching = scope.launch { computer.watchPermissions() }
         eventually("the helper told") { computer.state.value.allowed == setOf(ComputerPermission.SCREEN_RECORDING) }
-        eventually("the helper is gone again") { !runs(helpers.single().processId.toString()) }
+        eventually("the helper is gone again") { checks.isNotEmpty() && checks.none { it.running } }
+        assertTrue(helpers.isEmpty(), "the one that also takes pictures is not started for it")
         assertEquals(false, computer.state.value.on)
         assertFalse(server.isOpen)
         watching.cancel()
@@ -763,7 +764,7 @@ class MacBotComputerTest {
         assertNull(computer.state.value.problem)
         assertNull(computer.state.value.question)
         assertNull(choice())
-        assertTrue(helpers.isEmpty())
+        assertTrue(helpers.isEmpty() && checks.isEmpty())
         assertTrue(permissions.asked.isEmpty())
         assertFalse(made)
     }
@@ -794,7 +795,7 @@ class MacBotComputerTest {
         assertEquals(question, computer.state.value.question)
         for (id in listOf("a", "b", "c")) assertFalse(server.ended(id), id)
         assertFalse(made)
-        assertTrue(helpers.isEmpty())
+        assertTrue(helpers.isEmpty() && checks.isEmpty())
     }
 
     @Test
