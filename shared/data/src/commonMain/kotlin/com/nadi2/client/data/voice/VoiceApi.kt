@@ -66,7 +66,9 @@ private data class Transcript(val text: String = "")
 
 /** The App API's voice: what is connected, and a recording as words. */
 class VoiceApi(private val transport: AppApiTransport) {
-    suspend fun settings(): Nadi2Result<VoiceSettings> = transport.get("/voice/settings", emptyList(), VoiceSettings.serializer())
+    /** What speaks for the account, or with [ofSpace] in the space, which can have a voice of its own. */
+    suspend fun settings(ofSpace: Boolean = false): Nadi2Result<VoiceSettings> =
+        transport.get("/voice/settings", if (ofSpace) listOf("scope" to "space") else emptyList(), VoiceSettings.serializer())
 
     /** Connects [provider] and uses it, or replaces its key. Every change answers the settings after it. */
     suspend fun connect(provider: String, apiKey: String): Nadi2Result<VoiceSettings> = change("connect", "provider" to provider, "apiKey" to apiKey.trim())

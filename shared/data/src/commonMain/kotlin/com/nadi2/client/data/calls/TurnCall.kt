@@ -87,7 +87,7 @@ class TurnCall(
 
     override fun mute(muted: Boolean) = audio.mute(muted)
 
-    override suspend fun listen(): Nadi2Result<VoiceRecording?> = withContext(work) {
+    override suspend fun listen(began: () -> Unit): Nadi2Result<VoiceRecording?> = withContext(work) {
         // The one before may still be closing.
         oneTurn.withLock {
             val sound = Channel<ByteArray>(Channel.UNLIMITED)
@@ -96,7 +96,9 @@ class TurnCall(
             try {
                 var recording: VoiceRecording? = null
                 for (pcm in sound) {
-                    val moment = turn.hear(pcm).lastOrNull()
+                    val moments = turn.hear(pcm)
+                    if (SpeechMoment.BEGAN in moments) began()
+                    val moment = moments.lastOrNull()
                     if (moment == SpeechMoment.FINISHED) recording = VoiceRecording(turn.recording(), "audio/wav")
                     if (recording != null || moment == SpeechMoment.NOTHING) break
                 }

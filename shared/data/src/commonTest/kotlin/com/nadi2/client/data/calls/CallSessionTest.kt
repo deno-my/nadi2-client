@@ -20,6 +20,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 import kotlinx.coroutines.CompletableDeferred
@@ -68,7 +69,13 @@ class FakeEars : CallEars {
     var slow: CompletableDeferred<Nadi2Result<String>>? = null
     val broken = ArrayDeque<Nadi2Error>()
 
-    override suspend fun listen(): Nadi2Result<VoiceRecording?> {
+    private var began = {}
+
+    /** The person starts to speak. */
+    fun speaks() = began()
+
+    override suspend fun listen(began: () -> Unit): Nadi2Result<VoiceRecording?> {
+        this.began = began
         opened++
         broken.removeFirstOrNull()?.let { return Nadi2Result.Failure(it) }
         val now = CompletableDeferred<Nadi2Result<VoiceRecording?>>().also { turn = it }
@@ -771,6 +778,106 @@ class CallSessionTest {
         assertEquals(CallEnd.MicrophoneTaken, state.end)
         assertEquals(MicrophoneUser.MEETING, microphone.user.value)
         assertEquals(emptyList<String>() to 0, work.sent to ears.opened)
+    }
+
+    // Silence
+
+    /** Just before the end of a call in which nothing more is said. */
+    private val almost = CallSession.LONGEST_SILENCE - 1.seconds
+
+    @Test
+    fun tenMinutesWithoutAWordEndTheCall() = runTest {
+        assertEquals(10.minutes, CallSession.LONGEST_SILENCE)
+        begin()
+        say("hello")
+        works()
+        replies("m1", "Hi.")
+        playedAndQuiet()
+        // What the microphone gives without words in it is no word of the person's.
+        pass(5.minutes)
+        say(null)
+        say("")
+        pass(5.minutes - 1.seconds)
+        assertNull(state.end)
+        assertTrue(ears.open)
+        pass(1.seconds)
+        assertEquals(CallEnd.Silence(10), state.end)
+        assertFalse(ears.open)
+        assertNull(microphone.user.value)
+        assertTrue(job.isCompleted)
+        assertEquals("end 600", work.sent.last())
+    }
+
+    @Test
+    fun eachThingThePersonSaysCountsAnew() = runTest {
+        begin()
+        repeat(3) { i ->
+            pass(almost)
+            say("still here $i")
+            works("run-1")
+            replies("m$i", "Good.")
+            playedAndQuiet()
+            assertNull(state.end)
+        }
+        // Also words the call does not send: a permission is given on the screen.
+        asks("ask", MessagePart.Ask("Send it?", approval = true), run = "run-9")
+        pass(almost)
+        say("yes")
+        pass(almost)
+        assertNull(state.end)
+        pass(1.seconds)
+        assertEquals(CallEnd.Silence(10), state.end)
+    }
+
+    @Test
+    fun aBotAtWorkOrSpeakingIsWaitedFor() = runTest {
+        begin()
+        say("write the report")
+        works()
+        pass(25.minutes)
+        assertNull(state.end)
+        replies("m1", "It is done.")
+        pass(25.minutes)
+        assertEquals(CallPhase.SPEAKING to null, state.phase to state.end)
+        playedAndQuiet()
+        // The person has all of the time to answer.
+        pass(almost)
+        assertNull(state.end)
+        pass(1.seconds)
+        assertEquals(CallEnd.Silence(10), state.end)
+    }
+
+    @Test
+    fun aSentenceThatGoesOnIsHeardToItsEnd() = runTest {
+        begin()
+        pass(almost)
+        ears.speaks()
+        pass(5.seconds)
+        assertNull(state.end)
+        say("I was away for a moment")
+        assertEquals("send I was away for a moment", work.sent.last())
+        assertNull(state.end)
+        finish()
+    }
+
+    @Test
+    fun aNoiseAtTheLastMomentKeepsNoCallOpen() = runTest {
+        begin()
+        pass(almost)
+        ears.speaks()
+        pass(5.seconds)
+        assertNull(state.end)
+        say("")
+        assertEquals(CallEnd.Silence(10), state.end)
+    }
+
+    @Test
+    fun aMutedCallEndsToo() = runTest {
+        begin()
+        call.mute(true)
+        pass(CallSession.LONGEST_SILENCE)
+        assertEquals(CallEnd.Silence(10), state.end)
+        assertNull(microphone.user.value)
     }
 
     @Test

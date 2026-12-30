@@ -13,7 +13,9 @@ import com.nadi2.client.data.voice.MicrophoneTurn
 import com.nadi2.client.data.voice.MicrophoneUser
 import com.nadi2.client.data.voice.VoiceRecording
 import kotlin.time.ComparableTimeMark
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
@@ -64,6 +66,9 @@ sealed interface CallEnd {
     /** The bot hung up. */
     data object ByBot : CallEnd
 
+    /** The person said nothing for [minutes] minutes, so that a call nobody thinks of does not keep the microphone open. */
+    data class Silence(val minutes: Int) : CallEnd
+
     /** Something else in the app listens to the microphone. */
     data object MicrophoneTaken : CallEnd
 
@@ -105,8 +110,8 @@ interface CallWork {
 
 /** Hears the person, one turn at a time. */
 interface CallEars {
-    /** Records until the person has finished; null when nothing was said. Cancelling it closes the microphone. */
-    suspend fun listen(): Nadi2Result<VoiceRecording?>
+    /** Records until the person has finished; null when nothing was said. [began] is told when they start to speak. Cancelling it closes the microphone. */
+    suspend fun listen(began: () -> Unit): Nadi2Result<VoiceRecording?>
 
     suspend fun words(recording: VoiceRecording): Nadi2Result<String>
 }
@@ -157,9 +162,14 @@ class CallSession(
     private val greeting: String = "",
     private val microphone: MicrophoneTurn = MicrophoneTurn.device,
     private val time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+    /** The call ends when the person says nothing for this long. */
+    private val longestSilence: Duration = LONGEST_SILENCE,
 ) {
     private sealed interface Inside {
         class Chat(val state: ThreadState) : Inside
+
+        /** The person speaks in the turn [number]. */
+        class Speaks(val number: Int) : Inside
 
         class Recorded(val number: Int, val result: Nadi2Result<VoiceRecording?>) : Inside
 
@@ -181,6 +191,8 @@ class CallSession(
         class DeviceOver(val end: AudioEnd) : Inside
 
         class StillWorking(val number: Int) : Inside
+
+        class Silent(val number: Int) : Inside
 
         class Mute(val muted: Boolean) : Inside
 
@@ -215,6 +227,14 @@ class CallSession(
     private var listening: Job? = null
     private var listens = 0
     private var silentTurns = 0
+
+    /** Counts how long the person has said nothing. */
+    private var silence: Job? = null
+    private var silences = 0
+
+    /** They said nothing for too long, unless what they say right now turns out to be words. */
+    private var silentTooLong = false
+    private var personSpeaks = false
 
     /** The microphone and the speaker can be used now. */
     private var deviceOpen = device == null
@@ -281,8 +301,7 @@ class CallSession(
             scope.launch { chat.collect { inbox.send(Inside.Chat(it)) } }
             if (live) scope.startLine() else scope.startTurns(greeting)
             while (end == null) {
-                end = scope.handle(inbox.receive())
-                if (end == null) scope.settle()
+                end = scope.handle(inbox.receive()) ?: scope.settle()
             }
         } finally {
             seconds = beganAt?.elapsedNow()?.inWholeSeconds?.toInt() ?: 0
@@ -326,8 +345,10 @@ class CallSession(
     private fun CoroutineScope.handle(what: Inside): CallEnd? {
         when (what) {
             is Inside.Chat -> return look(what.state)
+            is Inside.Speaks -> if (what.number == listens) personSpeaks = true
             is Inside.Recorded -> if (what.number == listens) {
                 listening = null
+                personSpeaks = false
                 return recorded(what.result)
             }
             is Inside.Understood -> {
@@ -352,6 +373,7 @@ class CallSession(
             }
             is Inside.DeviceOver -> return CallEnd.SoundLost(what.end)
             is Inside.StillWorking -> if (what.number == workings) worksForLong = true
+            is Inside.Silent -> if (what.number == silences) silentTooLong = true
             is Inside.Mute -> {
                 mutableState.update { it.copy(muted = what.muted) }
                 if (!what.muted) {
@@ -369,8 +391,8 @@ class CallSession(
     /** The bot speaks, or did so just now and can still be heard in the room. */
     private val speaking: Boolean get() = toSay > 0 || quiet != null
 
-    /** After each thing that happened: what the call does now, and whether it listens. */
-    private fun CoroutineScope.settle() {
+    /** After each thing that happened: what the call does now, and whether it listens. Answers the end when nobody has spoken for too long. */
+    private fun CoroutineScope.settle(): CallEnd? {
         val phase = when {
             live -> mutableState.value.phase
             opening != null -> CallPhase.CONNECTING
@@ -396,18 +418,39 @@ class CallSession(
         }
         if (!live) if (open) listen() else closeMicrophone()
         mutableState.update { it.copy(phase = phase, hearing = open, note = note) }
+        // While the bot is at work or speaks, nobody waits for a word of the person's. The count starts anew after it.
+        val botBusy = if (live) phase == CallPhase.THINKING || phase == CallPhase.SPEAKING else speaking || sending || awaited.isNotEmpty()
+        if (botBusy || beganAt == null) stopSilence() else startSilence()
+        return if (silentTooLong && !personSpeaks && !understanding && later == null) CallEnd.Silence(longestSilence.inWholeMinutes.toInt()) else null
+    }
+
+    private fun CoroutineScope.startSilence() {
+        if (silence != null) return
+        val number = ++silences
+        silence = launch {
+            delay(longestSilence)
+            inbox.send(Inside.Silent(number))
+        }
+    }
+
+    private fun stopSilence() {
+        silence?.cancel()
+        silence = null
+        silentTooLong = false
+        silences++
     }
 
     private fun CoroutineScope.listen() {
         val ears = ears ?: return
         if (listening != null) return
         val number = ++listens
-        listening = launch { inbox.send(Inside.Recorded(number, ears.listen())) }
+        listening = launch { inbox.send(Inside.Recorded(number, ears.listen { inbox.trySend(Inside.Speaks(number)) })) }
     }
 
     private fun closeMicrophone() {
         listening?.cancel()
         listening = null
+        personSpeaks = false
         listens++
     }
 
@@ -457,6 +500,8 @@ class CallSession(
         if (text.isEmpty()) return nothingHeard()
         if (spoken.isEcho(text)) return null
         silentTurns = 0
+        // They are there, whatever becomes of what they said.
+        stopSilence()
         val turn = chat.value.callTurn(own)
         // The call shows what waits on the screen.
         if (turn == CallTurn.ApproveOnScreen || turn == CallTurn.EnterCode) return null
@@ -651,10 +696,13 @@ class CallSession(
             }
             is LineEvent.Sound -> sound?.play(event)
             LineEvent.Interrupted -> sound?.flush()
-            is LineEvent.Words -> mutableState.update { state ->
-                val at = state.lines.indexOfLast { it.mine == event.byPerson && !it.finished }
-                val line = CallLine(event.byPerson, event.text, event.finished)
-                state.copy(lines = if (at < 0) state.lines + line else state.lines.toMutableList().also { it[at] = line })
+            is LineEvent.Words -> {
+                if (event.byPerson && event.text.isNotBlank()) stopSilence()
+                mutableState.update { state ->
+                    val at = state.lines.indexOfLast { it.mine == event.byPerson && !it.finished }
+                    val line = CallLine(event.byPerson, event.text, event.finished)
+                    state.copy(lines = if (at < 0) state.lines + line else state.lines.toMutableList().also { it[at] = line })
+                }
             }
             is LineEvent.Phase -> phase(
                 when (event.phase) {
@@ -701,6 +749,9 @@ class CallSession(
 
         /** How long the bot works before the person can speak to it meanwhile. */
         val LONG_WORK = 10.seconds
+
+        /** A call in which the person says nothing for this long ends, as Live Assist does. The only place with the number. */
+        val LONGEST_SILENCE = 10.minutes
         private val LAST_SEND = 60.seconds
         private val LAST_WORDS = 3.seconds
         private const val SILENT_TURNS = 2
@@ -714,18 +765,25 @@ class CallSession(
 /** The call of this app. There is one at a time: a new one ends the one before it. */
 class Calls(private val scope: CoroutineScope) {
     private val mutableCurrent = MutableStateFlow<CallSession?>(null)
-    private var job: Job? = null
+
+    /** The newest call, and those before it that still tell the server of their end. */
+    private val jobs = ArrayList<Job>()
 
     /** The newest call, also after its end. */
     val current: StateFlow<CallSession?> = mutableCurrent.asStateFlow()
 
+    /** One goes on, or the server is still being told of its end. */
+    val busy: Boolean get() = jobs.any { it.isActive }
+
     fun start(call: CallSession) {
         val before = mutableCurrent.value
+        val running = jobs.lastOrNull()
         before?.hangUp()
         mutableCurrent.value = call
-        job = scope.launch {
+        jobs.removeAll { it.isCompleted }
+        jobs += scope.launch {
             // It has the microphone until then.
-            before?.state?.first { it.end != null }
+            if (before != null && running?.isActive == true) before.state.first { it.end != null }
             call.run()
         }
     }
@@ -733,8 +791,14 @@ class Calls(private val scope: CoroutineScope) {
     /** Hangs up, and waits a moment for the server to know. For before the person signs out, after which nothing of the call can be sent. */
     suspend fun hangUpFirst() {
         mutableCurrent.value?.hangUp()
-        withTimeoutOrNull(SIGN_OUT_WAIT) { job?.join() }
-        job?.cancel()
+        withTimeoutOrNull(SIGN_OUT_WAIT) { jobs.toList().joinAll() }
+        drop()
+    }
+
+    /** Ends all of it at once, and sends nothing more. For when the person is signed out already. */
+    fun drop() {
+        jobs.forEach { it.cancel() }
+        jobs.clear()
     }
 
     private companion object {
