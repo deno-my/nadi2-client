@@ -60,6 +60,8 @@
     <string name="bot_colour_code_wrong">Masukkan 6 aksara, guna 0 hingga 9 dan A hingga F. Contohnya, #17A398.</string>
     <string name="bot_what_it_does">Apa yang ia lakukan</string>
     <string name="bot_what_it_does_placeholder">Merancang hidangan untuk minggu ini dan membuat senarai belian</string>
+    <string name="bot_instructions_none">Belum ada arahan</string>
+    <string name="bot_instructions_discard_text">Perubahan anda pada bot ini akan hilang.</string>
     <string name="bot_instructions_placeholder">Cara bot patut bekerja, contohnya nada penulisan</string>
     <string name="bot_models_none">Tiada model untuk dipilih pada pelayan ini.</string>
     <string name="bot_models_no_match">Tiada model yang sepadan.</string>

@@ -96,6 +96,8 @@ fun Nadi2TextField(
     maxLines: Int = FIELD_LINES,
     /** What Return on the keyboard of a phone does, when it is not to close the keyboard only. */
     onKeyboardAction: KeyboardActionHandler? = null,
+    /** The text can be selected and copied, but not changed. It is not dimmed, as it is there to be read. */
+    readOnly: Boolean = false,
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
@@ -109,7 +111,7 @@ fun Nadi2TextField(
             .padding(Nadi2Theme.dimens.fieldPadding)
             .alpha(if (enabled) 1f else 0.6f),
     ) {
-        PlainTextField(state, placeholder, textStyle, Modifier.fillMaxWidth(), enabled, singleLine, keyboardOptions, inputTransformation = inputTransformation, label = label, onKeyboardAction = onKeyboardAction, maxLines = maxLines)
+        PlainTextField(state, placeholder, textStyle, Modifier.fillMaxWidth(), enabled, singleLine, keyboardOptions, inputTransformation = inputTransformation, label = label, onKeyboardAction = onKeyboardAction, maxLines = maxLines, readOnly = readOnly)
     }
 }
 
@@ -131,6 +133,7 @@ internal fun PlainTextField(
     label: String? = null,
     onKeyboardAction: KeyboardActionHandler? = null,
     maxLines: Int = FIELD_LINES,
+    readOnly: Boolean = false,
 ) {
     val colors = Nadi2Theme.colors
     // Derived, so typing recomposes the field only when it becomes empty or stops being empty.
@@ -140,6 +143,7 @@ internal fun PlainTextField(
         BasicTextField(
             state = state,
             enabled = enabled,
+            readOnly = readOnly,
             inputTransformation = inputTransformation,
             lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = maxLines),
             keyboardOptions = keyboardOptions,

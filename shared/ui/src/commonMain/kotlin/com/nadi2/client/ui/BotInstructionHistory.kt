@@ -38,7 +38,7 @@ import kotlin.time.Instant
 
 /** The bot's earlier instructions, newest first: when and why each came, and its words on a press. Restore puts it back and goes to the form. */
 @Composable
-internal fun InstructionVersions(actions: BotFormActions, onRestored: () -> Unit) {
+internal fun InstructionVersions(actions: InstructionsActions, onRestored: () -> Unit) {
     var open by rememberSaveable { mutableStateOf(actions.history.firstOrNull()?.id) }
     val labels = chatTimeLabels()
     SettingsSection(null) {

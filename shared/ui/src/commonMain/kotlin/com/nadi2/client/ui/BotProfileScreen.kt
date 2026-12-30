@@ -55,6 +55,7 @@ import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.CloseButton
+import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.PaneHeader
@@ -81,6 +82,9 @@ import com.nadi2.client.ui.resources.bot_apps_row
 import com.nadi2.client.ui.resources.bot_create
 import com.nadi2.client.ui.resources.bot_edit
 import com.nadi2.client.ui.resources.bot_edit_title
+import com.nadi2.client.ui.resources.bot_history
+import com.nadi2.client.ui.resources.bot_instructions
+import com.nadi2.client.ui.resources.bot_instructions_discard_text
 import com.nadi2.client.ui.resources.bot_load_failed
 import com.nadi2.client.ui.resources.bot_model
 import com.nadi2.client.ui.resources.bot_new_title
@@ -91,6 +95,8 @@ import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.memory_bot
 import com.nadi2.client.ui.resources.memory_private
 import com.nadi2.client.ui.resources.memory_title
+import com.nadi2.client.ui.resources.routine_discard
+import com.nadi2.client.ui.resources.routine_discard_title
 import com.nadi2.client.ui.resources.routines_title
 import com.nadi2.client.ui.routines.ProfileStep
 import com.nadi2.client.ui.routines.RoutineListContent
@@ -156,9 +162,11 @@ fun BotProfilePane(
     spaceName: String = "",
     /** The bot's computer, on a phone; null where it is not shown here. */
     computer: (@Composable () -> Unit)? = null,
+    /** Where what is typed on the Instructions page and not saved stays while the profile is closed. */
+    unsaved: UnsavedInstructions = remember { UnsavedInstructions() },
     modifier: Modifier = Modifier,
 ) {
-    val viewModel = viewModel(key = "bot-profile-$botId") { BotProfileViewModel(repository, botId) }
+    val viewModel = viewModel(key = "bot-profile-$botId") { BotProfileViewModel(repository, botId, unsaved = unsaved) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val models = viewModel(key = "bot-models-$botId") { BotModelsViewModel(repository, botId) }
     val email = viewModel(key = "bot-email-$botId") { BotEmailViewModel(repository, botId) }
@@ -206,6 +214,26 @@ fun BotProfilePane(
         // The same signals tell when a run ends, after which the bot may have changed its list.
         LaunchedEffect(openWork, routineChanges) { routineChanges.collect { openWork.refresh() } }
     }
+    val instructionActions = InstructionsActions(
+        onSave = viewModel::saveInstructions,
+        history = state.profile?.settings?.instructionHistory.orEmpty(),
+        onRestore = if (state.profile?.settings?.canEdit == true) viewModel::restoreInstructions else null,
+        onReload = viewModel::reloadInstructions,
+    )
+    // Where to go once "Discard unsaved changes?" is answered with yes.
+    var leaving by remember(botId) { mutableStateOf<(() -> Unit)?>(null) }
+    val leaveInstructions: (() -> Unit) -> Unit = { go ->
+        val form = state.instructing
+        when {
+            // It is on its way, and stays kept until the server has it.
+            form?.busy == true -> go()
+            form?.changed == true -> leaving = go
+            else -> {
+                viewModel.closeInstructions()
+                go()
+            }
+        }
+    }
     Box(modifier) {
     if (openWork != null && work.pages.isNotEmpty()) OpenWorkPages(openWork, work, botName, wide, onClose) else when (val page = pages.lastOrNull()) {
         ProfileStep.Apps -> if (apps != null) ProfilePage(stringResource(Res.string.bot_apps_row, botName), wide, onClose, onBack = back) {
@@ -214,6 +242,16 @@ fun BotProfilePane(
         ProfileStep.Tools -> state.profile?.let { bot ->
             ProfilePage(stringResource(Res.string.bot_tools), wide, onClose, onBack = back) { BotToolsContent(bot.settings, state.notice, viewModel::setTool) }
         }
+        ProfileStep.Instructions -> {
+            // Saved, the page closes.
+            LaunchedEffect(state.instructing == null) { if (state.instructing == null) back() }
+            state.instructing?.let { form ->
+                ProfilePage(stringResource(Res.string.bot_instructions), wide, onClose = { leaveInstructions(onClose) }, onBack = { if (!form.busy) leaveInstructions {} }) {
+                    BotInstructionsContent(form, canEdit = state.profile?.settings?.canEdit == true, actions = instructionActions, onHistory = { open(ProfileStep.InstructionHistory) })
+                }
+            }
+        }
+        ProfileStep.InstructionHistory -> ProfilePage(stringResource(Res.string.bot_history), wide, onClose = { leaveInstructions(onClose) }, onBack = back) { InstructionVersions(instructionActions, onRestored = back) }
         is ProfileStep.Memory -> (if (page.own) viewModel.ownMemory else viewModel.memory)?.let { memory ->
             val memoryState by memory.state.collectAsStateWithLifecycle()
             // Saved or deleted, the note closes.
@@ -239,6 +277,10 @@ fun BotProfilePane(
         wide = wide,
         onClose = onClose,
         onEdit = viewModel::startEdit,
+        onInstructions = {
+            viewModel.startInstructions()
+            open(ProfileStep.Instructions)
+        },
         models = { BotModelSection(models, modelsState, botName, onOpenBackups = { open(ProfileStep.Backups) }) },
         computer = computer,
         routines = routines?.let { vm ->
@@ -298,6 +340,20 @@ fun BotProfilePane(
         )
     }
     }
+    leaving?.let { go ->
+        ConfirmDialog(
+            title = stringResource(Res.string.routine_discard_title),
+            message = stringResource(Res.string.bot_instructions_discard_text),
+            confirmLabel = stringResource(Res.string.routine_discard),
+            onConfirm = {
+                leaving = null
+                viewModel.closeInstructions()
+                go()
+            },
+            onDismiss = { leaving = null },
+            destructive = true,
+        )
+    }
     LaunchedEffect(openEdit, state.profile != null) {
         if (openEdit && state.profile != null) {
             viewModel.startEdit()
@@ -321,9 +377,6 @@ fun BotProfilePane(
                 onConfirm = viewModel::saveEdit,
                 onDismiss = viewModel::cancelEdit,
                 onArchive = viewModel::askArchive,
-                history = state.profile?.settings?.instructionHistory.orEmpty(),
-                onRestore = if (state.profile?.settings?.canEdit == true) viewModel::restoreInstructions else null,
-                onReload = viewModel::reloadInstructions,
             ),
         )
     }
@@ -334,7 +387,7 @@ fun BotProfilePane(
 
 /**
  * The bot profile as it looks: avatar, name and what the bot does, and Edit, then the
- * model, routines, open work, files, apps and notifications. The instructions are in Edit. Stateless, for previews
+ * instructions, model, routines, open work, files, apps and notifications. Stateless, for previews
  * and screenshots.
  */
 @Composable
@@ -343,6 +396,8 @@ fun BotProfileContent(
     wide: Boolean,
     onClose: () -> Unit,
     onEdit: () -> Unit,
+    /** Opens the Instructions page. */
+    onInstructions: () -> Unit = {},
     /** The Model section's cards, which save on their own. */
     models: @Composable () -> Unit,
     /** The Computer section, which puts its own label; null where it is not shown here. */
@@ -393,6 +448,7 @@ fun BotProfileContent(
                     )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                    ProfileSection(stringResource(Res.string.bot_instructions)) { InstructionsCard(profile.instructions, onInstructions) }
                     ProfileSection(stringResource(Res.string.bot_model)) {
                         models()
                     }
@@ -518,25 +574,17 @@ fun NewBotFlow(repository: BotRepository, onDismiss: () -> Unit, onCreated: (Bot
             viewModel.consumeCreated()
         }
     }
-    LifecycleResumeEffect(viewModel) {
-        viewModel.loadModels()
-        onPauseOrDispose { }
-    }
     BotFormHost(
         title = stringResource(Res.string.bot_new_title),
         confirmLabel = stringResource(Res.string.bot_create),
         form = state.form,
-        models = NewBotModels(state.catalog),
         avatarId = null,
         actions = BotFormActions(
             onColor = viewModel::setColor,
             onShape = viewModel::setShape,
             onPhoto = viewModel::setPhoto,
             onProblem = viewModel::showProblem,
-            onModel = viewModel::setModel,
-            onThinking = viewModel::setThinking,
             onConfirm = viewModel::create,
-            onReloadModels = viewModel::loadModels,
             onDismiss = {
                 viewModel.consumeCreated()
                 onDismiss()

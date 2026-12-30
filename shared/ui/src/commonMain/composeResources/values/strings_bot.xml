@@ -60,6 +60,8 @@
     <string name="bot_colour_code_wrong">Enter 6 characters, using 0 to 9 and A to F. For example, #17A398.</string>
     <string name="bot_what_it_does">What it does</string>
     <string name="bot_what_it_does_placeholder">Plans meals for the week and makes a shopping list</string>
+    <string name="bot_instructions_none">No instructions yet</string>
+    <string name="bot_instructions_discard_text">Your changes to this bot will be lost.</string>
     <string name="bot_instructions_placeholder">How the bot should work, for example the tone to write in</string>
     <string name="bot_models_none">No models to choose from on this server.</string>
     <string name="bot_models_no_match">No models match.</string>

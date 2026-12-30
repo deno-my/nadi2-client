@@ -6,8 +6,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -60,30 +62,33 @@ class BotProfileUiTest {
             }
             onNodeWithText("Edit").assertExists()
             onAllNodesWithText("Message").assertCountEquals(0)
-            onAllNodesWithText("Instructions").assertCountEquals(0)
-            onAllNodesWithText(profile.instructions).assertCountEquals(0)
+            onNodeWithText("Instructions").assertExists()
+            onNodeWithText(profile.instructions).assertHasClickAction()
             onNodeWithText("Notifications").assertExists()
             onAllNodesWithText("Coming soon", substring = true).assertCountEquals(0)
             onAllNodesWithText("Connect apps").assertCountEquals(0)
         }
     }
 
-    /** The instructions are not on the profile, so Edit is where they are read and changed. */
+    /** New bot and Edit bot set how it looks. What it does is on the profile's Instructions page (see [BotInstructionsUiTest]). */
     @Test
-    fun editShowsTheInstructionsAndTakesNewOnes() {
-        for (touch in listOf(true, false)) runComposeUiTest {
-            val form = BotForm(profile.name, profile.instructions, color = "#5E5CE6")
-            val actions = BotFormActions()
+    fun theBotWindowSetsOnlyHowTheBotLooks() {
+        for (touch in listOf(true, false)) for (editing in listOf(true, false)) runComposeUiTest {
+            val form = BotForm(profile.name, color = "#5E5CE6")
+            val actions = BotFormActions(onArchive = if (editing) ({}) else null)
+            val id = if (editing) "b1" else null
             setContent {
                 Nadi2Theme(darkTheme = false, formFactor = if (touch) Nadi2FormFactor.TOUCH else Nadi2FormFactor.DESKTOP) {
                     Box(Modifier.size(500.dp, 1200.dp)) {
-                        if (touch) BotFormSheetContent("Edit bot", "Save", form, "b1", actions) else BotFormCard("Edit bot", "Save", form, "b1", actions)
+                        if (touch) BotFormSheetContent("A bot", "Save", form, id, actions) else BotFormCard("A bot", "Save", form, id, actions)
                     }
                 }
             }
-            onNodeWithText("Instructions").assertExists()
-            onNodeWithText(profile.instructions).performTextReplacement("Write in Malay.")
-            assertEquals("Write in Malay.", form.instructions.text.toString())
+            for (label in listOf("Name", "Shape", "Colour")) onNodeWithText(label).assertExists()
+            for (gone in listOf("Instructions", "What it does", "Model", "How other bots see it", "Instruction history")) onAllNodesWithText(gone).assertCountEquals(0)
+            onAllNodes(hasSetTextAction()).assertCountEquals(1)
+            onNodeWithText(profile.name).performTextReplacement("Scribe")
+            assertEquals("Scribe", form.name.text.toString())
         }
     }
 

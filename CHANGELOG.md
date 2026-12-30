@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A bot shows what it is doing: thinking, searching the web, reading, working, writing, waiting for you, trying again or out of usage. It cheers when it finishes and droops when it fails, and on a long job it now and then flips, rolls or stretches. It shows the same wherever you see it. With Reduce Motion only its face changes.
 - Settings, General has a Licences page with the licence of Botijo, which the bots are drawn with.
 - Bots that showed the Nadi Bot logo's tile, such as Guide, are drawn like every other bot, in their own colour. A chosen shape or photo stays.
+- A bot's instructions have a page of their own, opened from a card on its profile that shows how they start. How other bots see the bot is there too. Leaving the page with changes asks first, and another chat and back finds them as they were. New bot and Edit bot now only set how a bot looks. A new bot starts on your default model with no instructions.
 - New bot and Edit bot have a shape picker with all 18 shapes, 16 colours, and a colour of your own from a picker or a colour code. They work with the keyboard and a screen reader. A colour a bot already has stays, also when it is no longer offered, and another colour never changes its shape.
 - Bots have a new look: 18 shapes with a soft matte finish, eyes of their own and a body in the exact colour you chose. A bot you never gave a shape has one picked from its id, the same on every device. Bots with a photo keep it. In the web app and older versions of the apps a new shape shows as one of the first eight.
 - Linked AI subscriptions show what is left of their limits as rings around their logo: the week outside, the session inside, green, amber under 30% and red under 10%, with a red mark when one is used up. On a computer they are in the icon bar, with the numbers and resets under the pointer. On a phone they are beside the plus button and open a sheet. The numbers keep themselves up to date while the app is in front, and one that is out of date goes away.
@@ -101,8 +102,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Settings has the Vault: logins, cards, contacts, API keys and variables your bots can use, which bots may use each one, and its latest uses. A saved value shows only after you confirm it's you, and hides again after 30 seconds. Logins can be brought in from another password manager's CSV file.
 - Settings has Approvals: when bots ask, rules in your own words with how each one is read before you save it, what the rules approved, and a spending limit with recent payments.
 - Settings has Memory: what the bots of each Space share, to read and change, and a memory provider to connect, with its default scope.
-- Edit bot has the history of its instructions: when and why each version changed, its words, and Restore. When they were changed elsewhere, Reload brings the new ones in.
-- A bot's profile shows what it remembers, to read, change, download or delete, and the built-in tools it goes without. Edit also has what other bots read about it.
+- A bot's Instructions page has their history: when and why each version changed, its words, and Restore. When they were changed elsewhere, Reload brings the new ones in.
+- A bot's profile shows what it remembers, to read, change, download or delete, and the built-in tools it goes without.
 - A bot's profile has its switches: daily check-ins, short texts, reading replies aloud, a computer of its own, managing other bots, talking across Spaces, one chat for all or one for each member, and speaking in meetings.
 - A bot's profile shows its email address, with Copy, once it has one. Ask the bot in chat to set one up.
 - With "Open links without asking" off in Settings, a link in a chat that leaves Nadi Bot asks first and shows where it really leads. Always open trusts its site. The switch is the account's, and on to start with.
@@ -271,7 +272,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The message box has the text on a row of its own, over the buttons.
 - A bot's model is changed in its profile, no longer in Edit bot.
 - A bot's profile no longer has a Message button.
-- A bot's profile no longer shows its instructions. They are read and changed in Edit.
 - An archived chat on a computer has its banner with Restore at the top. The chat is loaded without following it live, which the server refuses for archived bots, so it no longer shows as offline.
 - Changes to a chat or a bot name the space they are in, so they also work outside the default space.
 - On a Mac, the light theme is a soft grey: grey window, light grey panels, and Settings groups with a visible outline. The Settings sections open 290 wide, and a Settings page is up to 990 wide, in the middle of its pane, shrinking to 480 in a narrow window.

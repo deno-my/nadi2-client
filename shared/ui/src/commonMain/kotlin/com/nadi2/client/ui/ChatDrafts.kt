@@ -71,6 +71,9 @@ class ChatDrafts(private var scope: CoroutineScope, private var uploader: (ChatR
     private val drafts = HashMap<ChatKey, Kept>()
     private val sides = HashMap<String, Kept>()
     private val uploaders = HashMap<ChatKey, FileUploader>()
+
+    /** What is typed about the bots of this account and not saved. */
+    internal val instructions = UnsavedInstructions()
     private val all get() = drafts.values + sides.values
 
     /** The scope of the session in use, asked for anew by every upload. */
@@ -136,6 +139,7 @@ class ChatDrafts(private var scope: CoroutineScope, private var uploader: (ChatR
         unsent = emptyMap()
         drafts.clear()
         sides.clear()
+        instructions.clear()
     }
 
     internal companion object {

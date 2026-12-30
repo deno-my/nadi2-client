@@ -103,6 +103,7 @@ internal class FakeBots : BotRepository {
         if (changes.tools != null && changes.tools?.expected != off) return Nadi2Result.Failure(Nadi2Error.Http(409, "Changed"))
         writeError?.let { return Nadi2Result.Failure(it) }
         val current = (profile as Nadi2Result.Success).value
+        if (changes.instructions != null && changes.expectedInstructions != current.instructions) return Nadi2Result.Failure(Nadi2Error.Http(409, "Instructions changed"))
         val next = current.copy(
             name = changes.name ?: current.name,
             description = changes.description ?: current.description,
@@ -199,54 +200,149 @@ class BotProfileViewModelTest {
     }
 
     @Test
-    fun theDescriptionIsSavedFromEditOnlyWhenItChanged() = runTest {
+    fun theDescriptionIsSavedFromTheInstructionsPageOnlyWhenItChanged() = runTest {
         val bots = FakeBots()
         val vm = loaded(bots)
-        vm.startEdit()
-        val description = assertNotNull(vm.state.value.editing?.description)
-        assertEquals(WRITER.description, description.text.toString())
-        description.setTextAndPlaceCursorAtEnd("Writes the bakery's posts ")
-        vm.saveEdit()
+        vm.startInstructions()
+        val form = assertNotNull(vm.state.value.instructing)
+        assertEquals(WRITER.description, form.description.text.toString())
+        form.description.setTextAndPlaceCursorAtEnd("Writes the bakery's posts ")
+        vm.saveInstructions()
         advanceUntilIdle()
-        assertEquals("Writes the bakery's posts", bots.updates.single().description)
+        assertEquals(BotChanges(description = "Writes the bakery's posts"), bots.updates.single())
         assertEquals("Writes the bakery's posts", vm.state.value.profile?.description)
+        vm.startInstructions()
+        vm.state.value.instructing!!.instructions.setTextAndPlaceCursorAtEnd("Emails only")
+        vm.saveInstructions()
+        advanceUntilIdle()
+        assertNull(bots.updates.last().description)
     }
 
     @Test
-    fun earlierInstructionsGoIntoTheOpenForm() = runTest {
+    fun earlierInstructionsGoIntoTheOpenPage() = runTest {
         val bots = FakeBots()
         val vm = loaded(bots)
-        vm.startEdit()
-        val form = assertNotNull(vm.state.value.editing)
-        form.name.setTextAndPlaceCursorAtEnd("Scribe")
+        vm.startInstructions()
+        val form = assertNotNull(vm.state.value.instructing)
+        form.description.setTextAndPlaceCursorAtEnd("Writes posts")
         vm.restoreInstructions(InstructionVersion("v1", "", "Manual edit", ""))
         advanceUntilIdle()
         assertEquals("From v1", form.instructions.text.toString())
-        assertEquals("Scribe", form.name.text.toString())
-        vm.saveEdit()
+        assertEquals("Writes posts", form.description.text.toString())
+        assertEquals("From v1", vm.state.value.profile?.instructions)
+        vm.saveInstructions()
         advanceUntilIdle()
-        // They are the bot's already, so only the name is left to save.
-        assertEquals(BotChanges(name = "Scribe"), bots.updates.single())
+        // They are the bot's already, so only the description is left to save.
+        assertEquals(BotChanges(description = "Writes posts"), bots.updates.single())
     }
 
     @Test
     fun instructionsChangedElsewhereAreBroughtInWithReload() = runTest {
         val bots = FakeBots()
         val vm = loaded(bots)
-        vm.startEdit()
+        vm.startInstructions()
         bots.profile = Nadi2Result.Success(WRITER.copy(instructions = "Changed on the web"))
         vm.restoreInstructions(InstructionVersion("v1", "", "Manual edit", ""))
         advanceUntilIdle()
-        val refused = assertNotNull(vm.state.value.editing)
-        assertTrue(refused.conflict)
-        assertFalse(refused.busy)
-        assertEquals("Write in a warm voice.", refused.instructions.text.toString())
+        val form = assertNotNull(vm.state.value.instructing)
+        assertTrue(form.conflict)
+        assertFalse(form.busy)
+        assertEquals("Write in a warm voice.", form.instructions.text.toString())
         vm.reloadInstructions()
         advanceUntilIdle()
-        val reloaded = assertNotNull(vm.state.value.editing)
-        assertFalse(reloaded.conflict)
-        assertNull(reloaded.error)
-        assertEquals("Changed on the web", reloaded.instructions.text.toString())
+        assertFalse(form.conflict)
+        assertNull(form.error)
+        assertEquals("Changed on the web", form.instructions.text.toString())
+        assertFalse(form.changed, "there is nothing to save")
+    }
+
+    /** The server refuses a save over instructions that are not the ones it was typed over, and what was typed stays until Reload. */
+    @Test
+    fun aSaveOverInstructionsChangedElsewhereIsRefusedAndKeepsWhatWasTyped() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.startInstructions()
+        val form = assertNotNull(vm.state.value.instructing)
+        form.instructions.setTextAndPlaceCursorAtEnd("Emails only")
+        bots.profile = Nadi2Result.Success(WRITER.copy(instructions = "Changed on the web"))
+        vm.saveInstructions()
+        advanceUntilIdle()
+        assertTrue(form.conflict)
+        assertEquals("Emails only", form.instructions.text.toString())
+        vm.reloadInstructions()
+        advanceUntilIdle()
+        assertEquals("Changed on the web", form.instructions.text.toString())
+        form.instructions.setTextAndPlaceCursorAtEnd("Changed again")
+        vm.saveInstructions()
+        advanceUntilIdle()
+        assertEquals("Changed on the web", bots.updates.last().expectedInstructions)
+        assertEquals("Changed again", vm.state.value.profile?.instructions)
+        assertNull(vm.state.value.instructing)
+    }
+
+    @Test
+    fun thereIsNothingToSaveUntilSomethingChanged() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.startInstructions()
+        val form = assertNotNull(vm.state.value.instructing)
+        assertFalse(form.changed)
+        form.instructions.setTextAndPlaceCursorAtEnd("${WRITER.instructions} \n")
+        assertFalse(form.changed, "spaces at the end are not kept, so they are no change")
+        vm.saveInstructions()
+        advanceUntilIdle()
+        assertTrue(bots.updates.isEmpty())
+        form.instructions.setTextAndPlaceCursorAtEnd("")
+        assertTrue(form.changed, "no instructions are a change too")
+        vm.saveInstructions()
+        assertTrue(form.busy)
+        advanceUntilIdle()
+        assertEquals(BotChanges(instructions = "", expectedInstructions = WRITER.instructions), bots.updates.single())
+    }
+
+    /** The page went away without a question, and the view model with it, as when the session is renewed. */
+    @Test
+    fun whatWasTypedAndNotSavedIsThereAgainForThatBotAlone() = runTest {
+        val unsaved = UnsavedInstructions()
+        val bots = FakeBots()
+        fun open(botId: String) = BotProfileViewModel(bots, botId, this, unsaved).also {
+            advanceUntilIdle()
+            it.startInstructions()
+        }
+        open("b1").state.value.instructing!!.instructions.setTextAndPlaceCursorAtEnd("Emails only")
+        assertEquals(WRITER.instructions, open("b2").state.value.instructing!!.instructions.text.toString())
+        // Meanwhile both texts changed elsewhere: the one that was not touched here is taken in.
+        bots.profile = Nadi2Result.Success(WRITER.copy(instructions = "Changed on the web", description = "New on the web"))
+        val again = open("b1")
+        val form = again.state.value.instructing!!
+        assertEquals("Emails only", form.instructions.text.toString())
+        assertEquals("New on the web", form.description.text.toString())
+        // It was typed over the old ones, so the server has to refuse it.
+        again.saveInstructions()
+        advanceUntilIdle()
+        assertEquals(BotChanges(instructions = "Emails only", expectedInstructions = WRITER.instructions), bots.updates.single())
+        assertTrue(form.conflict)
+        again.closeInstructions()
+        assertEquals("Changed on the web", open("b1").state.value.instructing!!.instructions.text.toString(), "it was given up")
+    }
+
+    @Test
+    fun aSaveThatEndsAfterThePageClosedLeavesNothingBehind() = runTest {
+        val unsaved = UnsavedInstructions()
+        val bots = FakeBots()
+        val vm = BotProfileViewModel(bots, "b1", this, unsaved).also { advanceUntilIdle() }
+        vm.startInstructions()
+        vm.state.value.instructing!!.instructions.setTextAndPlaceCursorAtEnd("Emails only")
+        vm.saveInstructions()
+        vm.startInstructions()
+        assertTrue(vm.state.value.instructing!!.busy, "it is still on its way")
+        advanceUntilIdle()
+        assertNull(vm.state.value.instructing)
+        vm.startInstructions()
+        val form = vm.state.value.instructing!!
+        assertEquals("Emails only", form.instructions.text.toString())
+        assertFalse(form.changed)
+        assertFalse(form.busy)
     }
 
     @Test
@@ -285,26 +381,55 @@ class BotProfileViewModelTest {
     }
 
     @Test
-    fun editSendsOnlyWhatChangedWithTheInstructionsItOpened() = runTest {
+    fun editSendsOnlyWhatChanged() = runTest {
         val bots = FakeBots()
         val vm = loaded(bots)
         vm.startEdit()
         val form = assertNotNull(vm.state.value.editing)
         assertEquals("Writer", form.name.text.toString())
         form.name.setTextAndPlaceCursorAtEnd("Scribe")
-        form.instructions.setTextAndPlaceCursorAtEnd("Keep it short.")
         vm.setEditColor("#3EC5A8")
         assertEquals("Scribe", vm.state.value.editing!!.name.text.toString(), "a colour change keeps what was typed")
         vm.saveEdit()
         assertTrue(vm.state.value.editing!!.busy)
         advanceUntilIdle()
-        assertEquals(
-            BotChanges(name = "Scribe", instructions = "Keep it short.", expectedInstructions = "Write in a warm voice.", color = "#3EC5A8"),
-            bots.updates.single(),
-        )
+        assertEquals(BotChanges(name = "Scribe", color = "#3EC5A8"), bots.updates.single())
         assertNull(vm.state.value.editing)
         assertEquals("Scribe", vm.state.value.profile?.name)
         assertEquals(1, vm.state.value.savedChanges)
+    }
+
+    @Test
+    fun instructionsAreSavedWithTheOnesTheyWereTypedOver() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.startInstructions()
+        val form = assertNotNull(vm.state.value.instructing)
+        form.instructions.setTextAndPlaceCursorAtEnd("Keep it short.")
+        vm.saveInstructions()
+        assertTrue(form.busy)
+        advanceUntilIdle()
+        assertEquals(BotChanges(instructions = "Keep it short.", expectedInstructions = "Write in a warm voice."), bots.updates.single())
+        assertNull(vm.state.value.instructing, "saved, the page closes")
+        assertEquals("Keep it short.", vm.state.value.profile?.instructions)
+        assertEquals(1, vm.state.value.savedChanges)
+    }
+
+    /** The bot was given other instructions, another description and another model on the web while Edit bot was open here. */
+    @Test
+    fun savingTheLookLeavesTheInstructionsDescriptionAndModelAlone() = runTest {
+        val bots = FakeBots()
+        val vm = loaded(bots)
+        vm.startEdit()
+        val elsewhere = WRITER.copy(instructions = "Changed on the web", description = "Also new", modelProvider = "openai", modelId = "gpt-6", thinkingLevel = "high")
+        bots.profile = Nadi2Result.Success(elsewhere)
+        vm.state.value.editing!!.name.setTextAndPlaceCursorAtEnd("Scribe")
+        vm.setEditShape(BotShape.CAT)
+        vm.saveEdit()
+        advanceUntilIdle()
+        val color = "${WRITER.color}::shape_810"
+        assertEquals(BotChanges(name = "Scribe", color = color), bots.updates.single())
+        assertEquals(elsewhere.copy(name = "Scribe", color = color), vm.state.value.profile)
     }
 
     @Test
@@ -358,11 +483,27 @@ class BotProfileViewModelTest {
         val bots = FakeBots().apply { writeError = REFUSED }
         val vm = loaded(bots)
         vm.startEdit()
-        vm.state.value.editing!!.instructions.setTextAndPlaceCursorAtEnd("Emails only")
+        vm.state.value.editing!!.name.setTextAndPlaceCursorAtEnd("Scribe")
         vm.saveEdit()
         advanceUntilIdle()
         val form = assertNotNull(vm.state.value.editing)
         assertFalse(form.busy)
+        assertEquals("Scribe", form.name.text.toString())
+        assertEquals(REFUSED_TEXT, form.error)
+        assertEquals("Writer", vm.state.value.profile?.name)
+    }
+
+    @Test
+    fun refusedInstructionsStayOpenWithTheReason() = runTest {
+        val bots = FakeBots().apply { writeError = REFUSED }
+        val vm = loaded(bots)
+        vm.startInstructions()
+        vm.state.value.instructing!!.instructions.setTextAndPlaceCursorAtEnd("Emails only")
+        vm.saveInstructions()
+        advanceUntilIdle()
+        val form = assertNotNull(vm.state.value.instructing)
+        assertFalse(form.busy)
+        assertFalse(form.conflict)
         assertEquals("Emails only", form.instructions.text.toString())
         assertEquals(REFUSED_TEXT, form.error)
         assertEquals("Write in a warm voice.", vm.state.value.profile?.instructions)
@@ -458,23 +599,18 @@ class NewBotViewModelTest {
         assertFalse(form.canSubmit, "a name is needed")
     }
 
+    /** It sends no model and no instructions, so the bot follows the account's default model. */
     @Test
-    fun createSendsTheChoicesAndHandsOverTheNewBot() = runTest {
+    fun createSendsTheLookAloneAndHandsOverTheNewBot() = runTest {
         val bots = FakeBots()
         val vm = NewBotViewModel(bots, this)
         vm.state.value.form.name.setTextAndPlaceCursorAtEnd(" Meal planner ")
-        vm.state.value.form.instructions.setTextAndPlaceCursorAtEnd(" Plan meals for the week ")
         vm.setColor("#F5A03C")
         vm.setShape(BotShape.CIRCLE)
-        vm.setModel(ModelChange.To("openai", "gpt-6"))
-        vm.setThinking("high")
         vm.create()
         assertTrue(vm.state.value.form.busy)
         advanceUntilIdle()
-        assertEquals(
-            NewBot("Meal planner", "#F5A03C::shape_5", "Plan meals for the week", ModelChange.To("openai", "gpt-6"), "high"),
-            bots.created.single(),
-        )
+        assertEquals(NewBot("Meal planner", "#F5A03C::shape_5", instructions = "", model = null, thinkingLevel = null), bots.created.single())
         assertEquals("b9", vm.state.value.created?.id)
         vm.consumeCreated()
         assertNull(vm.state.value.created)

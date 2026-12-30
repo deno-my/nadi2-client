@@ -1432,7 +1432,7 @@ fun main(args: Array<String>) {
             shot("botedit", ready = { loaded() && server.botsServed.get() > 0 }) {
                 val form = remember {
                     val writer = server.bots.getValue(FakeBots.WRITER)
-                    BotForm(writer.name, writer.instructions, writer.color, description = writer.description)
+                    BotForm(writer.name, writer.color)
                 }
                 Box(Modifier.fillMaxSize()) {
                     Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
