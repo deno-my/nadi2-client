@@ -32,6 +32,7 @@
 		A10000000000000000000033 /* PlayQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000033 /* PlayQueue.swift */; };
 		A10000000000000000000034 /* CallSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000034 /* CallSound.swift */; };
 		A10000000000000000000035 /* VoiceDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000035 /* VoiceDevice.swift */; };
+		A10000000000000000000036 /* SpeechClip.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000036 /* SpeechClip.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -107,6 +108,7 @@
 		A20000000000000000000033 /* PlayQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayQueue.swift; sourceTree = "<group>"; };
 		A20000000000000000000034 /* CallSound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallSound.swift; sourceTree = "<group>"; };
 		A20000000000000000000035 /* VoiceDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDevice.swift; sourceTree = "<group>"; };
+		A20000000000000000000036 /* SpeechClip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechClip.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -239,6 +241,7 @@
 				A20000000000000000000033 /* PlayQueue.swift */,
 				A20000000000000000000034 /* CallSound.swift */,
 				A20000000000000000000035 /* VoiceDevice.swift */,
+				A20000000000000000000036 /* SpeechClip.swift */,
 			);
 			name = "call-sound";
 			path = "../../../../shared/computer/mac/call-sound";
@@ -401,6 +404,7 @@
 				A10000000000000000000033 /* PlayQueue.swift in Sources */,
 				A10000000000000000000034 /* CallSound.swift in Sources */,
 				A10000000000000000000035 /* VoiceDevice.swift in Sources */,
+				A10000000000000000000036 /* SpeechClip.swift in Sources */,
 				A10000000000000000000028 /* AppGroup.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

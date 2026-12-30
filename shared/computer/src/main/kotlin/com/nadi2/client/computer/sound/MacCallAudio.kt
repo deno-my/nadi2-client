@@ -5,6 +5,7 @@ import com.nadi2.client.data.calls.AudioListener
 import com.nadi2.client.data.calls.AudioNews
 import com.nadi2.client.data.calls.CallAudio
 import com.nadi2.client.data.calls.LineEvent
+import com.nadi2.client.data.thread.AudioClip
 import java.io.DataInputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -75,6 +76,8 @@ class MacCallAudio internal constructor(private val command: List<String>) : Cal
         order('S', byteArrayOf(pause.toByte(), (pause shr 8).toByte()) + sound.pcm)
     }
 
+    override fun play(clip: AudioClip) = order('C', clip.bytes)
+
     override fun flush() = order('F')
 
     override fun mute(muted: Boolean) = order('M', yes(muted))
@@ -121,6 +124,8 @@ class MacCallAudio internal constructor(private val command: List<String>) : Cal
                     'O' -> listener.told(AudioNews.Open)
                     'H' -> listener.heard(content)
                     'P' -> listener.told(AudioNews.Playing(content.single() == 1.toByte()))
+                    'D' -> listener.told(AudioNews.Finished)
+                    'X' -> listener.told(AudioNews.Unplayable)
                     'G' -> ByteBuffer.wrap(content).order(ByteOrder.LITTLE_ENDIAN).let { listener.told(AudioNews.Gap(silence = it.getInt().milliseconds, late = it.getInt().milliseconds)) }
                     'E' -> return ENDS[content.decodeToString()] ?: AudioEnd.FAILED
                     else -> return AudioEnd.FAILED

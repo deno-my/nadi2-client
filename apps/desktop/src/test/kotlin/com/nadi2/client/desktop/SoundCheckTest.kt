@@ -5,6 +5,7 @@ import com.nadi2.client.data.calls.AudioListener
 import com.nadi2.client.data.calls.AudioNews
 import com.nadi2.client.data.calls.CallAudio
 import com.nadi2.client.data.calls.LineEvent
+import com.nadi2.client.data.thread.AudioClip
 import com.nadi2.client.desktop.dev.SoundCheck
 import com.nadi2.client.desktop.dev.samplesOf
 import java.nio.ByteBuffer
@@ -43,6 +44,8 @@ class SoundCheckTest {
         override fun play(sound: LineEvent.Sound) {
             played += sound.pcm
         }
+
+        override fun play(clip: AudioClip) = Unit
 
         override fun flush() {
             asked += "flush"

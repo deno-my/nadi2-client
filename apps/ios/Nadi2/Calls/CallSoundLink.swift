@@ -10,6 +10,8 @@ final class CallSoundLink: CallSoundEngine {
         case .open: listener.opened()
         case .heard(let pcm): listener.heard(sound: pcm)
         case .playing(let playing): listener.playing(playing: playing)
+        case .finished: listener.finished()
+        case .unplayable: listener.unplayable()
         case .gap(let gap): listener.gap(silence: gap.silence, late: gap.late)
         case .ended(let problem): listener.ended(problem: problem.rawValue)
         }
@@ -20,6 +22,7 @@ final class CallSoundLink: CallSoundEngine {
     func hold() { sound.hold() }
     func close() { sound.close() }
     func play(pcm: Data, pause: Double) { sound.play(pcm, after: pause) }
+    func playClip(clip: Data) { sound.play(clip: clip) }
     func flush() { sound.flush() }
     func mute(muted: Bool) { sound.mute(muted) }
     func speed(speed: Float) { sound.speed(speed) }

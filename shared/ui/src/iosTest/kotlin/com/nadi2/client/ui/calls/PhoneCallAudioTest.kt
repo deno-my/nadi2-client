@@ -6,6 +6,7 @@ import com.nadi2.client.data.calls.AudioEnd
 import com.nadi2.client.data.calls.AudioListener
 import com.nadi2.client.data.calls.AudioNews
 import com.nadi2.client.data.calls.LineEvent
+import com.nadi2.client.data.thread.AudioClip
 import com.nadi2.client.ui.calls.PhoneSound.News
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -62,6 +63,10 @@ class PhoneCallAudioTest {
         override fun play(pcm: NSData, pause: Double) {
             done += "play $pause"
             played = pcm
+        }
+
+        override fun playClip(clip: NSData) {
+            done += "clip ${clip.length}"
         }
 
         override fun flush() {
@@ -227,16 +232,20 @@ class PhoneCallAudioTest {
         val sound = ByteArray(480) { it.toByte() }
         audio.play(LineEvent.Sound(sound, 250.milliseconds))
         audio.play(LineEvent.Sound(ByteArray(0), 0.seconds))
+        audio.play(AudioClip(ByteArray(5), "audio/mpeg"))
+        audio.play(AudioClip(ByteArray(0), null))
         audio.flush()
         audio.mute(true)
         audio.speed(1.5f)
         audio.ring(true)
-        assertEquals(listOf("play 0.25", "flush", "mute true", "speed 1.5", "ring true"), done)
+        assertEquals(listOf("play 0.25", "clip 5", "clip 0", "flush", "mute true", "speed 1.5", "ring true"), done)
         listener.heard(played!!)
         assertContentEquals(sound, heard)
         listener.playing(true)
         listener.gap(silence = 0.3, late = 0.1)
-        assertEquals(listOf(AudioNews.Playing(true), AudioNews.Gap(300.milliseconds, 100.milliseconds)), told.drop(1))
+        listener.finished()
+        listener.unplayable()
+        assertEquals(listOf(AudioNews.Playing(true), AudioNews.Gap(300.milliseconds, 100.milliseconds), AudioNews.Finished, AudioNews.Unplayable), told.drop(1))
         run.cancelAndJoin()
     }
 

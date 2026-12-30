@@ -7,6 +7,7 @@ import com.nadi2.client.data.calls.AudioListener
 import com.nadi2.client.data.calls.AudioNews
 import com.nadi2.client.data.calls.CallAudio
 import com.nadi2.client.data.calls.LineEvent
+import com.nadi2.client.data.thread.AudioClip
 import com.nadi2.client.ui.speech.systemRecorder
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.seconds
@@ -60,6 +61,9 @@ interface CallSoundEngine {
 
     fun play(pcm: NSData, pause: Double)
 
+    /** Plays a whole [clip] as the server made it, after what waits. */
+    fun playClip(clip: NSData)
+
     fun flush()
 
     fun mute(muted: Boolean)
@@ -76,6 +80,12 @@ interface CallSoundListener {
     fun heard(sound: NSData)
 
     fun playing(playing: Boolean)
+
+    /** All that was given to it was heard to the end. */
+    fun finished()
+
+    /** A clip cannot be read. */
+    fun unplayable()
 
     fun gap(silence: Double, late: Double)
 
@@ -210,6 +220,10 @@ internal class PhoneCallAudio(
 
         override fun playing(playing: Boolean) = listener.told(AudioNews.Playing(playing))
 
+        override fun finished() = listener.told(AudioNews.Finished)
+
+        override fun unplayable() = listener.told(AudioNews.Unplayable)
+
         override fun gap(silence: Double, late: Double) = listener.told(AudioNews.Gap(silence.seconds, late.seconds))
 
         override fun ended(problem: String) {
@@ -222,10 +236,12 @@ internal class PhoneCallAudio(
     }
 
     override fun play(sound: LineEvent.Sound) {
-        if (sound.pcm.isEmpty()) return
-        val pcm = sound.pcm.usePinned { NSData.dataWithBytes(it.addressOf(0), sound.pcm.size.convert()) }
-        engine.play(pcm, sound.pause.toDouble(DurationUnit.SECONDS))
+        if (sound.pcm.isNotEmpty()) engine.play(sound.pcm.toData(), sound.pause.toDouble(DurationUnit.SECONDS))
     }
+
+    override fun play(clip: AudioClip) = engine.playClip(if (clip.bytes.isEmpty()) NSData() else clip.bytes.toData())
+
+    private fun ByteArray.toData(): NSData = usePinned { NSData.dataWithBytes(it.addressOf(0), size.convert()) }
 
     override fun flush() = engine.flush()
 

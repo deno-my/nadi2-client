@@ -1,5 +1,6 @@
 package com.nadi2.client.data.calls
 
+import com.nadi2.client.data.thread.AudioClip
 import kotlin.time.Duration
 
 /** What a [CallAudio] tells of itself while it runs. */
@@ -12,6 +13,12 @@ sealed interface AudioNews {
 
     /** The bot can be heard from now on, or no longer. */
     data class Playing(val playing: Boolean) : AudioNews
+
+    /** All that was given to be played was heard to its end. It is not told of what was stopped. */
+    data object Finished : AudioNews
+
+    /** A clip cannot be read here, and is left out. */
+    data object Unplayable : AudioNews
 
     /** The person heard nothing for [silence] in the middle of speech; for [late] of it no sound had come. */
     data class Gap(val silence: Duration, val late: Duration) : AudioNews
@@ -60,6 +67,9 @@ interface CallAudio : CallSound {
 
     /** Nothing is heard while the person is [muted]. */
     fun mute(muted: Boolean)
+
+    /** Plays a whole [clip] after what waits, and tells [AudioNews.Finished] or [AudioNews.Unplayable]. */
+    fun play(clip: AudioClip)
 
     /** How fast the bot speaks, 1 being as it came. A live bot is faster only while enough of its speech is there. */
     fun speed(speed: Float)

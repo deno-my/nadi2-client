@@ -76,6 +76,7 @@ internal class SoundCheck(private val scope: CoroutineScope, private val audio: 
                     if (!news.playing) playsBack = false
                 }
                 is AudioNews.Gap -> gaps++
+                AudioNews.Finished, AudioNews.Unplayable -> Unit
             }
         }
     }

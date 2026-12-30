@@ -36,6 +36,10 @@ final class CallSound {
     case heard(Data)
     /// The bot can be heard from now on, or no longer.
     case playing(Bool)
+    /// All that was given to it was heard to the end. Stopping the bot, or a device that changes, is not that.
+    case finished
+    /// A clip cannot be read, and is left out.
+    case unplayable
     case gap(Gap)
     /// It gave up, and the microphone is closed.
     case ended(SoundProblem)
@@ -109,11 +113,20 @@ final class CallSound {
 
   /// Plays [pcm] after [pause] seconds of the speaker's own silence.
   func play(_ pcm: Data, after pause: TimeInterval) {
+    queue.async { [self] in add(pcm, after: pause) }
+  }
+
+  /// Plays a whole [clip] as the server made it, after what waits.
+  func play(clip: Data) {
     queue.async { [self] in
-      plays.add(pcm, after: pause, now: now)
-      hand()
-      if !plays.isPlaying { queue.asyncAfter(deadline: .now() + plays.reserve) { [weak self] in self?.hand() } }
+      if let pcm = SpeechClip.pcm(clip) { add(pcm, after: 0) } else { news(.unplayable) }
     }
+  }
+
+  private func add(_ pcm: Data, after pause: TimeInterval) {
+    plays.add(pcm, after: pause, now: now)
+    hand()
+    if !plays.isPlaying { queue.asyncAfter(deadline: .now() + plays.reserve) { [weak self] in self?.hand() } }
   }
 
   /// Stops the bot at once.
@@ -247,7 +260,10 @@ final class CallSound {
 
   private func played(_ id: Int, _ from: Int) {
     guard from == start, isOpen else { return }
-    if plays.played(id, now: now) { news(.playing(false)) }
+    if plays.played(id, now: now) {
+      news(.playing(false))
+      news(.finished)
+    }
     setSpeed()
   }
 

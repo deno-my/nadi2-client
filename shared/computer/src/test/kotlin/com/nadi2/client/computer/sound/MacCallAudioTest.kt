@@ -5,7 +5,10 @@ import com.nadi2.client.data.calls.AudioEnd
 import com.nadi2.client.data.calls.AudioListener
 import com.nadi2.client.data.calls.AudioNews
 import com.nadi2.client.data.calls.LineEvent
+import com.nadi2.client.data.thread.AudioClip
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
@@ -86,8 +89,8 @@ class MacCallAudioTest {
         audio.play(second)
         eventually("all is heard") { ear.words.size >= first.pcm.size + second.pcm.size }
         assertContentEquals(first.pcm + second.pcm, ear.words)
-        eventually("the bot is silent again") { ear.news.lastOrNull() == AudioNews.Playing(false) }
-        assertEquals(listOf(AudioNews.Open, AudioNews.Playing(true), AudioNews.Playing(false)), ear.news.toList())
+        eventually("the bot has finished") { ear.news.lastOrNull() == AudioNews.Finished }
+        assertEquals(listOf(AudioNews.Open, AudioNews.Playing(true), AudioNews.Playing(false), AudioNews.Finished), ear.news.toList())
         audio.close()
         assertEquals(AudioEnd.CLOSED, run.await())
     }
@@ -103,13 +106,46 @@ class MacCallAudioTest {
         eventually("the next is heard") { 120.toByte() in ear.words }
         val stopped = ear.words.count { it != 120.toByte() }
         assertTrue(stopped < 50 * TENTH, "$stopped bytes of ten seconds were still played")
+        eventually("the next has finished") { ear.news.lastOrNull() == AudioNews.Finished }
+        assertEquals(1, ear.news.count { it == AudioNews.Finished }, "what was stopped did not finish")
+    }
+
+    /** A WAV file with [pcm] in it. */
+    private fun wav(pcm: ByteArray): ByteArray = ByteBuffer.allocate(44 + pcm.size).order(ByteOrder.LITTLE_ENDIAN)
+        .put("RIFF".toByteArray()).putInt(36 + pcm.size).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
+        .putInt(24_000).putInt(48_000).putShort(2).putShort(16).put("data".toByteArray()).putInt(pcm.size).put(pcm).array()
+
+    @Test
+    fun aClipOfTheBotsVoiceIsPlayedToItsEnd() = call { audio, ear, _ ->
+        ear.opened()
+        val said = sound(3).pcm
+        audio.play(AudioClip(wav(said), "audio/wav"))
+        eventually("it has finished") { ear.news.lastOrNull() == AudioNews.Finished }
+        assertEquals((10..12).toList(), ear.words.distinct().map { it.toInt() })
+        assertEquals(said.size.toFloat(), ear.words.size.toFloat(), TENTH / 5f)
+        // What the server sends by default, and more than one part of the pipe holds.
+        val mp3 = checkNotNull(javaClass.getResourceAsStream("/sound/tone.mp3")).readBytes()
+        val before = ear.words.size
+        audio.play(AudioClip(mp3, "audio/mpeg"))
+        eventually("the mp3 has finished") { ear.news.count { it == AudioNews.Finished } == 2 }
+        assertEquals(5f, (ear.words.size - before) / TENTH.toFloat(), 1f)
+    }
+
+    @Test
+    fun aClipThatCannotBeReadIsToldAndTheNextIsPlayed() = call { audio, ear, _ ->
+        ear.opened()
+        for (wrong in listOf(ByteArray(0), "{\"message\":\"No.\"}".toByteArray())) audio.play(AudioClip(wrong, "audio/mpeg"))
+        eventually("both are told") { ear.news.count { it == AudioNews.Unplayable } == 2 }
+        audio.play(AudioClip(wav(sound(1).pcm), "audio/wav"))
+        eventually("the next has finished") { ear.news.lastOrNull() == AudioNews.Finished }
+        assertEquals(10, ear.words.last())
     }
 
     @Test
     fun nothingIsHeardWhileThePersonIsMuted() = call(before = { mute(true) }) { audio, ear, _ ->
         eventually("it is open") { AudioNews.Open in ear.news }
         audio.play(sound(2))
-        eventually("the bot spoke") { ear.news.lastOrNull() == AudioNews.Playing(false) }
+        eventually("the bot spoke") { ear.news.lastOrNull() == AudioNews.Finished }
         assertEquals(0, ear.size)
         audio.mute(false)
         eventually("the person is heard again") { ear.size > 0 }
@@ -142,7 +178,7 @@ class MacCallAudioTest {
     fun soundThatComesTooLateIsToldAsAGap() = call { audio, ear, _ ->
         ear.opened()
         audio.play(sound(1))
-        eventually("it ran out") { ear.news.lastOrNull() == AudioNews.Playing(false) }
+        eventually("it ran out") { ear.news.lastOrNull() == AudioNews.Finished }
         delay(100)
         audio.play(sound(1, first = 20))
         eventually("the rest is heard") { 20.toByte() in ear.words }

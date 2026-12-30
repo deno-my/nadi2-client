@@ -7,6 +7,7 @@
 // little-endian, and sound is PCM16 with one channel at 24 kHz.
 //
 //   to it     S  two bytes, the milliseconds of silence before it, and sound to play
+//             C  a clip to play, as the server made it, such as an MP3
 //             F  stops the bot at once
 //             M  one byte: 1 while the person is muted
 //             V  two bytes: the speed in percent
@@ -14,6 +15,8 @@
 //   from it   O  the microphone is open and sound can be played
 //             H  what the microphone heard
 //             P  one byte: 1 while the bot can be heard
+//             D  all that was given to it was heard to the end
+//             X  a clip cannot be read
 //             G  twice four bytes: the milliseconds in which nothing was heard, and those for which no sound had come
 //             E  why it ended: microphone_refused, no_microphone or failed. Nothing comes after it
 //
@@ -94,6 +97,7 @@ func obey(_ sound: CallSound) -> Never {
     let content = read(length)
     switch Character(UnicodeScalar(head[0])) {
     case "S" where length >= 2: sound.play(content.dropFirst(2), after: Double(number(content.prefix(2))) / 1000)
+    case "C": sound.play(clip: content)
     case "F": sound.flush()
     case "M" where length == 1: sound.mute(content[0] == 1)
     case "V" where length == 2: sound.speed(Float(number(content)) / 100)
@@ -124,6 +128,8 @@ let sound = CallSound(device: device) { news in
   case .open: answers.say("O")
   case .heard(let pcm): answers.say("H", pcm)
   case .playing(let playing): answers.say("P", Data([playing ? 1 : 0]))
+  case .finished: answers.say("D")
+  case .unplayable: answers.say("X")
   case .gap(let gap): answers.say("G", bytes(UInt32(gap.silence * 1000), UInt32(gap.late * 1000)))
   case .ended(let problem): answers.end(problem.rawValue)
   }
