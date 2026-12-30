@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::belonging::{Listed, Middle, Shown};
 use crate::demo::{
-    APP, DECOY, Demo, OTHER_APP, OWN_APP, STARTED, State, TARGET, listed, node, window,
+    APP, DECOY, Demo, OTHER_APP, OWN_APP, STARTED, State, TARGET, listed, node, screen, window,
 };
 use crate::desktop::{Bounds, Focus, Height, Permissions};
 use crate::point::Page;
@@ -291,6 +291,124 @@ fn a_pixel_of_a_smaller_picture_becomes_a_place_on_the_screen() {
     });
     rig.call("click", click).unwrap();
     assert_eq!(rig.sent(), ["click 150,130 Right twice"]);
+}
+
+/// A main screen with one point for each pixel, and a sharp one beside, above or below it.
+const MAIN: [i32; 4] = [0, 0, 1920, 1080];
+const SHARP: [[i32; 4]; 4] = [
+    [1920, 200, 1470, 956],
+    [-1470, 0, 1470, 956],
+    [200, -956, 1470, 956],
+    [-300, 1080, 1470, 956],
+];
+
+/// With the target in a corner of a screen and not on any other.
+fn on_two_screens(sharp: [i32; 4], [x, y, ..]: [i32; 4]) -> Rig {
+    let rig = Rig::new();
+    let mut state = rig.demo.state();
+    state.screens = vec![screen(MAIN, 1), screen(sharp, 2)];
+    state.windows[0].bounds.x = x + 60;
+    state.windows[0].bounds.y = y + 50;
+    drop(state);
+    rig
+}
+
+/// The corner of the target, and a click 50 points right and 30 below it by each way to say so.
+fn clicks_in(rig: &mut Rig) -> [Value; 2] {
+    let frame = rig.picture();
+    let at = rig.demo.state().windows[0].bounds;
+    let by_pixel = json!({
+        "target": 1, "frame": frame["frame"], "x": 25, "y": 15,
+        "image": [frame["width"], frame["height"]], "button": "left",
+    });
+    [rig.click_at(&frame, at.x + 50, at.y + 30), by_pixel]
+}
+
+#[test]
+fn a_click_goes_to_the_same_place_on_either_of_two_screens() {
+    for sharp in SHARP {
+        for on in [MAIN, sharp] {
+            let mut rig = on_two_screens(sharp, on);
+            let at = rig.demo.state().windows[0].bounds;
+            for click in clicks_in(&mut rig) {
+                rig.call("click", click).unwrap();
+            }
+            let click = format!("click {},{} Left", at.x + 50, at.y + 30);
+            assert_eq!(rig.sent(), [click.clone(), click], "{on:?} with {sharp:?}");
+        }
+    }
+}
+
+#[test]
+fn the_part_of_a_window_without_its_margin_is_cut_right_on_either_screen() {
+    for sharp in SHARP {
+        for (on, scale) in [(MAIN, 1), (sharp, 2)] {
+            let mut rig = on_two_screens(sharp, on);
+            let whole = rig.demo.state().windows[0].bounds;
+            let part = Bounds {
+                x: whole.x + 20,
+                y: whole.y + 20,
+                width: 360,
+                height: 260,
+            };
+            rig.demo.state().target_place = Some(part);
+            let look = json!({"target": 1, "max_width": 0, "quality": 50});
+            let picture = rig.call("screenshot", look).unwrap();
+            let size = (&picture["width"], &picture["height"]);
+            assert_eq!(size, (&json!(360 * scale), &json!(260 * scale)), "{on:?}");
+            let click = json!({
+                "target": 1, "frame": picture["frame"], "x": 90 * scale, "y": 30 * scale,
+                "image": [360 * scale, 260 * scale], "button": "left",
+            });
+            rig.call("click", click).unwrap();
+            let click = format!("click {},{} Left", part.x + 90, part.y + 30);
+            assert_eq!(rig.sent(), [click]);
+        }
+    }
+}
+
+#[test]
+fn a_window_that_went_to_the_other_screen_after_the_look_is_not_clicked() {
+    for sharp in SHARP {
+        for (from, to) in [(MAIN, sharp), (sharp, MAIN)] {
+            let mut rig = on_two_screens(sharp, from);
+            let clicks = clicks_in(&mut rig);
+            let button = rig.seen("Press me");
+            {
+                let mut state = rig.demo.state();
+                let across = [to[0] - from[0], to[1] - from[1]];
+                state.windows[0].bounds.x += across[0];
+                state.windows[0].bounds.y += across[1];
+                // What Accessibility says of its controls moves along.
+                for (_, node) in state.nodes.iter_mut().filter(|(id, _)| *id == TARGET) {
+                    node.x += across[0];
+                    node.y += across[1];
+                }
+            }
+            for click in clicks {
+                assert_eq!(rig.refused("click", click), Code::OutsideWindow);
+            }
+            let press = json!({"target": 1, "control": button});
+            assert_eq!(rig.refused("press", press), Code::Stale);
+            assert!(rig.sent().is_empty());
+
+            // And after another look it is.
+            for click in clicks_in(&mut rig) {
+                rig.call("click", click).unwrap();
+            }
+            assert_eq!(rig.sent().len(), 2);
+        }
+    }
+}
+
+#[test]
+fn a_window_that_goes_to_the_other_screen_during_the_click_is_not_clicked() {
+    let mut rig = on_two_screens(SHARP[1], MAIN);
+    let [click, _] = clicks_in(&mut rig);
+    rig.demo
+        .after("capture", |state| state.windows[0].bounds.x -= 1470);
+    assert_eq!(rig.refused("click", click), Code::Stale);
+    assert!(rig.sent().is_empty());
 }
 
 #[test]
@@ -1239,7 +1357,7 @@ fn the_picture_of_an_area_is_exactly_that_area() {
     for scale in [1, 2] {
         let mut rig = Rig::new();
         open_layer(&mut rig.demo.state());
-        rig.demo.state().scale = scale;
+        rig.demo.state().screens[0].scale = scale;
         let answer = rig.call("area", an_area()).unwrap();
         assert_eq!(answer["width"], 60 * scale);
         assert_eq!(answer["height"], 40 * scale);
@@ -1248,6 +1366,29 @@ fn the_picture_of_an_area_is_exactly_that_area() {
         for (x, y, pixel) in picture.enumerate_pixels() {
             // The target's own colour everywhere, and never that of our layer.
             let place = [110 + (x / scale) as u8, 115 + (y / scale) as u8];
+            assert_eq!(pixel.0, [TARGET as u8, place[0], place[1]]);
+        }
+    }
+}
+
+/// As long as macOS gives one of a single sharpness. `area::pack` refuses any other, and then there is none.
+#[test]
+fn the_picture_of_an_area_on_two_screens_is_exactly_that_area() {
+    let places = [
+        [1900, 300, 60, 40],
+        [-30, 300, 60, 40],
+        [300, -20, 60, 40],
+        [300, 1060, 60, 40],
+    ];
+    for (sharp, place) in SHARP.into_iter().zip(places) {
+        let mut rig = on_two_screens(sharp, MAIN);
+        let [x, y, width, height] = place;
+        rig.demo.state().windows[0] = window(TARGET, APP, [x - 50, y - 50, 400, 300]);
+        let area = json!({"x": x, "y": y, "width": width, "height": height});
+        let picture = pixels(&rig.call("area", area).unwrap());
+        assert_eq!(picture.dimensions(), (120, 80), "{sharp:?}");
+        for (across, down, pixel) in picture.enumerate_pixels() {
+            let place = [x + across as i32 / 2, y + down as i32 / 2].map(|at| at as u8);
             assert_eq!(pixel.0, [TARGET as u8, place[0], place[1]]);
         }
     }
