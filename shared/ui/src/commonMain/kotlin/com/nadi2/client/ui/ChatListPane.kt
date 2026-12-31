@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -29,7 +28,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
@@ -121,7 +119,10 @@ import com.nadi2.client.ui.resources.home_mark_failed
 import com.nadi2.client.ui.resources.home_new
 import com.nadi2.client.ui.resources.home_new_bot
 import com.nadi2.client.ui.resources.home_new_space
+import com.nadi2.client.ui.resources.home_no_bots_body
+import com.nadi2.client.ui.resources.home_no_bots_in
 import com.nadi2.client.ui.resources.home_offline
+import com.nadi2.client.ui.resources.home_search_all
 import com.nadi2.client.ui.resources.models_search_clear
 import com.nadi2.client.ui.resources.templates_add_from
 import com.nadi2.client.ui.resources.templates_from
@@ -136,6 +137,8 @@ import com.nadi2.client.ui.resources.home_unsnooze
 import com.nadi2.client.ui.resources.list_folded
 import com.nadi2.client.ui.resources.list_open
 import com.nadi2.client.ui.resources.rail_connect
+import com.nadi2.client.ui.spaces.LocalSpaceName
+import com.nadi2.client.ui.spaces.spaceWords
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -499,7 +502,7 @@ fun ChatListPane(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SearchField(search, Modifier.weight(1f).focusRequester(searchFocus), onClear = search::clearText)
+                SearchField(search, Modifier.weight(1f).focusRequester(searchFocus), placeholder = spaceWords(Res.string.home_search, Res.string.home_search_all), onClear = search::clearText)
                 NewMenu(onNewBot, onNewGroup, onFromTemplate, newSpace, openNew) { label, open ->
                     Nadi2IconButton(Nadi2Icons.Plus, label, open, tint = colors.mutedForeground, iconSize = 18.dp, square = true)
                 }
@@ -548,14 +551,15 @@ fun ChatListPane(
         }
         if (empty) {
             if (wide) {
-                Text(stringResource(Res.string.home_no_chats), Modifier.padding(horizontal = 20.dp, vertical = Nadi2Spacing.xl), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+                // With several Spaces the chat's side names the one that is empty.
+                if (LocalSpaceName.current == null) Text(stringResource(Res.string.home_no_chats), Modifier.padding(horizontal = 20.dp, vertical = Nadi2Spacing.xl), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
             } else {
                 // Above the empty state: that fills the screen, so a row after it would be off screen.
                 if (archivedCount > 0) ArchivedRow(archivedCount, onOpenArchived)
                 Box(Modifier.fillMaxSize().padding(top = 150.dp), contentAlignment = Alignment.TopCenter) {
                     EmptyState(
-                        stringResource(Res.string.home_no_chats),
-                        stringResource(Res.string.home_no_chats_body),
+                        spaceWords(Res.string.home_no_chats, Res.string.home_no_bots_in),
+                        stringResource(if (LocalSpaceName.current == null) Res.string.home_no_chats_body else Res.string.home_no_bots_body),
                         actionLabel = stringResource(Res.string.home_new_bot),
                         onAction = onNewBot,
                         linkLabel = onFromTemplate?.let { stringResource(Res.string.templates_add_from) },
@@ -798,7 +802,7 @@ private fun PhoneBar(search: TextFieldState, focus: FocusRequester, onAppConnect
             horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
         ) {
             Nadi2Icon(Nadi2Icons.Search, 17.dp, colors.mutedForeground)
-            PlainTextField(search, stringResource(Res.string.home_search), Nadi2Theme.type.control, Modifier.weight(1f).focusRequester(focus), placeholderColor = colors.mutedForeground)
+            PlainTextField(search, spaceWords(Res.string.home_search, Res.string.home_search_all), Nadi2Theme.type.control, Modifier.weight(1f).focusRequester(focus), placeholderColor = colors.mutedForeground)
             if (search.text.isNotEmpty()) Nadi2IconButton(Nadi2Icons.CircleX, stringResource(Res.string.models_search_clear), search::clearText, tint = colors.faintForeground, iconSize = 17.dp, size = 32.dp)
         }
     }

@@ -109,6 +109,7 @@ import com.nadi2.client.ui.resources.apps_no_match
 import com.nadi2.client.ui.resources.apps_no_match_text
 import com.nadi2.client.ui.resources.apps_search
 import com.nadi2.client.ui.resources.apps_search_in
+import com.nadi2.client.ui.resources.apps_search_space
 import com.nadi2.client.ui.resources.apps_see_all
 import com.nadi2.client.ui.resources.apps_skills_tab
 import com.nadi2.client.ui.resources.apps_try_again
@@ -119,7 +120,9 @@ import com.nadi2.client.ui.resources.custom_add_server
 import com.nadi2.client.ui.resources.custom_add_skill
 import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.skills_search
+import com.nadi2.client.ui.resources.skills_search_in
 import com.nadi2.client.ui.said
+import com.nadi2.client.ui.spaces.spaceWords
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -279,7 +282,7 @@ private fun Header(model: AppsViewModel, state: AppsState, tab: AppsTab, search:
             }
             SearchField(
                 search, Modifier.widthIn(max = 330.dp),
-                placeholder = if (category != null) stringResource(Res.string.apps_search_in, category) else stringResource(if (tab == AppsTab.SKILLS) Res.string.skills_search else Res.string.apps_search),
+                placeholder = if (category != null) stringResource(Res.string.apps_search_in, category) else appsSearchWords(tab),
                 onClear = { search.clearText() },
             )
             if (category == null && state.takesServers) {
@@ -295,6 +298,11 @@ private fun Header(model: AppsViewModel, state: AppsState, tab: AppsTab, search:
         }
     }
 }
+
+/** What the search field of All apps, or of Skills, says. */
+@Composable
+internal fun appsSearchWords(tab: AppsTab): String =
+    if (tab == AppsTab.SKILLS) spaceWords(Res.string.skills_search, Res.string.skills_search_in) else spaceWords(Res.string.apps_search, Res.string.apps_search_space)
 
 /** All apps, Connected with their number, and Skills and More apps where the server has them. Long words make the row scroll. */
 @Composable

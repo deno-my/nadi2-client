@@ -66,7 +66,6 @@ import com.nadi2.client.ui.resources.apps_count
 import com.nadi2.client.ui.resources.apps_load_failed
 import com.nadi2.client.ui.resources.apps_load_failed_text
 import com.nadi2.client.ui.resources.apps_more_tab
-import com.nadi2.client.ui.resources.apps_search
 import com.nadi2.client.ui.resources.apps_search_in
 import com.nadi2.client.ui.resources.apps_see_all
 import com.nadi2.client.ui.resources.apps_try_again
@@ -78,10 +77,11 @@ import com.nadi2.client.ui.resources.connected_custom
 import com.nadi2.client.ui.resources.connected_custom_row
 import com.nadi2.client.ui.resources.connected_custom_server
 import com.nadi2.client.ui.resources.connected_empty
+import com.nadi2.client.ui.resources.connected_empty_in
 import com.nadi2.client.ui.resources.connected_empty_text
 import com.nadi2.client.ui.resources.connected_one_all
 import com.nadi2.client.ui.resources.rail_connect
-import com.nadi2.client.ui.resources.skills_search
+import com.nadi2.client.ui.spaces.spaceWords
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -116,7 +116,7 @@ fun PhoneAppConnectPage(model: AppsViewModel, bots: List<ChatRow>, onBack: () ->
                 Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp).semantics { heading() },
                 color = colors.foreground, style = Nadi2Theme.type.largeTitle,
             )
-            SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.lg), placeholder = stringResource(if (tab == AppsTab.SKILLS) Res.string.skills_search else Res.string.apps_search), onClear = { search.clearText() })
+            SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.lg), placeholder = appsSearchWords(tab), onClear = { search.clearText() })
             if (query.isBlank() || tab == AppsTab.SKILLS) {
                 AppsTabs(model, state, Modifier.fillMaxWidth().padding(horizontal = Nadi2Spacing.lg).padding(top = 12.dp))
             }
@@ -348,7 +348,7 @@ private fun PhoneConnected(model: AppsViewModel, state: AppsState, bots: List<Ch
     if (state.accounts.isEmpty() && apps.isEmpty()) {
         Box(Modifier.fillMaxSize()) {
             EmptyState(
-                stringResource(Res.string.connected_empty), stringResource(Res.string.connected_empty_text), Modifier.align(Alignment.TopCenter).padding(top = 80.dp),
+                spaceWords(Res.string.connected_empty, Res.string.connected_empty_in), stringResource(Res.string.connected_empty_text), Modifier.align(Alignment.TopCenter).padding(top = 80.dp),
                 icon = Nadi2Icons.Plug, actionLabel = stringResource(Res.string.connected_browse), actionIcon = null, onAction = onBrowse,
             )
         }

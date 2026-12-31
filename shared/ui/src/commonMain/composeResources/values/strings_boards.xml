@@ -7,6 +7,8 @@
     <string name="boards_pinned">Pinned</string>
     <string name="boards_all">All boards</string>
     <string name="boards_none_yet">Your boards will be listed here.</string>
+    <string name="boards_search_space">Search boards in %1$s</string>
+    <string name="boards_none_in">No boards in %1$s yet</string>
     <string name="boards_no_match">No board matches “%1$s”.</string>
     <string name="boards_pick">Choose a board to open it.</string>
     <string name="boards_line">Track tasks, customers or anything else with your bots.</string>

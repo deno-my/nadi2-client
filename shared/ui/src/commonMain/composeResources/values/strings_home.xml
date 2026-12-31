@@ -13,6 +13,9 @@
     <string name="home_search">Search</string>
     <string name="home_no_chats">No chats yet</string>
     <string name="home_no_chats_body">Start a chat with a bot and it will show up here.</string>
+    <string name="home_search_all">Search all Spaces</string>
+    <string name="home_no_bots_in">No bots in %1$s yet</string>
+    <string name="home_no_bots_body">Make one, and its chat shows here.</string>
     <string name="home_choose_chat">Choose a chat</string>
     <string name="home_offline">%1$s. New messages will show when you are connected again.</string>
     <string name="offline_title">Can’t reach Nadi Bot</string>

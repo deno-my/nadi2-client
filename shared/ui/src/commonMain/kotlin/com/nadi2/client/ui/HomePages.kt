@@ -39,10 +39,14 @@ import com.nadi2.client.ui.pages.PageRequest
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.home_choose_chat
 import com.nadi2.client.ui.resources.home_new_bot
+import com.nadi2.client.ui.resources.home_no_bots_body
+import com.nadi2.client.ui.resources.home_no_bots_in
 import com.nadi2.client.ui.resources.home_no_chats
 import com.nadi2.client.ui.resources.home_no_chats_body
 import com.nadi2.client.ui.resources.home_offline
 import com.nadi2.client.ui.resources.templates_add_from
+import com.nadi2.client.ui.spaces.LocalSpaceName
+import com.nadi2.client.ui.spaces.spaceWords
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.delay
@@ -93,8 +97,8 @@ internal fun ChatPane(empty: Boolean, offline: Boolean, nothingLoaded: Boolean, 
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (empty) {
                 EmptyState(
-                    stringResource(Res.string.home_no_chats),
-                    stringResource(Res.string.home_no_chats_body),
+                    spaceWords(Res.string.home_no_chats, Res.string.home_no_bots_in),
+                    stringResource(if (LocalSpaceName.current == null) Res.string.home_no_chats_body else Res.string.home_no_bots_body),
                     actionLabel = stringResource(Res.string.home_new_bot),
                     onAction = onNewBot,
                     linkLabel = onFromTemplate?.let { stringResource(Res.string.templates_add_from) },

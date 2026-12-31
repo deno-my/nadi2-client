@@ -13,6 +13,9 @@
     <string name="home_search">Cari</string>
     <string name="home_no_chats">Belum ada chat</string>
     <string name="home_no_chats_body">Mulakan chat dengan bot dan ia akan dipaparkan di sini.</string>
+    <string name="home_search_all">Cari semua Ruang</string>
+    <string name="home_no_bots_in">Belum ada bot dalam %1$s</string>
+    <string name="home_no_bots_body">Buat satu, dan chatnya dipaparkan di sini.</string>
     <string name="home_choose_chat">Pilih chat</string>
     <string name="home_offline">%1$s. Mesej baharu akan dipaparkan apabila anda disambungkan semula.</string>
     <string name="offline_title">Tidak dapat menghubungi Nadi Bot</string>

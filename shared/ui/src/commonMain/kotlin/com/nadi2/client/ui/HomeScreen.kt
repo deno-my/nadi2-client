@@ -289,6 +289,7 @@ import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.split_resize_item
 import com.nadi2.client.ui.resources.team_asks_close
 import com.nadi2.client.ui.spaces.JoinQuestion
+import com.nadi2.client.ui.spaces.LocalSpaceName
 import com.nadi2.client.ui.spaces.Organizations
 import com.nadi2.client.ui.spaces.SpacesArea
 import com.nadi2.client.ui.spaces.SwitchFailed
@@ -1794,7 +1795,8 @@ private fun HomeContent(
             destination = Destination.SETTINGS
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().endsTextSelection(selecting)) {
+    // Only a person with several Spaces reads the name of one.
+    CompositionLocalProvider(LocalSpaceName provides space?.title?.takeIf { state.list.spaces.size > 1 }) { BoxWithConstraints(Modifier.fillMaxSize().endsTextSelection(selecting)) {
         val expanded = WindowWidthClass.of(maxWidth) == WindowWidthClass.EXPANDED
         SideEffect { wide = expanded }
         if (expanded) {
@@ -2014,7 +2016,7 @@ private fun HomeContent(
                                     open != null -> chat(open, true)
                                     chatPane != null -> chatPane()
                                     else -> ChatPane(
-                                        empty = state.empty,
+                                        empty = state.empty || !allChats && !state.loading && state.list.spaces.size > 1 && space?.rows.orEmpty().isEmpty(),
                                         offline = state.offline,
                                         nothingLoaded = state.unreachable && state.list.spaces.isEmpty(),
                                         trying = state.trying,
@@ -2179,7 +2181,7 @@ private fun HomeContent(
         }
         // Over the message box and the bar at the bottom of the phone's list.
         ArtifactNotice(homeNotice?.let { stringResource(it) }, onDismiss = { homeNotice = null }, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 88.dp))
-    }
+    } }
 
     if (destination == Destination.BOARDS) {
         // Not before the Space is known: the server would answer with those of another one.

@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
@@ -139,7 +140,7 @@ internal fun PlainTextField(
     // Derived, so typing recomposes the field only when it becomes empty or stops being empty.
     val isEmpty by remember(state) { derivedStateOf { state.text.isEmpty() } }
     Box(modifier, contentAlignment = Alignment.CenterStart) {
-        if (isEmpty) Text(placeholder, Modifier.clearAndSetSemantics {}, color = placeholderColor, style = style, maxLines = if (singleLine) 1 else Int.MAX_VALUE)
+        if (isEmpty) Text(placeholder, Modifier.clearAndSetSemantics {}, color = placeholderColor, style = style, maxLines = if (singleLine) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
         BasicTextField(
             state = state,
             enabled = enabled,

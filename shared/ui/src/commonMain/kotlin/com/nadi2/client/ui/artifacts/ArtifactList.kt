@@ -60,6 +60,7 @@ import com.nadi2.client.ui.resources.artifacts_all_bots
 import com.nadi2.client.ui.resources.artifacts_all_files
 import com.nadi2.client.ui.resources.artifacts_all_time
 import com.nadi2.client.ui.resources.artifacts_clear_filters
+import com.nadi2.client.ui.resources.artifacts_empty_in
 import com.nadi2.client.ui.resources.artifacts_empty_text
 import com.nadi2.client.ui.resources.artifacts_empty_title
 import com.nadi2.client.ui.resources.artifacts_made_by_bots
@@ -70,6 +71,7 @@ import com.nadi2.client.ui.resources.artifacts_this_month
 import com.nadi2.client.ui.resources.artifacts_this_week
 import com.nadi2.client.ui.resources.artifacts_today
 import com.nadi2.client.ui.resources.files_select_read_only
+import com.nadi2.client.ui.spaces.spaceWords
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -280,7 +282,7 @@ internal fun EmptyArtifacts(state: ArtifactsState, onClear: () -> Unit, modifier
     val compact = Nadi2Theme.isDesktop
     if (!state.filters.any) {
         EmptyState(
-            stringResource(Res.string.artifacts_empty_title),
+            spaceWords(Res.string.artifacts_empty_title, Res.string.artifacts_empty_in),
             stringResource(Res.string.artifacts_empty_text),
             modifier,
             icon = Nadi2Icons.Layers,

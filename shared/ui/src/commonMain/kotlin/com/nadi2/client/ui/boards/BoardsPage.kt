@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -90,6 +89,10 @@ import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.components.opensMenu
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.*
+import com.nadi2.client.ui.resources.boards_none_in
+import com.nadi2.client.ui.resources.boards_search_space
+import com.nadi2.client.ui.spaces.LocalSpaceName
+import com.nadi2.client.ui.spaces.spaceWords
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -318,7 +321,7 @@ fun BoardsSidebar(model: BoardsViewModel) {
         }
         when {
             state.boards.isNotEmpty() -> {
-                SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.md), placeholder = stringResource(Res.string.boards_search), onClear = { search.clearText() })
+                SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.md), placeholder = spaceWords(Res.string.boards_search, Res.string.boards_search_space), onClear = { search.clearText() })
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
                     BoardSections(state, search.text.toString()) { title, boards ->
                         if (title != null) SectionHeader(title)
@@ -330,7 +333,7 @@ fun BoardsSidebar(model: BoardsViewModel) {
             }
             state.error != null && !state.unavailable -> RetryLine(stringResource(Res.string.boards_load_failed), model::refresh)
             state.unavailable -> Unit
-            state.loaded -> Text(stringResource(Res.string.boards_none_yet), Modifier.padding(horizontal = Nadi2Spacing.lg), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+            state.loaded -> Text(spaceWords(Res.string.boards_none_yet, Res.string.boards_none_in), Modifier.padding(horizontal = Nadi2Spacing.lg), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
             else -> Spinner()
         }
     }
@@ -536,7 +539,7 @@ private fun PhoneBoards(model: BoardsViewModel, bots: ArtifactBots, onBack: () -
             when {
                 state.unavailable -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Unavailable(Modifier) }
                 state.boards.isNotEmpty() -> {
-                    SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 4.dp), placeholder = stringResource(Res.string.boards_search), onClear = { search.clearText() })
+                    SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 4.dp), placeholder = spaceWords(Res.string.boards_search, Res.string.boards_search_space), onClear = { search.clearText() })
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
                         BoardSections(state, search.text.toString()) { title, boards ->
                             if (title != null) GroupLabel(title)
@@ -575,6 +578,9 @@ private fun WaysToBegin(model: BoardsViewModel, bots: ArtifactBots, onAsk: (Chat
     val words = readyWords()
     var asking by remember { mutableStateOf(false) }
     Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
+        if (!model.making) LocalSpaceName.current?.let {
+            Text(stringResource(Res.string.boards_none_in, it), Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.cardTitle)
+        }
         Text(stringResource(Res.string.boards_line), Modifier.padding(horizontal = 20.dp), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.body)
         if (model.takesChanges) {
             GroupLabel(stringResource(Res.string.boards_ready))

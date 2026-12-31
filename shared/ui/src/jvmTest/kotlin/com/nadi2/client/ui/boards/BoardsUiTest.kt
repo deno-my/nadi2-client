@@ -447,7 +447,7 @@ class BoardsUiTest {
             assertTrue(server.has("customers"))
             press("Delete board")
             awaits("the board is gone") { !server.has("customers") }
-            sees("Your boards will be listed here.")
+            sees("No boards in Home yet")
         }
     }
 

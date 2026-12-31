@@ -1,7 +1,6 @@
 package com.nadi2.client.ui.artifacts
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -58,8 +57,10 @@ import com.nadi2.client.ui.resources.artifact_version_ago
 import com.nadi2.client.ui.resources.artifact_versions
 import com.nadi2.client.ui.resources.artifacts_load_failed
 import com.nadi2.client.ui.resources.artifacts_search
+import com.nadi2.client.ui.resources.artifacts_search_in
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.rail_artifacts
+import com.nadi2.client.ui.spaces.spaceWords
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -90,7 +91,7 @@ fun PhoneArtifactsContent(viewModel: ArtifactsViewModel, bots: ArtifactBots, fix
     Column(modifier.fillMaxSize()) {
         if (shared != null) ArtifactsTabs(shared, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 2.dp, bottom = 10.dp))
         if (!nothingYet) {
-            SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 2.dp), placeholder = stringResource(Res.string.artifacts_search), onClear = { search.clearText() })
+            SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 2.dp), placeholder = if (fixedBot) stringResource(Res.string.artifacts_search) else spaceWords(Res.string.artifacts_search, Res.string.artifacts_search_in), onClear = { search.clearText() })
             ArtifactFiltersRow(state.filters, bots, fixedBot, viewModel::filter, Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp).padding(horizontal = Nadi2Spacing.lg))
         }
         when {

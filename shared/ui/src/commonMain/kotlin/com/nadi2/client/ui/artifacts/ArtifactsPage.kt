@@ -84,12 +84,14 @@ import com.nadi2.client.ui.resources.artifact_version_when
 import com.nadi2.client.ui.resources.artifact_versions
 import com.nadi2.client.ui.resources.artifacts_load_failed
 import com.nadi2.client.ui.resources.artifacts_search
+import com.nadi2.client.ui.resources.artifacts_search_in
 import com.nadi2.client.ui.resources.artifacts_show_cards
 import com.nadi2.client.ui.resources.artifacts_show_list
 import com.nadi2.client.ui.resources.files_select
 import com.nadi2.client.ui.resources.files_select_cancel
 import com.nadi2.client.ui.resources.files_selected
 import com.nadi2.client.ui.resources.rail_artifacts
+import com.nadi2.client.ui.spaces.spaceWords
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -161,7 +163,7 @@ fun ArtifactsPage(
                 }
                 if (shared != null) ArtifactsTabs(shared, Modifier.padding(horizontal = Nadi2Spacing.md).padding(bottom = 10.dp))
                 if (!nothingYet) {
-                    SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.md), placeholder = stringResource(Res.string.artifacts_search), onClear = { search.clearText() })
+                    SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.md), placeholder = spaceWords(Res.string.artifacts_search, Res.string.artifacts_search_in), onClear = { search.clearText() })
                     Row(Modifier.fillMaxWidth().padding(start = Nadi2Spacing.md, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         ArtifactFiltersRow(state.filters, bots, fixedBot = false, onFilter = viewModel::filter, Modifier.weight(1f))
                         Nadi2IconButton(

@@ -5,6 +5,9 @@
     <string name="apps_connected_tab">Connected</string>
     <string name="apps_search">Search apps</string>
     <string name="apps_search_in">Search %1$s</string>
+    <string name="apps_search_space">Search plugins in %1$s</string>
+    <string name="skills_search_in">Search skills in %1$s</string>
+    <string name="connected_empty_in">Nothing connected in %1$s yet</string>
     <string name="apps_intro">Connect the apps your bots use. You sign in on the app's own page, then choose which bots can use it.</string>
     <string name="apps_see_all">See all</string>
     <plurals name="apps_count">
