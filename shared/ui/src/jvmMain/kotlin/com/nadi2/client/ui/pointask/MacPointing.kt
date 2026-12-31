@@ -3,6 +3,8 @@ package com.nadi2.client.ui.pointask
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.nadi2.client.data.point.OwnPanels
+import com.nadi2.client.data.point.PanelInUse
 import com.nadi2.client.data.point.PointAnswer
 import com.nadi2.client.data.point.PointBot
 import com.nadi2.client.data.point.PointChat
@@ -24,6 +26,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
@@ -46,6 +49,7 @@ internal class PointView(val pointing: Pointing, val manyBots: Boolean, val box:
 
     /** Whether the key did something here. While an input method writes, its keys are its own. */
     fun press(event: KeyEvent): Boolean {
+        box.writing.hear(event)
         if (box.writing.text.composition != null) return false
         press(PointKey.of(event, box.writing.open) ?: return false)
         return true
@@ -74,6 +78,9 @@ internal interface PointScreens {
     /** Whether the screens are other ones than when the layers were made. */
     fun changed(): Boolean
 
+    /** Gives the keyboard back and leaves the screen; null when they are not open. */
+    suspend fun makeWay(): Way?
+
     fun close()
 }
 
@@ -97,7 +104,7 @@ class MacPointing internal constructor(
     /** Shows where the system lets this app take pictures of the screen. */
     private val openSettings: () -> Unit,
     private val missing: (PointAskNeed?) -> Unit,
-) {
+) : OwnPanels {
     private enum class End {
         /** The person is done, so they go on in the app they were in. */
         DONE,
@@ -129,6 +136,9 @@ class MacPointing internal constructor(
         scope.launch { on.collect { if (!it) lose() } }
     }
 
+    /** What the layer shows while it is open. */
+    private var layer: PointView? = null
+    private val drawing = scope.coroutineContext.minusKey(Job)
     private var running: Job? = null
     private var end = CompletableDeferred<End>()
     private var panel: AnswerPanel? = null
@@ -155,6 +165,37 @@ class MacPointing internal constructor(
         end.complete(End.LOST)
         closePanel(gaveUp = false)
         scope.launch { letGo() }
+    }
+
+    override suspend fun <T> aside(at: ScreenPlace?, act: suspend () -> T): T {
+        var way: Way? = null
+        try {
+            withContext(drawing) {
+                withTimeoutOrNull(BUSY_MILLIS) { while (inUse()) delay(PAUSE_MILLIS) } ?: throw PanelInUse()
+                way = (if (layer != null) screens.makeWay() else answers.makeWay(at)) ?: return@withContext
+                if (way?.hadKeyboard == true) giveBack()
+            }
+            return act()
+        } finally {
+            way?.let {
+                withContext(NonCancellable + drawing) {
+                    // A click or a key is on its way for a moment after it was sent.
+                    delay(ARRIVE_MILLIS)
+                    it.back()
+                }
+            }
+        }
+    }
+
+    /** Whether the person points or types here right now. */
+    private suspend fun inUse(): Boolean = layer?.box?.writing?.let { !it.open || it.typing } ?: (panel?.writing?.typing == true && answers.hasKeyboard())
+
+    /** macOS can still count this app as the one in front once its panel let go. Goes back only to where the person was. */
+    private suspend fun giveBack() {
+        goBack()
+        delay(SETTLE_MILLIS)
+        // Going back forgets the app, and the end of the panel needs it again.
+        if (layer != null || panel != null) withTimeoutOrNull(BEGIN_MILLIS.milliseconds) { reader.begin() }
     }
 
     /** Keeps nothing for a panel that closed. While the person points, the end of that does it. */
@@ -231,6 +272,7 @@ class MacPointing internal constructor(
         view = shown
         try {
             shown.pointer = pointer()
+            layer = shown
             layers = screens.open(shown)
             launch { follow(shown) }
             launch {
@@ -248,6 +290,7 @@ class MacPointing internal constructor(
         } finally {
             val how = if (end.isCompleted) end.getCompleted() else End.LOST
             pointing.end()
+            layer = null
             screens.close()
             // Closed by the person, a question that failed is given up. Closed by anything else it stays in the chat.
             if (how == End.DONE) sender.giveUp()
@@ -330,6 +373,14 @@ class MacPointing internal constructor(
 
         private const val BEGIN_MILLIS = 500
         private const val WATCH_MILLIS = 500L
+
+        /** How long a bot waits for the person to pause, and how often it looks. */
+        private const val BUSY_MILLIS = 3_000L
+        private const val PAUSE_MILLIS = 100L
+
+        /** For macOS to move the keyboard to the other app. */
+        private const val SETTLE_MILLIS = 150L
+        private const val ARRIVE_MILLIS = 100L
 
         /** A little more often than most screens draw. */
         private const val FOLLOW_MILLIS = 8L

@@ -56,7 +56,8 @@ internal data class HelperError(val code: String, val message: String) {
             "stale" -> return ComputerUseException.StaleTarget(message)
             // With "busy" another helper takes the pictures: this one is well, and nobody has to allow anything.
             "failed", "not_found", "ambiguous", "busy" -> return ComputerUseException.Failed(message)
-            "not_in_front", "covered" -> RefusalReason.NotInFront
+            "not_in_front" -> RefusalReason.NotInFront
+            "covered" -> RefusalReason.Covered
             "outside_window" -> RefusalReason.OutsideWindow
             "window_gone", "window_changed" -> RefusalReason.WindowGone
             "user_took_over" -> RefusalReason.UserTookOver

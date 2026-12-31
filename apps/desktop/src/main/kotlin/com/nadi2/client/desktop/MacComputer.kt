@@ -9,7 +9,6 @@ import com.nadi2.client.computer.sound.MacCallAudio
 import com.nadi2.client.data.auth.SecureStore
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.calls.CallAudio
-import com.nadi2.client.data.computer.BotComputer
 import com.nadi2.client.data.computer.ComputerPermission
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.settings.AppSettingsStore
@@ -83,7 +82,7 @@ internal fun macCalls(session: SessionManager, development: Boolean): CallHost? 
  * Point and Ask; null while it is hidden, and in an app without the helper, as above. What it needs of the person,
  * a sign-in or a permission, is in the app's [window].
  */
-internal fun macPointAsk(preferences: LocalPreferences, settings: AppSettingsStore, shell: AppShell, commands: AppCommands, window: MainWindow, shared: SharedHelper?, computer: () -> BotComputer?): PointAsk? {
+internal fun macPointAsk(preferences: LocalPreferences, settings: AppSettingsStore, shell: AppShell, commands: AppCommands, window: MainWindow, shared: SharedHelper?, computer: () -> MacBotComputer?): PointAsk? {
     if (shared == null) return null
     var pointing: MacPointing? = null
     val pointAsk = MacPointAsk.orNull(preferences) { pointing?.toggle() } ?: return null
@@ -97,6 +96,7 @@ internal fun macPointAsk(preferences: LocalPreferences, settings: AppSettingsSto
             commands.send(AppCommand.PointAskSettings)
         }
     }
+    computer()?.panels = pointing
     onSleep(pointing::close)
     return pointAsk
 }

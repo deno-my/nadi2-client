@@ -66,6 +66,9 @@ internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEv
     private var panels = emptyList<Panel>()
     private var keyboard: Panel? = null
 
+    /** Changes each time they are shown or closed, so that [makeWay] brings back only what is still wanted. */
+    private var turn = 0
+
     fun prepare() {
         if (!changed()) return
         panels.forEach { it.window.dispose() }
@@ -75,8 +78,12 @@ internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEv
     /** Shows them, with the keyboard on the one at [pointer], and answers their window numbers. */
     suspend fun open(pointer: ScreenPlace?): List<Long> {
         prepare()
+        turn++
         keys.keep { it.keptFromApp }
-        val first = pointer?.let(::panelAt) ?: panels.first()
+        return show(pointer?.let(::panelAt) ?: panels.first())
+    }
+
+    private suspend fun show(first: Panel): List<Long> {
         for (panel in panels) {
             panel.window.isAutoRequestFocus = panel === first
             panel.window.isVisible = true
@@ -96,7 +103,16 @@ internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEv
 
     fun changed() = panels.map { it.screen } != screens().map { it.bounds.toScreenBox() }
 
+    /** Leaves the screen, as they are over all of it, until [Way.back]. */
+    fun makeWay(): Way? {
+        val first = keyboard ?: return null
+        val now = ++turn
+        panels.forEach { it.window.leaveScreen() }
+        return Way(hadKeyboard = true) { if (turn == now) show(first) }
+    }
+
     fun close() {
+        turn++
         keys.keep(null)
         keyboard = null
         panels.forEach { it.window.leaveScreen() }
@@ -115,6 +131,9 @@ internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEv
         panel.window.takeKeyboard()
     }
 }
+
+/** A panel that made way for a bot. [back] puts it where it was, with the keyboard if it had that, unless it was closed or shown again since. */
+internal class Way(val hadKeyboard: Boolean, val back: suspend () -> Unit)
 
 /** The icons of the apps that are pointed at, each read once. */
 internal class AppIcons {
@@ -144,6 +163,8 @@ internal class PointPanels(private val settings: AppSettingsStore, keys: KeyGuar
     override fun pointerAt(place: ScreenPlace) = panels.pointerAt(place)
 
     override fun changed() = panels.changed()
+
+    override suspend fun makeWay(): Way? = panels.makeWay()
 
     override fun close() {
         view = null
@@ -220,6 +241,12 @@ internal fun ComposeWindow.takeKeyboard() {
     // Java refuses any other cause here.
     content?.requestFocus(FocusEvent.Cause.MOUSE_EVENT)
 }
+
+/** Whether macOS sends the keys to it. */
+internal suspend fun ComposeWindow.hasKeyboard(): Boolean = isVisible && onMain { native.isKey() } == true
+
+/** AppKit's thread. */
+internal fun Pointer.isKey(): Boolean = number(send(this, "isKeyWindow")) and 0xFF != 0L
 
 private fun ComposeWindow.loseKeyboard() {
     if (isFocused) dispatchEvent(WindowEvent(this, WindowEvent.WINDOW_LOST_FOCUS))

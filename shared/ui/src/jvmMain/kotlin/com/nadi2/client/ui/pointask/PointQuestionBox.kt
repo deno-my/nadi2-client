@@ -78,6 +78,10 @@ import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.menuShadow
 import com.nadi2.client.ui.userText
+import java.awt.event.KeyEvent
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.skia.Image as SkiaImage
@@ -104,10 +108,26 @@ class PointWriting {
     /** The server has nothing of it, so what goes with the words may change. */
     internal val canTakeBack: Boolean get() = editable || (sending as? PointSending.Failed)?.ofPicture == true
 
+    /** When a key was last pressed in the box. */
+    internal var lastKey: TimeMark? = null
+
+    /** In the middle of a word, as far as that can be told. An input method that writes always is. */
+    internal val typing: Boolean get() = text.composition != null || lastKey?.let { it.elapsedNow() < PAUSE } == true
+
+    /** Hears of every key that is pressed while the box has the keyboard. */
+    internal fun hear(event: KeyEvent) {
+        if (event.id == KeyEvent.KEY_PRESSED) lastKey = TimeSource.Monotonic.markNow()
+    }
+
     /** For the next question. */
     internal fun clear() {
         text.clearText()
         sending = PointSending.Writing
+    }
+
+    private companion object {
+        /** Longer than between two letters. */
+        val PAUSE = 1.seconds
     }
 }
 

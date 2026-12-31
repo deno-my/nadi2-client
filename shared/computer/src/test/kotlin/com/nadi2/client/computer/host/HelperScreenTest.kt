@@ -15,6 +15,9 @@ import com.nadi2.client.computer.UiControl
 import com.nadi2.client.computer.UiTree
 import com.nadi2.client.computer.helper.HelperBackend
 import com.nadi2.client.computer.helper.fakeHelper
+import com.nadi2.client.data.point.OwnPanels
+import com.nadi2.client.data.point.PanelInUse
+import com.nadi2.client.data.point.ScreenPlace
 import java.nio.file.Path
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -41,7 +44,9 @@ class HelperScreenTest {
     private val apps = FakeApps(driver)
     private val allowed = FakePermissions()
     private var starts = 0
-    private val screen = HelperScreen(scope, apps, allowed, { starts++; driver.also { it.closed = false } }, ownProcess = 1, launchMillis = 500)
+    private val panels = FakePanels(driver)
+    private val hold = BotHold()
+    private val screen = HelperScreen(scope, apps, allowed, { starts++; driver.also { it.closed = false } }, ownProcess = 1, launchMillis = 500, hold = hold, panels = { panels })
 
     @AfterTest
     fun tearDown() = scope.cancel()
@@ -80,7 +85,7 @@ class HelperScreenTest {
         assertNull(result.at("error"))
         assertEquals(
             listOf("press Save", "set Title Hello", "set Title Hi", "pick Colour Red", "click 5.0,6.0 of 1 double", "type text", "keys cmd backspace", "scroll 300.0,260.0 -3"),
-            driver.done.take(8),
+            driver.done.filter { !it.startsWith("away") && it != "back" }.take(8),
         )
         assertEquals("Notes", result.at("observation", "app"))
     }
@@ -95,6 +100,61 @@ class HelperScreenTest {
         assertFalse(driver.done.any { it.startsWith("type") })
         assertEquals(1, driver.done.count { it.startsWith("press") })
         assertEquals(emptyList(), apps.opened)
+    }
+
+    @Test
+    fun somethingOverThePlaceIsNotSaidToBeAWindowBehind() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        driver.refuse = ComputerUseException.Refused("Another window is over that place", RefusalReason.Covered)
+        val result = act(ScreenAction.Click(x = 5.0, y = 6.0))
+        assertEquals("0", result.at("completed"))
+        assertContains(result.at("error").orEmpty(), "Something else is over that place in Notes's window")
+        assertFalse("not in front" in result.at("error").orEmpty())
+    }
+
+    @Test
+    fun ourPanelsMakeWayOnlyForWhatNeedsThePlaceOrTheKeyboard() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        driver.done.clear()
+        val result = act(
+            ScreenAction.Click(element = 0),
+            ScreenAction.SetValue(1, "Hello"),
+            ScreenAction.Click(x = 5.0, y = 6.0),
+            ScreenAction.Type("text"),
+            ScreenAction.Key("k", listOf("cmd")),
+            ScreenAction.Scroll("down", x = 50.0, y = 40.0),
+        )
+        assertNull(result.at("error"))
+        assertEquals(
+            listOf(
+                "press Save", "set Title Hello", "away 120.0,124.0", "click 5.0,6.0 of 1", "back", "away null", "type text", "back",
+                "away null", "keys cmd k", "back", "away 300.0,260.0", "scroll 300.0,260.0 -3", "back",
+            ),
+            driver.done.take(14),
+        )
+    }
+
+    @Test
+    fun aPanelThePersonUsesStopsTheBotWithAReason() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        panels.inUse = true
+        val result = act(ScreenAction.Click(x = 5.0, y = 6.0))
+        assertEquals("0", result.at("completed"))
+        assertContains(result.at("error").orEmpty(), "The user is typing or pointing in Nadi Bot's panel")
+        assertEquals(0, driver.tried)
+    }
+
+    @Test
+    fun aQuestionThatCameWhileThePanelWasWaitedForStopsTheBot() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        var question: AutoCloseable? = null
+        panels.before = { question = hold.take() }
+        val result = async(Dispatchers.Default) { act(ScreenAction.Click(x = 5.0, y = 6.0)) }
+        while (question == null) delay(5)
+        delay(50)
+        question?.close()
+        assertContains(result.await().at("error").orEmpty(), "answering a question")
+        assertEquals(0, driver.tried)
     }
 
     @Test
@@ -407,6 +467,22 @@ private class FakeApps(private val driver: FakeDriver) : Apps {
         shows[app.name]?.let { driver.windows += it }
     }
     override fun isRunning(app: MacApp) = true
+}
+
+private class FakePanels(private val driver: FakeDriver) : OwnPanels {
+    var inUse = false
+    var before: () -> Unit = {}
+
+    override suspend fun <T> aside(at: ScreenPlace?, act: suspend () -> T): T {
+        if (inUse) throw PanelInUse()
+        before()
+        driver.done += "away ${at?.let { "${it.x},${it.y}" }}"
+        return try {
+            act()
+        } finally {
+            driver.done += "back"
+        }
+    }
 }
 
 private class FakeDriver : ComputerUseBackend {

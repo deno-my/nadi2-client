@@ -25,6 +25,7 @@ import com.nadi2.client.data.computers.BotAccessMode
 import com.nadi2.client.data.computers.PairedDevicesApi
 import com.nadi2.client.data.live.LiveSession
 import com.nadi2.client.data.live.LiveStart
+import com.nadi2.client.data.point.OwnPanels
 import com.nadi2.client.data.prefs.LocalPreferences
 import java.io.IOException
 import java.nio.channels.FileChannel
@@ -130,6 +131,9 @@ class MacBotComputer internal constructor(
 
     /** Keeps the bots off this Mac while the person answers what only they may. */
     val hold = BotHold()
+
+    /** The app's own panels over other apps, which make way for a bot. */
+    @Volatile var panels: OwnPanels = OwnPanels.None
 
     private val livePermissions = LivePermissions(scope, startLive, permissions::screenLocked, hold, isPersons = isPersons)
 
@@ -300,7 +304,7 @@ class MacBotComputer internal constructor(
     private suspend fun serve(account: Account, turn: Int) {
         val userHome = files.home
         val shellPath = ShellPath(scope, userHome, environment["SHELL"]?.takeIf { it.isNotEmpty() } ?: "/bin/zsh", environment)
-        val screen = HelperScreen(scope, MacApps(userHome), permissions, startHelper, hold = hold)
+        val screen = HelperScreen(scope, MacApps(userHome), permissions, startHelper, hold = hold, panels = { panels })
         var made: Serving? = null
         val runner = HostRunner(files.root, userHome, Terminal(userHome, shellPath, environment, hold), UserFiles(userHome), FolderFacts(userHome) { environment }, screen, live = livePermissions, home = { made?.home })
         val gate = if (preferences.boolean(choice(account)) == null) AskFirst(runner, asks = { botId -> made?.let { ask(it, botId) } }) else null
