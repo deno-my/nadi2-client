@@ -5,6 +5,7 @@ import com.nadi2.client.computer.ComputerUseBackend
 import com.nadi2.client.computer.ComputerUseException
 import com.nadi2.client.computer.ControlBounds
 import com.nadi2.client.computer.DesktopWindow
+import com.nadi2.client.computer.LeftOut
 import com.nadi2.client.computer.MouseButton
 import com.nadi2.client.computer.RefusalReason
 import com.nadi2.client.computer.ScreenPoint
@@ -434,20 +435,57 @@ internal class HelperScreen(
 /** Above the elements when there is no picture. In their text, as that is what a bot is sure to read. */
 internal const val NO_PICTURE = "(No picture of the window could be taken this time. Use the elements by number; a place in the window can't be clicked without a picture.)"
 
-/** A window's elements as text for a bot, one on a row, with the number to name it by. */
+/**
+ * A window's elements as text for a bot, one on a row, with the number to name it by. The text of a web page comes
+ * after them. The server reads these rows too, to say what a number is: a row with a number is always an element, and
+ * the others have no number, no bullet and no indent, so that they are never taken for one or for a part of the one above.
+ */
 internal object ScreenText {
     private const val MAX_ROWS = 400
     private const val MAX_CHARS = 40_000
+    private const val TEXTS = "Text on the page, which can only be read:"
     private const val CUT = "\nSome rows were cut off. Observe again with a query to find the rest."
 
     /** [note] stands above the rows, whatever the [query]. */
     fun of(tree: UiTree.Full, query: String?, note: String? = null): String {
-        val above = note?.let { "$it\n" }.orEmpty()
+        val above = listOfNotNull(note, missing(tree.leftOut)).joinToString("") { "$it\n" }
         val most = MAX_CHARS - above.length
         val rows = tree.controls.mapIndexed { number, control -> "[$number] ${row(control)}" }.filter { query == null || it.contains(query, ignoreCase = true) }
         val text = rows.take(MAX_ROWS).joinToString("\n")
-        if (!tree.truncated && rows.size <= MAX_ROWS && text.length <= most) return above + text
-        return above + text.take(most - CUT.length) + CUT
+        // Without a word of what is missing, a cut reading is one of these too.
+        val isWhole = !tree.truncated || tree.leftOut.isNotEmpty()
+        if (!isWhole || rows.size > MAX_ROWS || text.length > most) return above + text.take(most - CUT.length) + CUT
+        return above + text + texts(tree, query, most - text.length, first = text.isEmpty())
+    }
+
+    /** As many whole texts as there is [room] for below the elements. */
+    private fun texts(tree: UiTree.Full, query: String?, room: Int, first: Boolean): String {
+        val lines = tree.texts.map { "${if (it.isRow) "Row" else "Text"} \"${it.text.oneLine()}\"" }.filter { query == null || it.contains(query, ignoreCase = true) }
+        if (lines.isEmpty()) return ""
+        val all = StringBuilder(if (first) TEXTS else "\n$TEXTS")
+        if (all.length + CUT.length > room) return ""
+        for (line in lines) {
+            if (all.length + 1 + line.length + CUT.length > room) return "$all$CUT"
+            all.append('\n').append(line)
+        }
+        return all.toString()
+    }
+
+    private fun missing(leftOut: Set<LeftOut>): String? {
+        val parts = leftOut.sorted().map {
+            when (it) {
+                LeftOut.Depth -> "some elements are too deep inside the window"
+                LeftOut.Children -> "a list has too many elements"
+                LeftOut.Total -> "there are too many elements"
+                LeftOut.Time -> "the app was too slow to give all"
+                LeftOut.Text -> "there is too much text"
+                LeftOut.Unnamed -> "some buttons or fields have no name and can only be seen in the picture"
+                LeftOut.Page -> "the browser gave no web page that can be read, which may still be loading"
+            }
+        }
+        if (parts.isEmpty()) return null
+        val more = if (leftOut.any { it != LeftOut.Unnamed }) " Scroll or wait, then observe again for the rest." else ""
+        return "(Not everything in the window is listed: ${parts.joinToString("; ")}.$more)"
     }
 
     private fun row(control: UiControl): String = buildList {

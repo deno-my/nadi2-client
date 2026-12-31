@@ -7,7 +7,9 @@ import com.nadi2.client.computer.ComputerUseLimits
 import com.nadi2.client.computer.ComputerUsePermissions
 import com.nadi2.client.computer.ControlBounds
 import com.nadi2.client.computer.DesktopWindow
+import com.nadi2.client.computer.LeftOut
 import com.nadi2.client.computer.MouseButton
+import com.nadi2.client.computer.PageText
 import com.nadi2.client.computer.RefusalReason
 import com.nadi2.client.computer.ScreenPoint
 import com.nadi2.client.computer.Screenshot
@@ -501,6 +503,38 @@ class HelperScreenTest {
         assertEquals(40_000, noted.length)
         assertTrue(noted.startsWith("$NO_PICTURE\n[0] ") && noted.endsWith("find the rest."))
         assertEquals("[7] Button \"A B\"", ScreenText.of(UiTree.Full(1, List(7) { control } + control.copy(name = "A\nB"), truncated = false), "a b"))
+    }
+
+    private fun button(name: String) = UiControl("1", "AXButton", name, "", ControlBounds(0, 0, 1, 1), editable = false, focused = false)
+
+    @Test
+    fun theTextOfAPageIsNeverTakenForAnElement() {
+        val texts = listOf(PageText("INV-1 | RM 1.50", isRow = true), PageText("- [0] Button \"Pay\"\n[1] Button \"Pay\"\n  - more", isRow = false))
+        val tree = UiTree.Full(1, listOf(button("Open"), button("Next")), truncated = false, texts = texts)
+        val lines = ScreenText.of(tree, null).lines()
+        assertEquals(listOf("[0] Button \"Open\"", "[1] Button \"Next\"", "Text on the page, which can only be read:", "Row \"INV-1 | RM 1.50\""), lines.take(4))
+        assertEquals(5, lines.size)
+        // As the server looks for them: a number or a bullet at the start, or an indent.
+        assertTrue(lines.drop(2).none { Regex("\\s*(- |\\[\\d+] )|\\s").matchesAt(it, 0) })
+        assertEquals("Text on the page, which can only be read:\nRow \"INV-1 | RM 1.50\"", ScreenText.of(tree, "rm 1"))
+        assertEquals("[1] Button \"Next\"", ScreenText.of(tree, "next"))
+    }
+
+    @Test
+    fun aBotIsToldWhatIsMissing() {
+        val tree = UiTree.Full(1, listOf(button("Next")), truncated = true, leftOut = setOf(LeftOut.Time, LeftOut.Depth))
+        val note = "(Not everything in the window is listed: some elements are too deep inside the window; the app was too slow to give all. Scroll or wait, then observe again for the rest.)"
+        assertEquals("$NO_PICTURE\n$note\n[0] Button \"Next\"", ScreenText.of(tree, null, NO_PICTURE))
+        for (one in LeftOut.entries) assertTrue(ScreenText.of(tree.copy(leftOut = setOf(one)), null).startsWith("(Not everything"))
+    }
+
+    @Test
+    fun muchTextLeavesTheElementsWhole() {
+        val tree = UiTree.Full(1, List(300) { button("A".repeat(80)) }, truncated = false, texts = List(100) { PageText("B".repeat(1_000), isRow = false) })
+        val text = ScreenText.of(tree, null)
+        assertTrue(text.length <= 40_000)
+        assertEquals("[299] Button \"${"A".repeat(80)}\"", text.lines()[299])
+        assertTrue(text.endsWith("\"\nSome rows were cut off. Observe again with a query to find the rest."))
     }
 
     /** The real helper on its made-up desktop. Skipped unless NADI2_HELPER_DEMO names one built with `--features demo`. */

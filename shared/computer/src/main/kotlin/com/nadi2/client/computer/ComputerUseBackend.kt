@@ -118,7 +118,15 @@ data class UiControl(
 sealed interface UiTree {
     val revision: Long
 
-    data class Full(override val revision: Long, val controls: List<UiControl>, val truncated: Boolean) : UiTree
+    data class Full(
+        override val revision: Long,
+        val controls: List<UiControl>,
+        /** Whether a control may be missing. */
+        val truncated: Boolean,
+        /** The text of a web page that is on no control. */
+        val texts: List<PageText> = emptyList(),
+        val leftOut: Set<LeftOut> = emptySet(),
+    ) : UiTree
 
     data class Changes(
         override val revision: Long,
@@ -126,6 +134,33 @@ sealed interface UiTree {
         val changed: List<UiControl>,
         val removedIds: List<String>,
     ) : UiTree
+}
+
+/** Text of a web page. [isRow] when it is a row of a table, with its cells and the names of the controls in it. */
+data class PageText(val text: String, val isRow: Boolean)
+
+/** Something of a window that is not in its [UiTree]. */
+enum class LeftOut {
+    /** What is too deep inside the window. */
+    Depth,
+
+    /** What is too far down in one long list. */
+    Children,
+
+    /** What is too much in all. */
+    Total,
+
+    /** What the app did not give in time. */
+    Time,
+
+    /** A part of the text. */
+    Text,
+
+    /** Controls the page gives no name. */
+    Unnamed,
+
+    /** The page itself, which is empty or not there. */
+    Page,
 }
 
 sealed interface Screenshot {
