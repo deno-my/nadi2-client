@@ -3,8 +3,8 @@ package com.nadi2.client.ui.pointask
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.flow.StateFlow
 
-/** Shows Point and Ask in the app. Off until all of it is built: while it is, there is no page, no menu item and no shortcut. */
-const val POINT_AND_ASK: Boolean = false
+/** Shows Point and Ask in the app. On in this test build only. While it is off, there is no page, no menu item and no shortcut. */
+const val POINT_AND_ASK: Boolean = true
 
 /** Point and Ask on this computer; null where there is none, which is everywhere but in the Mac's app. */
 val LocalPointAsk = staticCompositionLocalOf<PointAsk?> { null }

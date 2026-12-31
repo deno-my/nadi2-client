@@ -7,8 +7,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
-/** Whether everybody can call their bots. While this is false calls are in development builds only: no release and no TestFlight build shows or starts one. */
-const val CALLS: Boolean = false
+/** Whether everybody can call their bots. On in this test build only. While this is false calls are in development builds only: no release and no TestFlight build shows or starts one. */
+const val CALLS: Boolean = true
 
 /**
  * The calls of the app; null while they are hidden. [development] is whether this is a build for developers, which
