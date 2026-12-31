@@ -2,11 +2,14 @@ package com.nadi2.client.ui.spaces
 
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import com.nadi2.client.ui.FakeHome
 import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.theme.Nadi2FormFactor
@@ -118,5 +121,34 @@ class ShownSpaceUiTest {
         mainClock.advanceTimeBy(500)
         waitForIdle()
         assertFalse(shows("Personal wiki"))
+    }
+
+    @Test
+    fun theTabsAreOnlyThereWithSeveralSpaces() {
+        for (form in Nadi2FormFactor.entries) {
+            home.hasSpaces("Personal")
+            home.open(form, chat = null, shown = "Personal bot") { assertFalse(shows("Spaces")) }
+            home.hasSpaces("Personal", "Work")
+            home.open(form, chat = null, shown = "Personal bot") {
+                onNodeWithContentDescription("Personal").assertIsSelected()
+                press("Work")
+                onNodeWithContentDescription("Work").assertIsSelected()
+                waitFor("Work bot")
+                assertFalse(shows("Personal bot"))
+            }
+        }
+    }
+
+    @Test
+    fun aSearchTakesTheTabsPlaceAndGivesItBack() {
+        for (form in Nadi2FormFactor.entries) home.open(form, chat = null, shown = "Personal bot") {
+            press("Work")
+            onNodeWithContentDescription("Search all Spaces").performTextInput("school")
+            waitFor("School bot")
+            assertFalse(shows("Personal"))
+            onNodeWithText("School bot").performClick()
+            waitForIdle()
+            if (form == Nadi2FormFactor.DESKTOP) onNodeWithContentDescription("School").assertIsSelected()
+        }
     }
 }

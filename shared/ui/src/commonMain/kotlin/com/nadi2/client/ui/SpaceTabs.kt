@@ -46,13 +46,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatSpace
 import com.nadi2.client.ui.components.CountBadge
-import com.nadi2.client.ui.components.HoverLabel
-import com.nadi2.client.ui.components.HoverLabelPlace
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.needsyou.NeedsYouNameDot
+import com.nadi2.client.data.needsyou.NeedsYouState
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.home_all_chats
 import com.nadi2.client.ui.resources.home_more_spaces
@@ -168,6 +168,16 @@ fun SpaceTabs(spaces: List<ChatSpace>, selected: String?, now: Instant, onSelect
             hidden.after?.let { EdgeButton(it, hidden.needsYouAfter, start = false, Modifier.align(Alignment.CenterEnd).width(edgeWidth)) { scrollBy(SCROLL_PART) } }
         }
     }
+}
+
+/**
+ * The [SpaceTabs] of [list], each with its own count. [selected] is the space that shows, or null
+ * for the unified inbox's "All". Every page that is of one space is under the same row.
+ */
+@Composable
+internal fun HomeSpaceTabs(list: ChatList, selected: String?, needsYou: NeedsYouState, onSelect: (String?) -> Unit, modifier: Modifier = Modifier) {
+    val now by rememberNow(list)
+    SpaceTabs(list.spaces, selected, now, onSelect, modifier, list.origins, needsYou::needsYou)
 }
 
 /** How much of the row's width an edge button scrolls by. */

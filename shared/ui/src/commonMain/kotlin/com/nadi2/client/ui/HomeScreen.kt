@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -1795,6 +1796,11 @@ private fun HomeContent(
             destination = Destination.SETTINGS
         }
     }
+    // One row of tabs, for whatever page is of the chosen Space. With one Space there is nothing to choose.
+    val spaceTabs: (@Composable () -> Unit)? = if (state.list.spaces.size < 2) null else ({
+        HomeSpaceTabs(state.list, space?.spaceId.takeUnless { allChats && state.list.origins.isNotEmpty() }, needsYouState, selectSpace)
+    })
+    val chatSearch = rememberTextFieldState()
     // Only a person with several Spaces reads the name of one.
     CompositionLocalProvider(LocalSpaceName provides space?.title?.takeIf { state.list.spaces.size > 1 }) { BoxWithConstraints(Modifier.fillMaxSize().endsTextSelection(selecting)) {
         val expanded = WindowWidthClass.of(maxWidth) == WindowWidthClass.EXPANDED
@@ -1962,6 +1968,8 @@ private fun HomeContent(
                                         onFromTemplate = openTemplates,
                                         spaceId = space?.spaceId,
                                         onSelectSpace = selectSpace,
+                                        tabs = spaceTabs,
+                                        search = chatSearch,
                                         allChats = allChats,
                                         compact = settingsState.density == ListDensity.COMPACT,
                                         selected = open?.key,
@@ -2081,6 +2089,8 @@ private fun HomeContent(
                             onFromTemplate = openTemplates,
                             spaceId = space?.spaceId,
                             onSelectSpace = selectSpace,
+                            tabs = spaceTabs,
+                            search = chatSearch,
                             allChats = allChats,
                             account = account,
                             onOpenSettings = {

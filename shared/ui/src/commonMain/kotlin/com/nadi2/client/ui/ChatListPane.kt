@@ -25,6 +25,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
@@ -65,6 +66,7 @@ import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.billing.PlanLimits
+import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.chats.ChatSearch
@@ -229,9 +231,19 @@ internal class FooterAtBottom(private val footer: Int) : Arrangement.Vertical {
     override fun hashCode() = footer
 }
 
+/** The time now, each minute, for the times shown, and when the next snoozed chat of [list] comes back. */
+@Composable
+internal fun rememberNow(list: ChatList): State<Instant> = produceState(Clock.System.now(), list) {
+    while (true) {
+        value = Clock.System.now()
+        val wake = list.spaces.flatMap { it.rows }.mapNotNull { it.snoozedUntil }.filter { it > value }.minOrNull()
+        delay(minOf(1.minutes, wake?.let { it - value } ?: 1.minutes) + 1.milliseconds)
+    }
+}
+
 /**
  * The chats of one space ([spaceId], or the one the session opened): the pinned ones side by side,
- * then the others by section. Spaces never mix here; with more than one, a row of tabs chooses.
+ * then the others by section. Spaces never mix here; with more than one, the [tabs] choose.
  *
  * On a computer ([wide]) this is the panel beside the open chat, with search and the plus button
  * on top and the tabs under them. On a phone it fills the screen: the menu and plus buttons on
@@ -248,8 +260,12 @@ fun ChatListPane(
     /** Opens the bot templates; null where there are none to offer. */
     onFromTemplate: (() -> Unit)? = null,
     spaceId: String? = null,
-    /** A space chosen from the tabs; null is the unified inbox's "All". */
+    /** Shows a space that was made here. */
     onSelectSpace: (String?) -> Unit = {},
+    /** The tabs of the spaces, over the list while nothing is searched; null with one space. */
+    tabs: (@Composable () -> Unit)? = null,
+    /** What is typed in the search field. */
+    search: TextFieldState = rememberTextFieldState(),
     /** "All" is chosen, where the account has it. */
     allChats: Boolean = false,
     /** Whose picture the phone's Settings button shows, and what it opens. */
@@ -302,16 +318,8 @@ fun ChatListPane(
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
-    val search = rememberTextFieldState()
     val collapsed = remember { mutableStateListOf<String>() }
-    // Each minute, for the times shown, and when the next snoozed chat comes back.
-    val now by produceState(Clock.System.now(), state.list) {
-        while (true) {
-            value = Clock.System.now()
-            val wake = state.list.spaces.flatMap { it.rows }.mapNotNull { it.snoozedUntil }.filter { it > value }.minOrNull()
-            delay(minOf(1.minutes, wake?.let { it - value } ?: 1.minutes) + 1.milliseconds)
-        }
-    }
+    val now by rememberNow(state.list)
     val zone = remember { TimeZone.currentSystemDefault() }
     val timeLabels = chatTimeLabels()
     val query = search.text.toString()
@@ -485,10 +493,10 @@ fun ChatListPane(
     }
 
     val newSpace: (() -> Unit)? = if (ServerRoute.CREATE_SPACE in routes) ({ asking = ListQuestion.NewSpace }) else null
-    val tabs: @Composable () -> Unit = {
+    val underTop: @Composable () -> Unit = {
         if (searching) {
             if (!wide) SearchFilters(filter) { filter = it }
-        } else if (spaces.size > 1) SpaceTabs(spaces, space?.spaceId.takeUnless { all }, now, onSelect = { onSelectSpace(it) }, origins = origins, needsYou = needsYou::needsYou)
+        } else tabs?.invoke()
     }
     // On a phone App Connect and search float over the end of the list.
     var bottomHeight by remember { mutableStateOf(0) }
@@ -508,7 +516,7 @@ fun ChatListPane(
                 }
             }
             // The chat's side says when the server is out of reach.
-            tabs()
+            underTop()
         } else {
             LocalWindowChrome.current.let { chrome ->
                 chrome.dragArea(Modifier.fillMaxWidth()) {
@@ -525,7 +533,7 @@ fun ChatListPane(
                 }
             }
             banner()
-            tabs()
+            underTop()
             if (offline && !nothingLoaded) OfflineBanner(stringResource(Res.string.home_offline, cannotReach()), trying = state.trying, onRetry = retry)
         }
         if (changeFailed) OfflineBanner(stringResource(Res.string.home_mark_failed), offline = false)
