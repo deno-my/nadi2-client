@@ -146,6 +146,18 @@ internal fun pageShots(
         scene.settle(millis = 900)
     }
 
+    // Who gets the page is asked before its bot changes it.
+    picture("3b-sharing-ask", first = true, setup = {
+        commented()
+        server.voice.asks = true
+    }) { scene, _, say ->
+        scene.pressNamed(say("Comments", "Komen"))
+        scene.settle(millis = 900)
+        scene.press(say("Ask bot to revise", "Minta bot semak semula"))
+        scene.settle(millis = 900)
+        server.voice.reset()
+    }
+
     // 3c. Shared with me, in Artifacts
     fun ImageComposeScene.shared(say: (String, String) -> String) {
         press(say("Shared with me", "Dikongsi"))
