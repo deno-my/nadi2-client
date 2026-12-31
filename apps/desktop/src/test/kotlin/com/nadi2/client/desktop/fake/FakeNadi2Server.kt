@@ -134,6 +134,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     val botsServed = AtomicInteger()
 
     fun reset() {
+        phone.bots = null
         chatFiles.reset()
         computers.reset()
         FakeTables.listed = false

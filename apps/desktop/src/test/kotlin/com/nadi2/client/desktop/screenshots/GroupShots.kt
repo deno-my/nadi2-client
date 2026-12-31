@@ -129,14 +129,18 @@ internal fun groupShots(server: FakeNadi2Server, phone: Boolean, home: @Composab
     picture("group-7-one-at-work", { tripThread(it, listOf(FakeBots.WRITER)) })
     picture("group-7-two-at-work", { tripThread(it, listOf(FakeBots.RESEARCHER, FakeBots.WRITER), searching = FakeBots.RESEARCHER) })
     picture("group-7-all-at-work", { tripThread(it, listOf(FakeBots.TRAVEL, FakeBots.RESEARCHER, FakeBots.WRITER)) })
-    picture("group-8-search", { tripThread(it) }, HomeStart()) { scene, _ -> scene.typeInto("", "Penang") }
+    fun ImageComposeScene.findPenang(malay: Boolean) {
+        if (phone) pressNamed(if (malay) "Cari" else "Search")
+        typeInto("", "Penang")
+    }
+    picture("group-8-search", { tripThread(it) }, HomeStart()) { scene, malay -> scene.findPenang(malay) }
     if (phone) picture("group-8-search-groups", { tripThread(it) }, HomeStart()) { scene, malay ->
-        scene.typeInto("", "Penang")
+        scene.findPenang(malay)
         scene.settle(millis = 700)
         scene.press(if (malay) "Kumpulan" else "Groups")
     }
-    picture("group-8-search-opened", { tripThread(it) }, HomeStart()) { scene, _ ->
-        scene.typeInto("", "Penang")
+    picture("group-8-search-opened", { tripThread(it) }, HomeStart()) { scene, malay ->
+        scene.findPenang(malay)
         scene.settle(millis = 700)
         scene.press("Penang budget.pdf")
         scene.settle(millis = 900)

@@ -731,7 +731,7 @@ fun main(args: Array<String>) {
                     if (malay) InMalay(asked) else asked()
                 }
             }
-            // Spaces: the tabs with more than fit, one space with no tabs, and what plus makes.
+            // Spaces: more tabs than fit, or a phone's menu of as many, one space with nothing to choose, and what plus makes.
             val home: @Composable () -> Unit = { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.TRAVEL)) }
             shot("spaces-two", ready = loaded, content = home)
             shot("spaces-six", ready = loaded, setup = { server.spaces = FakeSpace.SIX }, content = home)
@@ -741,7 +741,10 @@ fun main(args: Array<String>) {
                 scene.press("New")
                 scene.press("New Space")
             }, content = home)
-            shot("spaces-work", ready = loaded, interact = { scene -> scene.press("Work, 4 unread") }, content = home)
+            shot("spaces-work", ready = loaded, interact = { scene ->
+                if (phone) scene.openSpaces()
+                scene.press("Work, 4 unread")
+            }, content = home)
             if (phone) shot("spaces-back", ready = loaded) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
             shot("sections-menu", ready = loaded, interact = { scene -> scene.openRowMenu("Writer", touch = phone) }, content = home)
             shot("sections-move", ready = loaded, interact = { scene ->
@@ -771,7 +774,7 @@ fun main(args: Array<String>) {
             }
             fun listShot(screen: String, interact: (ImageComposeScene) -> Unit = {}) =
                 shot(screen, ready = loaded, setup = putAway, interact = interact) { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.NADI)) }
-            // A computer's window too narrow for two panes has the phone's list, with its round buttons and Search pill.
+            // A computer's window too narrow for two panes has the phone's list, with its top bar and row of places.
             if (!phone) add(Shot("chatlist-narrow", device, dark, loaded, {}, {}, window = 560 to 800) { Home() })
             listShot("list-menu") { scene -> scene.openRowMenu("Writer", touch = phone) }
             listShot("list-snooze") { scene ->
@@ -1551,7 +1554,7 @@ private const val HOME_INDICATOR = 34
 /** An iPhone's keyboard with its home indicator, in points. */
 private const val KEYBOARD = 336
 
-private var keyboardOpen by mutableStateOf(false)
+internal var keyboardOpen by mutableStateOf(false)
 
 private val phoneInsets = object : PlatformWindowInsets {
     override val statusBars = PlatformInsets(getTop = { (STATUS_BAR * DENSITY).toInt() })
