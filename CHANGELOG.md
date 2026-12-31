@@ -78,7 +78,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Billing on an iPhone has Add credit beside the credit left, whatever the plan, for whoever manages billing. It opens the App Store's amounts. While there is no plan, it says first that the credit can be used after subscribing.
 - App Connect has More apps: a longer list to search and connect, for you or, for an owner or admin, the whole organization. Every bot can use them. Rename or disconnect an account, and see its tools.
 - App Connect links Telegram and Slack, so you can message your bots from there. Choose the bot and send it a code; a Mac also shows a QR code for your phone. A Slack workspace is added from a Mac or on the web.
-- App Connect is in a phone's Settings too, beside Artifacts. Back returns to Settings from there, and to the chats when it was opened beside search.
 - Compact in the / menu has the bot sum up the chat so far to free up space. It is offered while the bot is not at work.
 - When the server cannot be reached the app says so by name, shows when it tries again, and tries at once when you come back to it. A start without a connection has its own screen on iPhone and Mac. The Mac shows one notice, over the chat, also while the chat list is collapsed.
 - On iPhone, small taps are felt when a button is pressed, a choice changes, a message is sent or a reply is done, with a Haptics switch in Settings > General.
@@ -233,6 +232,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- With two or more Spaces, their tabs stay on every page of a Space: Bots, Artifacts, Boards, Plugins, Usage and Space settings. A tab changes the Space and keeps the page. On a Mac they are at the top of the window, and the open chat's name and buttons are a bar on the chat. With one Space there are no tabs, as before.
+- Usage and App Connect show the Space whose tab is chosen. They always showed the first one. App Connect is called Plugins in the app now.
+- Search fields and empty pages name the Space they are of, such as "Search files in Work" and "No files in Work yet". The search of the chats says "Search all Spaces". With one Space they name none.
+- A Space's settings and your account's are two places. Space settings has the name, members, rules, memory and cloud computers for everyone in that Space, and your own models, approvals, Vault and voice there, each with whether it is the same as your account's. Settings is your account: what stays the same in every Space, this device, and the organization.
+- Appearance and language are a page of their own in Settings. A settings page on a computer is now up to 680 wide, not 990, and its list of sections can be hidden with the sidebar button.
+- On an iPhone, Bots, Artifacts, Boards, Plugins and Settings are a row under the tabs, one tap away, with the search at the bottom of each. Your picture opens "Your account". Usage is in the Space's settings. A page a chat leads to goes back to that chat.
 - On a Mac, Settings, Computers helps when a permission you allowed is still not seen: after Open, once you are back in Nadi Bot, a line under Accessibility says to turn on both when Nadi Bot is in the list twice, or to quit it and open it again. macOS 27 calls this permission Device Control and Data Access.
 - When the model credit has run out, the chat says that the bot could not answer and why, with Add credit first. It no longer asks you to connect your AI to start chatting, which is for who has not chosen one yet.
 - Every open question from a bot has an X that closes it without an answer, in its chat and in "Needs you". The bot goes on, and "Needs you" says Dismissed. Only some questions had it before.
@@ -246,7 +251,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On a computer, the chat list is larger: bigger avatars, names and rows, bigger pinned chats and a taller search field. It also starts a little wider, unless you have dragged it to a width of your own. Compact rows and the phone keep their sizes.
 - In dark mode, a bot's messages and the message box are a little darker, nearer to the page. The cards of a board have the same shade as a bot's messages, on a computer in columns darker than the page. A phone has the same dark shades as a computer.
 - A long message of your own shows its first 12 lines, with Show more.
-- On an iPhone, App Connect, Artifacts, Boards and Import bots stand together at the top of the menu.
 - On a Mac, an open computer has one bar, at its top: its name, how it stands, Take control and the other buttons. They stand in the same place in the full window. What a bot asks for is there too, in full when the pointer rests on it. Stop is in the "..." menu, and in a narrow panel the screenshot and the full window are as well.
 - On a Mac, the chat list makes room while a bot's computer or a page is open beside the chat, unless the window is wide enough for all three, and comes back when it closes. Going from a page to the computer or to another page in the same chat leaves the list as it is. The sidebar button, its shortcut, search, a new bot and the Bots icon bring it back before that. The Bots icon now always shows the chat list.
 - On a computer, the list of boards can be hidden with the sidebar button and its shortcut, as the chat list can, and the app keeps the choice for each. The list also makes room by itself while an item is open, unless the window is wide enough for the list, the board and the item, and comes back when the item closes. The sidebar button, its shortcut and the Boards icon bring it back before that.
@@ -267,7 +271,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The page to subscribe on a phone shows only the paid plans, with one chosen already. A computer still offers Free, and a workspace on Free goes on as before.
 - A message you send looks sent at once, also while the bot is at work. Only one that is still on its way after three seconds has a moving line under it, until the server has it.
 - On a Mac, Command-1 to Command-9 open a bot's chat instead of a Space, and the sidebar is Command-B and search Shift-Command-F, as in the Mac app before this one.
-- Settings on a phone lists its sections in a new order: General, Models, Approvals, Vault, Spaces, Memory, Voice and Computers, then Usage, Billing and Activity log. On a Mac, Approvals, Vault, Memory and Activity log are new sections.
+- On a Mac, Approvals, Vault, Memory and Activity log are new sections.
 - The apps are now called Nadi Bot, with a new icon and logo, and use nadi.bot.
 - "Continue in browser" and changing the server are only in development builds.
 - Integrations is now called App Connect, in English and Malay.
