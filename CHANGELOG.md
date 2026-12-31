@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- A connected app's own card, such as a player for speech it made, is a small closed row in the chat with the app and what it did. Press it to use the card there, and again to close it. Nothing of the app loads before that. On iPhone, Android and Macs with Apple silicon.
 - A group in the chat list has the menu a bot has: pin, move to a section, snooze, export, clear and delete, and on an iPhone the swipes. On a computer it can be dragged into another section. Only who may delete a group can clear it, and in a shared Space the question says that it is for everyone. Pin and Delete show once the server can.
 - Group settings: press a group's name, or the button at the right of the window, to rename it, add and take out bots, or delete it after a question. When its bots were changed elsewhere meanwhile, it says so and shows them as they are now. Delete is there only for who may do it. Shows once the server can; until then the bots can be read.
 - New group chat, in the plus menu and the command menu: pick 2 to 10 bots of a Space, and give the group a name or leave it to take those of its bots. A bot with restricted access is grey and says why. In a shared Space it says that everyone there can see the group, write in it and change it. Shows once the server can.

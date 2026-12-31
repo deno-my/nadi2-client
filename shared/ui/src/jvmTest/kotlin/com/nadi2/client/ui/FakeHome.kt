@@ -56,6 +56,9 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet(), answ
 
     /** Files by their id. */
     val files = ConcurrentHashMap<String, ByteArray>()
+
+    /** The files that are not there, by their ids. */
+    val missingFiles: MutableSet<String> = ConcurrentHashMap.newKeySet()
     val posted = CopyOnWriteArrayList<Pair<String, String>>()
     val asked = CopyOnWriteArrayList<String>()
 
@@ -159,6 +162,7 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet(), answ
                 (ServerRoute.entries - without).groupBy({ it.path }, { it.method.lowercase() }).entries.joinToString(",", """{"openapi":"3.1.0","paths":{""", "}}") { (route, methods) -> methods.distinct().joinToString(",", "\"$route\":{", "}") { "\"$it\":${described(route, it, without)}" } },
                 HttpStatusCode.OK, json,
             ) }
+            "/files/" in path && path.substringAfterLast('/') in missingFiles -> respond("""{"code":"NOT_FOUND","status":404,"message":"Not found"}""", HttpStatusCode.NotFound, json)
             "/files/" in path -> respond(files[path.substringAfterLast('/')] ?: ByteArray(0), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
             answer != null -> answer(body).let { (status, said) -> respond(said, HttpStatusCode.fromValue(status), json) }
             path == "/voice/settings" -> respond(voices.settings(space, request.url.parameters["scope"]), HttpStatusCode.OK, json)

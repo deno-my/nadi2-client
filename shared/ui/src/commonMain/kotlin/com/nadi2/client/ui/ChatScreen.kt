@@ -115,6 +115,8 @@ import com.nadi2.client.ui.cards.CardRuleHost
 import com.nadi2.client.ui.cards.chatCardHost
 import com.nadi2.client.ui.cards.ChatCards
 import com.nadi2.client.ui.cards.LocalCardHost
+import com.nadi2.client.ui.appcards.LocalOpenAppCards
+import com.nadi2.client.ui.appcards.OpenAppCards
 import com.nadi2.client.ui.cards.LocalChatCards
 import com.nadi2.client.ui.cards.LocalRichCardHost
 import com.nadi2.client.ui.cards.OpenHelper
@@ -635,6 +637,7 @@ fun ChatScreen(
     val botsPaused = readOnlyBanner == null && state.failures.any { it.message.trim() == PLAN_ENDED }
     val failures = if (botsPaused) state.failures.filter { it.message.trim() != PLAN_ENDED } else state.failures
     val openSteps = remember(store) { OpenSteps() }
+    val openAppCards = remember(store) { OpenAppCards() }
     val cardHost = if (readOnlyBanner != null) null else chatCardHost(store, state, onConnectApp, billingContacts)
     val cardRules = cards?.rules
     cardRules?.open?.let { rule ->
@@ -722,7 +725,7 @@ fun ChatScreen(
     var table by remember(store) { mutableStateOf<MdBlock.Table?>(null) }
     val latestReply by rememberUpdatedState(reply)
     val latestShow by rememberUpdatedState(showInChat)
-    val richCards = remember(store, canStopHelpers, onOpenBot, onAddCredit, readOnlyBanner == null, onOpenHelper) {
+    val richCards = remember(store, draft, canStopHelpers, onOpenBot, onAddCredit, readOnlyBanner == null, onOpenHelper) {
         RichCardHost(
             onStopHelper = if (canStopHelpers && readOnlyBanner == null) ({ id -> scope.launch { store.stopHelper(id) } }) else null,
             onOpenHelper = onOpenHelper,
@@ -730,6 +733,10 @@ fun ChatScreen(
             onShowInChat = { latestShow(it) },
             onAddCredit = onAddCredit,
             onOpenBot = onOpenBot,
+            onOfferWords = if (readOnlyBanner == null) ({ words ->
+                draft.text.edit { append(if (length == 0 || asCharSequence().last().isWhitespace()) words else " $words") }
+                composerFocus.requestFocus()
+            }) else null,
         )
     }
     val selecting = LocalTextSelecting.current ?: remember { TextSelecting() }
@@ -740,7 +747,7 @@ fun ChatScreen(
     CompositionLocalProvider(
         LocalShownArea provides shownArea,
         LocalTextSelecting provides selecting,
-        LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOnCopied provides onCopied, LocalMessagePicking provides picking.takeUnless { Nadi2Theme.isDesktop }, LocalSelections provides selections,
+        LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOpenAppCards provides openAppCards, LocalOnCopied provides onCopied, LocalMessagePicking provides picking.takeUnless { Nadi2Theme.isDesktop }, LocalSelections provides selections,
         LocalRichCardHost provides richCards, LocalChatCards provides cards, LocalReadAloud provides readAloud, LocalExpandTable provides { table = it },
     ) {
     Box(

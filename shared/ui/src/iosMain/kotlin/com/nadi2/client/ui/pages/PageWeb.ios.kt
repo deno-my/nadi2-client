@@ -18,6 +18,7 @@ import platform.Foundation.NSMutableData
 import platform.Foundation.NSValue
 import platform.Foundation.setValue
 import platform.UIKit.UIApplication
+import platform.UIKit.UIColor
 import platform.UIKit.UIGraphicsBeginPDFContextToData
 import platform.UIKit.UIGraphicsBeginPDFPage
 import platform.UIKit.UIGraphicsEndPDFContext
@@ -27,6 +28,7 @@ import platform.UIKit.UIPrintInteractionController
 import platform.UIKit.UIPrintPageRenderer
 import platform.UIKit.valueWithCGRect
 import platform.UIKit.viewPrintFormatter
+import platform.WebKit.WKAudiovisualMediaTypeAll
 import platform.WebKit.WKNavigation
 import platform.WebKit.WKNavigationAction
 import platform.WebKit.WKNavigationActionPolicy
@@ -44,8 +46,8 @@ import platform.posix.memcpy
 actual val pageWebAvailable: Boolean = true
 
 @Composable
-actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, bridge: PageBridge?, onPaper: (PagePaper?) -> Unit) {
-    val view = remember { PageView(locked, bridge) }
+actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, bridge: WebTalk?, inChat: Boolean, onPaper: (PagePaper?) -> Unit) {
+    val view = remember { PageView(locked, bridge, inChat) }
     UIKitView(
         factory = { view.web.also { onPaper(IosPaper(it)) } },
         modifier = modifier,
@@ -58,7 +60,7 @@ actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, bridge: Pa
 }
 
 /** The web view of one page, with what it holds only weakly: who hears it and who keeps it on its page. */
-internal class PageView(locked: Boolean, bridge: PageBridge?) {
+internal class PageView(locked: Boolean, bridge: WebTalk?, private val inChat: Boolean = false) {
     private val links = LinksOutside(locked, talks = bridge != null)
     private val ears = bridge?.let { PageEars() }
     private var shown: String? = null
@@ -67,13 +69,25 @@ internal class PageView(locked: Boolean, bridge: PageBridge?) {
         websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore()
         // On paper the page keeps its colours.
         preferences.shouldPrintBackgrounds = true
-        ears?.let { userContentController.addScriptMessageHandler(it, name = PageBridge.NAME) }
+        ears?.let { userContentController.addScriptMessageHandler(it, name = WebTalk.NAME) }
+        if (inChat) {
+            allowsInlineMediaPlayback = true
+            mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeAll
+        }
     })
 
     init {
         web.navigationDelegate = links
         ears?.showing = bridge?.showing { saying -> web.evaluateJavaScript(saying.script, completionHandler = null) }
         links.onLoaded = { ears?.showing?.loaded() }
+        links.onEnded = { ears?.showing?.ended() }
+        if (inChat) {
+            web.opaque = false
+            web.backgroundColor = UIColor.clearColor
+            // The document scrolls inside its own frame. A long press would load a link to preview it.
+            web.scrollView.scrollEnabled = false
+            web.allowsLinkPreview = false
+        }
     }
 
     fun show(html: String) {
@@ -85,13 +99,18 @@ internal class PageView(locked: Boolean, bridge: PageBridge?) {
     fun close() {
         ears?.showing?.gone()
         // The controller holds its handler, which would keep the page.
-        if (ears != null) web.configuration.userContentController.removeScriptMessageHandlerForName(PageBridge.NAME)
+        if (ears != null) web.configuration.userContentController.removeScriptMessageHandlerForName(WebTalk.NAME)
+        // The view itself is there until Kotlin cleans it up. Until then an empty document takes the place of what may still play.
+        if (inChat) {
+            web.pauseAllMediaPlaybackWithCompletionHandler(null)
+            web.loadHTMLString("", baseURL = null)
+        }
     }
 }
 
 /** Hears what the page's document says, from its own frame and not from the page's inside it. */
 private class PageEars : NSObject(), WKScriptMessageHandlerProtocol {
-    var showing: PageBridge.Showing? = null
+    var showing: WebTalk.Showing? = null
 
     override fun userContentController(userContentController: WKUserContentController, didReceiveScriptMessage: WKScriptMessage) {
         if (didReceiveScriptMessage.frameInfo.mainFrame) (didReceiveScriptMessage.body as? String)?.let { showing?.hear(it) }
@@ -106,6 +125,9 @@ private val OUTSIDE = setOf("http", "https", "mailto", "tel")
  */
 private class LinksOutside(private val locked: Boolean, private val talks: Boolean) : NSObject(), WKNavigationDelegateProtocol {
     var onLoaded: () -> Unit = {}
+    var onEnded: () -> Unit = {}
+
+    override fun webViewWebContentProcessDidTerminate(webView: WKWebView) = onEnded()
 
     override fun webView(webView: WKWebView, didFinishNavigation: WKNavigation?) = onLoaded()
 

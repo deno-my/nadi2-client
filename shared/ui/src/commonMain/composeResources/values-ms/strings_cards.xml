@@ -126,6 +126,13 @@
     <string name="card_child_deleted">%1$s dipadam</string>
     <string name="card_import_setup">Selesaikan persediaan</string>
     <string name="card_use_web">Buka Nadi Bot di web untuk menggunakan ini.</string>
+    <string name="card_app_open">Dibuka</string>
+    <string name="card_app_closed">Ditutup</string>
+    <string name="card_app_show">Tunjukkan</string>
+    <string name="card_app_hide">Sembunyikan</string>
+    <string name="card_app_loading">Memuatkan aplikasi</string>
+    <string name="card_app_failed">Aplikasi ini tidak dapat dimuatkan.</string>
+    <string name="card_app_try_again">Cuba lagi</string>
     <string name="card_products_previous">Produk sebelumnya</string>
     <string name="card_products_next">Lagi produk</string>
     <plurals name="card_chart_more_rows">

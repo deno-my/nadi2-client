@@ -37,13 +37,15 @@ import kotlinx.coroutines.withTimeoutOrNull
  * view opens no links either and loads only its own document. A [screen] is a live page of the
  * server's, which it does not leave. One that [talks] hears what its document says; the calls to
  * [onHeard] and [onLoaded] come on the app's own thread. It lies in the native view of [holder],
- * which is asked on the main thread.
+ * which is asked on the main thread. One [inList] shows only where the list around it does, plays
+ * nothing before it is clicked, and says when its page has [onEnded].
  */
 internal class MacWebView(
     private val preview: Boolean = false,
     private val locked: Boolean = false,
     private val screen: Screen? = null,
     private val talks: Boolean = false,
+    private val inList: Boolean = false,
     private val holder: () -> Pointer? = { send(window(), "contentView") },
     private val screenHeldMs: Long = SCREEN_HELD_MS,
 ) {
@@ -59,10 +61,17 @@ internal class MacWebView(
     @Volatile
     var onLoaded: () -> Unit = {}
 
+    @Volatile
+    var onEnded: () -> Unit = {}
+
     // Main thread only.
     private var view: Pointer? = null
     private var parent: Pointer? = null
     private var frame: Rect? = null
+
+    /** Where the list shows the view [inList], and the box that cuts it there. */
+    private var seen: Rect? = null
+    private var box: Pointer? = null
 
     fun load(html: String) = onMain {
         val web = view ?: create() ?: return@onMain
@@ -84,9 +93,10 @@ internal class MacWebView(
         send(web, "evaluateJavaScript:completionHandler:", nsString(script), null)
     }
 
-    /** Puts the view at [bounds], in points from the top left of the window's content. */
-    fun place(bounds: Rect) = onMain {
+    /** Puts the view at [bounds], in points from the top left of the window's content. One in a list shows only [seen] of it. */
+    fun place(bounds: Rect, seen: Rect = bounds) = onMain {
         frame = bounds
+        this.seen = seen
         layOut()
     }
 
@@ -158,9 +168,14 @@ internal class MacWebView(
         if (screens.remove(web) != null) {
             send(send(send(web, "configuration"), "userContentController"), "removeScriptMessageHandlerForName:", nsString(SCREEN_BRIDGE))
         }
-        if (talking.remove(web) != null) send(send(send(web, "configuration"), "userContentController"), "removeScriptMessageHandlerForName:", nsString(PageBridge.NAME))
+        if (talking.remove(web) != null) send(send(send(web, "configuration"), "userContentController"), "removeScriptMessageHandlerForName:", nsString(WebTalk.NAME))
         send(web, "stopLoading")
         send(web, "removeFromSuperview")
+        box?.let {
+            send(it, "removeFromSuperview")
+            send(it, "release")
+        }
+        box = null
         if (screen == null) letGo(web) else holdEmpty(web)
     }
 
@@ -199,7 +214,8 @@ internal class MacWebView(
             send(script, "release")
             send(controller, "addScriptMessageHandler:name:", links, nsString(SCREEN_BRIDGE))
         }
-        if (talks) send(send(configuration, "userContentController"), "addScriptMessageHandler:name:", links, nsString(PageBridge.NAME))
+        if (talks) send(send(configuration, "userContentController"), "addScriptMessageHandler:name:", links, nsString(WebTalk.NAME))
+        if (inList) o.objc_msgSend(configuration, sel("setMediaTypesRequiringUserActionForPlayback:"), ANY_MEDIA, null)
         val web = o.objc_msgSend(send(if (screen != null) screenView else cls("WKWebView"), "alloc"), sel("initWithFrame:configuration:"), NSRect.ByValue(), configuration)
         send(configuration, "release")
         web ?: return null
@@ -213,7 +229,16 @@ internal class MacWebView(
         // On paper the page keeps its colours.
         val preferences = send(send(web, "configuration"), "preferences")
         if (answers(preferences, "setShouldPrintBackgrounds:")) o.objc_msgSend(preferences, sel("setShouldPrintBackgrounds:"), 1)
-        send(content, "addSubview:", web)
+        if (inList) {
+            // A forced click would load a link to preview it.
+            o.objc_msgSend(web, sel("setAllowsLinkPreview:"), 0)
+            box = o.objc_msgSend(send(cls("NSView"), "alloc"), sel("initWithFrame:"), NSRect.ByValue())?.also {
+                // From macOS 14 on a view is cut at its edge only when asked. Before, it always is.
+                if (answers(it, "setClipsToBounds:")) o.objc_msgSend(it, sel("setClipsToBounds:"), 1)
+                send(content, "addSubview:", it)
+            }
+        }
+        send(box ?: content, "addSubview:", web)
         view = web
         parent = content
         layOut()
@@ -225,8 +250,15 @@ internal class MacWebView(
         val b = frame ?: return
         val height = o.bounds(parent, sel("bounds")).height
         val flipped = (Pointer.nativeValue(send(parent, "isFlipped")) and 0xff) != 0L
-        val y = if (flipped) b.top.toDouble() else height - b.bottom
-        o.objc_msgSend(web, sel("setFrame:"), NSRect.ByValue(b.left.toDouble(), y, b.width.toDouble(), b.height.toDouble()))
+        fun frameOf(at: Rect) = NSRect.ByValue(at.left.toDouble(), if (flipped) at.top.toDouble() else height - at.bottom, at.width.toDouble(), at.height.toDouble())
+        val box = box ?: return Unit.also { o.objc_msgSend(web, sel("setFrame:"), frameOf(b)) }
+        // Out of sight it is hidden, so that nothing of it can be clicked or read out.
+        val part = seen?.intersect(b)?.takeIf { it.width > 0 && it.height > 0 }
+        o.objc_msgSend(box, sel("setHidden:"), if (part == null) 1 else 0)
+        if (part == null) return
+        o.objc_msgSend(box, sel("setFrame:"), frameOf(part))
+        // The box counts from its own bottom.
+        o.objc_msgSend(web, sel("setFrame:"), NSRect.ByValue((b.left - part.left).toDouble(), (part.bottom - b.bottom).toDouble(), b.width.toDouble(), b.height.toDouble()))
     }
 
     companion object {
@@ -274,6 +306,9 @@ internal class MacWebView(
         private fun text(string: Pointer?): String? = string?.let { send(it, "UTF8String") }?.getString(0, "UTF-8")
 
         private const val ANSWER_MS = 5_000L
+
+        /** `WKAudiovisualMediaTypeAll`. */
+        private const val ANY_MEDIA = -1L
 
         /** A long page takes a while to lay out on paper. */
         private const val PRINT_MS = 60_000L
@@ -401,7 +436,11 @@ internal class MacWebView(
         }
 
         private val ended = object : ProcessEnded {
-            override fun invoke(self: Pointer?, selector: Pointer?, web: Pointer?) = failed(web)
+            override fun invoke(self: Pointer?, selector: Pointer?, web: Pointer?) {
+                failed(web)
+                val from = talking[web ?: return] ?: return
+                java.awt.EventQueue.invokeLater { from.onEnded() }
+            }
         }
 
         private fun failed(web: Pointer?) {

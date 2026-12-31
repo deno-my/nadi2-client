@@ -348,7 +348,11 @@ internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, a
             }
         }
     }
+    // What a connected app did before the bot said anything stands over the words, as it came.
+    val appCards = parts.filterIsInstance<MessagePart.AppCard>()
+    val cardsFirst = if (inBubble.isEmpty()) 0 else parts.takeWhile { it !== inBubble.first() }.count { it is MessagePart.AppCard }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (place in 0 until cardsFirst) RichCard(appCards[place], messageId, place = place)
         if (inBubble.isNotEmpty()) {
             BotBubble(copyText = parts.copyText()) {
                 inBubble.forEachIndexed { i, part ->
@@ -363,7 +367,11 @@ internal fun BotParts(parts: List<MessagePart>, modifier: Modifier = Modifier, a
             }
         }
         // Charts, products, helpers and the other rich parts, each on its own.
-        for (part in parts) if (part.isRich) RichCard(part, messageId)
+        var place = 0
+        for (part in parts) when {
+            part is MessagePart.AppCard -> place++.let { if (it >= cardsFirst) RichCard(part, messageId, place = it) }
+            part.isRich -> RichCard(part, messageId)
+        }
         for (part in parts) if (part is MessagePart.Page) SavedPageCard(part, at)
         Attachments(parts, Alignment.CenterStart, alone = inBubble.isEmpty())
     }

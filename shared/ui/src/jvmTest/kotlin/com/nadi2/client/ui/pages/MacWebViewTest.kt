@@ -1,8 +1,13 @@
 package com.nadi2.client.ui.pages
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import com.nadi2.client.data.appcards.AppCardDomains
+import com.nadi2.client.data.appcards.HeardFromCard
 import com.nadi2.client.data.pages.HeardFromPage
 import com.nadi2.client.data.pages.PageMessage
+import com.nadi2.client.ui.appcards.AppCardGround
+import com.nadi2.client.ui.appcards.AppCardShell
 import com.sun.jna.Function
 import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
@@ -13,6 +18,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
 
 /** The Mac app's own page view, in a native view that no window shows. Does nothing on other systems. */
 class MacWebViewTest {
@@ -69,6 +77,34 @@ class MacWebViewTest {
         showing.gone()
         bridge.askSections()
         assertNull(heard.poll(1, TimeUnit.SECONDS))
+    }
+
+    /** A connected app's card, in the view that lies in the chat's list. */
+    @Test
+    fun aCardInTheListAndTheAppHearEachOther() {
+        if (!MacWebView.available) return
+        val said = LinkedBlockingQueue<HeardFromCard>()
+        val web = MacWebView(locked = true, talks = true, inList = true, holder = ::emptyView)
+        val shell = AppCardShell(onHeard = { said += it }, onEnded = {}, onGoing = {})
+        val showing = shell.showing { web.run(it.script) }
+        web.onHeard = { showing.hear(it) }
+        val card = """<script>addEventListener("message", (e) => parent.postMessage({ jsonrpc: "2.0", method: "heard " + e.data.method }, "*")); parent.postMessage({ jsonrpc: "2.0", method: "here" }, "*")</script>"""
+        try {
+            // Half of it is under the message box.
+            web.place(Rect(0f, 0f, 500f, 200f), seen = Rect(0f, 0f, 500f, 100f))
+            web.load(shell.document(card, AppCardDomains.of(null, emptyList()), "Card", AppCardGround(Color.White, Color.Gray, dark = false)))
+            fun next() = assertNotNull(said.poll(20, TimeUnit.SECONDS), "the card was not heard").message["method"]?.jsonPrimitive?.content
+            assertEquals("here", next())
+            shell.tell(JsonObject(mapOf("method" to JsonPrimitive("hello"))))
+            assertEquals("heard hello", next())
+            // Scrolled away, it keeps running.
+            web.place(Rect(0f, -300f, 500f, -100f), seen = Rect(0f, 0f, 500f, 0f))
+            shell.tell(JsonObject(mapOf("method" to JsonPrimitive("again"))))
+            assertEquals("heard again", next())
+        } finally {
+            showing.gone()
+            web.close()
+        }
     }
 
     /** An `NSView` in no window. */

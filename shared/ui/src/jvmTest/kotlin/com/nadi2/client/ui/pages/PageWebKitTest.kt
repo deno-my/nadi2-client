@@ -165,7 +165,7 @@ class PageWebKitTest {
         assertEquals("[Saturday 0, Sunday 0, Saturday 1]", sections.sections.map { "${it.name} ${it.occurrence}" }.toString())
     }
 
-    private companion object {
+    internal companion object {
         val program: File? by lazy {
             val source = File("../../apps/desktop/src/test/resources/offscreen-web.swift")
             val built = File.createTempFile("offscreen-web", "").apply { deleteOnExit() }
