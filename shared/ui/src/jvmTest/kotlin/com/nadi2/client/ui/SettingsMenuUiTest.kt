@@ -24,14 +24,14 @@ class SettingsMenuUiTest {
     fun everySectionOfAComputersMenuHasAnIconBesideItsName() = runComposeUiTest {
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
-                Box(Modifier.requiredSize(290.dp, 800.dp)) { SettingsSectionsSidebar(DesktopSettingsPages, SettingsPage.GENERAL, {}) }
+                Box(Modifier.requiredSize(290.dp, 800.dp)) { SettingsSectionsSidebar(ListedSettingsPages, SettingsPage.GENERAL, {}) }
             }
         }
         val rows = onAllNodes(isSelectable())
         val shown = rows.fetchSemanticsNodes()
-        assertEquals(DesktopSettingsPages.size, shown.size)
+        assertEquals(ListedSettingsPages.size, shown.size)
         shown.forEachIndexed { i, row ->
-            val page = DesktopSettingsPages[i]
+            val page = ListedSettingsPages[i]
             assertEquals(1, row.config.getOrNull(SemanticsProperties.Text)?.size, "$page is read out by its name alone")
             assertEquals(null, row.config.getOrNull(SemanticsProperties.ContentDescription), "the icon of $page is not read out")
             val picture = rows[i].captureToImage().toPixelMap()
@@ -45,6 +45,6 @@ class SettingsMenuUiTest {
 
     @Test
     fun noTwoSectionsOfAComputersMenuLookTheSame() {
-        assertEquals(DesktopSettingsPages.size, DesktopSettingsPages.map { it.icon.name }.toSet().size)
+        assertEquals(ListedSettingsPages.size, ListedSettingsPages.map { it.icon.name }.toSet().size)
     }
 }

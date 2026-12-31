@@ -279,13 +279,13 @@ internal class WholeCallUiTest : WholeCallTesting() {
         answers(run, "Two meetings.")
         heardOut()
         press("Settings")
-        see("Language")
+        see("Send with Enter")
         see(bar("Listening"))
         val second = ask("And tomorrow?")
         answers(second, "None.")
         press("Hang up")
         assertOver()
-        assertTrue(shows("Language"))
+        assertTrue(shows("Send with Enter"))
     }
 
     @Test

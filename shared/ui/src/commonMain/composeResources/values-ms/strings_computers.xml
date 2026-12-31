@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="computers_title">Komputer</string>
     <string name="computers_this">Komputer ini</string>
     <string name="computers_allow">Benarkan bot menggunakan komputer ini</string>
     <string name="computers_allow_detail">Meliputi terminal, fail dan skrin sekali gus.</string>

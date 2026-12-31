@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -247,24 +248,16 @@ class PhoneSettingsUiTest {
     @Test
     fun itsRowsAreInOrderAndTheVersionEndsIt() = phone {
         openSettings()
-        val rows = listOf("App Connect", "Artifacts", "Boards", "General", "Models", "Approvals", "Vault", "Spaces", "Memory", "Voice", "Computers", "Usage", "Billing", "Activity log", "Sign out", "Nadi Bot ${AppInfo.VERSION}")
+        val rows = listOf("App Connect", "Artifacts", "Boards", "Space settings", "Usage", "You", "General", "Models", "Appearance and language", "Organization", "Billing", "Sign out", "Nadi Bot ${AppInfo.VERSION}")
         val tops = rows.map { onNodeWithText(it).getUnclippedBoundsInRoot().top }
         assertEquals(tops.sorted(), tops)
         onNodeWithText("Nadi Bot ${AppInfo.VERSION}").performScrollTo().assertIsDisplayed()
     }
 
     @Test
-    fun everyRowWithNoPageYetSaysComingSoon() = phone(dark = true) {
+    fun aSectionTheServerDoesNotHaveIsNotListed() = phone(dark = true) {
         openSettings()
-        for (name in listOf("Approvals", "Vault", "Spaces", "Memory", "Voice", "Computers", "Activity log")) {
-            onNodeWithText(name).performScrollTo().performClick()
-            waitForIdle()
-            onNodeWithText(name).assertIsDisplayed()
-            onNodeWithText("Coming soon").assertIsDisplayed()
-            onNodeWithContentDescription("Back").performClick()
-            waitForIdle()
-            onNodeWithText("Settings").assertIsDisplayed()
-        }
+        for (name in listOf("Approvals", "Vault", "Memory provider", "Voice", "Your computers", "People and sharing", "Activity log", "Coming soon")) onNodeWithText(name).assertDoesNotExist()
     }
 
     @Test
@@ -327,11 +320,11 @@ class PhoneSettingsUiTest {
     }
 
     @Test
-    fun generalHasAppearanceAndLanguage() = phone {
+    fun appearanceAndLanguageHaveAPageOfTheirOwn() = phone {
         openSettings()
-        onNodeWithText("General").performClick()
+        onNodeWithText("Appearance and language").performScrollTo().performClick()
         waitForIdle()
-        for (name in listOf("Appearance", "System", "Light", "Dark", "Language", "English", "Timezone")) onNodeWithText(name).assertIsDisplayed()
+        for (name in listOf("Appearance", "System", "Light", "Dark", "Language", "English")) onNodeWithText(name).assertIsDisplayed()
         onNodeWithText("Dark").performClick()
         waitForIdle()
         onNodeWithText("Dark").assertIsSelected()
@@ -368,6 +361,10 @@ class PhoneSettingsUiTest {
             onAllNodes(hasSetTextAction()).onLast().performTextInput("auckland")
             onNodeWithText("Pacific/Auckland").performClick()
             waitUntil(timeoutMillis = 5_000) { calls.any { it == """/me/preferences {"timezone":"Pacific/Auckland"}""" } }
+            waitForIdle()
+            onAllNodes(hasContentDescription("Back")).onLast().performClick()
+            waitForIdle()
+            onNodeWithText("Appearance and language").performScrollTo().performClick()
             waitForIdle()
             onNodeWithText("Language").performClick()
             waitForIdle()

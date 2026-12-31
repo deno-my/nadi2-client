@@ -1,6 +1,7 @@
 package com.nadi2.client.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.input.key.key
@@ -19,6 +20,7 @@ import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.memory.AppApiMemory
 import com.nadi2.client.data.memory.AppApiMemoryProvider
+import com.nadi2.client.data.memory.MemoryOwner
 import com.nadi2.client.data.models.AppApiProviderRepository
 import com.nadi2.client.data.models.ProviderRepository
 import com.nadi2.client.data.organizations.OrganizationsApi
@@ -34,9 +36,9 @@ import com.nadi2.client.ui.approvals.ApprovalsViewModel
 import com.nadi2.client.ui.audit.ActivityLogArea
 import com.nadi2.client.ui.audit.ActivityLogViewModel
 import com.nadi2.client.ui.computers.ComputersArea
-import com.nadi2.client.ui.memory.MemorySettingsArea
+import com.nadi2.client.ui.memory.MemoryProviderArea
 import com.nadi2.client.ui.memory.MemorySettingsViewModel
-import com.nadi2.client.ui.memory.MemorySpace
+import com.nadi2.client.ui.memory.MemoryViewModel
 import com.nadi2.client.ui.organization.OrganizationArea
 import com.nadi2.client.ui.organization.OrganizationParts
 import com.nadi2.client.ui.organization.OrganizationSettings
@@ -44,10 +46,9 @@ import com.nadi2.client.ui.spaces.Organizations
 import com.nadi2.client.ui.spaces.SpaceModelsArea
 import com.nadi2.client.ui.spaces.SpaceOwnSettings
 import com.nadi2.client.ui.spaces.SpaceParts
+import com.nadi2.client.ui.spaces.SpaceSettingsViewModel
 import com.nadi2.client.ui.speech.LocalSpeechSpeed
 import com.nadi2.client.ui.speech.ReadAloud
-import com.nadi2.client.ui.spaces.SpacesArea
-import com.nadi2.client.ui.spaces.SpacesViewModel
 import com.nadi2.client.ui.storage.StorageArea
 import com.nadi2.client.ui.storage.StorageViewModel
 import com.nadi2.client.ui.updates.LocalAppUpdates
@@ -61,6 +62,8 @@ import com.nadi2.client.data.computers.CloudComputersApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 
@@ -76,26 +79,18 @@ internal fun rememberSettingsAreas(
     computers: ComputersArea?,
     /** The sections features bring. */
     more: Map<SettingsPage, SettingsArea>,
-    /** The space whose chats show. */
-    shownSpace: () -> String?,
-    onShowSpace: (String) -> Unit,
-    /** A space was deleted or left, and another is to show if it was the one shown. */
-    onSpaceRemoved: (removed: String, next: String) -> Unit,
     organizations: Organizations,
     /** Where a model can be shared from. */
     providers: ProviderRepository,
-    /** The models of one space, for the settings it has of its own. */
-    spaceModels: (CoroutineScope) -> SpaceModelsViewModel,
-    catalogIn: suspend (spaceId: String) -> ModelCatalog?,
     onArtifacts: () -> Unit,
+    /** Settings is open. */
+    open: Boolean,
 ): Map<SettingsPage, SettingsArea> {
-    val memorySettings = viewModel(key = "memory-settings") {
-        MemorySettingsViewModel(
-            spaces = { store.state.value.list.spaces.map { MemorySpace(it.spaceId, it.title) } },
-            memoryIn = { space -> AppApiMemory(session.appTransport { space }) },
-            provider = AppApiMemoryProvider(session.appTransport()),
-        )
-    }
+    val memoryProvider = viewModel(key = "memory-settings") { MemorySettingsViewModel(AppApiMemoryProvider(session.appTransport())) }
+    // The section is only there where the server has providers to choose from.
+    if (open && ServerRoute.MEMORY in routes) LaunchedEffect(memoryProvider) { memoryProvider.loadProvider() }
+    val memory by memoryProvider.state.collectAsStateWithLifecycle()
+    val provides = memory.config != null || !memory.options.isNullOrEmpty()
     val approvals = viewModel(key = "approvals") { ApprovalsViewModel(AppApiApprovals(session.appTransport()), preferences) }
     val vault = viewModel(key = "vault") {
         VaultViewModel(AppApiVault(session.appTransport()), identity = { scope -> AccountDataViewModel(AppApiAccountData(session.appTransport()), session::signInAgain, openUrl = {}, scope) })
@@ -106,12 +101,54 @@ internal fun rememberSettingsAreas(
         val transport = session.appTransport()
         VoiceSettingsViewModel(VoiceApi(transport), { ReadAloud(ChatApi(transport), it, speechSpeed::value) }, onChanged = { session.consent.forget() })
     }
+    val organization by organizations.state.collectAsStateWithLifecycle()
+    val parts = remember(routes) { OrganizationParts(routes) }
+    val organizationModel = if (!parts.any) null else viewModel(key = "organization-${parts.hashCode()}") {
+        OrganizationSettings(OrganizationsApi(session.appTransport()), organizations, parts, loadOffers = { providers.load().getOrNull()?.offers })
+    }
+    // Only an owner or admin is told what the organization's bots keep.
+    val administered = organization.active?.takeIf { it.administers && ServerRoute.STORAGE_USAGE in routes }?.id
+    val storage = administered?.let { id -> viewModel(key = "storage-$id") { StorageViewModel({ session.appTransport().storageUsage(id) }) } }
+    val showArtifacts by rememberUpdatedState(onArtifacts)
+    val lookOf: (String) -> String? = remember(store) { { id -> store.state.value.list.botRow(id)?.color } }
+    val updates = LocalAppUpdates.current
+    return remember(voice, routes, memoryProvider, provides, approvals, vault, activityLog, accountModel, updates, computers, more, organizationModel, organization.active == null, storage) {
+        buildMap<SettingsPage, SettingsArea> {
+            if (ServerRoute.APPROVAL_RULES in routes) put(SettingsPage.APPROVALS, ApprovalsArea(approvals))
+            if (ServerRoute.VAULT in routes) put(SettingsPage.VAULT, VaultArea(vault, accountModel))
+            if (provides && ServerRoute.MEMORY in routes) put(SettingsPage.MEMORY, MemoryProviderArea(memoryProvider))
+            if (ServerRoute.VOICE_SETTINGS in routes) put(SettingsPage.VOICE, VoiceArea(voice, speechSpeed))
+            if (computers != null && (ServerRoute.PAIR_COMPUTER in routes || ServerRoute.PAIRED_DEVICES in routes)) put(SettingsPage.COMPUTERS, computers)
+            if (ServerRoute.ACTIVITY_LOG in routes) put(SettingsPage.ACTIVITY_LOG, ActivityLogArea(activityLog))
+            if (organizationModel != null && organization.active != null) put(SettingsPage.ORGANIZATION, OrganizationArea(organizationModel, lookOf))
+            if (storage != null) put(SettingsPage.STORAGE, StorageArea(storage, { showArtifacts() }, lookOf))
+            if (updates != null) put(SettingsPage.UPDATES, UpdatesArea(updates))
+            putAll(more)
+        }
+    }
+}
+
+/** The settings of the Space that shows, apart from the account's: each part asks for that Space alone. */
+@Composable
+internal fun rememberSpaceSettings(
+    session: SessionManager,
+    store: ChatListStore,
+    preferences: LocalPreferences,
+    routes: Set<ServerRoute>,
+    /** A space was deleted or left, and another is to show if it was the one shown. */
+    onSpaceRemoved: (removed: String, next: String) -> Unit,
+    /** The models of one space, for the settings it has of its own. */
+    spaceModels: (CoroutineScope) -> SpaceModelsViewModel,
+    catalogIn: suspend (spaceId: String) -> ModelCatalog?,
+): SpaceSettingsViewModel {
+    val speechSpeed = LocalSpeechSpeed.current
     val spaceParts = remember(routes) { SpaceParts(routes) }
-    val spacesModel = viewModel(key = "spaces-settings-${spaceParts.hashCode()}") {
-        SpacesViewModel(
-            store, shown = shownSpace, onShow = onShowSpace,
+    return viewModel(key = "space-settings-${routes.hashCode()}") {
+        val areas = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        SpaceSettingsViewModel(
+            store,
             onRemoved = onSpaceRemoved,
-            ownSettings = { scope ->
+            ownSettings = if (ServerRoute.RENAME_SPACE !in routes) null else { scope ->
                 SpaceOwnSettings(
                     store.spaces,
                     vaultOf = { id ->
@@ -121,7 +158,7 @@ internal fun rememberSettingsAreas(
                             identity = { AccountDataViewModel(AppApiAccountData(session.appTransport()), session::signInAgain, openUrl = {}, it) }, scope = scope,
                         )
                     },
-                    memoryOf = { id -> MemorySettingsViewModel({ emptyList() }, { AppApiMemory(session.appTransport { id }) }, AppApiMemoryProvider(session.appTransport { id }, ofSpace = true), scope) },
+                    memoryOf = { id -> MemorySettingsViewModel(AppApiMemoryProvider(session.appTransport { id }, ofSpace = true), scope) },
                     scope, spaceParts,
                     areasOf = { id, setting ->
                         val transport = session.appTransport { id }
@@ -136,50 +173,21 @@ internal fun rememberSettingsAreas(
             },
             parts = spaceParts,
             catalogOf = { id -> catalogIn(id) },
+            memoryOf = if (ServerRoute.MEMORY in routes) ({ id -> MemoryViewModel(AppApiMemory(session.appTransport { id }), MemoryOwner.SPACE, null, areas) }) else null,
+            computersOf = if (ServerRoute.CLOUD_COMPUTERS in routes) ({ id ->
+                DeviceSettings(ComputersStore(null, false) { CloudComputersApi(session.appTransport { id }, id) }, showsDevices = false, showsCloud = true, canSetBots = false, areas)
+            }) else null,
+            scope = areas,
         )
-    }
-    val organization by organizations.state.collectAsStateWithLifecycle()
-    val parts = remember(routes) { OrganizationParts(routes) }
-    val organizationModel = if (!parts.any) null else viewModel(key = "organization-${parts.hashCode()}") {
-        OrganizationSettings(OrganizationsApi(session.appTransport()), organizations, parts, loadOffers = { providers.load().getOrNull()?.offers })
-    }
-    // Only an owner or admin is told what the organization's bots keep.
-    val administered = organization.active?.takeIf { it.administers && ServerRoute.STORAGE_USAGE in routes }?.id
-    val storage = administered?.let { id -> viewModel(key = "storage-$id") { StorageViewModel({ session.appTransport().storageUsage(id) }) } }
-    val showArtifacts by rememberUpdatedState(onArtifacts)
-    val lookOf: (String) -> String? = remember(store) { { id -> store.state.value.list.botRow(id)?.color } }
-    val updates = LocalAppUpdates.current
-    return remember(voice, routes, memorySettings, approvals, vault, activityLog, accountModel, spacesModel, updates, computers, more, organizationModel, organization.active == null, storage) {
-        buildMap<SettingsPage, SettingsArea> {
-            if (ServerRoute.APPROVAL_RULES in routes) put(SettingsPage.APPROVALS, ApprovalsArea(approvals))
-            if (ServerRoute.VAULT in routes) put(SettingsPage.VAULT, VaultArea(vault, accountModel))
-            if (ServerRoute.RENAME_SPACE in routes) put(SettingsPage.SPACES, SpacesArea(spacesModel, accountModel))
-            if (ServerRoute.MEMORY in routes) put(SettingsPage.MEMORY, MemorySettingsArea(memorySettings))
-            if (ServerRoute.VOICE_SETTINGS in routes) put(SettingsPage.VOICE, VoiceArea(voice, speechSpeed))
-            if (computers != null && (ServerRoute.PAIR_COMPUTER in routes || ServerRoute.PAIRED_DEVICES in routes || ServerRoute.CLOUD_COMPUTERS in routes)) put(SettingsPage.COMPUTERS, computers)
-            if (ServerRoute.ACTIVITY_LOG in routes) put(SettingsPage.ACTIVITY_LOG, ActivityLogArea(activityLog))
-            if (organizationModel != null && organization.active != null) put(SettingsPage.ORGANIZATION, OrganizationArea(organizationModel, lookOf))
-            if (storage != null) put(SettingsPage.STORAGE, StorageArea(storage, { showArtifacts() }, lookOf))
-            if (updates != null) put(SettingsPage.UPDATES, UpdatesArea(updates))
-            putAll(more)
-        }
     }
 }
 
-/** The person's devices and the hosted computers of the space that shows; null where the server gives neither. */
+/** The person's devices; null where the server does not give them. */
 @Composable
-internal fun rememberDeviceSettings(session: SessionManager, routes: Set<ServerRoute>, shownSpace: () -> String?): DeviceSettings? {
-    val devices = ServerRoute.PAIRED_DEVICES in routes
-    val cloud = ServerRoute.CLOUD_COMPUTERS in routes
-    if (!devices && !cloud) return null
-    val space by rememberUpdatedState(shownSpace)
+internal fun rememberDeviceSettings(session: SessionManager, routes: Set<ServerRoute>): DeviceSettings? {
+    if (ServerRoute.PAIRED_DEVICES !in routes) return null
     val bots = ServerRoute.DEVICE_BOT_ACCESS in routes
-    return viewModel(key = "device-settings-$devices-$cloud-$bots") {
-        DeviceSettings(
-            ComputersStore(if (devices) PairedDevicesApi(session.appTransport()) else null, bots) {
-                if (cloud) space()?.let { id -> CloudComputersApi(session.appTransport { id }, id) } else null
-            },
-            devices, cloud, bots,
-        )
+    return viewModel(key = "device-settings-$bots") {
+        DeviceSettings(ComputersStore(PairedDevicesApi(session.appTransport()), bots) { null }, showsDevices = true, showsCloud = false, bots)
     }
 }

@@ -47,7 +47,7 @@ class DesktopSettingsUiTest {
     fun resetMain() = Dispatchers.resetMain()
 
     @Test
-    fun generalChangesTheLanguageAndTheTimeZone() = runComposeUiTest {
+    fun generalChangesTheTimeZone() = runComposeUiTest {
         var state by mutableStateOf(SettingsUiState(Account("Aina Rahman", "aina@example.com", "nadi2.test", timeZone = "Asia/Tokyo"), Appearance.SYSTEM, AppLanguage.ENGLISH, deviceZone = "Europe/Paris"))
         val empty = SettingsPages("", Unit, null) {}
         val account = account(FakeAccountSettings())
@@ -61,7 +61,7 @@ class DesktopSettingsUiTest {
                 }
             }
         }
-        for (name in listOf("Account", "aina@example.com", "Preferences", "Appearance", "Language", "Security", "Password", "Data", "Sign out")) onNodeWithText(name).assertExists()
+        for (name in listOf("Account", "aina@example.com", "Preferences", "Security", "Password", "Data", "Sign out")) onNodeWithText(name).assertExists()
         // Only making a passkey waits.
         assertEquals(1, onAllNodesWithText("Coming soon", substring = true).fetchSemanticsNodes().size)
 
@@ -75,6 +75,21 @@ class DesktopSettingsUiTest {
         assertEquals("Asia/Kuala_Lumpur", state.account.timeZone)
         onNodeWithText("Could not", substring = true).assertExists()
 
+        // How the app looks on this computer is on a page of its own.
+        onNodeWithText("Language").assertDoesNotExist()
+    }
+
+    @Test
+    fun appearanceAndLanguageHaveAPageOfTheirOwn() = runComposeUiTest {
+        var state by mutableStateOf(SettingsUiState(Account("Aina Rahman", "aina@example.com", "nadi2.test"), Appearance.SYSTEM, AppLanguage.ENGLISH, openPage = SettingsPage.APPEARANCE))
+        val empty = SettingsPages("", Unit, null) {}
+        setContent {
+            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
+                SettingsContent(state, account(FakeAccountSettings()), { state = state.copy(appearance = it) }, { state = state.copy(language = it) }, {}, {}, models = empty, billing = empty)
+            }
+        }
+        onNodeWithText("Dark").performClick()
+        assertEquals(Appearance.DARK, state.appearance)
         onNodeWithText("English").performClick()
         onNodeWithText("Bahasa Melayu").performClick()
         assertEquals(AppLanguage.MALAY, state.language)

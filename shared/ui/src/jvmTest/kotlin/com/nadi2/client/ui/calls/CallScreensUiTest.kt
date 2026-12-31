@@ -233,12 +233,12 @@ class CallScreensUiTest {
         waitFor(bar("Listening"))
         assertEquals(1, onAllNodesWithContentDescription(bar("Listening")).fetchSemanticsNodes().size)
         press("Settings")
-        waitFor("Language")
+        waitFor("Send with Enter")
         waitFor(bar("Listening"))
         assertEquals(1, onAllNodesWithContentDescription(bar("Listening")).fetchSemanticsNodes().size)
         press("Hang up")
         waitGone(bar("Listening"))
-        assertTrue(shows("Language"))
+        assertTrue(shows("Send with Enter"))
     }
 
     @Test

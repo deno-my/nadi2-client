@@ -1,8 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Tetapan, Ruang, dan soalan tentang sesuatu Ruang. -->
 <resources>
-    <string name="spaces_apart">Ruang mengasingkan kerja. Bot, chat, memori dan komputer tidak pernah merentas antara satu sama lain.</string>
     <string name="spaces_name">Nama</string>
+    <string name="space_settings">Tetapan Ruang</string>
+    <string name="space_settings_of">Tetapan %1$s</string>
+    <string name="space_everyone_in">Semua orang dalam %1$s</string>
+    <string name="space_only_you_in">Anda sahaja dalam %1$s</string>
+    <string name="space_only_you">Anda sahaja</string>
+    <string name="space_own">Sendiri</string>
+    <string name="space_as_account">Sama seperti akaun</string>
+    <string name="space_follows">Model, kelulusan, vault dan suara mengikut akaun anda sehingga %1$s ada tetapannya sendiri.</string>
+    <string name="space_rules">Peraturan</string>
+    <string name="space_rules_for">Peraturan untuk %1$s</string>
+    <string name="space_no_computers">Belum ada komputer awan</string>
     <string name="spaces_rename">Namakan semula Ruang</string>
     <string name="spaces_delete">Padam Ruang</string>
     <string name="spaces_delete_title">Padam %1$s?</string>
@@ -36,7 +46,6 @@
     <string name="spaces_join_accounts">Bot menggunakan akaun sesiapa yang menghantar mesej kepadanya</string>
     <string name="spaces_link_gone">Pautan jemputan ini tidak lagi sah.</string>
     <string name="spaces_join_gone">Jemputan ini tidak lagi sah.</string>
-    <string name="spaces_own_settings">Tetapan untuk Ruang ini</string>
     <string name="spaces_as_account">Sama seperti akaun anda</string>
     <string name="spaces_customize">Suaikan</string>
     <string name="spaces_use_account">Guna tetapan akaun</string>

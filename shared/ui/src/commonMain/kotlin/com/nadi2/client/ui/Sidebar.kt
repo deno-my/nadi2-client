@@ -60,6 +60,7 @@ import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.rail_label
 import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_title
+import com.nadi2.client.ui.resources.space_settings
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -96,6 +97,7 @@ val RailTopItems: List<RailItem> = listOf(
     RailItem(Destination.ARTIFACTS, Res.string.rail_artifacts, Nadi2Icons.Layers),
     RailItem(Destination.BOARDS, Res.string.boards_title, Nadi2Icons.SquareKanban),
     RailItem(Destination.USAGE, Res.string.rail_usage, Nadi2Icons.ChartColumn),
+    RailItem(Destination.SPACE_SETTINGS, Res.string.space_settings, Nadi2Icons.SlidersHorizontal),
 )
 
 /** The icon bar's bottom group, above the profile avatar. */
@@ -112,7 +114,7 @@ val Destination.railIcon: ImageVector
 fun secondSidebarWidth(destination: Destination): Dp = when (destination) {
     Destination.CHATS -> SidebarWidth
     Destination.BOARDS -> BoardsSidebarWidth
-    Destination.USAGE, Destination.SETTINGS -> SectionsSidebarWidth
+    Destination.USAGE, Destination.SPACE_SETTINGS, Destination.SETTINGS -> SectionsSidebarWidth
     else -> 0.dp
 }
 

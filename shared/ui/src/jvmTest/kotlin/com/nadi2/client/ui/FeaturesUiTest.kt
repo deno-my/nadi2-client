@@ -179,6 +179,6 @@ class FeaturesUiTest {
 
     private companion object {
         val LISTED = listOf("A call goes on", "Pages of home")
-        val WAITING = listOf("Organization", "Cloud storage", "Import bots")
+        val WAITING = listOf("People and sharing", "Cloud storage", "Import bots")
     }
 }

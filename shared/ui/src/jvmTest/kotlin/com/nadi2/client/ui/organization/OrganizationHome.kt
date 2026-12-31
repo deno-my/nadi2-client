@@ -68,7 +68,7 @@ internal class OrganizationHome(private val role: String, without: Set<ServerRou
         return """{"members":[${members.joinToString(",")}],"invitations":[$invitations],"canManage":$manages,"allowedDomains":["example.com"]}"""
     }
 
-    fun section(form: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, name: String = "Organization", test: ComposeUiTest.() -> Unit) = home.open(form, chat = null, shown = name, destination = Destination.SETTINGS) {
+    fun section(form: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, name: String = "People and sharing", test: ComposeUiTest.() -> Unit) = home.open(form, chat = null, shown = name, destination = Destination.SETTINGS) {
         press(name)
         test()
     }

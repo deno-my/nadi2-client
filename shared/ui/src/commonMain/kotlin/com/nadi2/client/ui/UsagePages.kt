@@ -184,7 +184,7 @@ private val UsagePage.title: StringResource get() = if (this == UsagePage.ACTIVI
 internal fun UsageSidebar(state: UsageUiState, onSelect: (UsagePage) -> Unit) {
     val title = stringResource(Res.string.rail_usage)
     val pages = UsagePage.entries.filter { it == UsagePage.ACTIVITY || it == state.page || state.balanceUsd != null }
-    SectionsSidebar(title, title, pages.map { it to stringResource(it.title) }, state.page, onSelect)
+    SectionsSidebar(title, title, listOf(ListGroup(null, pages.map { ListGroupRow(it, stringResource(it.title)) })), state.page, onSelect)
 }
 
 /** A computer's Usage, in its panel. */

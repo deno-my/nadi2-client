@@ -1,6 +1,5 @@
 package com.nadi2.client.ui.spaces
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
@@ -10,20 +9,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.waitUntilExactlyOneExists
-import com.nadi2.client.core.Nadi2Result
-import com.nadi2.client.data.auth.AppApiAccountData
-import com.nadi2.client.data.auth.AppApiAccountSettings
-import com.nadi2.client.data.chats.ChatListStore
-import com.nadi2.client.data.memory.AppApiMemory
-import com.nadi2.client.data.memory.AppApiMemoryProvider
-import com.nadi2.client.data.spaces.AppApiSpaces
-import com.nadi2.client.data.vault.AppApiVault
-import com.nadi2.client.ui.AccountDataViewModel
-import com.nadi2.client.ui.AccountViewModel
-import com.nadi2.client.ui.memory.MemorySettingsViewModel
 import com.nadi2.client.ui.theme.Nadi2FormFactor
-import com.nadi2.client.ui.theme.Nadi2Theme
-import com.nadi2.client.ui.vault.VaultViewModel
+import com.nadi2.client.ui.waitFor
 import io.ktor.http.HttpStatusCode
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -50,6 +37,7 @@ class SpaceOwnSettingsUiTest {
         answer("GET /memory-provider", "null")
         answer("GET /memory-provider/options", """[{"id":"notebook","displayName":"Notebook","fields":[{"key":"apiKey","label":"API key","kind":"secret","required":true}]}]""")
         answer("GET /vault", "[]")
+        answer("GET /memory", "[]")
     }
 
     @AfterTest
@@ -62,43 +50,23 @@ class SpaceOwnSettingsUiTest {
         server.answers[call] = status to body
     }
 
-    private fun space(check: ComposeUiTest.(SpacesArea) -> Unit) = runComposeUiTest {
-        val account = AccountViewModel(AppApiAccountSettings(server.transport(null)), { emptySet() }, { Nadi2Result.Success(null) }, {}, {}, {})
-        val area = SpacesArea(
-            SpacesViewModel(ChatListStore(server::transport, scope), shown = { "home" }, onShow = {}, onRemoved = { _, _ -> }, ownSettings = { scope ->
-                SpaceOwnSettings(
-                    AppApiSpaces(server::transport),
-                    vaultOf = { id -> VaultViewModel(AppApiVault(server.transport(id), { emptyList() }), { AccountDataViewModel(AppApiAccountData(server.transport(null)), { Nadi2Result.Success(null) }, {}, it) }, scope = scope) },
-                    memoryOf = { id -> MemorySettingsViewModel({ emptyList() }, { AppApiMemory(server.transport(id)) }, AppApiMemoryProvider(server.transport(id), ofSpace = true), scope) },
-                    scope,
-                )
-            }),
-            account,
-        )
-        area.open()
-        setContent {
-            Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
-                Column { area.pages().last().content() }
-                area.Questions()
-            }
-        }
-        waitUntilExactlyOneExists(hasText("Work"))
-        onNodeWithText("Work").performClick()
-        waitUntilExactlyOneExists(hasText("Settings for this Space"))
-        check(area)
+    private fun space(section: String, check: ComposeUiTest.() -> Unit) = runComposeUiTest {
+        val stage = SpaceSettingsStage(server, scope, "work", SpaceParts(), null, null)
+        with(stage) { show(Nadi2FormFactor.DESKTOP) }
+        openSection(section)
+        check()
     }
 
     @Test
-    fun aSpaceGetsAVaultOfItsOwnAndGivesItUpAfterAsking() = space { area ->
-        waitUntil { onAllNodes(hasText("Customize")).fetchSemanticsNodes().size == 2 }
+    fun aSpaceGetsAVaultOfItsOwnAndGivesItUpAfterAsking() = space("Vault") {
+        waitUntilExactlyOneExists(hasText("Customize"))
         answer("POST /space-settings", """["credentials"]""")
-        onAllNodes(hasText("Customize"))[0].performClick()
+        onNodeWithText("Customize").performClick()
         // The new vault opens, empty.
         waitUntilExactlyOneExists(hasText("Add item"))
         assertEquals("""POST /space-settings {"setting":"credentials","enabled":true}""", server.sent.single())
-        area.back()
-        waitUntilExactlyOneExists(hasText("Settings for this Space"))
-        onNodeWithText("Vault").performClick()
+        openSection("General")
+        openSection("Vault")
         waitUntilExactlyOneExists(hasText("Use account settings"))
 
         answer("POST /space-settings", """{"message":"Boom"}""", HttpStatusCode.InternalServerError)
@@ -111,50 +79,46 @@ class SpaceOwnSettingsUiTest {
         onNodeWithText("Delete this Space's credentials?").assertExists()
         answer("POST /space-settings", "[]")
         onNodeWithText("Delete").performClick()
-        waitUntilExactlyOneExists(hasText("Settings for this Space"))
+        waitUntilExactlyOneExists(hasText("Customize"))
         assertEquals("""POST /space-settings {"setting":"credentials","enabled":false}""", server.sent.last())
     }
 
     @Test
-    fun aSpaceConnectsAMemoryProviderOfItsOwn() = space { area ->
+    fun aSpaceConnectsAMemoryProviderOfItsOwn() = space("Memory") {
         waitUntilExactlyOneExists(hasText("Memory provider"))
         answer("POST /memory-provider", """{"provider":"notebook","settings":{},"defaultMemoryScope":"isolated"}""")
-        onAllNodes(hasText("Customize"))[1].performClick()
+        onNodeWithText("Customize").performClick()
         onNode(hasSetTextAction()).performTextInput("k-1")
         onNodeWithText("Connect").performClick()
+        waitUntil(timeoutMillis = 10_000) { server.sent.isNotEmpty() }
         waitUntilExactlyOneExists(hasText("Notebook"))
         assertTrue(server.sent.single().startsWith("""POST /memory-provider {"scope":"space","provider":"notebook""""), server.sent.single())
         onNodeWithText("Memory provider").performClick()
         onNodeWithText("Use account settings").performClick()
         onNodeWithText("Disconnect this Space's memory provider?").assertExists()
         onNodeWithText("Disconnect").performClick()
-        waitUntil { onAllNodes(hasText("Customize")).fetchSemanticsNodes().size == 2 }
+        waitUntilExactlyOneExists(hasText("Customize"))
         assertEquals("""POST /memory-provider/disconnect {"scope":"space"}""", server.sent.last())
-        assertEquals(true, area.back())
     }
 
     @Test
     fun onlyTheOwnerIsShownTheMemoryProvider() {
         server.joined += "work"
-        space {
-            onNodeWithText("Vault").assertExists()
+        space("Memory") {
+            waitFor("Same as account")
             waitForIdle()
             onNodeWithText("Memory provider").assertDoesNotExist()
         }
     }
 
     @Test
-    fun settingsThatCannotBeReadCanBeTriedAgain() = runComposeUiTest {
+    fun settingsThatCannotBeReadCanBeTriedAgain() {
         answer("GET /space-settings", """{"message":"Boom"}""", HttpStatusCode.InternalServerError)
-        val model = SpaceOwnSettings(
-            AppApiSpaces(server::transport), { VaultViewModel(AppApiVault(server.transport(it), { emptyList() }), { s -> AccountDataViewModel(AppApiAccountData(server.transport(null)), { Nadi2Result.Success(null) }, {}, s) }, scope = scope) },
-            { error("not the owner") }, scope,
-        )
-        model.open("work", owned = false)
-        setContent { Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.TOUCH) { Column { SpaceOwnSection(model) } } }
-        waitUntilExactlyOneExists(hasText("Try again"))
-        answer("GET /space-settings", "[]")
-        onNodeWithText("Try again").performClick()
-        waitUntilExactlyOneExists(hasText("Same as your account"))
+        space("Vault") {
+            waitUntilExactlyOneExists(hasText("Try again"))
+            answer("GET /space-settings", "[]")
+            onNodeWithText("Try again").performClick()
+            waitUntilExactlyOneExists(hasText("Same as your account"))
+        }
     }
 }

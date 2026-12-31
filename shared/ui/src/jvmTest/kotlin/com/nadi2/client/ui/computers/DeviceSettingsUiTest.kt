@@ -22,6 +22,7 @@ import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.FakeHome
 import com.nadi2.client.ui.shows
+import com.nadi2.client.ui.spaces.openSection
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.waitFor
 import com.nadi2.client.ui.waitGone
@@ -76,8 +77,14 @@ class DeviceSettingsUiTest {
         for (action in listOf("resize", "reset", "delete-data")) answer("/spaces/home/computers/t1/$action", """{"ok":true}""")
     }
 
-    private fun FakeHome.openSettings(form: Nadi2FormFactor, test: ComposeUiTest.() -> Unit) = open(form, chat = null, shown = "Computers", destination = Destination.SETTINGS) {
-        onAllNodesWithText("Computers").onFirst().performClick()
+    private fun FakeHome.openSettings(form: Nadi2FormFactor, test: ComposeUiTest.() -> Unit) = open(form, chat = null, shown = "Your computers", destination = Destination.SETTINGS) {
+        openSection("Your computers")
+        test()
+    }
+
+    /** The hosted ones are the Space's. */
+    private fun FakeHome.openCloud(form: Nadi2FormFactor, test: ComposeUiTest.() -> Unit) = open(form, chat = null, shown = "Space settings", destination = Destination.SPACE_SETTINGS) {
+        openSection("Computers")
         test()
     }
 
@@ -92,8 +99,18 @@ class DeviceSettingsUiTest {
     fun theListsShowWhatThereIs() = server().openSettings(Nadi2FormFactor.DESKTOP) {
         waitFor("Studio MacBook Pro")
         waitFor("Online, default for bots. 1 bot allowed, 1 never")
-        assertTrue(shows("Old Mac mini") && shows("Cloud computers") && shows("Team Computer"))
-        assertTrue(shows("Running, 18 GB saved. Used by 1 bot"))
+        assertTrue(shows("Old Mac mini"))
+        assertFalse(shows("Cloud computers") || shows("Team Computer"))
+    }
+
+    @Test
+    fun theHostedComputersAreTheSpaces() {
+        server().openCloud(Nadi2FormFactor.DESKTOP) {
+            waitFor("Team Computer")
+            assertTrue(shows("Cloud computers") && shows("Running, 18 GB saved. Used by 1 bot"))
+            assertFalse(shows("Studio MacBook Pro"))
+        }
+        server().apply { answer("/spaces/home/computers", "[]") }.openCloud(Nadi2FormFactor.TOUCH) { waitFor("No cloud computers yet") }
     }
 
     @Test
@@ -149,23 +166,28 @@ class DeviceSettingsUiTest {
     }
 
     @Test
-    fun aPhoneHasAPageForEach() = server().openSettings(Nadi2FormFactor.TOUCH) {
-        waitFor("Studio MacBook Pro")
-        onNodeWithText("Studio MacBook Pro").performScrollTo().performClick()
-        waitFor("Default for bots")
-        waitFor("Researcher")
-        assertTrue(shows("Remove this computer"))
-        onAllNodes(hasContentDescription("Back") and hasClickAction()).onLast().performClick()
-        waitFor("Cloud computers")
-        onNodeWithText("Team Computer").performScrollTo().performClick()
-        waitFor("2 CPU, 4 GB")
-        assertTrue(shows("Delete all data…"))
+    fun aPhoneHasAPageForEach() {
+        server().openSettings(Nadi2FormFactor.TOUCH) {
+            waitFor("Studio MacBook Pro")
+            onNodeWithText("Studio MacBook Pro").performScrollTo().performClick()
+            waitFor("Default for bots")
+            waitFor("Researcher")
+            assertTrue(shows("Remove this computer"))
+        }
+        server().openCloud(Nadi2FormFactor.TOUCH) {
+            waitFor("Team Computer")
+            onNodeWithText("Team Computer").performScrollTo().performClick()
+            waitFor("2 CPU, 4 GB")
+            assertTrue(shows("Delete all data…"))
+            onAllNodes(hasContentDescription("Back") and hasClickAction()).onLast().performClick()
+            waitFor("Cloud computers")
+        }
     }
 
     @Test
     fun aHostedComputerChangesAfterAQuestion() {
         val server = server()
-        server.openSettings(Nadi2FormFactor.DESKTOP) {
+        server.openCloud(Nadi2FormFactor.DESKTOP) {
             for ((choice, title, confirm, path) in listOf(
                 listOf("Reset computer…", "Reset Team Computer?", "Reset", "reset"),
                 listOf("Delete all data…", "Delete all data of Team Computer?", "Delete all data", "delete-data"),
@@ -216,7 +238,7 @@ class DeviceSettingsUiTest {
 
     @Test
     fun eachSizeSaysItsPriceAndWhichOneIsOld() {
-        for (form in listOf(Nadi2FormFactor.DESKTOP, Nadi2FormFactor.TOUCH)) server().apply { price(pricing(promo = true)) }.openSettings(form) {
+        for (form in listOf(Nadi2FormFactor.DESKTOP, Nadi2FormFactor.TOUCH)) server().apply { price(pricing(promo = true)) }.openCloud(form) {
             openSizes(form)
             assertEquals(
                 listOf(
@@ -234,7 +256,7 @@ class DeviceSettingsUiTest {
     }
 
     @Test
-    fun withoutAPromotionOnlyTheUsualPriceShows() = server().apply { price(pricing(promo = false)) }.openSettings(Nadi2FormFactor.DESKTOP) {
+    fun withoutAPromotionOnlyTheUsualPriceShows() = server().apply { price(pricing(promo = false)) }.openCloud(Nadi2FormFactor.DESKTOP) {
         openSizes(Nadi2FormFactor.DESKTOP)
         assertEquals(listOf(listOf("2 CPU, 4 GB", "$0.20 an hour"), listOf("4 CPU, 8 GB", "$0.40 an hour"), listOf("8 CPU, 16 GB")), sizes())
         onAllNodes(hasText("promo", substring = true)).assertCountEquals(0)
@@ -243,7 +265,7 @@ class DeviceSettingsUiTest {
     @Test
     fun withoutPricesTheSizesStillChange() {
         val server = server()
-        server.openSettings(Nadi2FormFactor.DESKTOP) {
+        server.openCloud(Nadi2FormFactor.DESKTOP) {
             openSizes(Nadi2FormFactor.DESKTOP)
             assertEquals(listOf(listOf("2 CPU, 4 GB"), listOf("4 CPU, 8 GB"), listOf("8 CPU, 16 GB")), sizes())
             onAllNodes(hasText("$", substring = true)).assertCountEquals(0)
@@ -256,7 +278,7 @@ class DeviceSettingsUiTest {
     @Test
     fun thePricesAreReadAgainWhenTheSizesOpen() {
         val server = server().apply { price(pricing(promo = true)) }
-        server.openSettings(Nadi2FormFactor.DESKTOP) {
+        server.openCloud(Nadi2FormFactor.DESKTOP) {
             waitFor("More for Team Computer")
             server.price(pricing(promo = false))
             openSizes(Nadi2FormFactor.DESKTOP)
@@ -268,7 +290,7 @@ class DeviceSettingsUiTest {
     fun thePromotionEndsWhileTheSizesAreOpen() {
         // It has just ended by the server's clock.
         val server = server().apply { price(pricing(promo = true, end = "2026-12-27T00:00:00.000Z")) }
-        server.openSettings(Nadi2FormFactor.DESKTOP) {
+        server.openCloud(Nadi2FormFactor.DESKTOP) {
             openSizes(Nadi2FormFactor.DESKTOP)
             val read = server.asked.count { it == "/spaces/home/computers" }
             server.price(pricing(promo = false))
@@ -283,11 +305,11 @@ class DeviceSettingsUiTest {
             waitFor("Studio MacBook Pro")
             assertFalse(shows("Bot access") || shows("Cloud computers"))
         }
-        server(setOf(ServerRoute.PAIRED_DEVICES)).openSettings(Nadi2FormFactor.DESKTOP) {
-            waitFor("Cloud computers")
+        server(setOf(ServerRoute.PAIRED_DEVICES)).open(Nadi2FormFactor.DESKTOP, chat = null, shown = "Appearance and language", destination = Destination.SETTINGS) {
+            waitForIdle()
             assertFalse(shows("Your computers"))
         }
-        server(setOf(ServerRoute.PAIRED_DEVICES, ServerRoute.CLOUD_COMPUTERS)).open(Nadi2FormFactor.DESKTOP, chat = null, shown = "Appearance", destination = Destination.SETTINGS) {
+        server(setOf(ServerRoute.CLOUD_COMPUTERS, ServerRoute.COMPUTER_SIZE)).open(Nadi2FormFactor.DESKTOP, chat = null, shown = "Space settings", destination = Destination.SPACE_SETTINGS) {
             waitForIdle()
             assertFalse(shows("Computers"))
         }

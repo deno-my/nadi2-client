@@ -3,7 +3,6 @@
 <resources>
     <string name="home_chats">Chat</string>
     <string name="home_settings_of">Tetapan, %1$s</string>
-    <string name="home_profile">Profil</string>
     <string name="home_new_bot">Bot baharu</string>
     <string name="home_pinned">Disemat</string>
     <string name="home_pinned_unread">Disemat, belum dibaca</string>
@@ -33,7 +32,6 @@
     <string name="rail_connect">App Connect</string>
     <string name="rail_label">Bahagian utama</string>
     <string name="coming_soon_title">Akan datang</string>
-    <string name="coming_soon_body">Halaman ini belum sedia lagi. Ia akan tiba dalam kemas kini.</string>
     <string name="home_read">Dibaca</string>
     <string name="home_pin">Semat</string>
     <string name="home_unpin">Nyahsemat</string>

@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -79,7 +80,6 @@ import com.nadi2.client.ui.components.Segment
 import com.nadi2.client.ui.components.SegmentedControl
 import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SettingsTrailing
-import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.meetings.AllMeetings
@@ -105,6 +105,9 @@ import com.nadi2.client.ui.resources.settings_chat_web_images
 import com.nadi2.client.ui.resources.settings_density
 import com.nadi2.client.ui.resources.settings_density_comfortable
 import com.nadi2.client.ui.resources.settings_density_compact
+import com.nadi2.client.ui.resources.settings_every_space
+import com.nadi2.client.ui.resources.settings_group_you
+import com.nadi2.client.ui.resources.settings_group_you_everywhere
 import com.nadi2.client.ui.resources.settings_haptics
 import com.nadi2.client.ui.resources.settings_inbox
 import com.nadi2.client.ui.resources.settings_language
@@ -113,6 +116,7 @@ import com.nadi2.client.ui.resources.settings_notifications
 import com.nadi2.client.ui.resources.settings_notifications_open
 import com.nadi2.client.ui.resources.settings_open_links
 import com.nadi2.client.ui.resources.settings_open_links_detail
+import com.nadi2.client.ui.resources.settings_organization
 import com.nadi2.client.ui.resources.settings_preferences
 import com.nadi2.client.ui.resources.settings_saved_account
 import com.nadi2.client.ui.resources.settings_sections
@@ -140,12 +144,15 @@ import com.nadi2.client.ui.resources.settings_licences
 import com.nadi2.client.ui.resources.settings_version
 import com.nadi2.client.ui.resources.sharing_title
 import com.nadi2.client.ui.resources.zone_failed
+import com.nadi2.client.ui.spaces.LocalSpaceName
 import com.nadi2.client.ui.spaces.Organizations
+import com.nadi2.client.ui.spaces.spaceWords
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.datetime.TimeZone
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** The view models behind Settings' pages. */
@@ -166,9 +173,8 @@ class SettingsModels(
     val ownModels: OwnModelsViewModel? = null,
     /** On a phone, the organizations to choose from are on its first page. */
     val organizations: Organizations? = null,
-    /** Opens App Connect from a phone's Settings. */
-    val onAppConnect: () -> Unit = {},
-    val onBoards: () -> Unit = {},
+    /** What a phone's Settings has of the shown Space, over the sections. */
+    val places: List<PhonePlace> = emptyList(),
     /** Where a phone's first page is scrolled to, for as long as Settings is open or a page it led to is. */
     val homeScroll: ScrollState? = null,
     /** A phone's Artifacts page, in the sheet. */
@@ -234,6 +240,7 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, onClose: () -> Unit
             onDensityChange = viewModel::setDensity,
             onUnifiedInboxChange = viewModel::setUnifiedInbox,
             onCustomStyle = viewModel::makeCustomStyle,
+            subtitle = stringResource(Res.string.settings_every_space).takeIf { LocalSpaceName.current != null },
             onLicences = { if (it) viewModel.openGeneral(GeneralPage.LICENCES) else viewModel.closeGeneral() },
             models = SettingsPages(
                 title = providerPageTitle(providersState),
@@ -296,6 +303,8 @@ fun SettingsContent(
     onLicences: (open: Boolean) -> Unit = {},
     /** The shown one of [ServedSettingsPages]. */
     area: SettingsPages? = null,
+    /** Under the title of General. */
+    subtitle: String? = null,
 ) {
     val ownPages: @Composable (SettingsPages) -> Unit = { key(it.page) { DesktopSettingsPage(it.title, modifier, it.onBack) { it.content() } } }
     val accountState by account.state.collectAsStateWithLifecycle()
@@ -307,7 +316,8 @@ fun SettingsContent(
             SettingsPages(stringResource(Res.string.settings_licences), GeneralPage.LICENCES, { onLicences(false) }) { LicencesPage() },
         ) else if (meetings?.listInSettings == true) ownPages(
             SettingsPages(stringResource(Res.string.meeting_settings), meetings.meetingInSettings ?: meetings, { meetings.backInSettings() }) { if (meetings.meetingInSettings != null) MeetingInSettings(meetings) else AllMeetings(meetings) },
-        ) else DesktopSettingsPage(stringResource(shown.title), modifier) { GeneralSettings(state, account, onAppearanceChange, onLanguageChange, onTimeZoneChange, onSignOut, onChatChange, onSoundsChange, onOpenLinksChange, onShortRepliesChange, onDensityChange, onUnifiedInboxChange, onCustomStyle, { onLicences(true) }) }
+        ) else DesktopSettingsPage(stringResource(shown.title), modifier, subtitle = subtitle) { GeneralSettings(state, account, onTimeZoneChange, onSignOut, onChatChange, onSoundsChange, onOpenLinksChange, onShortRepliesChange, onUnifiedInboxChange, { onLicences(true) }) }
+        SettingsPage.APPEARANCE -> DesktopSettingsPage(stringResource(shown.title), modifier) { AppearanceSettings(state, onAppearanceChange, onLanguageChange, onDensityChange, onCustomStyle) }
         SettingsPage.MODELS -> ownPages(models)
         SettingsPage.BILLING -> ownPages(billing)
         // A place of its own here, outside Settings.
@@ -318,7 +328,7 @@ fun SettingsContent(
 }
 
 @Composable
-internal fun DesktopSettingsPage(title: String, modifier: Modifier, onBack: (() -> Unit)? = null, page: @Composable () -> Unit) {
+internal fun DesktopSettingsPage(title: String, modifier: Modifier, onBack: (() -> Unit)? = null, subtitle: String? = null, page: @Composable () -> Unit) {
     val colors = Nadi2Theme.colors
     BoxWithConstraints(modifier.fillMaxSize().background(colors.background)) {
         val layout = SettingsPageWidth.layout(maxWidth)
@@ -334,6 +344,7 @@ internal fun DesktopSettingsPage(title: String, modifier: Modifier, onBack: (() 
                     if (onBack != null) Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, Modifier.offset(x = (-6).dp).height(28.dp), tint = colors.mutedForeground, iconSize = 19.dp, square = true)
                     Text(title, Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.title)
                 }
+                if (subtitle != null) Text(subtitle, Modifier.padding(top = Nadi2Spacing.xs), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
                 Spacer(Modifier.height(Nadi2Spacing.xl))
                 Column(verticalArrangement = Arrangement.spacedBy(28.dp)) { page() }
             }
@@ -370,8 +381,32 @@ object SettingsPageWidth {
 @Immutable
 data class SettingsPageLayout(val start: Dp, val content: Dp)
 
+/** Something a list of sections leads to: its [name] and [icon], and [detail] at the row's end. */
+class ListGroupRow<T>(val value: T, val name: String, val icon: ImageVector? = null, val detail: String? = null)
+
+/** Rows of a list of sections that belong together, under a heading that says why. */
+class ListGroup<T>(val title: String?, val rows: List<ListGroupRow<T>>)
+
 /**
- * The computer's second sidebar while Settings is chosen: a large "Settings" over the sections,
+ * The sections of Settings by whose they are: the person's, in every Space; this device's; and those of the
+ * [organization], under its name.
+ */
+@Composable
+internal fun settingsGroups(pages: List<SettingsPage>, organization: String?): List<ListGroup<SettingsPage>> = pages.groupBy { it.group }.map { (group, of) ->
+    val title = when (group) {
+        SettingsGroup.YOU -> spaceWords(Res.string.settings_group_you, Res.string.settings_group_you_everywhere)
+        SettingsGroup.DEVICE -> stringResource(thisDevice)
+        SettingsGroup.ORGANIZATION -> organization ?: stringResource(Res.string.settings_organization)
+    }
+    // A phone's own look is a picture of the phone, and a computer's of what is chosen there.
+    ListGroup(title, of.map { ListGroupRow(it, stringResource(it.title), if (it == SettingsPage.APPEARANCE && !Nadi2Theme.isDesktop) Nadi2Icons.Smartphone else it.icon) })
+}
+
+/** What this device is called: "This Mac". */
+internal expect val thisDevice: StringResource
+
+/**
+ * The computer's second sidebar while Settings is chosen: a large "Settings" over the sections in their groups,
  * the shown one filled.
  */
 @Composable
@@ -380,13 +415,15 @@ fun SettingsSectionsSidebar(
     selected: SettingsPage,
     onSelect: (SettingsPage) -> Unit,
     modifier: Modifier = Modifier,
+    /** The name of the organization in use. */
+    organization: String? = null,
 ) {
-    SectionsSidebar(stringResource(Res.string.settings_title), stringResource(Res.string.settings_sections), pages.map { it to stringResource(it.title) }, selected, onSelect, modifier, icon = { it.icon })
+    SectionsSidebar(stringResource(Res.string.settings_title), stringResource(Res.string.settings_sections), settingsGroups(pages, organization), selected, onSelect, modifier)
 }
 
-/** A second sidebar with the [pages] of one place under its large [title], each with its [icon] when the place has them. */
+/** A second sidebar with the sections of one place under its large [title], in [groups], and [footer] after the last of them. */
 @Composable
-internal fun <T : Enum<T>> SectionsSidebar(title: String, label: String, pages: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, icon: ((T) -> ImageVector)? = null) {
+internal fun <T> SectionsSidebar(title: String, label: String, groups: List<ListGroup<T>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, footer: String? = null) {
     val colors = Nadi2Theme.colors
     Column(modifier.fillMaxHeight()) {
         Text(
@@ -395,19 +432,36 @@ internal fun <T : Enum<T>> SectionsSidebar(title: String, label: String, pages: 
             color = colors.foreground,
             style = Nadi2Theme.type.title,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         LazyColumn(
             Modifier.fillMaxSize().selectableGroup().semantics { contentDescription = label },
             contentPadding = PaddingValues(horizontal = Nadi2Spacing.sm, vertical = Nadi2Spacing.xs),
             verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xxs),
         ) {
-            items(pages, key = { it.first.name }) { (page, name) -> SectionsSidebarRow(name, icon?.invoke(page), page == selected) { onSelect(page) } }
+            groups.forEachIndexed { at, group ->
+                group.title?.let { item(key = "group $at") { SidebarHeading(it, Modifier.padding(top = if (at == 0) 0.dp else Nadi2Spacing.lg)) } }
+                items(group.rows, key = { "row ${it.value}" }) { row -> SectionsSidebarRow(row.name, row.icon, row.detail, row.value == selected) { onSelect(row.value) } }
+            }
+            if (footer != null) item(key = "footer") {
+                Text(footer, Modifier.padding(horizontal = Nadi2Spacing.sm, vertical = Nadi2Spacing.md), color = colors.mutedForeground, style = Nadi2Theme.type.footnote)
+            }
         }
     }
 }
 
 @Composable
-private fun SectionsSidebarRow(title: String, icon: ImageVector?, selected: Boolean, onClick: () -> Unit) {
+private fun SidebarHeading(title: String, modifier: Modifier) = Text(
+    title,
+    modifier.padding(horizontal = Nadi2Spacing.sm, vertical = 6.dp).semantics { heading() },
+    color = Nadi2Theme.colors.mutedForeground,
+    style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.Medium),
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
+)
+
+@Composable
+private fun SectionsSidebarRow(title: String, icon: ImageVector?, detail: String?, selected: Boolean, onClick: () -> Unit) {
     val colors = Nadi2Theme.colors
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -426,43 +480,28 @@ private fun SectionsSidebarRow(title: String, icon: ImageVector?, selected: Bool
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Nadi2Icon(icon, 16.dp, ink)
-        Text(title, color = ink, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, Modifier.weight(1f), color = ink, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (detail != null) Text(detail, color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1)
     }
 }
 
-@Composable
-private fun PhoneBackBar(onBack: () -> Unit) =
-    TopBar(leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp) })
-
-@Composable
-private fun PhonePageTitle(title: String) = Text(
-    title,
-    Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, bottom = Nadi2Spacing.sm).semantics { heading() },
-    color = Nadi2Theme.colors.foreground,
-    style = Nadi2Theme.type.largeTitle,
-)
-
-/** A computer's General: the account, the preferences, how the person signs in, Sign out, and the app's version. */
+/** A computer's General: the account, how the person signs in, the preferences, Sign out, and the app's version. */
 @Composable
 private fun GeneralSettings(
     state: SettingsUiState,
     account: AccountViewModel,
-    onAppearanceChange: (Appearance) -> Unit,
-    onLanguageChange: (AppLanguage) -> Unit,
     onTimeZoneChange: (String) -> Unit,
     onSignOut: () -> Unit,
     onChatChange: (ChatChoices) -> Unit,
     onSoundsChange: (Boolean) -> Unit,
     onOpenLinksChange: (Boolean) -> Unit,
     onShortRepliesChange: (Boolean) -> Unit,
-    onDensityChange: (ListDensity) -> Unit,
     onUnifiedInboxChange: (Boolean) -> Unit,
-    onCustomStyle: () -> Unit,
     onLicences: () -> Unit,
 ) {
     val accountState by account.state.collectAsStateWithLifecycle()
     AccountSection(account, accountState, state.account)
-    val languageLabel = stringResource(Res.string.settings_language)
+    SecuritySection(account, accountState)
     val zoneLabel = stringResource(Res.string.settings_time_zone)
     val noZone = stringResource(Res.string.settings_time_zone_unset)
     val zone = state.account.timeZone
@@ -470,12 +509,6 @@ private fun GeneralSettings(
     val useDevice = state.otherZone?.let { stringResource(Res.string.settings_time_zone_use, zoneName(it)) }
     Column {
         SettingsSection(stringResource(Res.string.settings_preferences), footer = stringResource(Res.string.settings_saved_account)) {
-            custom { AppearanceRow(state.appearance, onAppearanceChange) }
-            if (state.customStyle) custom { BotStyleRow(state.stylingBots, onCustomStyle) }
-            custom { DensityRow(state.density, onDensityChange) }
-            custom {
-                SelectRow(languageLabel, state.languages.map { SelectOption(it.tag, it.nativeName) }, state.language.tag) { tag -> AppLanguage.fromTag(tag)?.let(onLanguageChange) }
-            }
             custom {
                 SelectRow(zoneLabel, zones, zone.orEmpty(), before = {
                     if (useDevice != null) Nadi2Button(useDevice, { state.otherZone?.let(onTimeZoneChange) }, Modifier.padding(end = Nadi2Spacing.md), variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
@@ -483,7 +516,6 @@ private fun GeneralSettings(
             }
         }
         if (state.zoneFailed) ErrorLine(stringResource(Res.string.zone_failed), Modifier.padding(top = Nadi2Spacing.sm))
-        if (state.styleFailed) ErrorLine(stringResource(Res.string.settings_style_failed), Modifier.padding(top = Nadi2Spacing.sm))
     }
     InboxSettings(state, onUnifiedInboxChange)
     ChatSwitches(state, onChatChange, onOpenLinksChange, onShortRepliesChange)
@@ -491,7 +523,6 @@ private fun GeneralSettings(
     MeetingSettings()
     NotificationSettings(state, onSoundsChange)
     LiveCardSettings()
-    SecuritySection(account, accountState)
     account.access?.let { AccessSections(it) { account.data?.let { data -> ApiKeysSection(data) } } }
     DeleteSection(account, accountState)
     AccountQuestions(account, accountState, state.account)
@@ -509,6 +540,23 @@ private fun GeneralSettings(
     }
 }
 
+/** A computer's Appearance and language: how the app looks on it. The language is the account's as well, for its emails. */
+@Composable
+private fun AppearanceSettings(state: SettingsUiState, onAppearance: (Appearance) -> Unit, onLanguage: (AppLanguage) -> Unit, onDensity: (ListDensity) -> Unit, onCustomStyle: () -> Unit) {
+    val language = stringResource(Res.string.settings_language)
+    Column {
+        SettingsSection(null) {
+            custom { AppearanceRow(state.appearance, onAppearance) }
+            if (state.customStyle) custom { BotStyleRow(state.stylingBots, onCustomStyle) }
+            custom { DensityRow(state.density, onDensity) }
+            custom {
+                SelectRow(language, state.languages.map { SelectOption(it.tag, it.nativeName) }, state.language.tag) { tag -> AppLanguage.fromTag(tag)?.let(onLanguage) }
+            }
+        }
+        if (state.styleFailed) ErrorLine(stringResource(Res.string.settings_style_failed), Modifier.padding(top = Nadi2Spacing.sm))
+    }
+}
+
 /** `Asia/Kuala_Lumpur` as it is shown. */
 internal fun zoneName(zone: String): String = zone.replace('_', ' ')
 
@@ -518,9 +566,9 @@ internal fun timeZoneOptions(chosen: String?, unset: String): List<SelectOption>
     return listOfNotNull(SelectOption("", unset).takeIf { chosen == null }) + places.distinct().sorted().map { SelectOption(it, zoneName(it)) }
 }
 
-/** A phone's General: the theme, and the language and time zone, which open pages of their own. */
+/** A phone's Appearance and language: the theme, the language, which opens a page of its own, and the taps felt. */
 @Composable
-internal fun PhoneGeneral(state: SettingsUiState, viewModel: SettingsViewModel) {
+internal fun PhoneAppearance(state: SettingsUiState, viewModel: SettingsViewModel) {
     Column {
         Text(
             stringResource(Res.string.settings_appearance),
@@ -531,23 +579,32 @@ internal fun PhoneGeneral(state: SettingsUiState, viewModel: SettingsViewModel) 
         SegmentedControl(themeSegments(), state.appearance, viewModel::setAppearance, Modifier.fillMaxWidth(), track = Nadi2Theme.colors.secondary, height = 44.dp)
     }
     val language = stringResource(Res.string.settings_language)
+    Column {
+        SettingsSection(null) {
+            row(language, trailing = valueAndChevron(state.language.nativeName), onClick = { viewModel.openGeneral(GeneralPage.LANGUAGE) })
+            if (state.customStyle) custom { BotStyleRow(state.stylingBots, viewModel::makeCustomStyle) }
+        }
+        if (state.styleFailed) ErrorLine(stringResource(Res.string.settings_style_failed), Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.sm))
+    }
+    if (LocalHaptics.current.available) {
+        val haptics = stringResource(Res.string.settings_haptics)
+        SettingsSection(null) { row(haptics, trailing = SettingsTrailing.Switch(state.haptics, viewModel::setHaptics)) }
+    }
+}
+
+/** A phone's General: the time zone, which opens a page of its own, and the switches. */
+@Composable
+internal fun PhoneGeneral(state: SettingsUiState, viewModel: SettingsViewModel) {
     val zoneLabel = stringResource(Res.string.settings_time_zone)
     val zone = state.account.timeZone?.let(::zoneName) ?: stringResource(Res.string.settings_time_zone_unset)
     val useDevice = state.otherZone?.let { stringResource(Res.string.settings_time_zone_use, zoneName(it)) }
     val link = Nadi2Theme.colors.link
     Column {
         SettingsSection(null, footer = stringResource(Res.string.settings_saved_account)) {
-            row(language, trailing = valueAndChevron(state.language.nativeName), onClick = { viewModel.openGeneral(GeneralPage.LANGUAGE) })
             row(zoneLabel, trailing = valueAndChevron(zone), onClick = { viewModel.openGeneral(GeneralPage.TIME_ZONE) })
             if (useDevice != null) row(useDevice, titleColor = link, onClick = { state.otherZone?.let(viewModel::setTimeZone) })
-            if (state.customStyle) custom { BotStyleRow(state.stylingBots, viewModel::makeCustomStyle) }
         }
-        if (state.styleFailed) ErrorLine(stringResource(Res.string.settings_style_failed), Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.sm))
         if (state.zoneFailed) ErrorLine(stringResource(Res.string.zone_failed), Modifier.padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.sm))
-    }
-    if (LocalHaptics.current.available) {
-        val haptics = stringResource(Res.string.settings_haptics)
-        SettingsSection(null) { row(haptics, trailing = SettingsTrailing.Switch(state.haptics, viewModel::setHaptics)) }
     }
     InboxSettings(state, viewModel::setUnifiedInbox)
     ChatSwitches(state, viewModel::setChat, viewModel::setOpenLinks, viewModel::setShortReplies)

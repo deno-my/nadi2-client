@@ -94,6 +94,8 @@ import com.nadi2.client.ui.resources.shortcut_settings
 import com.nadi2.client.ui.resources.shortcut_sidebar
 import com.nadi2.client.ui.resources.shortcut_thinking
 import com.nadi2.client.ui.resources.command_connect
+import com.nadi2.client.ui.spaces.SpaceSettingsPage
+import com.nadi2.client.ui.spaces.spaceSettingsTitle
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -129,6 +131,9 @@ internal fun menuActions(
     onTemplates: (() -> Unit)?,
     onShortcuts: () -> Unit,
     onSettings: (SettingsPage) -> Unit,
+    /** The sections the settings of the Space that shows have. */
+    spacePages: List<SpaceSettingsPage> = emptyList(),
+    onSpaceSettings: (SpaceSettingsPage) -> Unit = {},
 ): List<MenuAction> = buildList {
     add(MenuAction(stringResource(Res.string.command_new_bot), Nadi2Icons.Plus, run = onNewBot))
     onNewGroup?.let { add(MenuAction(stringResource(Res.string.group_new), Nadi2Icons.Users, run = it)) }
@@ -139,6 +144,8 @@ internal fun menuActions(
     add(MenuAction(stringResource(Res.string.command_shortcuts), Nadi2Icons.Keyboard, run = onShortcuts))
     add(MenuAction(stringResource(Res.string.command_skills), Nadi2Icons.BookOpen) { onApps(AppsTab.SKILLS) })
     for (page in settings.pages) add(MenuAction(stringResource(Res.string.command_settings, stringResource(page.title)), Nadi2Icons.Settings) { onSettings(page) })
+    val ofSpace = spaceSettingsTitle()
+    for (page in spacePages) add(MenuAction("$ofSpace: ${stringResource(page.title)}", Nadi2Icons.SlidersHorizontal) { onSpaceSettings(page) })
     for (appearance in Appearance.entries) {
         val (name, icon) = when (appearance) {
             Appearance.SYSTEM -> Res.string.settings_theme_system to Nadi2Icons.Monitor

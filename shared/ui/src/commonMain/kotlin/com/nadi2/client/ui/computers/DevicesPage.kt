@@ -180,7 +180,7 @@ internal class CloudQuestion(val change: ComputersChange, val computer: CloudCom
 
 /** The person's devices and the hosted computers, under this computer's own part on a Mac. */
 @Composable
-internal fun DeviceLists(state: ComputersState, showsDevices: Boolean, showsCloud: Boolean, actions: DevicesActions) {
+internal fun DeviceLists(state: ComputersState, showsDevices: Boolean, showsCloud: Boolean, actions: DevicesActions, noCloud: @Composable () -> Unit = {}) {
     val devices = state.devices
     val cloud = state.cloud
     if (state.open == null) FailedLine(state)
@@ -199,6 +199,7 @@ internal fun DeviceLists(state: ComputersState, showsDevices: Boolean, showsClou
     if (showsCloud && !cloud.isNullOrEmpty()) SettingsSection(stringResource(Res.string.cloud_title)) {
         for (computer in cloud) custom { CloudRow(computer, actions) }
     }
+    if (showsCloud && cloud?.isEmpty() == true) noCloud()
 }
 
 @Composable

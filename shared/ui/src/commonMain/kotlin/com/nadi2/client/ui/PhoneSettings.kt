@@ -54,7 +54,6 @@ import com.nadi2.client.core.appVersion
 import com.nadi2.client.ui.calls.CallBarUnder
 import com.nadi2.client.ui.components.BrandMark
 import com.nadi2.client.ui.components.ButtonVariant
-import com.nadi2.client.ui.components.EmptyState
 import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Icon
@@ -66,39 +65,19 @@ import com.nadi2.client.ui.meetings.AllMeetings
 import com.nadi2.client.ui.meetings.LocalMeetings
 import com.nadi2.client.ui.meetings.MeetingInSettings
 import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.boards_title
-import com.nadi2.client.ui.resources.coming_soon_body
-import com.nadi2.client.ui.resources.coming_soon_title
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.common_close
-import com.nadi2.client.ui.resources.home_profile
-import com.nadi2.client.ui.resources.home_spaces
 import com.nadi2.client.ui.resources.invite_open
 import com.nadi2.client.ui.resources.meeting_settings
 import com.nadi2.client.ui.resources.meeting_title
-import com.nadi2.client.ui.resources.rail_artifacts
-import com.nadi2.client.ui.resources.rail_connect
-import com.nadi2.client.ui.resources.rail_usage
-import com.nadi2.client.ui.resources.settings_activity_log
-import com.nadi2.client.ui.resources.settings_approvals
-import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.resources.settings_change_password
-import com.nadi2.client.ui.resources.settings_computers
-import com.nadi2.client.ui.resources.settings_general
-import com.nadi2.client.ui.resources.settings_import
 import com.nadi2.client.ui.resources.settings_language
-import com.nadi2.client.ui.resources.settings_memory
-import com.nadi2.client.ui.resources.settings_models
-import com.nadi2.client.ui.resources.settings_organization
 import com.nadi2.client.ui.resources.settings_sign_out
 import com.nadi2.client.ui.resources.settings_signing_out
-import com.nadi2.client.ui.resources.settings_storage
 import com.nadi2.client.ui.resources.settings_time_zone
 import com.nadi2.client.ui.resources.settings_title
-import com.nadi2.client.ui.resources.settings_vault
 import com.nadi2.client.ui.resources.settings_licences
 import com.nadi2.client.ui.resources.settings_version
-import com.nadi2.client.ui.resources.settings_voice
 import com.nadi2.client.ui.resources.sharing_title
 import com.nadi2.client.ui.resources.spaces_organization
 import com.nadi2.client.ui.resources.usage_credit
@@ -108,42 +87,10 @@ import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * A row of the phone's Settings list. It opens [page], or the Coming soon page where there is none yet;
- * one that [waits] is not listed until there is. App Connect and Boards are pages of their own, outside Settings.
- */
-enum class PhoneSettingsRow(val title: StringResource, val icon: ImageVector, val page: SettingsPage? = null, val waits: Boolean = false) {
-    GENERAL(Res.string.settings_general, Nadi2Icons.Settings, SettingsPage.GENERAL),
-    MODEL(Res.string.settings_models, Nadi2Icons.Cpu, SettingsPage.MODELS),
-    APPROVALS(Res.string.settings_approvals, Nadi2Icons.ShieldCheck, SettingsPage.APPROVALS),
-    VAULT(Res.string.settings_vault, Nadi2Icons.KeyRound, SettingsPage.VAULT),
-    SPACES(Res.string.home_spaces, Nadi2Icons.LayoutGrid, SettingsPage.SPACES),
-    ORGANIZATION(Res.string.settings_organization, Nadi2Icons.Building2, SettingsPage.ORGANIZATION, waits = true),
-    MEMORY(Res.string.settings_memory, Nadi2Icons.Brain, SettingsPage.MEMORY),
-    VOICE(Res.string.settings_voice, Nadi2Icons.Volume, SettingsPage.VOICE),
-    COMPUTERS(Res.string.settings_computers, Nadi2Icons.Monitor, SettingsPage.COMPUTERS),
-    USAGE(Res.string.rail_usage, Nadi2Icons.Gauge, SettingsPage.USAGE),
-    BILLING(Res.string.settings_billing, Nadi2Icons.CreditCard, SettingsPage.BILLING),
-    STORAGE(Res.string.settings_storage, Nadi2Icons.Cloud, SettingsPage.STORAGE, waits = true),
-    ACTIVITY_LOG(Res.string.settings_activity_log, Nadi2Icons.FileText, SettingsPage.ACTIVITY_LOG),
-    APP_CONNECT(Res.string.rail_connect, Nadi2Icons.Blocks),
-    ARTIFACTS(Res.string.rail_artifacts, Nadi2Icons.Layers, SettingsPage.ARTIFACTS),
-    BOARDS(Res.string.boards_title, Nadi2Icons.SquareKanban),
-    IMPORT(Res.string.settings_import, Nadi2Icons.Download, SettingsPage.IMPORT, waits = true),
-
-    /** The person's own row, over the groups. */
-    PROFILE(Res.string.home_profile, Nadi2Icons.CircleUser, SettingsPage.ACCOUNT),
-}
-
-/** The groups of the phone's Settings, under the profile row, in order: first what the person and their bots work with. */
-val PhoneSettingsGroups: List<List<PhoneSettingsRow>> = listOf(
-    PhoneSettingsRow.APP_CONNECT..PhoneSettingsRow.IMPORT,
-    PhoneSettingsRow.GENERAL..PhoneSettingsRow.COMPUTERS,
-    PhoneSettingsRow.USAGE..PhoneSettingsRow.ACTIVITY_LOG,
-).map { range -> PhoneSettingsRow.entries.filter { it in range } }
+/** A place of the shown Space that a phone's Settings leads to, outside of the sheet or on a page in it. */
+class PhonePlace(val title: String, val icon: ImageVector, val open: () -> Unit)
 
 /** The space between the status bar and the sheet. */
 internal val SheetGap = 8.dp
@@ -184,7 +131,7 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val close: () -> Unit = { scope.launch { sheet.hide() }.invokeOnCompletion { if (!sheet.isVisible) onClosed() } }
-    val atFirstPage = state.openPage == null && state.openSoon == null
+    val atFirstPage = state.openPage == null
     Nadi2BottomSheet(onClosed, sheetState = sheet, container = Nadi2Theme.colors.background, insets = false, closesOnBack = atFirstPage) {
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         // The handle over the pages is 11 points high.
@@ -196,6 +143,7 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
                     SettingsPage.USAGE -> models.usage.back()
                     SettingsPage.ACCOUNT -> models.account.close()
                     SettingsPage.GENERAL -> meetings?.backInSettings() == true || viewModel.closeGeneral()
+                    SettingsPage.APPEARANCE -> viewModel.closeGeneral()
                     else -> area?.back() == true
                 }
                 if (!within) viewModel.closePage()
@@ -228,21 +176,11 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
     add(
         PhonePage("settings") {
             SheetPage(stringResource(Res.string.settings_title), onBack = null, onClose = close, scroll = models.homeScroll ?: rememberScrollState()) {
-                SettingsHome(state, usageState, { if (it == PhoneSettingsRow.APP_CONNECT) models.onAppConnect() else if (it == PhoneSettingsRow.BOARDS) models.onBoards() else viewModel.openRow(it) }, viewModel::requestSignOut, models.onInvite, models.organizations)
+                SettingsHome(state, usageState, viewModel::openPage, viewModel::requestSignOut, models.onInvite, models.organizations, models.places)
             }
         },
     )
-    val soon = state.openSoon
     when {
-        soon != null -> add(
-            PhonePage(soon) {
-                SheetFrame(stringResource(soon.title), onBack = viewModel::closePage, onClose = close) {
-                    Box(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.Center) {
-                        EmptyState(stringResource(Res.string.coming_soon_title), stringResource(Res.string.coming_soon_body), icon = soon.icon)
-                    }
-                }
-            },
-        )
         state.openPage == SettingsPage.GENERAL -> {
             add(
                 PhonePage(SettingsPage.GENERAL) {
@@ -250,16 +188,6 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
                 },
             )
             when (state.generalPage) {
-                GeneralPage.LANGUAGE -> add(
-                    PhonePage(GeneralPage.LANGUAGE) {
-                        SheetPage(stringResource(Res.string.settings_language), onBack = back, onClose = close) {
-                            LanguageChoices(state.language, state.languages) {
-                                viewModel.setLanguage(it)
-                                viewModel.closeGeneral()
-                            }
-                        }
-                    },
-                )
                 GeneralPage.TIME_ZONE -> add(
                     PhonePage(GeneralPage.TIME_ZONE) {
                         SheetFrame(stringResource(Res.string.settings_time_zone), onBack = back, onClose = close) {
@@ -271,12 +199,29 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
                     },
                 )
                 GeneralPage.LICENCES -> add(PhonePage(GeneralPage.LICENCES) { SheetPage(stringResource(Res.string.settings_licences), onBack = back, onClose = close) { LicencesPage() } })
-                null -> Unit
+                GeneralPage.LANGUAGE, null -> Unit
             }
             if (meetings?.listInSettings == true) {
                 add(PhonePage("meetings") { SheetPage(stringResource(Res.string.meeting_settings), onBack = back, onClose = close) { AllMeetings(meetings) } })
                 meetings.meetingInSettings?.let { add(PhonePage(it) { SheetPage(stringResource(Res.string.meeting_title), onBack = back, onClose = close) { MeetingInSettings(meetings) } }) }
             }
+        }
+        state.openPage == SettingsPage.APPEARANCE -> {
+            add(
+                PhonePage(SettingsPage.APPEARANCE) {
+                    SheetPage(stringResource(SettingsPage.APPEARANCE.title), onBack = back, onClose = close) { PhoneAppearance(state, viewModel) }
+                },
+            )
+            if (state.generalPage == GeneralPage.LANGUAGE) add(
+                PhonePage(GeneralPage.LANGUAGE) {
+                    SheetPage(stringResource(Res.string.settings_language), onBack = back, onClose = close) {
+                        LanguageChoices(state.language, state.languages) {
+                            viewModel.setLanguage(it)
+                            viewModel.closeGeneral()
+                        }
+                    }
+                },
+            )
         }
         state.openPage == SettingsPage.ACCOUNT -> {
             add(
@@ -373,17 +318,14 @@ internal fun SheetButton(icon: ImageVector, label: String, iconSize: Dp, modifie
 
 /** The first page: who is signed in, the sections, Sign out, and the app with its version. */
 @Composable
-private fun SettingsHome(state: SettingsUiState, usage: UsageUiState, onOpen: (PhoneSettingsRow) -> Unit, onSignOut: () -> Unit, onInvite: (() -> Unit)?, organizations: Organizations?) {
+private fun SettingsHome(state: SettingsUiState, usage: UsageUiState, onOpen: (SettingsPage) -> Unit, onSignOut: () -> Unit, onInvite: (() -> Unit)?, organizations: Organizations?, places: List<PhonePlace>) {
     val colors = Nadi2Theme.colors
-    ProfileCard(state.account) { onOpen(PhoneSettingsRow.PROFILE) }
+    ProfileCard(state.account) { onOpen(SettingsPage.ACCOUNT) }
     organizations?.let { OrganizationSection(it) }
-    if (usage.hasLimits) SettingsSection(null) { custom { LimitRows(usage, { onOpen(PhoneSettingsRow.BILLING) }, { onOpen(PhoneSettingsRow.USAGE) }) } }
-    PhoneSettingsGroups.forEach { all ->
-        val group = all.filter { !it.waits || it.page in state.served }
-        val titles = group.map { stringResource(it.title) }
-        SettingsSection(null) {
-            group.forEachIndexed { i, entry -> row(titles[i], icon = entry.icon, trailing = SettingsTrailing.Chevron, onClick = { onOpen(entry) }) }
-        }
+    if (usage.hasLimits) SettingsSection(null) { custom { LimitRows(usage, { onOpen(SettingsPage.BILLING) }, { onOpen(SettingsPage.USAGE) }) } }
+    if (places.isNotEmpty()) SettingsSection(null) { for (place in places) row(place.title, icon = place.icon, trailing = SettingsTrailing.Chevron, onClick = place.open) }
+    for (group in settingsGroups(state.pages, organizations?.state?.collectAsStateWithLifecycle()?.value?.active?.name)) SettingsSection(group.title) {
+        for (entry in group.rows) row(entry.name, icon = entry.icon, trailing = SettingsTrailing.Chevron, onClick = { onOpen(entry.value) })
     }
     if (onInvite != null) {
         val invite = stringResource(Res.string.invite_open)

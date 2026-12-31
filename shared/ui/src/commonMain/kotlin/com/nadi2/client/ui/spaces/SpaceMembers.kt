@@ -232,9 +232,9 @@ class SpaceMembersModel internal constructor(
     fun handedOver(copied: Boolean) = mutableState.update { it.copy(link = null, copied = copied) }
 }
 
-/** The people of a space on its page, with the ways to invite more. */
+/** The people of a space, with the ways to invite more. */
 @Composable
-internal fun SpaceMembersSection(model: SpaceMembersModel) {
+internal fun SpaceMembersSection(model: SpaceMembersModel, heading: String? = stringResource(Res.string.spaces_members)) {
     val state by model.state.collectAsStateWithLifecycle()
     val people = state.people
     if (people == null) {
@@ -251,7 +251,7 @@ internal fun SpaceMembersSection(model: SpaceMembersModel) {
     val everyone = stringResource(Res.string.space_everyone)
     val leave = stringResource(Res.string.space_leave)
     val removes = people.canManage && model.parts.removesMembers
-    SettingsSection(stringResource(Res.string.spaces_members)) {
+    SettingsSection(heading) {
         for (person in people.members) {
             val tag = if (person.isOwner) owner else external.takeIf { person.guest }
             custom {
