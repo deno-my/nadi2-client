@@ -17,6 +17,9 @@ import com.nadi2.client.data.live.LiveRefusal
 import com.nadi2.client.data.live.LiveScreen
 import com.nadi2.client.data.live.LiveStep
 import com.nadi2.client.data.live.LiveYes
+import com.nadi2.client.data.point.OwnPanels
+import com.nadi2.client.data.point.PanelAsks
+import com.nadi2.client.data.point.PanelInUse
 import com.nadi2.client.data.point.ScreenBox
 import com.nadi2.client.data.point.ScreenPlace
 import java.util.UUID
@@ -72,6 +75,7 @@ internal class LiveWork(
     private val screen: () -> LiveScreen?,
     /** Whether a press that this process made is the person's. */
     private val isPersons: (maker: Long) -> Boolean,
+    private val panels: () -> OwnPanels,
     /** The person's click on Allow. */
     private var heard: TimeMark,
     private val show: (LiveNow) -> Unit,
@@ -415,14 +419,27 @@ internal class LiveWork(
         is ScreenAction.SetValue -> live.fill(checkNotNull(control), action.value)
         is ScreenAction.Fill -> live.fill(checkNotNull(control), action.value)
         is ScreenAction.Type if control != null && !control.focused -> live.fill(control, action.text)
-        is ScreenAction.Type -> live.type(action.text)
+        is ScreenAction.Type -> beside(null) { live.type(action.text) }
         // The key that says Delete on a Mac takes away what is before the cursor.
-        is ScreenAction.Key -> live.keys(action.modifiers + if (action.key.equals("delete", ignoreCase = true)) "backspace" else action.key)
+        is ScreenAction.Key -> beside(null) { live.keys(action.modifiers + if (action.key.equals("delete", ignoreCase = true)) "backspace" else action.key) }
         is ScreenAction.Scroll -> {
             val clicks = action.amount ?: 3
-            live.scroll(checkNotNull((control?.bounds ?: window.bounds).center) { "nothing to scroll" }, if (action.direction == "up") clicks else -clicks)
+            val place = checkNotNull((control?.bounds ?: window.bounds).center) { "nothing to scroll" }
+            beside(place) { live.scroll(place, if (action.direction == "up") clicks else -clicks) }
         }
         is ScreenAction.Menu, is ScreenAction.Wait -> error("refused before")
+    }
+
+    /** Does [act] once our answer panel is out of the way. The bar of the session never is one of those. */
+    private suspend fun beside(at: ScreenPoint?, act: suspend () -> ActedAt): ActedAt = try {
+        panels().aside { room ->
+            room.clear(at?.toPlace())
+            act()
+        }
+    } catch (_: PanelInUse) {
+        throw LiveRefused(LiveRefusal.NotInFront, "The person uses a panel of this app")
+    } catch (_: PanelAsks) {
+        throw LiveRefused(LiveRefusal.NotInFront, "A panel of this app asks the person something")
     }
 
     private fun noteOf(action: ScreenAction, control: UiControl?, ask: LiveAsk?): LiveNote {

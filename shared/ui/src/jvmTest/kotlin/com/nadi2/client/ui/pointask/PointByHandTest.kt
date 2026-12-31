@@ -89,6 +89,7 @@ class PointByHandTest {
         override fun hide() = Unit
         override fun show() = Unit
         override suspend fun hasKeyboard() = false
+        override suspend fun isInTheWay(at: ScreenPlace?) = false
         override suspend fun makeWay(at: ScreenPlace?): Way? = null
         override fun stayInSight() = Unit
         override fun close() = Unit

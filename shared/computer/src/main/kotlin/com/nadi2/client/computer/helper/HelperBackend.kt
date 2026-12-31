@@ -101,6 +101,8 @@ class HelperBackend internal constructor(
         put("item", item)
     }
 
+    override suspend fun bringForward() = act("forward") {}
+
     override suspend fun click(target: ClickTarget, button: MouseButton, double: Boolean) = act("click") {
         put("frame", target.frame)
         when (target) {

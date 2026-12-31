@@ -665,6 +665,7 @@ fun ChatScreen(
         if (waitedBefore[0] != null) needsYou?.store?.refreshSoon()
         waitedBefore[0] = waitingHere
     }
+    AsksPerson(state.asksPerson)
     // Failed replies, then replies being written.
     val liveKeys = failures.map { "fail-${it.runId}" } + writing.map { "run-${it.runId}" }
 

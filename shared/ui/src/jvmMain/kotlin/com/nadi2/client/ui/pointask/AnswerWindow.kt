@@ -52,6 +52,9 @@ internal interface AnswerScreen {
     /** Whether keys go to it. */
     suspend fun hasKeyboard(): Boolean
 
+    /** Whether [makeWay] would do anything. */
+    suspend fun isInTheWay(at: ScreenPlace?): Boolean
+
     /** Gives the keyboard back, and leaves the screen while it is over [at]. Null when it was not in the way. */
     suspend fun makeWay(at: ScreenPlace?): Way?
 
@@ -111,22 +114,29 @@ internal class AnswerWindow(private val settings: AppSettingsStore, private val 
 
     override suspend fun hasKeyboard() = window?.hasKeyboard() == true
 
+    override suspend fun isInTheWay(at: ScreenPlace?): Boolean = window?.takeIf { it.isVisible }?.let { it.isOver(at) || it.hasKeyboard() } == true
+
+    /** With the room for its shadow, as that counts for the helper too. */
+    private fun ComposeWindow.isOver(at: ScreenPlace?) = at != null && at in bounds.toScreenBox()
+
     override suspend fun makeWay(at: ScreenPlace?): Way? {
         val window = window?.takeIf { it.isVisible } ?: return null
         val before = turn
         val hadKeyboard = window.hasKeyboard()
-        // With the room for its shadow, as that counts for the helper too.
-        val over = at != null && at in window.bounds.toScreenBox()
+        val over = window.isOver(at)
         if (turn != before || !hadKeyboard && !over) return null
         val now = ++turn
-        // macOS gives the keyboard back to the app behind only when the window that has it leaves the screen.
-        window.leaveScreen()
-        if (!over) window.appear(withKeyboard = false)
-        return Way(hadKeyboard) {
+        val way = Way(hadKeyboard) { withKeyboard ->
             if (turn == now) {
-                if (over) window.appear(hadKeyboard) else window.takeKeyboard()
+                if (!window.isVisible) window.appear(withKeyboard) else if (withKeyboard) window.takeKeyboard()
             }
         }
+        way.unlessItFails {
+            // macOS gives the keyboard back to the app behind only when the window that has it leaves the screen.
+            window.leaveNow()
+            if (!over && turn == now) window.appear(withKeyboard = false)
+        }
+        return way
     }
 
     override fun hide() {

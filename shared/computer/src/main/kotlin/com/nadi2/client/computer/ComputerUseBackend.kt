@@ -5,8 +5,8 @@ package com.nadi2.client.computer
  * Running commands and moving files are not part of it.
  *
  * [open] chooses the window, and everything after it is about that window and the menus, sheets and dialogs
- * that belong to it. It is checked again before each action. The driver never brings a window to the front:
- * where one has to be in front, the action is refused until the person puts it there.
+ * that belong to it. It is checked again before each action. Only [bringForward] brings a window to the front:
+ * where one has to be in front and is not, the action is refused.
  *
  * Every call throws [ComputerUseException] when it fails. A call that is cancelled or fails has let go
  * of the keys and mouse buttons it held.
@@ -44,6 +44,12 @@ interface ComputerUseBackend {
 
     /** Opens [menu] and presses the item with exactly this name. The target does not have to be in front. */
     suspend fun pick(menu: UiControl, item: String)
+
+    /**
+     * Brings the target to the front, unless it is there, and returns once it is. Refused while the person types, and when
+     * it does not come. The action after it is checked all the same.
+     */
+    suspend fun bringForward()
 
     /** Clicks a place in the target, which must be in front. This moves the person's own mouse. */
     suspend fun click(target: ClickTarget, button: MouseButton = MouseButton.Left, double: Boolean = false)
@@ -162,7 +168,7 @@ sealed class ComputerUseException(message: String, cause: Throwable? = null) : E
 }
 
 enum class RefusalReason {
-    /** The target does not have the keyboard. The person has to bring it to the front. */
+    /** The target does not have the keyboard. */
     NotInFront,
 
     /** Something else is over the place, also when the target is in front. */
@@ -172,7 +178,7 @@ enum class RefusalReason {
     /** The target closed, or its number now names another window. Open one again. */
     WindowGone,
 
-    /** The person moved the mouse meanwhile. */
+    /** The person moved the mouse meanwhile, or is typing. */
     UserTookOver,
     NoPermission,
 

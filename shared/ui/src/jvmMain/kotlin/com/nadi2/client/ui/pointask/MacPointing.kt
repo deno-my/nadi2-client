@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.nadi2.client.data.point.OwnPanels
+import com.nadi2.client.data.point.PanelAsks
 import com.nadi2.client.data.point.PanelInUse
 import com.nadi2.client.data.point.PointAnswer
 import com.nadi2.client.data.point.PointBot
@@ -171,22 +172,47 @@ class MacPointing internal constructor(
         scope.launch { letGo() }
     }
 
-    override suspend fun <T> aside(at: ScreenPlace?, act: suspend () -> T): T {
-        var way: Way? = null
+    override suspend fun <T> aside(work: suspend (OwnPanels.Room) -> T): T {
+        val room = Making()
         try {
-            withContext(drawing) {
-                withTimeoutOrNull(BUSY_MILLIS) { while (inUse()) delay(PAUSE_MILLIS) } ?: throw PanelInUse()
-                way = (if (layer != null) screens.makeWay() else answers.makeWay(at)) ?: return@withContext
-                if (way?.hadKeyboard == true) giveBack()
-            }
-            return act()
+            return work(room)
         } finally {
-            way?.let {
-                withContext(NonCancellable + drawing) {
-                    // A click or a key is on its way for a moment after it was sent.
-                    delay(ARRIVE_MILLIS)
-                    it.back()
-                }
+            withContext(NonCancellable) { room.back() }
+        }
+    }
+
+    /** What made way for one bot. Its parts are only used on the drawing thread. */
+    private inner class Making : OwnPanels.Room {
+        /** The layer that is away; null when it is the panel. */
+        private var layerAway: PointView? = null
+        private var way: Way? = null
+        private var hadKeyboard = false
+
+        override suspend fun clear(at: ScreenPlace?) = withContext(drawing) {
+            // The layer is over all of it, so it left for good.
+            if (layer != null && layer === layerAway) return@withContext
+            withTimeoutOrNull(BUSY_MILLIS) { while (inUse()) delay(PAUSE_MILLIS) } ?: throw PanelInUse()
+            // Also when the question came while it was away.
+            if (layer == null && panel?.asks == true && (way != null || answers.isInTheWay(at))) throw PanelAsks()
+            // One that only gave the keyboard back can be over the next place, and is one panel all the same.
+            val made = (if (layer != null) screens.makeWay() else answers.makeWay(at)) ?: return@withContext
+            way = made
+            layerAway = layer
+            hadKeyboard = hadKeyboard || made.hadKeyboard
+            if (made.hadKeyboard) giveBack()
+        }
+
+        override suspend fun goBehind(process: Long, above: List<ScreenBox>) = Unit
+
+        override suspend fun back() {
+            withContext(drawing) {
+                val made = way ?: return@withContext
+                // A click or a key is on its way for a moment after it was sent.
+                delay(ARRIVE_MILLIS)
+                way = null
+                layerAway = null
+                made.back(hadKeyboard)
+                hadKeyboard = false
             }
         }
     }

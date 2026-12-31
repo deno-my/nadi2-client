@@ -36,6 +36,9 @@ class AnswerPanel(
     /** The bot asked now. */
     val talk: StateFlow<Talk> = mutableTalk.asStateFlow()
 
+    /** Whether something in it waits for the person's answer. */
+    val asks: Boolean get() = talk.value.chat.store.state.value.asksPerson
+
     private val question = PointSender(scope, onSent = ::sent, onAsking = ::openChat)
     val writing: PointWriting get() = question.writing
 
