@@ -80,7 +80,7 @@ class SiriSession(
     /** The app asks before a service first gets the person's words. Siri cannot ask, so it sends nothing then, and answers nothing for them. */
     private suspend fun unanswered(transport: AppApiTransport, method: String, path: String, body: JsonObject): Nadi2Error? {
         val need = AiConsent.needOf(method, path, body) ?: return null
-        return when (val read = AiSharingApi(transport).read(need.uses, need.target)) {
+        return when (val read = AiSharingApi(transport).read(need.named, need.target)) {
             // A server that does not ask yet.
             is Nadi2Result.Failure -> read.error.takeUnless { (it as? Nadi2Error.Http)?.status == 404 }
             is Nadi2Result.Success -> Nadi2Error.Http(403, AiConsent.NEEDED, AiConsent.CODE)

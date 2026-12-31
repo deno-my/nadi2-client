@@ -36,6 +36,8 @@ import com.nadi2.client.ui.resources.sharing_allow
 import com.nadi2.client.ui.resources.sharing_ask_memory
 import com.nadi2.client.ui.resources.sharing_ask_model
 import com.nadi2.client.ui.resources.sharing_ask_optional
+import com.nadi2.client.ui.resources.sharing_ask_page
+import com.nadi2.client.ui.resources.sharing_ask_page_withdraw
 import com.nadi2.client.ui.resources.sharing_ask_title
 import com.nadi2.client.ui.resources.sharing_ask_voice
 import com.nadi2.client.ui.resources.sharing_load_failed
@@ -111,14 +113,16 @@ fun AiConsentQuestion(consent: AiConsent) {
     val question = questions.firstOrNull() ?: return
     val asked = question.recipient
     val text = when {
+        question.forPage -> Res.string.sharing_ask_page
         asked.use == AiRecipient.VOICE -> Res.string.sharing_ask_voice
         asked.optional -> Res.string.sharing_ask_optional
         asked.use == AiRecipient.MEMORY -> Res.string.sharing_ask_memory
         else -> Res.string.sharing_ask_model
     }
+    val body = stringResource(text) + if (question.forPage) "\n\n" + stringResource(Res.string.sharing_ask_page_withdraw) else ""
     Nadi2Dialog({ question.answer(false) }) {
         ConfirmContent(
-            stringResource(Res.string.sharing_ask_title, asked.name), stringResource(text), stringResource(Res.string.sharing_allow),
+            stringResource(Res.string.sharing_ask_title, asked.name), body, stringResource(Res.string.sharing_allow),
             { question.answer(true) }, { question.answer(false) }, dismissLabel = stringResource(Res.string.sharing_not_now),
         )
     }

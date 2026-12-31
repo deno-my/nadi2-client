@@ -33,6 +33,7 @@ class AiConsentTest {
     private val sent = mutableListOf<String>()
     private var recipients = """{"key":"m1","name":"Example AI","use":"model","allowed":false}"""
     private var status = HttpStatusCode.OK
+    private var allowing = HttpStatusCode.OK
 
     private fun TestScope.transport() = AppApiTransport(
         Nadi2Config("https://example.test"), token = { "t" },
@@ -43,6 +44,7 @@ class AiConsentTest {
                 sent += "$path ${(request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()}"
                 val json = headersOf(HttpHeaders.ContentType, "application/json")
                 if (path == "/ai-consent") respond("""{"scope":"s1","version":"v1","recipients":[$recipients]}""", status, json)
+                else if (path == "/ai-consent/allow" && allowing != HttpStatusCode.OK) respond("""{"code":"CONFLICT","status":409,"message":"AI data sharing changed. Review it again."}""", allowing, json)
                 else if (path.startsWith("/ai-consent")) respond("""{"ok":true,"scope":"s1","version":"v1","recipients":[]}""", HttpStatusCode.OK, json)
                 else respond("""{"ok":true}""", HttpStatusCode.OK, json)
             }
@@ -184,7 +186,7 @@ class AiConsentTest {
         for ((path, need) in listOf(
             "/pages/p1/ask" to """{"uses":["model","memory"]}""",
             "/pages/p1/routine-action/run" to """{"uses":["model","memory"],"routineId":"rt"}""",
-            "/page-reviews/p1/comments/c1/ask-revision" to """{"uses":["model"]}""",
+            "/page-reviews/p1/comments/c1/ask-revision" to """{"pageId":"p1"}""",
         )) {
             sent.clear()
             val sending = async { transport().post(path, "routineId" to "rt") }
@@ -194,6 +196,105 @@ class AiConsentTest {
             assertIs<Nadi2Result.Failure>(sending.await())
             assertEquals(1, sent.size, "not sent without a yes")
         }
+    }
+
+    private val revise = "/page-reviews/p1/comments/c1/ask-revision"
+
+    @Test
+    fun aChangeToAPageAsksForThatPageAloneAndThenGoesOnce() = runTest {
+        consent.shown(true)
+        val asking = async { transport().post(revise, "retryOf" to "r1") }
+        runCurrent()
+        assertTrue(consent.questions.value.single().forPage)
+        answer(true)
+        assertIs<Nadi2Result.Success<*>>(asking.await())
+        assertEquals(
+            listOf(
+                """/ai-consent {"pageId":"p1"}""", """/ai-consent/allow {"scope":"s1","version":"v1","keys":["m1"],"pageId":"p1"}""",
+                """$revise {"retryOf":"r1"}""",
+            ),
+            sent,
+        )
+    }
+
+    @Test
+    fun aPageThatMayGoAsksNothing() = runTest {
+        recipients = """{"key":"m1","name":"Example AI","use":"model","allowed":true}"""
+        consent.shown(true)
+        assertIs<Nadi2Result.Success<*>>(transport().post(revise))
+        assertEquals(listOf("""/ai-consent {"pageId":"p1"}""", "$revise {}"), sent)
+    }
+
+    @Test
+    fun notNowForAPageStopsItAndTellsTheServerNothing() = runTest {
+        consent.shown(true)
+        val asking = async { transport().post(revise) }
+        runCurrent()
+        answer(false)
+        assertEquals(Nadi2Error.Http(403, AiConsent.NEEDED, AiConsent.CODE), assertIs<Nadi2Result.Failure>(asking.await()).error)
+        assertEquals(listOf("""/ai-consent {"pageId":"p1"}"""), sent)
+    }
+
+    @Test
+    fun notNowToAnOptionalOneForAPageNamesNoPage() = runTest {
+        recipients = """{"key":"h1","name":"Helper AI","use":"model","allowed":false,"optional":true}"""
+        consent.shown(true)
+        val asking = async { transport().post(revise) }
+        runCurrent()
+        answer(false)
+        assertIs<Nadi2Result.Success<*>>(asking.await())
+        assertEquals(listOf("""/ai-consent/decline {"scope":"s1","version":"v1","keys":["h1"]}""", "$revise {}"), sent.drop(1))
+    }
+
+    @Test
+    fun aListThatChangedMeanwhileStopsAPageAsItStopsAMessage() = runTest {
+        allowing = HttpStatusCode.Conflict
+        consent.shown(true)
+        val errors = listOf(revise, "/thread/send").map { path ->
+            val sending = async { transport().post(path, "botId" to "b1") }
+            runCurrent()
+            answer(true)
+            assertIs<Nadi2Result.Failure>(sending.await()).error
+        }
+        assertEquals(409, assertIs<Nadi2Error.Http>(errors.first()).status)
+        assertEquals(errors.first(), errors.last())
+        assertTrue(sent.all { it.startsWith("/ai-consent") })
+        // The next try reads the list anew.
+        allowing = HttpStatusCode.OK
+        val again = async { transport().post(revise) }
+        runCurrent()
+        answer(true)
+        assertIs<Nadi2Result.Success<*>>(again.await())
+    }
+
+    @Test
+    fun aYesForAPageIsNotOneForAChatOrAnotherPage() = runTest {
+        consent.shown(true)
+        val paths = listOf(revise, "/page-reviews/p2/comments/c1/ask-revision", "/thread/send", "/voice/speak")
+        recipients = """{"key":"m1","name":"Example AI","use":"model","allowed":false},{"key":"v1","name":"Example Voice","use":"voice","allowed":false}"""
+        val sending = paths.map { path -> async { transport().post(path, "botId" to "b1") } }
+        runCurrent()
+        // The same service and scope, and still a question for each.
+        assertEquals(listOf(true, true, false, false), consent.questions.value.map { it.forPage })
+        assertEquals(listOf("""{"pageId":"p1"}""", """{"pageId":"p2"}""", """{"uses":["model","memory"],"botId":"b1"}""", """{"uses":["voice"]}""").map { "/ai-consent $it" }, sent)
+        consent.questions.value.first().answer(true)
+        runCurrent()
+        assertEquals(3, consent.questions.value.size)
+        assertTrue(sent.none { it.startsWith("/thread/send") || it.startsWith("/page-reviews/p2") })
+        consent.shown(false)
+        assertEquals(1, sending.map { it.await() }.count { it is Nadi2Result.Success })
+        // Nor is it kept: the server is asked again each time.
+        recipients = """{"key":"m1","name":"Example AI","use":"model","allowed":true}"""
+        sent.clear()
+        repeat(2) { transport().post(revise) }
+        assertEquals(2, sent.count { it.startsWith("/ai-consent") })
+    }
+
+    @Test
+    fun thePagesIdIsReadAsItWasBeforeItWentIntoThePath() {
+        fun page(part: String) = AiConsent.needOf("POST", "/page-reviews/$part/comments/c1/ask-revision", JsonObject(emptyMap()))?.pageId
+        assertEquals("a/b c+d", page("a%2Fb%20c+d"))
+        assertEquals("50%", page("50%"))
     }
 
     @Test

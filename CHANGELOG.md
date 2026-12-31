@@ -301,6 +301,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Asking a bot to revise a page asks whether the page and the comment may go to the service that gets them, which can be one of the page's owner. The app asked about your own AI models instead, and the request was then refused with no way to allow it. After "Not now", the page no longer says that the bot could not be asked.
 - A press on the line over your message that says what it answers, the small picture or the words, goes to that message in the chat. It did nothing.
 - The line over the chat list that says a chat was exported, or that a change did not work, no longer has the icon of a lost connection.
 - On a Mac, a bot that uses an app still gets the numbered elements of its window when the picture fails or takes too long, and can go on by number. Clicking a place still needs a new picture. After screen control hung, the next request starts it again at once. A click or typing that got no answer is not repeated, and the bot is told to check the window first.
