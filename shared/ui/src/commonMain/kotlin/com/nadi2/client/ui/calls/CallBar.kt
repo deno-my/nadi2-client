@@ -148,10 +148,11 @@ private fun CallBar(calls: CallHost, call: OpenCall) = BoxWithConstraints(Modifi
 
 /**
  * A page of the app without a message box, with the call's bar at its end while [shown]. The page ends
- * over the bar and fades out toward it, so its last row can still be reached.
+ * over the bar and fades out toward it, so its last row can still be reached. [atEdge] is false where
+ * something else is between the bar and the end of the screen, as the places are on a phone's home.
  */
 @Composable
-internal fun CallBarUnder(modifier: Modifier = Modifier.fillMaxSize(), shown: Boolean = true, side: Dp = 32.dp, end: Dp = 10.dp, page: @Composable (Modifier) -> Unit) {
+internal fun CallBarUnder(modifier: Modifier = Modifier.fillMaxSize(), shown: Boolean = true, side: Dp = 32.dp, end: Dp = 10.dp, atEdge: Boolean = true, page: @Composable (Modifier) -> Unit) {
     if (LocalCalls.current == null) return page(modifier)
     val color = Nadi2Theme.colors.background
     val bar = callBar().takeIf { shown }
@@ -163,7 +164,7 @@ internal fun CallBarUnder(modifier: Modifier = Modifier.fillMaxSize(), shown: Bo
         }
         if (bar != null) {
             // A phone's home bar already leaves most of the space.
-            val below = system.asPaddingValues().calculateBottomPadding().let { if (it > 0.dp) it + 6.dp else end }
+            val below = system.asPaddingValues().calculateBottomPadding().let { if (atEdge && it > 0.dp) it + 6.dp else end }
             Box(Modifier.keepsTouches().fillMaxWidth().background(color).padding(start = side, end = side, bottom = below), contentAlignment = Alignment.Center) { Box(Modifier.widthIn(max = 720.dp)) { bar() } }
         }
     }

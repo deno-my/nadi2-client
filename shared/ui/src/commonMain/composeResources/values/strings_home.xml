@@ -54,6 +54,8 @@
     <string name="home_space_unread">%1$s, %2$s unread</string>
     <string name="home_more_spaces">More Spaces</string>
     <string name="home_more_spaces_unread">More Spaces, %1$s unread</string>
+    <string name="home_space_menu">%1$s, opens the Spaces menu</string>
+    <string name="home_space_menu_unread">%1$s, opens the Spaces menu, %2$s unread in other Spaces</string>
     <string name="home_back_unread">Back, %1$s unread in other Spaces</string>
     <string name="home_unassigned">Unassigned</string>
     <string name="home_move_to">Move to</string>

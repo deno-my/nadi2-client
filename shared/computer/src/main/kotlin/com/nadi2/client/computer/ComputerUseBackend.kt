@@ -162,8 +162,11 @@ sealed class ComputerUseException(message: String, cause: Throwable? = null) : E
 }
 
 enum class RefusalReason {
-    /** The target is not in front, or something is over the place. The person has to bring it to the front. */
+    /** The target does not have the keyboard. The person has to bring it to the front. */
     NotInFront,
+
+    /** Something else is over the place, also when the target is in front. */
+    Covered,
     OutsideWindow,
 
     /** The target closed, or its number now names another window. Open one again. */

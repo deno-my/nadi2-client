@@ -22,6 +22,7 @@ import com.nadi2.client.data.chats.ChatSearch
 import com.nadi2.client.data.chats.ChatSpace
 import com.nadi2.client.data.chats.SearchTarget
 import com.nadi2.client.data.chats.SpaceOrganization
+import com.nadi2.client.ui.spaces.openSearch
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.engine.mock.MockEngine
@@ -114,6 +115,7 @@ class SearchResultsUiTest {
 
     @Test
     fun aRoutineSaysWhichToOpenAndAPhoneCanShowThoseAlone() = pane(Nadi2FormFactor.TOUCH) {
+        openSearch("Search")
         type("invoice")
         waitUntilExactlyOneExists(hasText("Send invoices"))
         onNodeWithText("Messages").performClick()
@@ -158,6 +160,7 @@ class SearchResultsUiTest {
 
     @Test
     fun aPhoneCanShowGroupsAlone() = pane(Nadi2FormFactor.TOUCH) {
+        openSearch("Search")
         type("invoice")
         waitUntilExactlyOneExists(hasText("Invoice club"))
         onNodeWithText("Groups").performClick()

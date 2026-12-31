@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +32,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -68,9 +70,11 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -80,6 +84,7 @@ import androidx.compose.ui.window.Dialog
 import com.nadi2.client.ui.haptics.HapticMoment
 import com.nadi2.client.ui.haptics.LocalHaptics
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.needsyou.NeedsYouNameDot
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.theme.LocalReduceMotion
@@ -107,8 +112,14 @@ class MenuItem(
     val children: List<MenuItem> = emptyList(),
     /** Said under the [children], such as what they cost. */
     val note: String? = null,
+    /** This choice is a Space, with its marks. */
+    val space: SpaceMark? = null,
     val onClick: () -> Unit = {},
 )
+
+/** What the row of a Space says in a menu: its [unread] chats, a red dot when something in it [needsYou], and the [words] for both, with its name. */
+@Immutable
+class SpaceMark(val words: String, val unread: Int, val needsYou: Boolean)
 
 /** A menu to show over the app. */
 class MenuRequest(
@@ -131,6 +142,8 @@ class MenuRequest(
     val key: Any? = null,
     /** On a computer, room for longer choices. */
     val roomy: Boolean = false,
+    /** It opens from a title: on touch the menu is under its middle, and a long one scrolls on a computer too. */
+    val underTitle: Boolean = false,
 )
 
 /** Holds the menu that is open, if any. [MenuLayer] draws it. */
@@ -194,6 +207,8 @@ internal fun MenuChoice(
     destructive: Boolean = false,
     /** Has something new: a dot at the end. */
     unread: Boolean = false,
+    /** The choice is a Space: its icon comes first on touch too, and its marks stand in line whether or not it is [checked]. */
+    space: SpaceMark? = null,
     onClick: () -> Unit,
 ) {
     val colors = Nadi2Theme.colors
@@ -213,17 +228,24 @@ internal fun MenuChoice(
             .background(if (!lit) Color.Transparent else if (desktop) colors.menuHighlight else colors.accent)
             .hoverable(interaction)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+            .then(if (space == null) Modifier else Modifier.clearAndSetSemantics {
+                contentDescription = space.words
+                selected = checked
+            })
             .padding(horizontal = if (desktop) 6.dp else 16.dp),
         horizontalArrangement = Arrangement.spacedBy(if (desktop) 6.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (desktop && icon != null) Nadi2Icon(icon, 14.dp, ink, contentDescription = null)
+        if ((desktop || space != null) && icon != null) Nadi2Icon(icon, if (desktop) 14.dp else 20.dp, ink, contentDescription = null)
         Text(label, Modifier.weight(1f), color = ink, style = if (desktop) Nadi2Theme.type.control.copy(lineHeight = 16.sp) else Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (detail != null) Text(detail, color = if (onBlue) ink else colors.mutedForeground, style = if (desktop) Nadi2Theme.type.caption else Nadi2Theme.type.secondary, maxLines = 1)
         if (opensMore) Nadi2Icon(Nadi2Icons.ChevronRight, if (desktop) 12.dp else 15.dp, if (onBlue) ink else colors.faintForeground)
         if (unread) NamedUnreadDot()
+        if (space?.needsYou == true) NeedsYouNameDot()
+        if (space != null && space.unread > 0) CountBadge(space.unread)
         if (checked) Nadi2Icon(Nadi2Icons.Check, if (desktop) 13.dp else 18.dp, if (desktop) ink else colors.link)
-        if (!desktop && icon != null) Nadi2Icon(icon, 20.dp, ink, contentDescription = null)
+        else if (space != null) Spacer(Modifier.width(if (desktop) 13.dp else 18.dp))
+        if (!desktop && space == null && icon != null) Nadi2Icon(icon, 20.dp, ink, contentDescription = null)
     }
 }
 
@@ -342,13 +364,13 @@ private fun PointerMenu(request: MenuRequest, origin: Offset, keys: MenuKeys, cl
     val submenuTop = keys.opened?.let { submenuTops[it] } ?: 0f
     Layout(
         content = {
-            Column(Modifier.width(if (request.roomy) ROOMY_WIDTH else MENU_WIDTH).testTag(MENU_TAG).keepsMenuOpen().menuSurface()) {
+            Column(Modifier.width(if (request.roomy) ROOMY_WIDTH else MENU_WIDTH).testTag(MENU_TAG).keepsMenuOpen().menuSurface().then(if (request.underTitle) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
                 request.items.forEachIndexed { i, item ->
                     if (item.startsGroup) MenuLine()
                     MenuChoice(
                         item.icon, item.label,
                         row.onPointerEnter { keys.over(i) }.onPlaced { if (item.children.isNotEmpty()) submenuTops[i] = it.positionInParent().y },
-                        detail = item.detail, opensMore = item.children.isNotEmpty(), highlighted = keys.row == i, checked = item.checked, destructive = item.destructive,
+                        detail = item.detail, opensMore = item.children.isNotEmpty(), highlighted = keys.row == i, checked = item.checked, destructive = item.destructive, space = item.space,
                     ) {
                         if (item.children.isEmpty()) {
                             close()
@@ -439,7 +461,7 @@ private fun TouchMenu(request: MenuRequest, origin: Offset, close: () -> Unit) {
                     } else if (i > 0 || open != null) {
                         HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.border)
                     }
-                    MenuChoice(item.icon, item.label, detail = item.detail, opensMore = item.children.isNotEmpty(), checked = item.checked, destructive = item.destructive) {
+                    MenuChoice(item.icon, item.label, detail = item.detail, opensMore = item.children.isNotEmpty(), checked = item.checked, destructive = item.destructive, space = item.space) {
                         if (item.children.isEmpty()) {
                             close()
                             item.onClick()
@@ -475,6 +497,12 @@ private fun TouchMenu(request: MenuRequest, origin: Offset, close: () -> Unit) {
             val lowest = constraints.maxHeight - margin - menu.height - gap - preview.height
             // Under a button, and to its side of the screen; over anything as wide as the screen.
             val anchor = request.anchor
+            if (request.underTitle) {
+                val under = (anchor.bottom - origin.y).roundToInt() + 6.dp.roundToPx()
+                val x = (anchor.center.x - origin.x).roundToInt() - menu.width / 2
+                menu.place(x.coerceIn(side, (constraints.maxWidth - side - menu.width).coerceAtLeast(side)), under.coerceAtMost(constraints.maxHeight - margin - menu.height).coerceAtLeast(margin))
+                return@layout
+            }
             val button = anchor.width < constraints.maxWidth / 2
             val top = ((if (button) anchor.bottom else anchor.top) - origin.y).roundToInt().coerceAtMost(lowest).coerceAtLeast(margin)
             val right = constraints.maxWidth - side - menu.width

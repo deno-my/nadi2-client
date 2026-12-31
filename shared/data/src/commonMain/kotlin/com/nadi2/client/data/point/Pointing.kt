@@ -9,6 +9,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,14 +53,18 @@ data class PointingState(
     val note: PointNote? = null,
 )
 
-/** What a person picked, for [bot]. Without [picks] they only started to type. */
-data class PointQuestion(val bot: PointBot, val picks: List<PointPick>)
+/**
+ * What a person picked, for [bot], with the place of the newest in [about]. Without any they only started to type. The
+ * picture of the newest may still be on its way: [PointingState] has it, or why there is none, once that is known.
+ */
+data class PointQuestion(val bot: PointBot, val picks: List<PointPick>, val about: ScreenBox? = picks.lastOrNull()?.box)
 
 /**
  * One time of pointing, from the shortcut to [ask], which is where the question begins. [look] is asked about one
  * place at a time, the newest, and gets [LOOK_MILLIS]: an app that is slow makes the outline late and nothing else.
  * All of it belongs to the thread of [scope]. A thing without text, and an area that is dragged over, become a
- * picture from [take], which gets [TAKE_MILLIS]. It is taken when the mouse button is let go.
+ * picture from [take], which gets [TAKE_MILLIS]. It is taken when the mouse button is let go, and the question does not
+ * wait for it.
  */
 class Pointing(
     private val scope: CoroutineScope,
@@ -89,8 +94,11 @@ class Pointing(
     /** Something was clicked or marked and has no answer yet. */
     private val busy: Boolean get() = clicked || next?.more != null
 
-    /** The person began to type while a picture was taken, so the question comes right after it, or after the note about it. */
-    private var finishes = false
+    /** How far the area was marked, for a button that is let go unseen. */
+    private var marked: ScreenPlace? = null
+
+    /** An area is being marked, so the button is down. */
+    val marks: Boolean get() = !over && !busy && state.value.taking != null
     private var noteLeaves: Job? = null
 
     fun move(place: ScreenPlace) = seek(Next(place, null))
@@ -109,26 +117,34 @@ class Pointing(
         // What it began on says whose window it is, until the picture says it for certain.
         val began = now.taking?.takeIf { it.marked } ?: (now.hover as? PointHover.Thing)?.pick?.takeIf { from in it.box }
         val area = PointPick(PointSource(began?.source?.app.orEmpty(), PointRole.REGION, words().area), boxBetween(from, to), began?.processId, marked = true)
+        marked = to
         mutableState.update { it.copy(taking = area, hover = null) }
     }
 
-    /** The button was let go at [place], and what was marked becomes a picture. A tiny area is a slip of the hand. */
+    /**
+     * The button was let go at [place], and what was marked becomes a picture. Unless [more] is wanted the question
+     * opens at once, as a picture can take seconds. A tiny area is a slip of the hand.
+     */
     fun drop(place: ScreenPlace, more: Boolean) {
-        val area = state.value.taking?.takeUnless { busy } ?: return
-        if (minOf(area.box.width, area.box.height) >= LEAST_AREA) return seek(Next(place, more, area))
-        stopMarking()
+        val area = state.value.taking?.takeIf { marks } ?: return
+        if (minOf(area.box.width, area.box.height) >= LEAST_AREA) {
+            seek(Next(place, more, area))
+            if (!more) finish()
+            return
+        }
+        mutableState.update { it.copy(taking = null) }
         seek(Next(place, null))
     }
 
-    /** The drag ended without the button being let go here. */
-    fun stopMarking() {
-        if (!busy) mutableState.update { it.copy(taking = null) }
+    /** The button was let go without a word of it, so the area ends where it was marked last. */
+    fun letGo() {
+        marked?.let { drop(it, more = false) }
     }
 
     /** The person read why there is no picture. */
     fun leaveNote() {
         clearNote()
-        if (finishes) finish() else after?.let(::move)
+        after?.let(::move)
     }
 
     private fun clearNote() {
@@ -143,15 +159,20 @@ class Pointing(
         if (!over) mutableState.update { it.copy(bot = bots[(bots.indexOf(it.bot) + step).mod(bots.size)]) }
     }
 
-    /** Goes on to the question with what was picked so far, such as when the person starts to type. */
+    /**
+     * Goes on to the question with what was picked so far, such as when the person starts to type. A picture that is
+     * being taken still comes, and why there is none stays to be read.
+     */
     fun finish() {
         if (over) return
-        if (busy && state.value.taking != null) {
-            finishes = true
-            return
-        }
-        end()
-        ask(PointQuestion(state.value.bot, state.value.picks))
+        val coming = state.value.taking.takeIf { busy }
+        over = true
+        after = null
+        if (coming == null) looking?.cancel()
+        noteLeaves?.cancel()
+        mutableState.update { it.copy(hover = null, taking = coming) }
+        val now = state.value
+        ask(PointQuestion(now.bot, now.picks, coming?.box ?: now.note?.box ?: now.picks.lastOrNull()?.box))
     }
 
     /** Nothing is asked any more, and an answer that is on its way changes nothing. */
@@ -221,18 +242,26 @@ class Pointing(
             return goOn()
         }
         mutableState.update { it.copy(taking = wanted, hover = null) }
-        val taken = withTimeoutOrNull(TAKE_MILLIS.milliseconds) { take(wanted.box) } ?: PointTaken.Refused(PointRefusal.UNREADABLE)
-        mutableState.update { it.copy(taking = null) }
-        when (taken) {
-            is PointTaken.Picture -> pick(picturePick(wanted, taken, words()), more && !finishes)
-            is PointTaken.Refused -> mutableState.update { it.copy(note = PointNote(taken.why, wanted.box, place)) }
-        }
-        // What to allow stays until the person did something about it.
-        if (state.value.note?.why?.let { it != PointRefusal.NO_RECORDING } == true) noteLeaves = scope.launch {
+        if (!more) finish()
+        val taken = inTime(wanted.box)
+        mutableState.update { it.copy(taking = null, note = (taken as? PointTaken.Refused)?.let { no -> PointNote(no.why, wanted.box, place) }) }
+        if (taken is PointTaken.Picture) pick(picturePick(wanted, taken, words()), more)
+        // In the question it stays, and so does what to allow until the person did something about it.
+        if (!over && state.value.note?.why?.let { it != PointRefusal.NO_RECORDING } == true) noteLeaves = scope.launch {
             delay(NOTE_MILLIS.milliseconds)
             leaveNote()
         }
         goOn()
+    }
+
+    /** Not kept longer by one that cannot be stopped at once, such as while a helper that hangs is ended. */
+    private suspend fun inTime(area: ScreenBox): PointTaken {
+        val taken = scope.async { take(area) }
+        try {
+            return withTimeoutOrNull(TAKE_MILLIS.milliseconds) { taken.await() } ?: PointTaken.Refused(PointRefusal.UNREADABLE)
+        } finally {
+            taken.cancel()
+        }
     }
 
     private fun pick(pick: PointPick, more: Boolean) {

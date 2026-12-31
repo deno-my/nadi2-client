@@ -11,6 +11,9 @@ import com.nadi2.client.computer.ScreenPoint
 import com.nadi2.client.computer.Screenshot
 import com.nadi2.client.computer.UiControl
 import com.nadi2.client.computer.UiTree
+import com.nadi2.client.data.point.OwnPanels
+import com.nadi2.client.data.point.PanelInUse
+import com.nadi2.client.data.point.ScreenPlace
 import java.util.Base64
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +35,8 @@ import kotlinx.serialization.json.putJsonObject
  * first needs the screen, and ended when none did for a while.
  *
  * A control is pressed and filled in also behind other windows. A place is clicked, and keys are typed, only
- * while the window is in front. It is never brought there: the bot is told to ask the person.
+ * while the window is in front. It is never brought there: the bot is told to ask the person. Only the app's own
+ * [panels] make way for that.
  *
  * A picture that could not be taken leaves the elements, which can be used by number. A place needs a new picture.
  */
@@ -45,11 +49,14 @@ internal class HelperScreen(
     private val launchMillis: Long = 4_000,
     private val idleMillis: Long = 5 * 60_000,
     private val hold: BotHold = BotHold(),
+    private val panels: () -> OwnPanels = { OwnPanels.None },
 ) : HostScreen {
     /** What a bot was last shown of a window. The numbers it answers with are places in [controls]. */
     private class Seen(val controls: List<UiControl>, val picture: Picture?)
 
-    private class Picture(val frame: Long, val width: Int, val height: Int, val bounds: ControlBounds)
+    private class Picture(val frame: Long, val width: Int, val height: Int, val bounds: ControlBounds) {
+        fun onScreen(x: Double, y: Double) = ScreenPoint(bounds.x + x * bounds.width / width, bounds.y + y * bounds.height / height)
+    }
 
     private class Found(val name: String, val app: MacApp?, val window: DesktopWindow, val pictured: DesktopWindow)
 
@@ -174,6 +181,7 @@ internal class HelperScreen(
             is ComputerUseException.StaleTarget -> "$window changed since you last looked at it. Nothing was done. Observe it again."
             is ComputerUseException.Refused -> when (error.reason) {
                 RefusalReason.NotInFront -> "$window is not in front, so that would go to another app. Ask the user to bring it to the front, or press and set its elements by number."
+                RefusalReason.Covered -> "Something else is over that place in $window, so nothing was done. Ask the user to move it away, or press and set the elements by number."
                 RefusalReason.WindowGone -> "$window closed or changed. Observe it again."
                 RefusalReason.UserTookOver -> "The user moved the mouse, so nothing was done. Try again once they are finished."
                 RefusalReason.NoPermission -> {
@@ -237,10 +245,10 @@ internal class HelperScreen(
                     control == null -> {
                         val picture = picture(found)
                         val place = ClickTarget.InImage(checkNotNull(action.x), checkNotNull(action.y), picture.width, picture.height, picture.frame)
-                        helper.click(place, button, action.double)
+                        inReach(picture.onScreen(place.x, place.y)) { helper.click(place, button, action.double) }
                     }
                     button == MouseButton.Left && !action.double -> helper.press(control)
-                    else -> clickOn(helper, found, control, button, action.double)
+                    else -> inReach(control.bounds.center) { clickOn(helper, found, control, button, action.double) }
                 }
             }
             is ScreenAction.SetValue -> helper.setText(checkNotNull(control(found, action.element)), action.value)
@@ -248,20 +256,19 @@ internal class HelperScreen(
                 val control = control(found, action.element)
                 // The same as typing into it, and works without the keyboard.
                 if (control != null && control.editable && control.text.isEmpty()) return helper.setText(control, action.text)
-                if (control != null && !control.focused) clickOn(helper, found, control, MouseButton.Left, double = false)
-                helper.type(action.text)
+                withKeyboard(helper, found, control) { helper.type(action.text) }
             }
             is ScreenAction.Key -> {
                 val control = control(found, action.element)
-                if (control != null && !control.focused) clickOn(helper, found, control, MouseButton.Left, double = false)
                 // The key that says Delete on a Mac takes away what is before the cursor.
                 val key = if (action.key.equals("delete", ignoreCase = true)) "backspace" else action.key
-                helper.hotkey(action.modifiers + key)
+                withKeyboard(helper, found, control) { helper.hotkey(action.modifiers + key) }
             }
             is ScreenAction.Scroll -> {
                 if (action.direction != "up" && action.direction != "down") throw HostRefusal("Only scrolling up and down works on this computer.")
                 val amount = action.amount ?: 3
-                helper.scroll(scrollPlace(found, action), if (action.direction == "up") amount else -amount)
+                val place = scrollPlace(found, action)
+                inReach(place) { helper.scroll(place, if (action.direction == "up") amount else -amount) }
             }
             is ScreenAction.Menu -> {
                 val menu = seen[found.window.id]?.controls?.singleOrNull { it.name == action.path.first() && "Menu" in it.role || it.name == action.path.first() && "PopUp" in it.role }
@@ -270,6 +277,26 @@ internal class HelperScreen(
             }
             is ScreenAction.Wait -> Unit
             is ScreenAction.Fill -> throw HostRefusal("The field is no longer empty or available.")
+        }
+    }
+
+    /** Does [act] while no panel of our own has the keyboard or lies over [at]. */
+    private suspend fun inReach(at: ScreenPoint?, act: suspend () -> Unit) = try {
+        panels().aside(at?.let { ScreenPlace(it.x, it.y) }) {
+            // It can take a while until a panel is free, and the person may have been asked something since.
+            if (hold.held) throw HostRefusal(ANSWERING)
+            act()
+        }
+    } catch (_: PanelInUse) {
+        throw HostRefusal(PANEL_IN_USE)
+    }
+
+    /** Does [act] with the keyboard in [control], or where it is in the window when that is null. */
+    private suspend fun withKeyboard(helper: ComputerUseBackend, found: Found, control: UiControl?, act: suspend () -> Unit) {
+        val elsewhere = control?.takeIf { !it.focused }
+        inReach(elsewhere?.bounds?.center) {
+            if (elsewhere != null) clickOn(helper, found, elsewhere, MouseButton.Left, double = false)
+            act()
         }
     }
 
@@ -283,8 +310,7 @@ internal class HelperScreen(
     private fun scrollPlace(found: Found, action: ScreenAction.Scroll): ScreenPoint {
         control(found, action.element)?.let { return it.bounds.center ?: throw HostRefusal("That element has no place in the window to scroll.") }
         val (x, y) = (action.x ?: return found.pictured.bounds.center ?: ScreenPoint(0.0, 0.0)) to checkNotNull(action.y)
-        val picture = picture(found)
-        return ScreenPoint(picture.bounds.x + x * picture.bounds.width / picture.width, picture.bounds.y + y * picture.bounds.height / picture.height)
+        return picture(found).onScreen(x, y)
     }
 
     private fun control(found: Found, element: Int?): UiControl? {
@@ -357,6 +383,8 @@ internal class HelperScreen(
         /** An app's icon in the menu bar is a window too, and never the one a bot means. */
         const val LOWEST_WINDOW = 60
         const val CHECK_FIRST = "Check the window before you do it again."
+        const val PANEL_IN_USE = "The user is typing or pointing in Nadi Bot's panel over the screen, so nothing was done. Try again once they are finished."
+        const val ANSWERING = "The user is answering a question in Nadi Bot, so nothing was done. Try again once they are finished."
         const val OURS = "Nadi Bot can't use its own window."
         const val NEEDS_PERMISSION =
             "Nadi Bot needs Accessibility and Screen Recording access on this Mac. Ask the user to open Settings > Computers in Nadi Bot, allow both, then try again."

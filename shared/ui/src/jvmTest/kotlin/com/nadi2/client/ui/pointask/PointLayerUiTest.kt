@@ -194,6 +194,76 @@ class PointLayerUiTest {
     }
 
     @Test
+    fun theBoxIsThereWhileThePictureIsTakenAndStaysWhereItIs() = layer {
+        field().assertIsFocused()
+        writing.open = true
+        writing.about = area().box
+        state = state.copy(taking = area())
+        field().assertIsFocused().performTextInput("Why?")
+        fun send() = onNodeWithContentDescription("Send").getUnclippedBoundsInRoot()
+        onNodeWithContentDescription("Taking the picture\u2026").assertExists()
+        sees("Sends a picture of this area")
+        val before = send()
+        assertTrue(before.top > 190.dp, "under the area: $before")
+        state = state.copy(taking = null, picks = listOf(area()))
+        assertEquals(before, send(), "nothing moves when it comes")
+        onNodeWithContentDescription("Taking the picture\u2026").assertDoesNotExist()
+        writing.waits = true
+        onNodeWithContentDescription("Sending").assertExists()
+        field().performTextInput("x")
+        assertEquals("Why?", writing.text.text.toString(), "it goes out as it was sent")
+    }
+
+    @Test
+    fun theBoxSaysWhyItHasNoPicture() {
+        val texts = mapOf(
+            PointRefusal.PASSWORD to "There is a password field in this area, so no picture was taken.",
+            PointRefusal.PRIVATE to "There is a private window in this area, so no picture was taken.",
+            PointRefusal.UNREADABLE to "The picture could not be taken.",
+            PointRefusal.LOCKED to "The picture could not be taken.",
+            PointRefusal.UNCLEAR to "Can't tell which window is on top here.",
+            PointRefusal.OWN_WINDOW to "Point and Ask works in other apps. Move Nadi Bot out of the way.",
+        )
+        layer {
+            writing.open = true
+            writing.about = area().box
+            for ((why, text) in texts) {
+                // Also where the button was let go off every screen.
+                state = state.copy(note = PointNote(why, area().box, ScreenPlace(9_000.0, 9_000.0)))
+                sees(text)
+                sees("Your question can still go without a picture.")
+                missing("Open System Settings")
+                field().assertIsFocused()
+            }
+            state = state.copy(note = PointNote(PointRefusal.NO_RECORDING, area().box, ScreenPlace(1_200.0, 150.0)))
+            sees("To send a picture of an area, allow Nadi Bot under Screen & System Audio Recording. You may need to reopen Nadi Bot after you allow it.")
+            onNodeWithText("Open System Settings").performClick()
+            onNodeWithText("Not now").performClick()
+            assertEquals(listOf("settings", "later"), did)
+            field().assertIsFocused().performTextInput("Why?")
+            assertEquals("Why?", writing.text.text.toString())
+        }
+        state = state.copy(note = PointNote(PointRefusal.UNREADABLE, area().box, ScreenPlace(1_200.0, 150.0)))
+        layer("ms") { for (text in listOf("Gambar tidak dapat diambil.", "Soalan anda masih boleh dihantar tanpa gambar.")) sees(text) }
+    }
+
+    /** The layer is 900 by 600, on a screen that begins at 1,000. */
+    @Test
+    fun theBoxIsInSightForEveryArea() = layer {
+        writing.open = true
+        fun send() = onNodeWithContentDescription("Send").getUnclippedBoundsInRoot()
+        val under = ScreenBox(1_100, 100, 400, 90)
+        for (box in listOf(under, ScreenBox(1_100, 500, 400, 90), ScreenBox(1_000, 0, 900, 600), ScreenBox(1_040, 30, 820, 560), ScreenBox(1_850, 100, 40, 90), ScreenBox(700, 100, 500, 90), ScreenBox(1_500, 300, 900, 500))) for (after in listOf(state.copy(taking = null), state.copy(taking = area().copy(box = box)))) {
+            writing.about = box
+            state = after
+            waitForIdle()
+            val at = send()
+            assertTrue(at.left >= 300.dp && at.right <= 900.dp && at.top >= 0.dp && at.bottom <= 600.dp, "$box: $at")
+            if (box == under) assertTrue(at.top > 190.dp, "$at") else if (box.y == 500) assertTrue(at.bottom < 500.dp, "above: $at")
+        }
+    }
+
+    @Test
     fun theQuestionShowsAllOfEachPictureWithAWayToRemoveIt() = layer {
         writing.open = true
         writing.about = area().box

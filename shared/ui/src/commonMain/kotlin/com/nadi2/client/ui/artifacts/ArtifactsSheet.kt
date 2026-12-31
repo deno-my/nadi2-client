@@ -33,8 +33,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactFilters
-import com.nadi2.client.ui.PhoneBarHeight
-import com.nadi2.client.ui.PhoneSearchBar
+import com.nadi2.client.ui.OffersSearch
+import com.nadi2.client.ui.PhoneSearch
 import com.nadi2.client.ui.RetryLine
 import com.nadi2.client.ui.Spinner
 import com.nadi2.client.ui.components.LocalMenuHost
@@ -70,32 +70,41 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * A phone's list of files: search, the filter chips and the files in one card. It is a place under
- * the Spaces' tabs ([searchBelow]: with the search at the bottom), or a bot's own page from its
- * profile ([fixedBot], with no bot chip). A tap opens the file full screen ([onOpen]).
+ * A phone's list of files: search, the filter chips and the files in one card. It is a place of the
+ * home (whose [search] is in the top bar there), or a bot's own page from its profile ([fixedBot],
+ * with no bot chip). A tap opens the file full screen ([onOpen]).
  */
 @Composable
-fun PhoneArtifactsContent(viewModel: ArtifactsViewModel, bots: ArtifactBots, fixedBot: Boolean, onOpen: (Artifact) -> Unit, modifier: Modifier = Modifier, searchBelow: Boolean = false) {
+internal fun PhoneArtifactsContent(viewModel: ArtifactsViewModel, bots: ArtifactBots, fixedBot: Boolean, onOpen: (Artifact) -> Unit, modifier: Modifier = Modifier, search: PhoneSearch? = null) {
     val shared = if (fixedBot) null else sharedPages()
     if (shared?.chosen == true) return Column(modifier.fillMaxSize()) {
-        ArtifactsTabs(shared, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = if (searchBelow) Nadi2Spacing.md else 2.dp, bottom = 10.dp))
+        ArtifactsTabs(shared, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = if (search != null) Nadi2Spacing.md else 2.dp, bottom = 10.dp))
         SharedPagesList(shared)
     }
     ReadsOnOpen(viewModel)
     val colors = Nadi2Theme.colors
     val state by viewModel.state.collectAsState()
-    val search = rememberSearchSync(viewModel)
+    val typed = rememberSearchSync(viewModel)
     val fixed = state.filters.botId.takeIf { fixedBot }
     val nothingYet = state.ready && state.loaded.isEmpty() && (!state.filters.any || state.filters == ArtifactFilters(botId = fixed)) && state.error == null
-    val list = rememberLazyListState()
-    val atEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == list.layoutInfo.totalItemsCount - 1 } }
+    // What is found scrolls by itself, so the files are where they were once the search ends.
+    val files = rememberLazyListState()
+    val found = rememberLazyListState()
+    val list = if (state.filters.query.isEmpty()) files else found
+    val atEnd by remember(list) { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == list.layoutInfo.totalItemsCount - 1 } }
     LoadsMoreAtEnd(atEnd, state, viewModel)
     val words = if (fixedBot) stringResource(Res.string.artifacts_search) else spaceWords(Res.string.artifacts_search, Res.string.artifacts_search_in)
+    if (search != null) OffersSearch(search, typed, words) {
+        typed.clearText()
+        // The place may go at once, and with it what tells the list of the words.
+        val filters = viewModel.state.value.filters
+        if (filters.query.isNotEmpty()) viewModel.filter(filters.copy(query = ""))
+    }
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            if (shared != null) ArtifactsTabs(shared, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = if (searchBelow) Nadi2Spacing.md else 2.dp, bottom = if (searchBelow) 0.dp else 10.dp))
+            if (shared != null) ArtifactsTabs(shared, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = if (search != null) Nadi2Spacing.md else 2.dp, bottom = if (search != null) 0.dp else 10.dp))
             if (!nothingYet) {
-                if (!searchBelow) SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 2.dp), placeholder = words, onClear = { search.clearText() })
+                if (search == null) SearchField(typed, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 2.dp), placeholder = words, onClear = { typed.clearText() })
                 ArtifactFiltersRow(state.filters, bots, fixedBot, viewModel::filter, Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp).padding(horizontal = Nadi2Spacing.lg))
             }
             when {
@@ -104,7 +113,7 @@ fun PhoneArtifactsContent(viewModel: ArtifactsViewModel, bots: ArtifactBots, fix
                 state.shown.isEmpty() -> EmptyArtifacts(
                     state.copy(filters = if (nothingYet) ArtifactFilters() else state.filters),
                     onClear = {
-                        search.clearText()
+                        typed.clearText()
                         viewModel.filter(ArtifactFilters(botId = fixed))
                     },
                     Modifier.fillMaxWidth().padding(top = if (nothingYet) 100.dp else 60.dp),
@@ -112,7 +121,7 @@ fun PhoneArtifactsContent(viewModel: ArtifactsViewModel, bots: ArtifactBots, fix
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
                     state = list,
-                    contentPadding = PaddingValues(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, bottom = if (searchBelow) PhoneBarHeight + Nadi2Spacing.md else 24.dp),
+                    contentPadding = PaddingValues(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, bottom = 24.dp),
                 ) {
                     val last = state.shown.lastIndex
                     itemsIndexed(state.shown, key = { _, file -> file.id }) { index, file ->
@@ -130,7 +139,6 @@ fun PhoneArtifactsContent(viewModel: ArtifactsViewModel, bots: ArtifactBots, fix
                 }
             }
         }
-        if (searchBelow) PhoneSearchBar(search, words, Modifier.align(Alignment.BottomCenter))
     }
 }
 

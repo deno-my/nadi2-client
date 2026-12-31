@@ -21,6 +21,7 @@ import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.needsyou.NeedsYouState
+import com.nadi2.client.ui.spaces.spaceSwitcher
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.engine.mock.MockEngine
@@ -86,7 +87,7 @@ class EmailBannerUiTest {
                     Box(Modifier.size(width, 700.dp)) {
                         ChatListPane(
                             store, wide = form == Nadi2FormFactor.DESKTOP,
-                            tabs = store.state.value.list.takeIf { it.spaces.size > 1 }?.let { list -> { HomeSpaceTabs(list, "home", NeedsYouState(), onSelect = {}) } },
+                            title = store.state.value.list.takeIf { it.spaces.size > 1 }?.let { list -> { HomeSpaceSwitcher(list, "home", NeedsYouState(), onSelect = {}) } },
                             banner = { EmailBanner(notices, onResend = { pressed += "resend" }, onDismiss = { pressed += "dismiss" }) },
                         )
                     }
@@ -155,16 +156,11 @@ class EmailBannerUiTest {
     }
 
     @Test
-    fun itIsOverTheSpaceTabs() = eachPlace { form, words ->
-        show(form, words = words)
-        assertTrue(onNodeWithText(words.resend).bounds.bottom <= onNodeWithContentDescription("Personal").bounds.top)
-    }
-
-    @Test
     fun onAPhoneItIsUnderTheTopRow() {
         for (spaces in 1..2) runComposeUiTest {
             show(Nadi2FormFactor.TOUCH, spaces = spaces)
             assertTrue(onNodeWithText(english.unverified).bounds.top >= onNodeWithContentDescription("New bot").bounds.bottom)
+            if (spaces == 2) assertTrue(onNodeWithText(english.unverified).bounds.top >= onNode(spaceSwitcher).bounds.bottom)
         }
     }
 
@@ -174,7 +170,7 @@ class EmailBannerUiTest {
             var top = 0.dp
             runComposeUiTest {
                 show(Nadi2FormFactor.TOUCH, spaces = spaces)
-                if (spaces == 1) onNodeWithContentDescription("Personal").assertDoesNotExist()
+                if (spaces == 1) onNode(spaceSwitcher).assertDoesNotExist()
                 assertTrue(onNodeWithText(english.resend).bounds.bottom <= onNodeWithText("Writer", useUnmergedTree = true).bounds.top)
                 top = onNodeWithText(english.unverified).bounds.top
             }
@@ -192,7 +188,7 @@ class EmailBannerUiTest {
         val dismiss = onNodeWithContentDescription(words.dismiss).bounds
         assertTrue(sent.top >= text.bottom && sent.left == text.left, "$sent, $text")
         assertTrue(dismiss.left >= text.right && dismiss.top < text.bottom, "$dismiss, $text")
-        assertTrue(sent.bottom <= onNodeWithContentDescription("Personal").bounds.top)
+        assertTrue(sent.bottom <= onNodeWithText("Writer", useUnmergedTree = true).bounds.top)
         onNodeWithText(words.unverified).assertWhole()
         onNodeWithText(words.sent).assertWhole()
     }

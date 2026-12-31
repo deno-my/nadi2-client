@@ -54,6 +54,8 @@
     <string name="home_space_unread">%1$s, %2$s belum dibaca</string>
     <string name="home_more_spaces">Lagi Ruang</string>
     <string name="home_more_spaces_unread">Lagi Ruang, %1$s belum dibaca</string>
+    <string name="home_space_menu">%1$s, membuka menu Ruang</string>
+    <string name="home_space_menu_unread">%1$s, membuka menu Ruang, %2$s belum dibaca di Ruang lain</string>
     <string name="home_back_unread">Kembali, %1$s belum dibaca di Ruang lain</string>
     <string name="home_unassigned">Tanpa bahagian</string>
     <string name="home_move_to">Pindah ke</string>

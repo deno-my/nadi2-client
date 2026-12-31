@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.data.point.PanelInUse
 import com.nadi2.client.data.point.PointAnswer
 import com.nadi2.client.data.point.PointBot
 import com.nadi2.client.data.point.PointHover
@@ -43,11 +44,16 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -65,6 +71,8 @@ class MacPointingTest {
     private val needs = mutableListOf<PointAskNeed?>()
     private var place = ScreenPlace(10.0, 10.0)
     private var locked = false
+    private var held = true
+    private val logged = mutableListOf<String>()
 
     private val screens = object : PointScreens {
         var view: PointView? = null
@@ -82,6 +90,11 @@ class MacPointingTest {
 
         override fun pointerAt(place: ScreenPlace) = Unit
         override fun changed() = other
+        override suspend fun makeWay(): Way? {
+            did += "layer away"
+            return Way(hadKeyboard = true) { did += "layer back" }
+        }
+
         override fun close() {
             did += "close"
             view = null
@@ -105,6 +118,22 @@ class MacPointingTest {
 
         override fun show() {
             did += "show"
+        }
+
+        /** Has the keyboard as it opens, and is here. */
+        var keyboard = true
+        var at = ScreenBox(200, 200, 560, 464)
+
+        override suspend fun hasKeyboard() = keyboard
+        override suspend fun makeWay(at: ScreenPlace?): Way? {
+            if (panel == null || !keyboard && (at == null || at !in this.at)) return null
+            did += "away"
+            val had = keyboard
+            keyboard = false
+            return Way(had) {
+                did += "back"
+                keyboard = had
+            }
         }
 
         override fun stayInSight() = Unit
@@ -138,9 +167,11 @@ class MacPointingTest {
 
         var taken: PointTaken = PointTaken.Picture(PointPicture(pngOf(200, 100), 200, 100), "Notes", 1, "Plan", null, null)
         val areas = mutableListOf<Pair<ScreenBox, List<Long>>>()
+        var takes = 0L
 
         override suspend fun take(area: ScreenBox, layers: List<Long>): PointTaken {
             areas += area to layers
+            delay(takes)
             return taken
         }
 
@@ -197,7 +228,7 @@ class MacPointingTest {
             check(
                 MacPointing(
                     scope, reader, bots, screens, answers, { place }, { locked }, chats = { if (served) { bot -> chatOf(this, bot) } else null }, faceOf = { null },
-                    openApp = { did += "app" + it?.id.orEmpty() }, openSettings = { did += "settings" }, missing = needs::add,
+                    openApp = { did += "app" + it?.id.orEmpty() }, openSettings = { did += "settings" }, missing = needs::add, held = { held }, log = logged::add,
                 ),
             )
         } finally {
@@ -351,6 +382,85 @@ class MacPointingTest {
     }
 
     @Test
+    fun aSlowPictureDoesNotHoldUpTheBoxAndGoesOutWithTheQuestion() = test { pointing ->
+        reader.takes = 3_000
+        val view = askedAboutAnArea(pointing)
+        assertTrue(view.box.writing.open, "at once")
+        assertEquals(ScreenBox(10, 10, 100, 50), view.box.writing.about)
+        assertTrue(view.pointing.state.value.run { taking != null && picks.isEmpty() })
+        repeat(2) { assertTrue(view.press(KeyEvent.VK_ENTER)) }
+        wait()
+        assertTrue(view.box.writing.waits && !view.box.writing.editable)
+        assertTrue(asked.isEmpty(), "not without its picture")
+        assertNotNull(screens.view)
+        wait(2_000)
+        assertTrue(""""text":"Why?"""" in sent.single() && """"imageArtifactId":"f1"""" in sent.single(), sent.single())
+        assertNull(screens.view)
+    }
+
+    @Test
+    fun withoutItsPictureAQuestionGoesOutOnlyWhenItIsSentAgain() = test { pointing ->
+        for (why in listOf(PointRefusal.PASSWORD, PointRefusal.UNREADABLE, PointRefusal.NO_RECORDING)) {
+            sent.clear()
+            reader.takes = 1_000
+            reader.taken = PointTaken.Refused(why)
+            val view = askedAboutAnArea(pointing)
+            view.press(KeyEvent.VK_ENTER)
+            wait(1_000)
+            assertEquals(why, view.pointing.state.value.note?.why, "it says why")
+            assertTrue(sent.isEmpty(), "they thought that the picture goes too")
+            assertTrue(view.box.writing.open && view.box.writing.editable)
+            assertEquals("Why?", view.box.writing.text.text.toString())
+            view.press(KeyEvent.VK_ENTER)
+            wait()
+            assertTrue(""""text":"Why?"""" in sent.single() && "pointSources" !in sent.single(), sent.single())
+            pointing.close()
+            wait()
+        }
+    }
+
+    @Test
+    fun withoutWordsNothingWaitsForThePicture() = test { pointing ->
+        reader.takes = 1_000
+        val view = askedAboutAnArea(pointing, " ")
+        view.press(KeyEvent.VK_ENTER)
+        assertFalse(view.box.writing.waits)
+        wait(1_000)
+        assertTrue(sent.isEmpty())
+        assertNotNull(screens.view)
+    }
+
+    @Test
+    fun anAreaWhoseReleaseIsNotSeenIsAskedAboutAllTheSame() = test { pointing ->
+        pointing.toggle()
+        wait()
+        val view = screens.view!!
+        view.pointing.drag(ScreenPlace(10.0, 10.0), ScreenPlace(110.0, 60.0))
+        wait(1_000)
+        assertFalse(view.box.writing.open, "the button is still down")
+        held = false
+        advanceTimeBy(200)
+        assertFalse(view.box.writing.open, "its release can be on its way")
+        wait(200)
+        assertTrue(view.box.writing.open)
+        assertEquals(ScreenBox(10, 10, 100, 50) to 1, view.box.writing.about to view.pointing.state.value.picks.size)
+        assertEquals(listOf("Point and Ask: the button was let go unseen"), logged)
+    }
+
+    @Test
+    fun aBotDoesNotTakeTheLayerAwayWhileAPictureIsTaken() = test { pointing ->
+        reader.takes = 1_000
+        askedAboutAnArea(pointing, "")
+        var clicked = false
+        val bot = CoroutineScope(StandardTestDispatcher(testScheduler)).launch { pointing.aside(null) { clicked = true } }
+        advanceTimeBy(500)
+        assertFalse(clicked || "layer away" in did)
+        repeat(6) { wait(500) }
+        assertTrue(clicked && "layer back" in did)
+        bot.cancel()
+    }
+
+    @Test
     fun escapeDuringADragClosesWithoutAPicture() = test { pointing ->
         pointing.toggle()
         wait()
@@ -369,7 +479,7 @@ class MacPointingTest {
         reader.taken = PointTaken.Refused(PointRefusal.NO_RECORDING)
         val view = askedAboutAnArea(pointing, "")
         assertEquals(PointRefusal.NO_RECORDING, view.pointing.state.value.note?.why)
-        assertNotNull(screens.view, "it stays, as text can still be picked")
+        assertNotNull(screens.view, "it stays, as the question can go without a picture")
         assertFalse("settings" in did, "never by itself")
         view.openSettings()
         wait()
@@ -744,6 +854,109 @@ class MacPointingTest {
         panel.ask("And in May?")
         runCurrent()
         assertEquals(listOf("appa", "gone"), did)
+    }
+
+    /** What a bot's click at [at] came to; null while it waits. */
+    private fun TestScope.botClicks(pointing: MacPointing, at: ScreenPlace? = ScreenPlace(300.0, 300.0), millis: Long = 2_000): Result<Unit>? {
+        var result: Result<Unit>? = null
+        backgroundScope.launch { result = runCatching { pointing.aside(at) { did += "click" } } }
+        wait(millis)
+        return result
+    }
+
+    @Test
+    fun thePanelGivesTheKeyboardBackForABotAndKeepsItsWords() = test { pointing ->
+        val panel = answered(pointing)
+        panel.writing.text.setTextAndPlaceCursorAtEnd("And in Ma")
+        panel.writing.lastKey = TimeSource.Monotonic.markNow() - 2.seconds
+        assertTrue(botClicks(pointing)!!.isSuccess)
+        assertEquals(listOf("away", "restore", "front", "click", "back"), did)
+        assertTrue(answers.keyboard, "it has the keyboard again")
+        assertEquals("And in Ma", panel.writing.text.text.toString())
+        did.clear()
+        panel.onClose()
+        wait()
+        assertEquals(listOf("gone", "restore"), did, "closing it still goes back to the other app")
+    }
+
+    @Test
+    fun aPanelThatOnlyLiesOverThePlaceMovesAndLeavesTheAppInFrontAlone() = test { pointing ->
+        answered(pointing)
+        answers.keyboard = false
+        assertTrue(botClicks(pointing)!!.isSuccess)
+        assertEquals(listOf("away", "click", "back"), did)
+        did.clear()
+        assertTrue(botClicks(pointing, ScreenPlace(20.0, 20.0))!!.isSuccess)
+        assertTrue(botClicks(pointing, at = null)!!.isSuccess)
+        assertEquals(listOf("click", "click"), did, "it is not in the way of these")
+    }
+
+    @Test
+    fun aBotWaitsForAPauseInTheTypingAndThenGivesUp() = test { pointing ->
+        val panel = answered(pointing)
+        panel.writing.text.setTextAndPlaceCursorAtEnd("And in Ma")
+        val key = KeyEvent(Canvas(), KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_A, 'a')
+        val typed = TimeSource.Monotonic.markNow() + 1.hours
+        panel.writing.hear(key)
+        assertTrue(panel.writing.typing)
+        // Typing that goes on for all of the test, however slow the computer is.
+        panel.writing.lastKey = typed
+        assertNull(botClicks(pointing, millis = 1_000), "it waits")
+        wait(1_000)
+        assertTrue(did.isEmpty(), "nothing is taken from the person: $did")
+        assertIs<PanelInUse>(botClicks(pointing)?.exceptionOrNull())
+        assertTrue(did.isEmpty(), "$did")
+        assertTrue(answers.keyboard)
+        assertNull(botClicks(pointing, millis = 500))
+        panel.writing.lastKey = null
+        wait(500)
+        assertTrue("click" in did, "it goes on after a pause")
+        assertEquals("And in Ma", panel.writing.text.text.toString())
+        panel.writing.text.compose("ni")
+        assertIs<PanelInUse>(botClicks(pointing)?.exceptionOrNull(), "an input method writes")
+    }
+
+    @Test
+    fun typingInAnotherAppDoesNotHoldABotUp() = test { pointing ->
+        val panel = answered(pointing)
+        panel.writing.lastKey = TimeSource.Monotonic.markNow() + 1.hours
+        answers.keyboard = false
+        assertTrue(botClicks(pointing)!!.isSuccess)
+    }
+
+    @Test
+    fun theQuestionBoxMakesWayTooButNotWhileThePersonPoints() = test { pointing ->
+        pointing.toggle()
+        wait()
+        assertIs<PanelInUse>(botClicks(pointing)?.exceptionOrNull())
+        assertFalse("click" in did)
+        pointing.toggle()
+        wait()
+        val view = asked(pointing)
+        did.clear()
+        assertTrue(botClicks(pointing)!!.isSuccess)
+        assertEquals(listOf("layer away", "restore", "front", "click", "layer back"), did)
+        assertEquals("Why?", view.box.writing.text.text.toString())
+    }
+
+    @Test
+    fun thePanelComesBackAlsoWhenTheBotFailsOrIsStopped() = test { pointing ->
+        answered(pointing)
+        backgroundScope.launch { runCatching { pointing.aside(ScreenPlace(300.0, 300.0)) { error("refused") } } }
+        wait(1_000)
+        assertEquals("back", did.last())
+        val stopped = backgroundScope.launch { pointing.aside(ScreenPlace(300.0, 300.0)) { awaitCancellation() } }
+        wait(1_000)
+        assertFalse(answers.keyboard)
+        stopped.cancel()
+        wait(1_000)
+        assertTrue(answers.keyboard)
+    }
+
+    @Test
+    fun withNothingOpenABotGoesRightAhead() = test { pointing ->
+        assertTrue(botClicks(pointing)!!.isSuccess)
+        assertEquals(listOf("click"), did)
     }
 
     @Test

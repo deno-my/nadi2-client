@@ -5,6 +5,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -155,30 +156,45 @@ class ShownSpaceUiTest {
 
     @Test
     fun theTabsAreOnlyThereWithSeveralSpaces() {
-        for (form in Nadi2FormFactor.entries) {
-            home.hasSpaces("Personal")
-            home.open(form, chat = null, shown = "Personal bot") { assertFalse(shows("Spaces")) }
-            home.hasSpaces("Personal", "Work")
-            home.open(form, chat = null, shown = "Personal bot") {
-                onNodeWithContentDescription("Personal").assertIsSelected()
-                press("Work")
-                onNodeWithContentDescription("Work").assertIsSelected()
-                waitFor("Work bot")
-                assertFalse(shows("Personal bot"))
-            }
+        home.hasSpaces("Personal")
+        home.open(Nadi2FormFactor.DESKTOP, chat = null, shown = "Personal bot") { assertFalse(shows("Spaces")) }
+        home.hasSpaces("Personal", "Work")
+        open {
+            onNodeWithContentDescription("Personal").assertIsSelected()
+            press("Work")
+            onNodeWithContentDescription("Work").assertIsSelected()
+            waitFor("Work bot")
+            assertFalse(shows("Personal bot"))
         }
     }
 
     @Test
-    fun aSearchTakesTheTabsPlaceAndGivesItBack() {
+    fun aPhoneHasTheNameAndItsMenuOnlyWithSeveralSpaces() {
+        home.hasSpaces("Personal")
+        home.open(Nadi2FormFactor.TOUCH, chat = null, shown = "Personal bot") { onNode(spaceSwitcher).assertDoesNotExist() }
+        home.hasSpaces("Personal", "Work")
+        home.open(Nadi2FormFactor.TOUCH, chat = null, shown = "Personal bot") {
+            assertEquals("Personal, opens the Spaces menu", saidOfSpaces())
+            chooseSpace("Work")
+            assertEquals("Work, opens the Spaces menu", saidOfSpaces())
+            waitFor("Work bot")
+            assertFalse(shows("Personal bot"))
+        }
+    }
+
+    @Test
+    fun aSearchFindsTheChatsOfEverySpaceAndOpensThem() {
         for (form in Nadi2FormFactor.entries) home.open(form, chat = null, shown = "Personal bot") {
-            press("Work")
-            onNodeWithContentDescription("Search all Spaces").performTextInput("school")
+            val phone = form == Nadi2FormFactor.TOUCH
+            if (phone) chooseSpace("Work") else press("Work")
+            if (phone) openSearch("Search all Spaces")
+            onNode(hasSetTextAction()).performTextInput("school")
             waitFor("School bot")
-            assertFalse(shows("Personal"))
+            assertFalse(shows("Personal bot"))
+            if (phone) onNode(spaceSwitcher).assertDoesNotExist()
             onNodeWithText("School bot").performClick()
             waitForIdle()
-            if (form == Nadi2FormFactor.DESKTOP) onNodeWithContentDescription("School").assertIsSelected()
+            if (!phone) onNodeWithContentDescription("School").assertIsSelected()
         }
     }
 }

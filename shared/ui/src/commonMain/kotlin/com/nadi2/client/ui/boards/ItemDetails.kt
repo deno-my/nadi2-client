@@ -489,7 +489,7 @@ internal fun LinkedItems(links: List<ItemLink>, boards: List<Board>, onOpen: (It
                 Modifier.fillMaxWidth().clip(shape).hairline(colors.cardOutline, shape).clickable(role = Role.Button) { onOpen(link) }.padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Nadi2Icon(boards.firstOrNull { it.id == link.boardId }?.symbol ?: Nadi2Icons.SquareKanban, 16.dp, colors.mutedForeground)
+                Nadi2Icon(boards.firstOrNull { it.id == link.boardId }?.symbol ?: Nadi2Icons.ClipboardList, 16.dp, colors.mutedForeground)
                 Column(Modifier.weight(1f)) {
                     Line(link.title, type.control.copy(fontWeight = FontWeight.Medium), colors.foreground)
                     Line(link.boardName, type.caption, colors.mutedForeground)
@@ -505,7 +505,7 @@ internal fun LinkedItems(links: List<ItemLink>, boards: List<Board>, onOpen: (It
                     Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(link) }.heightIn(min = 48.dp).padding(horizontal = Nadi2Spacing.lg),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
                 ) {
-                    Nadi2Icon(boards.firstOrNull { it.id == link.boardId }?.symbol ?: Nadi2Icons.SquareKanban, 20.dp, colors.mutedForeground)
+                    Nadi2Icon(boards.firstOrNull { it.id == link.boardId }?.symbol ?: Nadi2Icons.ClipboardList, 20.dp, colors.mutedForeground)
                     Line(link.title, type.body, colors.foreground, Modifier.weight(1f))
                     Line(link.boardName, type.secondary, colors.mutedForeground)
                     Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)

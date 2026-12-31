@@ -109,6 +109,19 @@ internal fun pointAreaShots(shot: (screen: String, malay: Boolean, interact: (Im
         Sheet()
         Layer(PointingState(PURPLE, picks = listOf(pick("Numbers", CHART, chart(Nadi2Theme.colors.isDark), malay = malay))), CHART, asking(malay, which(malay)))
     }
+    each("2a-picture-comes") { malay ->
+        Sheet()
+        Layer(PointingState(PURPLE, taking = pick("Numbers", CHART)), CHART, asking(malay, which(malay)).also { it.about = CHART })
+    }
+    val low = ScreenBox(134, 560, 560, 150)
+    for ((name, area) in listOf("2c-low" to low, "2d-full-screen" to SCREEN)) each(name) { malay ->
+        Sheet()
+        Layer(PointingState(PURPLE, picks = listOf(pick("Numbers", area, chart(Nadi2Theme.colors.isDark), malay = malay))), area, asking(malay, which(malay)).also { it.about = area })
+    }
+    for ((name, why) in listOf("2e-no-picture-failed" to PointRefusal.UNREADABLE, "2e-no-picture-password" to PointRefusal.PASSWORD, "2e-no-picture-not-allowed" to PointRefusal.NO_RECORDING)) each(name) { malay ->
+        Sheet()
+        Layer(PointingState(PURPLE, note = PointNote(why, CHART, at(CHART))), CHART, asking(malay, which(malay)).also { it.about = CHART })
+    }
     each("2b-several") { malay ->
         val dark = Nadi2Theme.colors.isDark
         Sheet()

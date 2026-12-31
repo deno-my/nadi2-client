@@ -316,6 +316,18 @@ object Nadi2Icons {
         )
     }
 
+    val ClipboardList: ImageVector by lazy {
+        lucide(
+            "ClipboardList",
+            "M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1Z",
+            "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2",
+            "M12 11h4",
+            "M12 16h4",
+            "M8 11h.01",
+            "M8 16h.01",
+        )
+    }
+
     val Copy: ImageVector by lazy {
         lucide(
             "Copy",
@@ -1346,16 +1358,6 @@ object Nadi2Icons {
             "M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
             "M21.946 12.013H2.054",
             "M6 16h.01",
-        )
-    }
-
-    val SquareKanban: ImageVector by lazy {
-        lucide(
-            "SquareKanban",
-            "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z",
-            "M8 7v7",
-            "M12 7v4",
-            "M16 7v9",
         )
     }
 

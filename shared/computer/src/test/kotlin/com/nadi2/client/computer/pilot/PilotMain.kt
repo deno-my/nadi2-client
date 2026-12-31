@@ -489,7 +489,7 @@ private class PilotRun(private val windowBinary: Path, private val helper: Path,
             Thread.sleep(300)
             if (target.state().done() to other.state().done() != before) throw StepFailed("something was pressed or typed")
             val refused = failure as? ComputerUseException.Refused ?: throw StepFailed("it was not refused: ${failure?.message}")
-            refused.reason == RefusalReason.NotInFront
+            refused.reason == RefusalReason.NotInFront || refused.reason == RefusalReason.Covered
         }
     }
 

@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.chats.FoundIn
@@ -74,7 +73,7 @@ internal enum class SearchFilter(val label: StringResource, private val hit: Str
         .filter { it.chats.isNotEmpty() || it.hits.isNotEmpty() }
 }
 
-/** The filters of a phone's search, where the spaces' tabs are otherwise. */
+/** The filters of a phone's search, over what it found. */
 @Composable
 internal fun SearchFilters(chosen: SearchFilter, onChoose: (SearchFilter) -> Unit) {
     val what = stringResource(Res.string.search_show_what)
@@ -99,8 +98,6 @@ internal fun SearchResults(
     onOpen: (SearchTarget) -> Unit,
     isListed: (ChatRow) -> Boolean,
     chatRow: @Composable (ChatRow) -> Unit,
-    /** The room a phone's bottom bar takes. */
-    end: Dp,
 ) {
     LazyColumn(Modifier.fillMaxSize()) {
         for (each in found) {
@@ -131,7 +128,7 @@ internal fun SearchResults(
                 color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary,
             )
         }
-        item(key = "end") { Spacer(Modifier.height(end)) }
+        item(key = "end") { Spacer(Modifier.height(Nadi2Spacing.xl)) }
     }
 }
 

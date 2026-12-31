@@ -100,6 +100,12 @@ internal fun runningCallShots(phone: Boolean, add: (CallShot) -> Unit) {
         press("Call")
         settle(millis = 1_500)
     }
+    if (phone) picture("7-over-the-home") {
+        call()
+        pressNamed("Make call small")
+        pressNamed("Back")
+        settle(millis = 900)
+    }
     picture("6-hung-up") {
         call()
         pressNamed("Hang up")
