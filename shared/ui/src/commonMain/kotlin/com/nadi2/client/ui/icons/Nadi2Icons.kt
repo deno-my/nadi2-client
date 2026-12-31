@@ -1361,16 +1361,6 @@ object Nadi2Icons {
         )
     }
 
-    val SquareKanban: ImageVector by lazy {
-        lucide(
-            "SquareKanban",
-            "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z",
-            "M8 7v7",
-            "M12 7v4",
-            "M16 7v9",
-        )
-    }
-
     val Kanban: ImageVector by lazy {
         lucide(
             "Kanban",

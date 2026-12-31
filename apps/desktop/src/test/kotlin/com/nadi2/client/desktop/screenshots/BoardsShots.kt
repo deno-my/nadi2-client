@@ -69,6 +69,7 @@ private fun macPictures(server: FakeNadi2Server, picture: Picture) {
 
     mac("1-first-visit", light = true, boards = { FakeBoards(empty = true) })
     mac("2-board", light = true) { it.carry("Kavitha Nair", to = "Siti Zulaikha") }
+    mac("2b-blank-board", light = true, boards = { FakeBoards().withBlankBoard() })
     mac("3-table") { it.open("Expenses") }
     mac("4-calendar") {
         it.open("Tasks")
@@ -123,6 +124,7 @@ private fun phonePictures(server: FakeNadi2Server, picture: Picture) {
     phone("1-menu", destination = Destination.CHATS)
     phone("2-boards", light = true)
     phone("2b-new-menu", light = true) { it.tapNamed("New") }
+    phone("2c-blank-board", light = true, boards = { FakeBoards().withBlankBoard() })
     phone("3-first-visit", light = true, boards = { FakeBoards(empty = true) })
     phone("4-board", light = true) { it.tap("Customers") }
     phone("4b-move-to") {

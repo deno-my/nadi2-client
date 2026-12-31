@@ -270,7 +270,10 @@ internal val ColumnType?.icon: ImageVector
         ColumnType.LINKED -> Nadi2Icons.ClipboardList
     }
 
-/** The icon a board was made with; boards from elsewhere may name one the app does not have. */
+/**
+ * The icon a board was made with. A blank board is stored as "square-kanban", which has the icon of
+ * Boards, as has a name from elsewhere that the app does not know.
+ */
 internal fun boardIcon(name: String?): ImageVector = when (name) {
     "list-checks" -> Nadi2Icons.ListChecks
     "users" -> Nadi2Icons.Users
@@ -278,7 +281,6 @@ internal fun boardIcon(name: String?): ImageVector = when (name) {
     "megaphone" -> Nadi2Icons.Megaphone
     "truck" -> Nadi2Icons.Truck
     "calendar" -> Nadi2Icons.Calendar
-    "square-kanban" -> Nadi2Icons.SquareKanban
     else -> Nadi2Icons.ClipboardList
 }
 

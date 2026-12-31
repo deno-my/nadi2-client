@@ -55,8 +55,7 @@ class BoardRulesUiTest {
     @Test
     fun aBoardWithoutAnIconOfItsOwnHasTheOneOfBoards() {
         assertEquals(Nadi2Icons.ClipboardList, RailTopItems.single { it.destination == Destination.BOARDS }.icon)
-        for (unknown in listOf(null, "", "rocket")) assertEquals(Nadi2Icons.ClipboardList, boardIcon(unknown), unknown)
-        assertEquals(Nadi2Icons.SquareKanban, boardIcon("square-kanban"))
+        for (name in listOf(null, "", "rocket", "square-kanban")) assertEquals(Nadi2Icons.ClipboardList, boardIcon(name), name)
         assertEquals(Nadi2Icons.Users, boardIcon("users"))
     }
 }

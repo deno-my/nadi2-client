@@ -118,6 +118,9 @@ class FakeBoards(private val malay: Boolean = false, empty: Boolean = false, /**
         pins += listOf("customers", "tasks")
     }
 
+    /** A board made with "Blank board", under the icon's name the app stores for it. */
+    fun withBlankBoard() = apply { board("ideas", "Shop ideas", "square-kanban", field("title", "Name", "text", ""","primary":true,"required":true"""), field("notes", "Notes", "text")) }
+
     /** As when a bot adds a column while the person has them open. */
     fun changeColumnsElsewhere(id: String) = replace(id) { board -> JsonObject(board + ("fields" to JsonArray(board.getValue("fields").jsonArray + Json.parseToJsonElement(field("birthday", "Birthday", "date"))))) }
 
