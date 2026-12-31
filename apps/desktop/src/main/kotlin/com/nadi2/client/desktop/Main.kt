@@ -46,8 +46,6 @@ fun main() = start(development = false)
 
 /** Starts the app. Only `src/devTools`, which no release holds, starts it for [development], with what is hidden from everybody else. */
 fun start(development: Boolean) {
-    // The tray icon is drawn as a shape; macOS then colours it to suit a light or dark menu bar.
-    System.setProperty("apple.awt.enableTemplateImages", "true")
     val commands = AppCommands()
     val preferences = JavaLocalPreferences()
     val window = MainWindow(preferences, commands)

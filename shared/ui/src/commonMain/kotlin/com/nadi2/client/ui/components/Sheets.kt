@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.nadi2.client.ui.AsksPerson
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.pages.CoversNativeViews
 import com.nadi2.client.ui.resources.Res
@@ -108,6 +109,7 @@ fun Nadi2BottomSheet(
     closesOnBack: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    AsksPerson()
     val colors = Nadi2Theme.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -202,6 +204,7 @@ val dialogTitleStyle: TextStyle
 /** A centred modal dialog over the token scrim; a tap on the scrim dismisses it. */
 @Composable
 fun Nadi2Dialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    AsksPerson()
     Dialog(onDismissRequest = onDismiss, properties = nadi2DialogProperties()) {
         DialogScrim(onDismiss, drawScrim = dialogDrawsOwnScrim, content = content)
     }

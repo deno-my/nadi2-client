@@ -24,27 +24,22 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Notification Center on a Mac (`UNUserNotificationCenter`), called through the Objective-C
  * runtime with JNA. Each notification keeps the chat it is about, so clicking an older one opens
  * the right chat, and a repeat takes the place of the one before. macOS offers it only to an app in a
- * bundle; where it refuses this one altogether, [fallback] shows the news.
+ * bundle. News that macOS refuses is not shown any other way; [counter] writes the unread count.
  */
 class MacNotifications private constructor(
-    private val fallback: SystemNotifier,
+    private val counter: SystemNotifier,
     /** The picture to show beside the news as PNG; null for none. */
     private val picture: suspend (ChatAlert) -> ByteArray?,
 ) : SystemNotifier {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    @Volatile
-    private var refused = false
-
     override fun requestPermission() = onMain {
-        send(center(), "requestAuthorizationWithOptions:completionHandler:", Pointer(BADGE or SOUND or ALERT), Block { granted, error ->
-            // Only an error means this app cannot ask. A person who said no has a plain no.
-            if (granted == 0L && error != null) refused = true
+        send(center(), "requestAuthorizationWithOptions:completionHandler:", Pointer(BADGE or SOUND or ALERT), Block { _, _ ->
+            // macOS keeps the answer and applies it to each notification, also when it is changed later.
         }.pointer)
     }
 
     override fun show(alert: ChatAlert, sound: Boolean) {
-        if (refused) return fallback.show(alert, sound)
         scope.launch {
             val file = withTimeoutOrNull(PICTURE_MS) { runCatching { picture(alert) }.getOrNull() }
                 ?.let { png -> runCatching { File.createTempFile("bot", ".png").apply { writeBytes(png) } }.getOrNull() }
@@ -66,11 +61,11 @@ class MacNotifications private constructor(
         }
     }
 
-    override fun badge(unread: Int) = fallback.badge(unread)
+    override fun badge(unread: Int) = counter.badge(unread)
 
     override fun clear() {
         onMain { send(center(), "removeAllDeliveredNotifications") }
-        fallback.clear()
+        counter.clear()
     }
 
     companion object {
@@ -79,7 +74,7 @@ class MacNotifications private constructor(
          * outside an app bundle and on other systems. Call it as the app starts, so that a click
          * which started the app is heard.
          */
-        fun ofThisApp(fallback: SystemNotifier, picture: suspend (ChatAlert) -> ByteArray? = { null }, onOpen: (PushNews) -> Unit): MacNotifications? {
+        fun ofThisApp(counter: SystemNotifier, picture: suspend (ChatAlert) -> ByteArray? = { null }, onOpen: (PushNews) -> Unit): MacNotifications? {
             // A packaged app names its own launcher. Without a bundle macOS ends the process when asked for its notifications.
             if (!onMac || System.getProperty("jpackage.app-path") == null) return null
             return runCatching {
@@ -87,7 +82,7 @@ class MacNotifications private constructor(
                 if (text(send(send(cls("NSBundle"), "mainBundle"), "bundleIdentifier")) == null) return null
                 clicked = onOpen
                 onMain { send(center(), "setDelegate:", delegate) }
-                MacNotifications(fallback, picture)
+                MacNotifications(counter, picture)
             }.getOrNull()
         }
 

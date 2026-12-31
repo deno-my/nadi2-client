@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.data.point.PanelAsks
 import com.nadi2.client.data.point.PanelInUse
 import com.nadi2.client.data.point.PointAnswer
 import com.nadi2.client.data.point.PointBot
@@ -125,14 +126,15 @@ class MacPointingTest {
         var at = ScreenBox(200, 200, 560, 464)
 
         override suspend fun hasKeyboard() = keyboard
+        override suspend fun isInTheWay(at: ScreenPlace?) = panel != null && (keyboard || at != null && at in this.at)
         override suspend fun makeWay(at: ScreenPlace?): Way? {
             if (panel == null || !keyboard && (at == null || at !in this.at)) return null
             did += "away"
             val had = keyboard
             keyboard = false
-            return Way(had) {
+            return Way(had) { withKeyboard ->
                 did += "back"
-                keyboard = had
+                keyboard = withKeyboard
             }
         }
 
@@ -196,6 +198,7 @@ class MacPointingTest {
     /** Every way the server was asked. */
     private val asked = mutableListOf<String>()
     private var stored = HttpStatusCode.OK
+    private var runs = ""
 
     private fun chatOf(test: TestScope, bot: PointBot): PointChat? {
         val engine = MockEngine.create {
@@ -211,7 +214,7 @@ class MacPointingTest {
                     }
                     "/files" -> respond(if (stored == HttpStatusCode.OK) """{"id":"f1","name":"p.png","mimeType":"image/png","size":3}""" else """{"code":"BAD_REQUEST","status":400,"message":"No"}""", stored, json)
                     "/thread/events" -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
-                    "/thread" -> respond("""{"threadId":"t","botId":"${bot.id}","cursor":1,"olderCursor":null,"messages":[],"activeRuns":[]}""", HttpStatusCode.OK, json)
+                    "/thread" -> respond("""{"threadId":"t","botId":"${bot.id}","cursor":1,"olderCursor":null,"messages":[],"activeRuns":[$runs]}""", HttpStatusCode.OK, json)
                     else -> respond("""{"ok":true}""", HttpStatusCode.OK, json)
                 }
             }
@@ -856,6 +859,20 @@ class MacPointingTest {
         assertEquals(listOf("appa", "gone"), did)
     }
 
+    /** The bot of [panel] stands still until the person answers something. */
+    private fun TestScope.waitsFor(panel: AnswerPanel) {
+        runs = """{"id":"r9","botId":"a","threadId":"t","taskId":"k","status":"waiting_input","trigger":"user","createdAt":"2026-12-09T10:01:00.000Z"}"""
+        backgroundScope.launch { panel.talk.value.chat.store.load(userInitiated = true) }
+        wait()
+        assertTrue(panel.asks)
+    }
+
+    /** One action of a bot. */
+    private suspend fun <T> MacPointing.aside(at: ScreenPlace?, act: suspend () -> T): T = aside { room ->
+        room.clear(at)
+        act()
+    }
+
     /** What a bot's click at [at] came to; null while it waits. */
     private fun TestScope.botClicks(pointing: MacPointing, at: ScreenPlace? = ScreenPlace(300.0, 300.0), millis: Long = 2_000): Result<Unit>? {
         var result: Result<Unit>? = null
@@ -951,6 +968,61 @@ class MacPointingTest {
         stopped.cancel()
         wait(1_000)
         assertTrue(answers.keyboard)
+    }
+
+    @Test
+    fun thePanelIsAwayOnceForAllThatABotDoes() = test { pointing ->
+        answered(pointing)
+        backgroundScope.launch {
+            pointing.aside { room ->
+                room.clear(null)
+                did += "type"
+                room.clear(ScreenPlace(300.0, 300.0))
+                did += "click"
+                room.clear(ScreenPlace(20.0, 20.0))
+                did += "scroll"
+            }
+        }
+        wait(2_000)
+        // The second time as it only gave the keyboard back at first, and was over the next place.
+        assertEquals(listOf("away", "restore", "front", "type", "away", "click", "scroll", "back"), did)
+        assertTrue(answers.keyboard, "it has the keyboard again, which it had at first")
+    }
+
+    @Test
+    fun aPanelWithACardForThePersonStaysWhereItIs() = test { pointing ->
+        val panel = answered(pointing)
+        assertFalse(panel.asks)
+        waitsFor(panel)
+        assertIs<PanelAsks>(botClicks(pointing)?.exceptionOrNull())
+        assertEquals(emptyList(), did)
+        answers.keyboard = false
+        assertIs<PanelAsks>(botClicks(pointing)?.exceptionOrNull())
+        assertEquals(emptyList(), did)
+        assertTrue(botClicks(pointing, ScreenPlace(20.0, 20.0))!!.isSuccess, "it is not in the way of this one")
+    }
+
+    @Test
+    fun aCardThatComesWhileThePanelIsAwayBringsItBack() = test { pointing ->
+        val panel = answered(pointing)
+        var result: Result<Unit>? = null
+        backgroundScope.launch {
+            result = runCatching {
+                pointing.aside { room ->
+                    room.clear(ScreenPlace(300.0, 300.0))
+                    did += "click"
+                    delay(500)
+                    room.clear(ScreenPlace(300.0, 300.0))
+                    did += "click"
+                }
+            }
+        }
+        wait(300)
+        waitsFor(panel)
+        wait(1_000)
+        assertIs<PanelAsks>(result?.exceptionOrNull())
+        assertEquals(1, did.count { it == "click" })
+        assertEquals("back", did.last())
     }
 
     @Test

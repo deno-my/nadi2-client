@@ -240,6 +240,92 @@ fn another_app_is_still_in_the_way_after_our_panel_left() {
     assert!(rig.sent().is_empty());
 }
 
+fn forward() -> Value {
+    json!({"target": 1})
+}
+
+#[test]
+fn the_target_comes_to_the_front_before_it_is_clicked() {
+    let mut rig = Rig::new();
+    let frame = rig.picture();
+    let click = rig.click_at(&frame, 150, 130);
+    rig.call("forward", forward()).unwrap();
+    assert!(rig.sent().is_empty(), "it was there");
+    Rig::decoy_in_front(&mut rig.demo.state());
+    rig.call("forward", forward()).unwrap();
+    rig.call("click", click).unwrap();
+    assert_eq!(rig.sent(), ["raise 11", "click 150,130 Left"]);
+}
+
+#[test]
+fn an_app_in_front_that_does_not_say_which_window_has_the_keyboard_is_not_raised() {
+    let mut rig = Rig::new();
+    rig.demo.state().focus.window = None;
+    rig.call("forward", forward()).unwrap();
+    assert!(rig.sent().is_empty());
+    // Behind another window of its own app it is.
+    let other = window(12, APP, [100, 100, 400, 300]);
+    rig.demo.state().windows.insert(0, other);
+    rig.call("forward", forward()).unwrap();
+    assert_eq!(rig.sent(), ["raise 11"]);
+}
+
+#[test]
+fn a_target_that_does_not_come_to_the_front_is_refused() {
+    let mut rig = Rig::new();
+    Rig::decoy_in_front(&mut rig.demo.state());
+    rig.demo.state().raises = false;
+    assert_eq!(rig.refused("forward", forward()), Code::NotInFront);
+    assert_eq!(rig.refused("scroll", scroll()), Code::Covered);
+    assert_eq!(rig.sent(), ["raise 11"]);
+}
+
+/// Only a live session brings back what the person put away.
+#[test]
+fn a_hidden_target_stays_hidden() {
+    let mut rig = Rig::new();
+    {
+        let mut state = rig.demo.state();
+        let window = state.windows.remove(0);
+        state.hidden.push(window);
+    }
+    assert_eq!(rig.refused("forward", forward()), Code::WindowGone);
+    assert!(rig.sent().is_empty());
+}
+
+#[test]
+fn nothing_is_raised_while_the_person_types() {
+    let mut rig = Rig::new();
+    Rig::decoy_in_front(&mut rig.demo.state());
+    rig.demo.state().since_key = Some(Duration::from_millis(100));
+    assert_eq!(rig.refused("forward", forward()), Code::UserTookOver);
+    assert!(rig.sent().is_empty());
+    // It goes on after a pause.
+    rig.demo.after("since_key", |state| {
+        state.since_key = Some(Duration::from_secs(2));
+    });
+    rig.call("forward", forward()).unwrap();
+    assert_eq!(rig.sent(), ["raise 11"]);
+}
+
+/// Raising the target is no way around a window that floats over it, ours or another's.
+#[test]
+fn what_floats_over_the_place_still_stops_the_click_after_raising() {
+    for pid in [OWN_APP, OTHER_APP] {
+        let mut rig = Rig::new();
+        let frame = rig.picture();
+        let click = rig.click_at(&frame, 150, 130);
+        Rig::decoy_in_front(&mut rig.demo.state());
+        rig.demo.after("raise", move |state| {
+            state.windows.insert(0, window(90, pid, [50, 50, 560, 464]));
+        });
+        rig.call("forward", forward()).unwrap();
+        assert_eq!(rig.refused("click", click), Code::Covered);
+        assert_eq!(rig.refused("scroll", scroll()), Code::Covered);
+        assert_eq!(rig.sent(), ["raise 11"]);
+    }
+}
+
 #[test]
 fn a_window_that_comes_over_the_place_at_the_last_moment_stops_the_input() {
     // After the last look at who has the keyboard, and before the last list of windows.
@@ -1773,4 +1859,65 @@ fn a_bot_reads_the_whole_window_behind_our_own() {
     }
     assert!(!read.to_string().contains("Our own"), "{read}");
     assert!(rig.picture()["jpeg"].is_string());
+}
+
+/// A page with a pager, as `page` gives it.
+fn invoices(rig: &Rig) {
+    let mut state = rig.demo.state();
+    state
+        .nodes
+        .push((TARGET, node("AXButton", "Next", [300, 350, 60, 25])));
+    state.texts = vec![Text {
+        text: "INV-1 | RM 1.50".into(),
+        row: true,
+    }];
+}
+
+#[test]
+fn the_pager_of_a_page_is_pressed_and_its_text_is_given_apart_from_the_controls() {
+    let mut rig = Rig::new();
+    invoices(&rig);
+    let all = rig.call("controls", json!({"target": 1})).unwrap();
+    assert_eq!(
+        all["texts"],
+        json!([{"text": "INV-1 | RM 1.50", "row": true}])
+    );
+    assert_eq!(
+        (&all["left_out"], &all["truncated"]),
+        (&Value::Null, &json!(false))
+    );
+    let next = rig.seen("Next");
+    rig.call("press", json!({"target": 1, "control": next}))
+        .unwrap();
+    assert_eq!(rig.sent(), ["press 11 Next"]);
+}
+
+#[test]
+fn a_pager_that_moved_with_the_new_page_is_stale() {
+    let mut rig = Rig::new();
+    invoices(&rig);
+    let next = rig.seen("Next");
+    rig.demo.state().nodes.last_mut().unwrap().1.y += 30;
+    let press = json!({"target": 1, "control": next});
+    assert_eq!(rig.refused("press", press), Code::Stale);
+    assert!(rig.sent().is_empty());
+}
+
+#[test]
+fn what_is_missing_is_said_and_only_missing_controls_make_the_list_incomplete() {
+    let mut rig = Rig::new();
+    rig.demo.state().left_out = vec![LeftOut::Text, LeftOut::Unnamed];
+    let all = rig.call("controls", json!({"target": 1})).unwrap();
+    assert_eq!(
+        (&all["left_out"], &all["truncated"]),
+        (&json!(["text", "unnamed"]), &json!(false))
+    );
+    rig.demo.state().left_out = vec![LeftOut::Depth];
+    let changed = json!({"target": 1, "since": all["revision"]});
+    assert_eq!(
+        rig.call("controls", changed).unwrap()["left_out"],
+        json!(["depth"])
+    );
+    let all = rig.call("controls", json!({"target": 1})).unwrap();
+    assert_eq!(all["truncated"], json!(true));
 }

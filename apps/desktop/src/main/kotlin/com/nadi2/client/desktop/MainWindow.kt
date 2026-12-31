@@ -18,13 +18,17 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
+import com.nadi2.client.data.point.ScreenBox
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.ui.AppCommand
 import com.nadi2.client.ui.AppCommands
+import com.nadi2.client.ui.AppShell
 import com.nadi2.client.ui.LocalWindowZoom
 import com.nadi2.client.ui.WindowPlace
 import com.nadi2.client.ui.WindowZoom
 import com.nadi2.client.ui.menu.WindowActions
+import com.nadi2.client.ui.pointask.OrdinaryWindow
+import com.nadi2.client.ui.pointask.putInFront
 import java.awt.AWTEvent
 import java.awt.Desktop
 import java.awt.Dimension
@@ -163,6 +167,14 @@ class MainWindow(private val preferences: LocalPreferences, private val commands
             }
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.APP_REQUEST_FOREGROUND)) Desktop.getDesktop().requestForeground(true)
         }
+    }
+
+    /** This window for a bot that raises another app over it. */
+    internal fun asOwnWindow(shell: AppShell) = object : OrdinaryWindow {
+        override val place get() = frame?.takeIf { it.isShowing && it.extendedState and Frame.ICONIFIED == 0 }?.bounds?.let { ScreenBox(it.x, it.y, it.width, it.height) }
+        override val hasKeyboard get() = frame?.isFocused == true
+        override val asks get() = shell.asking
+        override fun comeBack(withKeyboard: Boolean) = if (withKeyboard) show() else frame?.let(::putInFront) ?: Unit
     }
 
     /**

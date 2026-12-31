@@ -9,6 +9,8 @@ mod demo;
 mod desktop;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(any(test, target_os = "macos"))]
+mod page;
 mod person;
 mod point;
 mod protocol;

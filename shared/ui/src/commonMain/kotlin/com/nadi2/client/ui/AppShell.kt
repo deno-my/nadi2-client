@@ -1,6 +1,7 @@
 package com.nadi2.client.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,10 @@ class AppShell {
     var busy: Boolean = false
         internal set
 
+    /** Whether something in the window asks the person: a card, or a question over the rest. Such a window makes no way for a bot. For the drawing thread. */
+    val asking: Boolean get() = asked > 0
+    internal var asked = 0
+
     /** The bots with the newest news in any Space, newest first, without the snoozed ones; null while nobody is signed in. */
     val recentBots: StateFlow<List<RecentBot>?> get() = mutableRecentBots
     internal val mutableRecentBots = MutableStateFlow<List<RecentBot>?>(null)
@@ -78,3 +83,13 @@ class AppShell {
 
 /** The shell the home reports to. */
 val LocalAppShell = staticCompositionLocalOf { AppShell() }
+
+/** Has the shell know that the person is asked something while this is drawn and [asks]. */
+@Composable
+internal fun AsksPerson(asks: Boolean = true) {
+    val shell = LocalAppShell.current
+    if (asks) DisposableEffect(shell) {
+        shell.asked++
+        onDispose { shell.asked-- }
+    }
+}

@@ -135,7 +135,7 @@ class MacBotComputer internal constructor(
     /** The app's own panels over other apps, which make way for a bot. */
     @Volatile var panels: OwnPanels = OwnPanels.None
 
-    private val livePermissions = LivePermissions(scope, startLive, permissions::screenLocked, hold, isPersons = isPersons)
+    private val livePermissions = LivePermissions(scope, startLive, permissions::screenLocked, hold, isPersons = isPersons, panels = { panels })
 
     /** Live Assist, which works while bots can use this computer and there is a line to the server. */
     val live: LiveStart get() = livePermissions

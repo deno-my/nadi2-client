@@ -4,10 +4,13 @@ import com.nadi2.client.computer.ClickTarget
 import com.nadi2.client.computer.ComputerUseException
 import com.nadi2.client.computer.ComputerUsePermissions
 import com.nadi2.client.computer.ControlBounds
+import com.nadi2.client.computer.LeftOut
 import com.nadi2.client.computer.MouseButton
+import com.nadi2.client.computer.PageText
 import com.nadi2.client.computer.RefusalReason
 import com.nadi2.client.computer.ScreenPoint
 import com.nadi2.client.computer.UiControl
+import com.nadi2.client.computer.UiTree
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.deleteIfExists
@@ -59,6 +62,13 @@ class HelperBackendTest {
         UiControl("11/0a1b2c3d", "AXButton", name, "", ControlBounds(10, 20, 81, 30), editable = false, focused = false)
 
     private fun alive(pid: Long) = ProcessHandle.of(pid).map { it.isAlive }.orElse(false)
+
+    @Test
+    fun theTextOfAPageAndWhatIsMissingAreUnderstood() {
+        val answer = """{"revision":2,"full":true,"controls":[],"truncated":true,"texts":[{"text":"INV-1 | RM 1.50","row":true},{"text":"Hi"}],"left_out":["depth","unnamed","not known yet"]}"""
+        val texts = listOf(PageText("INV-1 | RM 1.50", isRow = true), PageText("Hi", isRow = false))
+        assertEquals(UiTree.Full(2, emptyList(), true, texts, setOf(LeftOut.Depth, LeftOut.Unnamed)), helperJson.decodeFromString<WireControls>(answer).toTree())
+    }
 
     @Test
     fun aWindowIsOpenedByAllThreeOfItsNumbers() = runBlocking<Unit> {

@@ -243,6 +243,14 @@ data class ThreadState(
         }
 
     /**
+     * Whether a card here asks this person for a yes, a code or anything else a reply waits for, also one that is not
+     * loaded. A wait that nobody's name is on counts too, and one just answered does not.
+     */
+    val asksPerson: Boolean
+        get() = needingYou.any { answers[it.id]?.busy != true } || messages.any { m -> answers[m.id]?.busy != true && m.parts.any { it is MessagePart.ServerApproval && it.status == ServerCardStatus.PENDING } } ||
+            runs.any { run -> run.waiting && (run.userId == null || userId == null || run.userId == userId) && messages.none { it.runId == run.runId && answers[it.id]?.busy == true } }
+
+    /**
      * Whether [card], a part of [message] without an answer yet, can take one. A question waits
      * with its reply stopped; a tool's form is answered while the reply is going on.
      */

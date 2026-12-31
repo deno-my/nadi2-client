@@ -49,6 +49,8 @@ import java.awt.event.KeyEvent
 import java.awt.event.WindowEvent
 import java.awt.image.BufferedImage
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.skia.Image
@@ -114,11 +116,12 @@ internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEv
     fun changed() = panels.map { it.screen } != screens().map { it.bounds.toScreenBox() }
 
     /** Leaves the screen, as they are over all of it, until [Way.back]. */
-    fun makeWay(): Way? {
+    suspend fun makeWay(): Way? {
         val first = keyboard ?: return null
         val now = ++turn
-        panels.forEach { it.window.leaveScreen() }
-        return Way(hadKeyboard = true) { if (turn == now) show(first) }
+        val way = Way(hadKeyboard = true) { if (turn == now) show(first) }
+        way.unlessItFails { panels.forEach { it.window.leaveNow() } }
+        return way
     }
 
     fun close() {
@@ -143,8 +146,16 @@ internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEv
     }
 }
 
-/** A panel that made way for a bot. [back] puts it where it was, with the keyboard if it had that, unless it was closed or shown again since. */
-internal class Way(val hadKeyboard: Boolean, val back: suspend () -> Unit)
+/** A panel that made way for a bot. [back] puts it where it was, with the keyboard if it is told so, unless it was closed or shown again since. */
+internal class Way(val hadKeyboard: Boolean, val back: suspend (withKeyboard: Boolean) -> Unit) {
+    /** Does [leave], and is back when that fails or is stopped halfway. */
+    suspend fun unlessItFails(leave: suspend () -> Unit) = try {
+        leave()
+    } catch (e: Throwable) {
+        withContext(NonCancellable) { back(hadKeyboard) }
+        throw e
+    }
+}
 
 /** The icons of the apps that are pointed at, each read once. */
 internal class AppIcons {
@@ -269,6 +280,18 @@ internal fun ComposeWindow.leaveScreen() {
     loseKeyboard()
     renderImmediately()
     isVisible = false
+}
+
+/**
+ * [leaveScreen], and returns once AppKit has done it. Java only asks for it, and what [overEverything] asked for just
+ * before goes another way and may come after, which would put the window back in front.
+ */
+internal suspend fun ComposeWindow.leaveNow() {
+    leaveScreen()
+    val native = native
+    onMain {
+        send(native, "orderOut:", null)
+    }
 }
 
 /** Its window on the Mac. */

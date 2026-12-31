@@ -17,6 +17,7 @@ import com.nadi2.client.data.live.LiveSession
 import com.nadi2.client.data.live.LiveStart
 import com.nadi2.client.data.live.LiveTarget
 import com.nadi2.client.data.live.LiveYes
+import com.nadi2.client.data.point.OwnPanels
 import com.nadi2.client.data.point.ScreenBox
 import com.nadi2.client.data.point.ScreenPlace
 import java.security.MessageDigest
@@ -85,6 +86,7 @@ internal class LivePermissions(
     private val watchMillis: Long = 500,
     private val times: LiveTimes = LiveTimes(),
     private val isPersons: (maker: Long) -> Boolean = { it == 0L },
+    private val panels: () -> OwnPanels = { OwnPanels.None },
 ) : LiveStart,
     LiveSession,
     LiveDevice {
@@ -279,7 +281,7 @@ internal class LivePermissions(
     }
 
     private fun begin(grant: Grant, live: LiveWindow) {
-        val work = LiveWork(live, grant.yes, scope, time, times, hold, ::screen, isPersons, grant.since) { now -> synchronized(lock) { if (this.grant === grant) mutableNow.value = now } }
+        val work = LiveWork(live, grant.yes, scope, time, times, hold, ::screen, isPersons, panels, grant.since) { now -> synchronized(lock) { if (this.grant === grant) mutableNow.value = now } }
         grant.work = work
         scope.launch { work.listen() }
         scope.launch { watchSilence(grant, work) }

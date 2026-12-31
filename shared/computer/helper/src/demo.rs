@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 use std::time::Instant;
 
 use axp_cu::{
@@ -13,7 +14,9 @@ use crate::area::common;
 use crate::belonging::{
     self, Fit, Listed, Middle, Own, OwnWindows, Shown, fit, not_on_screen, of_the_process,
 };
-use crate::desktop::{Answer, Bounds, Desktop, Field, Focus, Height, Permissions, Window};
+use crate::desktop::{
+    Answer, Bounds, Desktop, Field, Focus, Height, LeftOut, Permissions, Reading, Text, Window,
+};
 use crate::person::Tell;
 use crate::point::{Described, Element, Found, Page, is_secure};
 use crate::protocol::{Code, Refusal};
@@ -46,6 +49,11 @@ pub struct State {
     pub owner: Option<i32>,
     pub cursor: (i32, i32),
     pub nodes: Vec<(u32, A11yNode)>,
+    /// The text of the web page in the target, and what is said to be missing.
+    pub texts: Vec<Text>,
+    pub left_out: Vec<LeftOut>,
+    /// Whether it has a password field that is not among its controls.
+    pub password: bool,
     pub colour: u8,
     /// The main one first, as the system lists them.
     pub screens: Vec<Screen>,
@@ -66,6 +74,8 @@ pub struct State {
     pub hidden: Vec<Window>,
     /// Whether a window that is raised comes to the front.
     pub raises: bool,
+    /// How long ago the person pressed a key.
+    pub since_key: Option<Duration>,
     /// Whether the system lets the person be noticed.
     pub can_watch: bool,
     /// Who hears of the person, while someone does.
@@ -173,6 +183,9 @@ impl Default for Demo {
                 (TARGET, node("AXPopUpButton", "Colour", [120, 260, 90, 25])),
                 (DECOY, node("AXButton", "Press me", button)),
             ],
+            texts: Vec::new(),
+            left_out: Vec::new(),
+            password: false,
             colour: 200,
             screens: vec![screen([-5000, -5000, 10_000, 10_000], 1)],
             off: [0, 0],
@@ -196,6 +209,7 @@ impl Default for Demo {
             }),
             hidden: Vec::new(),
             raises: true,
+            since_key: None,
             can_watch: true,
             watching: None,
             found: Vec::new(),
@@ -367,10 +381,27 @@ impl Desktop for Demo {
         Some(self.state().cursor)
     }
 
-    fn read(&mut self, window: &Window) -> Answer<A11ySnapshot> {
-        let (raw, _) = self.compact(window.id);
+    fn since_key(&self) -> Option<Duration> {
+        let since = self.state().since_key;
+        self.done("since_key");
+        since
+    }
+
+    fn read(&mut self, window: &Window) -> Answer<Reading> {
+        let (tree, _) = self.compact(window.id);
+        let (texts, left_out, password) = if window.id == TARGET {
+            let state = self.state();
+            (state.texts.clone(), state.left_out.clone(), state.password)
+        } else {
+            Default::default()
+        };
         self.done("read");
-        Ok(raw)
+        Ok(Reading {
+            tree,
+            texts,
+            left_out,
+            password,
+        })
     }
 
     fn press(&mut self, window: u32, node: &str) -> Answer<()> {
