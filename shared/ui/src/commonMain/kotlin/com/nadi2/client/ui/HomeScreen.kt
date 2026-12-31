@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -280,13 +281,14 @@ import com.nadi2.client.ui.resources.chat_bot_profile
 import com.nadi2.client.ui.resources.group_deleted
 import com.nadi2.client.ui.resources.group_settings
 import com.nadi2.client.ui.resources.group_too_few_bots
-import com.nadi2.client.ui.resources.home_chats
+import com.nadi2.client.ui.resources.home_all_spaces
+import com.nadi2.client.ui.resources.place_bots
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.rail_usage
-import com.nadi2.client.ui.resources.settings_close
 import com.nadi2.client.ui.resources.settings_style_request
 import com.nadi2.client.ui.resources.settings_title
+import com.nadi2.client.ui.resources.settings_your_account
 import com.nadi2.client.ui.resources.space_settings
 import com.nadi2.client.ui.resources.split_resize_item
 import com.nadi2.client.ui.resources.team_asks_close
@@ -341,7 +343,7 @@ import org.jetbrains.compose.resources.stringResource
  * sheet over the chat list.
  */
 enum class Destination(val title: StringResource) {
-    CHATS(Res.string.home_chats),
+    CHATS(Res.string.place_bots),
     ARTIFACTS(Res.string.rail_artifacts),
     BOARDS(Res.string.boards_title),
     USAGE(Res.string.rail_usage),
@@ -717,6 +719,8 @@ private fun HomeContent(
     val sidebarState by sidebar.state.collectAsStateWithLifecycle()
     val boardsSidebar = viewModel(key = "boards-sidebar") { SidebarViewModel(preferences, SidebarViewModel.KEY_BOARDS_EXPANDED) }
     val boardsSidebarState by boardsSidebar.state.collectAsStateWithLifecycle()
+    val settingsSidebar = viewModel(key = "settings-sidebar") { SidebarViewModel(preferences, SidebarViewModel.KEY_SETTINGS_EXPANDED) }
+    val settingsSidebarState by settingsSidebar.state.collectAsStateWithLifecycle()
     val splitWidths = viewModel { SplitWidthsViewModel(preferences) }
     val splitWidthsState by splitWidths.state.collectAsStateWithLifecycle()
     var destination by remember { mutableStateOf(if (signedIn.passwordChanged || signedIn.redeeming != null) Destination.SETTINGS else initialDestination) }
@@ -911,6 +915,7 @@ private fun HomeContent(
     val toggleSidebar: (() -> Unit)? = when (destination) {
         Destination.CHATS -> sidebar::toggle
         Destination.BOARDS -> if (boardsNeedList) null else boardsSidebar::toggle
+        Destination.SETTINGS, Destination.SPACE_SETTINGS -> settingsSidebar::toggle
         else -> null
     }
     val currentToggleSidebar by rememberUpdatedState(toggleSidebar)
@@ -1579,8 +1584,8 @@ private fun HomeContent(
                 AppCommand.Search -> searchChats()
                 // The open chat opens its find bar; with none open, Command-F searches the list.
                 AppCommand.FindInChat -> if (destination != Destination.CHATS || openChat == null) searchChats()
-                // Only the chat list and the boards collapse. From any other place this leads to the chat list, open.
-                AppCommand.ToggleSidebar -> if (destination == Destination.CHATS || destination == Destination.BOARDS && wide) {
+                // From a place without a list to collapse this leads to the chat list, open.
+                AppCommand.ToggleSidebar -> if (destination == Destination.CHATS || wide && (destination == Destination.BOARDS || destination == Destination.SETTINGS || destination == Destination.SPACE_SETTINGS)) {
                     currentToggleSidebar?.invoke()
                 } else {
                     destination = Destination.CHATS
@@ -1832,7 +1837,9 @@ private fun HomeContent(
     }
     // One row of tabs, for whatever page is of the chosen Space. With one Space there is nothing to choose.
     val spaceTabs: (@Composable () -> Unit)? = if (state.list.spaces.size < 2) null else ({
-        HomeSpaceTabs(state.list, space?.spaceId.takeUnless { allChats && state.list.origins.isNotEmpty() }, needsYouState, selectSpace)
+        // "All" is of the chats. Any other page is of one Space, also while "All" is chosen for them.
+        val all = state.list.origins.isNotEmpty() && destination == Destination.CHATS
+        HomeSpaceTabs(state.list, space?.spaceId.takeUnless { allChats && all }, needsYouState, selectSpace, all = all, inStrip = wide)
     })
     val chatSearch = rememberTextFieldState()
     // Only a person with several Spaces reads the name of one.
@@ -1860,6 +1867,7 @@ private fun HomeContent(
             val boardsShown = boardsSidebar.shownBeside(boards.boardId.takeIf { boardItem != null }, windowWidth, boardsSidebarState.expanded || boardsNeedList) {
                 listFitsBesideBoardItem(windowWidth, splitWidthsState.widthOf(SplitScreen.BOARDS), splitWidthsState.endWidthOf(SplitScreen.BOARDS))
             }
+            val settingsShown by animateFloatAsState(if (settingsSidebarState.expanded) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "settings sections")
             val splitScreen = when (destination) {
                 Destination.CHATS -> SplitScreen.BOTS
                 Destination.SETTINGS, Destination.SPACE_SETTINGS -> SplitScreen.SETTINGS
@@ -1873,6 +1881,7 @@ private fun HomeContent(
                 besideFull -> 0f
                 splitScreen == SplitScreen.BOTS -> chatListShown
                 splitScreen == SplitScreen.BOARDS -> boardsShown
+                splitScreen == SplitScreen.SETTINGS -> settingsShown
                 else -> 1f
             }
             val leftWidth = splitScreen?.let { splitWidthsState.widthOf(it) } ?: 0.dp
@@ -1889,31 +1898,44 @@ private fun HomeContent(
             val toggleProfile: (() -> Unit)? = if (readingArchived != null) null else open?.let { row -> { panel = if (panel == row.key) null else row.key } }
             // An iPad's clock and battery have the row over the strip. On a computer there is none.
             Column(Modifier.fillMaxSize().background(colors.rail).windowInsetsPadding(LocalWindowChrome.current.topInsets())) {
+                // What is said of the open chat, and done with it. One Space leaves the strip to it, and otherwise it is a bar on the chat.
+                val chatTitle: (@Composable () -> Unit)? = when {
+                    destination != Destination.CHATS -> null
+                    readingArchived != null -> ({ ChatTitle(readingArchived.toChatRow().header(), 24.dp, null) })
+                    teamChat != null -> ({ Text(teamChat!!.chat.title(), Modifier.padding(horizontal = Nadi2Spacing.sm), color = colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                    needsYouOpen && needsYou != null -> ({ NeedsYouTitle(space?.title.orEmpty()) })
+                    open != null -> ({ ChatTitle(open.header(), 24.dp, toggleProfile) })
+                    chatPaneHeader != null -> ({ ChatTitle(chatPaneHeader, 24.dp, null) })
+                    else -> null
+                }
+                val chatButtons: @Composable RowScope.() -> Unit = {
+                    if (destination == Destination.CHATS) Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
+                        if (teamChat != null) Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.team_asks_close), { teamChat = null }, tint = colors.mutedForeground, iconSize = 17.dp, square = true)
+                        if (open != null) ChatFeatureButtons(features.chat, open)
+                        if (open != null) chatPins?.let { PinnedMessagesButton(it) }
+                        if (toggleProfile != null) Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(if (open?.kind == ChatRow.Kind.GROUP) Res.string.group_settings else Res.string.chat_bot_profile), toggleProfile, tint = colors.mutedForeground, square = true)
+                    }
+                }
+                // A chat beside its bot's computer in the full window keeps to itself, without the way to another Space.
+                val stripTabs = spaceTabs.takeUnless { besideFull }
                 WindowStrip(
                     // The chat's name starts over the right pane, and follows the divider as it is dragged.
                     titleStart = RailWidth + rightPaneStart + Nadi2Spacing.md,
-                    sidebarOpen = if (destination == Destination.BOARDS) boardsSidebarState.expanded else sidebarState.expanded,
-                    onToggleSidebar = toggleSidebar,
-                    trailing = {
-                        when {
-                            destination == Destination.SETTINGS || destination == Destination.SPACE_SETTINGS ->
-                                Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.settings_close), { destination = Destination.CHATS }, tint = colors.mutedForeground, iconSize = 17.dp, square = true)
-                            destination == Destination.CHATS -> Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
-                                if (teamChat != null) Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.team_asks_close), { teamChat = null }, tint = colors.mutedForeground, iconSize = 17.dp, square = true)
-                                if (open != null) ChatFeatureButtons(features.chat, open)
-                                if (open != null) chatPins?.let { PinnedMessagesButton(it) }
-                                if (toggleProfile != null) Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(if (open?.kind == ChatRow.Kind.GROUP) Res.string.group_settings else Res.string.chat_bot_profile), toggleProfile, tint = colors.mutedForeground, square = true)
-                            }
-                        }
+                    sidebarOpen = when (destination) {
+                        Destination.BOARDS -> boardsSidebarState.expanded
+                        Destination.SETTINGS, Destination.SPACE_SETTINGS -> settingsSidebarState.expanded
+                        else -> sidebarState.expanded
                     },
-                ) {
-                    if (destination == Destination.CHATS) {
-                        if (readingArchived != null) ChatTitle(readingArchived.toChatRow().header(), 24.dp, null)
-                        else if (teamChat != null) Text(teamChat!!.chat.title(), Modifier.padding(horizontal = Nadi2Spacing.sm), color = colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        else if (needsYouOpen && needsYou != null) NeedsYouTitle(space?.title.orEmpty())
-                        else if (open != null) ChatTitle(open.header(), 24.dp, toggleProfile) else if (chatPaneHeader != null) ChatTitle(chatPaneHeader, 24.dp, null)
-                    }
-                }
+                    onToggleSidebar = toggleSidebar,
+                    trailing = { if (stripTabs == null) chatButtons() },
+                    tabs = when {
+                        stripTabs == null -> null
+                        destination == Destination.SETTINGS -> ({ StripTitle(Nadi2Icons.CircleUser, stringResource(Res.string.settings_your_account)) })
+                        // What is found is of every Space, so no tab is true for it.
+                        destination == Destination.CHATS && !showArchived && chatSearch.text.isNotBlank() -> ({ StripTitle(Nadi2Icons.Search, stringResource(Res.string.home_all_spaces)) })
+                        else -> stripTabs
+                    },
+                ) { chatTitle?.invoke() }
                 // All under the strip ends over the keyboard, and the strip stays.
                 Row(Modifier.weight(1f).fillMaxWidth().overKeyboard().padding(end = gap, bottom = gap)) {
                     if (besideFull) Spacer(Modifier.width(gap)) else AppRail(
@@ -1924,9 +1946,10 @@ private fun HomeContent(
                             if (it == Destination.SETTINGS && destination != Destination.SETTINGS) settingsModel.openPage(SettingsPage.GENERAL)
                             if (it == Destination.SPACE_SETTINGS && destination != Destination.SPACE_SETTINGS) spaceSettings.open(null)
                             destination = it
-                            // Bots and Boards bring their list back, and never hide it.
+                            // Each place with a list brings it back, and never hides it.
                             if (it == Destination.CHATS) sidebar.setExpanded(true)
                             if (it == Destination.BOARDS) boardsSidebar.setExpanded(true)
+                            if (it == Destination.SETTINGS || it == Destination.SPACE_SETTINGS) settingsSidebar.setExpanded(true)
                         },
                         usage = usageState,
                         menu = AccountMenuActions(
@@ -2003,7 +2026,6 @@ private fun HomeContent(
                                         onFromTemplate = openTemplates,
                                         spaceId = space?.spaceId,
                                         onSelectSpace = selectSpace,
-                                        tabs = spaceTabs,
                                         search = chatSearch,
                                         allChats = allChats,
                                         compact = settingsState.density == ListDensity.COMPACT,
@@ -2037,7 +2059,8 @@ private fun HomeContent(
                                 val listOffline = if (state.offline) ListOffline(state.trying) { scope.launch { store.refresh(userInitiated = true) } } else null
                                 // The bar of a call stands on the message box where there is one.
                                 val hasBox = recorder?.page == null && (readingArchived != null || open != null && (questions == null || teamChat == null) && (!needsYouOpen || needsYou == null))
-                                CallBarUnder(shown = !hasBox) { room -> Box(room) { CompositionLocalProvider(LocalListOffline provides listOffline) { when {
+                                Column { if (stripTabs != null && chatTitle != null) ChatBar(chatButtons, chatTitle)
+                                CallBarUnder(Modifier.weight(1f).fillMaxWidth(), shown = !hasBox) { room -> Box(room) { CompositionLocalProvider(LocalListOffline provides listOffline) { when {
                                     recorder?.page != null -> meetingPage(true)
                                     readingArchived != null -> askingLinks { CompositionLocalProvider(LocalOpenMeeting provides openMeeting) { OpenChat(
                                         session, signedIn, readingArchived.toChatRow(), wide = true,
@@ -2068,7 +2091,7 @@ private fun HomeContent(
                                         onFromTemplate = openTemplates,
                                         modifier = Modifier.fillMaxSize(),
                                     )
-                                } } } }
+                                } } } } }
                             },
                         )
                         destination == Destination.ARTIFACTS -> CallBarUnder(page.panel()) { ArtifactsPage(artifacts, artifactBots, onOpenBot = openBotOfArtifact, modifier = it, canDeleteMany = ServerRoute.REMOVE_ARTIFACTS in routes) }

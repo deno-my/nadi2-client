@@ -70,7 +70,7 @@ class TeamChatsUiTest {
 
     private fun FakeHome.asks(vararg messages: String) = answer("/channels/conversations/c1/asks", """{"title":"#launch","messages":[${messages.joinToString(",")}]}""")
 
-    /** Opens Slack in App Connect. */
+    /** Opens Slack in Plugins. */
     private fun FakeHome.slack(form: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, test: ComposeUiTest.() -> Unit) = open(form, chat = null, shown = "Slack", destination = Destination.CONNECT) {
         onAllNodesWithText("Slack").onFirst().performClick()
         waitFor("Message your bots from Slack")

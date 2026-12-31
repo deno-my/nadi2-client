@@ -473,7 +473,7 @@ class ComputersUiTest {
             waitForIdle()
             assertEquals(listOf("on"), computer.did)
             assertEquals(emptyList(), posted.toList())
-            onAllNodesWithContentDescription("Chats").onFirst().performClick()
+            onAllNodesWithContentDescription("Bots").onFirst().performClick()
             waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(QUESTION).fetchSemanticsNodes().isNotEmpty() }
             onNodeWithText("Allow once").assertIsEnabled()
             onNodeWithText("Deny").assertIsEnabled()
@@ -695,7 +695,7 @@ class ComputersUiTest {
             // Another page than the chat, and off.
             openSettings()
             waitUntil(timeoutMillis = 10_000) { session.deviceKey == null }
-            onAllNodesWithContentDescription("Chats").onFirst().performClick()
+            onAllNodesWithContentDescription("Bots").onFirst().performClick()
             waitUntil(timeoutMillis = 10_000) { session.deviceKey != null }
             computer.turnOff()
             waitUntil(timeoutMillis = 10_000) { session.deviceKey == null }

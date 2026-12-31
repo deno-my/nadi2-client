@@ -112,9 +112,9 @@ class SidebarViewModelTest {
 
 class AppRailTest {
     @Test
-    fun botsArtifactsBoardsUsageAndSpaceSettingsOnTopConnectAndSettingsAtTheBottom() {
-        assertEquals(listOf(Destination.CHATS, Destination.ARTIFACTS, Destination.BOARDS, Destination.USAGE, Destination.SPACE_SETTINGS), RailTopItems.map { it.destination })
-        assertEquals(listOf(Destination.CONNECT, Destination.SETTINGS), RailBottomItems.map { it.destination })
+    fun thePlacesOfTheSpaceOnTopAndTheAccountAtTheBottom() {
+        assertEquals(listOf(Destination.CHATS, Destination.ARTIFACTS, Destination.BOARDS, Destination.CONNECT, Destination.USAGE, Destination.SPACE_SETTINGS), RailTopItems.map { it.destination })
+        assertEquals(listOf(Destination.SETTINGS), RailBottomItems.map { it.destination })
     }
 
     @Test

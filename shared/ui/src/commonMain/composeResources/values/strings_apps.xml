@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- App Connect: the catalog, one app's page, its accounts, a bot's apps and the chat card. Malay is in values-ms. No em dashes or middle dots in copy. -->
+<!-- Plugins: the catalog, one app's page, its accounts, a bot's apps and the chat card. Malay is in values-ms. No em dashes or middle dots in copy. -->
 <resources>
     <string name="apps_all">All apps</string>
     <string name="apps_connected_tab">Connected</string>
@@ -245,7 +245,7 @@
     <string name="channel_link_dms">Link DMs</string>
     <string name="channel_add_workspace">Add workspace</string>
     <string name="channel_no_bots">Each of your bots already has a chat app. Unlink one first.</string>
-    <string name="channel_install_elsewhere">To add a %1$s workspace, open App Connect on a Mac or on the web.</string>
+    <string name="channel_install_elsewhere">To add a %1$s workspace, open Plugins on a Mac or on the web.</string>
     <string name="channel_install_browser">Finish adding the %1$s workspace there. This page updates when you are done.</string>
     <string name="channel_disconnect_text">Your bots stop answering in this workspace. The conversations it brought in stay in Nadi Bot.</string>
 </resources>

@@ -14,7 +14,7 @@ class SplitPaneWidthTest {
     @Test
     fun aWideWindowAllowsFrom220To420() {
         assertEquals(320.dp, SidebarWidth, "the chat list opens at 320")
-        assertEquals(290.dp, SectionsSidebarWidth, "the Settings sections open at 290")
+        assertEquals(320.dp, SectionsSidebarWidth, "the Settings sections open at 320, as the chat list")
         assertEquals(220.dp, SplitPaneWidth.clamp(100.dp, 2000.dp))
         assertEquals(300.dp, SplitPaneWidth.clamp(300.dp, 2000.dp))
         assertEquals(420.dp, SplitPaneWidth.clamp(600.dp, 2000.dp))

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The home: chat list, sidebar, phone menu, and the shared components. English is in values. -->
 <resources>
-    <string name="home_chats">Chat</string>
+    <string name="place_bots">Bot</string>
+    <string name="home_all_spaces">Semua Ruang</string>
     <string name="home_settings_of">Tetapan, %1$s</string>
     <string name="home_new_bot">Bot baharu</string>
     <string name="home_pinned">Disemat</string>
@@ -29,7 +30,7 @@
     <string name="home_details">Butiran</string>
     <string name="rail_artifacts">Artifak</string>
     <string name="rail_usage">Penggunaan</string>
-    <string name="rail_connect">App Connect</string>
+    <string name="rail_connect">Plugin</string>
     <string name="rail_label">Bahagian utama</string>
     <string name="coming_soon_title">Akan datang</string>
     <string name="home_read">Dibaca</string>

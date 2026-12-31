@@ -166,14 +166,14 @@ class SpaceSettingsUiTest {
         server.answers["POST /spaces/work/invites"] = HttpStatusCode.OK to """{"url":"https://example.test/invite/abc","expiresAt":"2030-01-01T00:00:00.000Z","emailed":true}"""
         waitUntilExactlyOneExists(hasText("Owner"))
         onNodeWithText("External").assertExists()
-        onNodeWithText("Invite").performClick()
+        onNodeWithText("Invite someone").performClick()
         onNodeWithText("Hakim").assertExists()
         onNodeWithText("Invite by email").performClick()
         onNode(hasSetTextAction()).performTextInput("new@example")
         onNodeWithText("Not in Bakery. They'll only see this Space.").assertDoesNotExist()
         onNode(hasSetTextAction()).performTextInput(".org")
         onNodeWithText("Not in Bakery. They'll only see this Space.").assertExists()
-        onAllNodes(hasText("Invite"))[1].performClick()
+        onNodeWithText("Invite").performClick()
         waitUntilExactlyOneExists(hasText("Invitation sent"))
         assertEquals("""POST /spaces/work/invites {"email":"new@example.org"}""", server.sent.single())
     }
@@ -181,11 +181,11 @@ class SpaceSettingsUiTest {
     @Test
     fun aLinkIsCopiedAndSomeoneOfTheOrganizationIsAddedAtOnce() = members(open = 1) {
         server.answers["POST /spaces/work/invites"] = HttpStatusCode.OK to """{"url":"https://example.test/invite/abc","expiresAt":"2030-01-01T00:00:00.000Z"}"""
-        waitUntilExactlyOneExists(hasText("Invite"))
-        onNodeWithText("Invite").performClick()
+        waitUntilExactlyOneExists(hasText("Invite someone"))
+        onNodeWithText("Invite someone").performClick()
         onNodeWithText("Copy invite link").performClick()
         waitUntilExactlyOneExists(hasText("Link copied"))
-        onNodeWithText("Invite").performClick()
+        onNodeWithText("Invite someone").performClick()
         onNodeWithText("Hakim").performClick()
         waitUntil { server.sent.size == 2 }
         waitUntil { onAllNodes(hasText("Link copied")).fetchSemanticsNodes().isEmpty() }
@@ -197,14 +197,14 @@ class SpaceSettingsUiTest {
     @Test
     fun aMemberSeesThePeopleAndInvitesNobody() = members(canManage = false, open = 1) {
         waitUntilExactlyOneExists(hasText("Owner"))
-        onNodeWithText("Invite").assertDoesNotExist()
+        onNodeWithText("Invite someone").assertDoesNotExist()
         onNodeWithText("Cancel open invites").assertDoesNotExist()
     }
 
     @Test
     fun anOrganizationThatKeepsToItselfOnlyAddsItsOwn() = members(outside = false) {
-        waitUntilExactlyOneExists(hasText("Invite"))
-        onNodeWithText("Invite").performClick()
+        waitUntilExactlyOneExists(hasText("Invite someone"))
+        onNodeWithText("Invite someone").performClick()
         onNodeWithText("Hakim").assertExists()
         onNodeWithText("Invite by email").assertDoesNotExist()
         onNodeWithText("Copy invite link").assertDoesNotExist()

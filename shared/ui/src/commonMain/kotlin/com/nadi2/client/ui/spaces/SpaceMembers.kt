@@ -56,6 +56,7 @@ import com.nadi2.client.ui.organization.Named
 import com.nadi2.client.ui.organization.PartsRow
 import com.nadi2.client.ui.organization.RowMenu
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.org_member
 import com.nadi2.client.ui.resources.space_everyone
 import com.nadi2.client.ui.resources.space_everyone_off_confirm
 import com.nadi2.client.ui.resources.space_everyone_off_text
@@ -81,6 +82,7 @@ import com.nadi2.client.ui.resources.spaces_invite_email
 import com.nadi2.client.ui.resources.spaces_invite_outside
 import com.nadi2.client.ui.resources.spaces_invite_sent
 import com.nadi2.client.ui.resources.spaces_invite_share
+import com.nadi2.client.ui.resources.spaces_invite_someone
 import com.nadi2.client.ui.resources.spaces_members
 import com.nadi2.client.ui.resources.spaces_owner
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -244,8 +246,9 @@ internal fun SpaceMembersSection(model: SpaceMembersModel, heading: String? = st
     val shares = !Nadi2Theme.isDesktop && rememberFileActions().canShare
     var open by remember { mutableStateOf(false) }
     val owner = stringResource(Res.string.spaces_owner)
+    val member = stringResource(Res.string.org_member)
     val external = stringResource(Res.string.spaces_external)
-    val invite = stringResource(Res.string.spaces_invite)
+    val invite = stringResource(Res.string.spaces_invite_someone)
     val cancel = stringResource(Res.string.spaces_invite_cancel)
     val destructive = Nadi2Theme.colors.destructive
     val everyone = stringResource(Res.string.space_everyone)
@@ -253,17 +256,18 @@ internal fun SpaceMembersSection(model: SpaceMembersModel, heading: String? = st
     val removes = people.canManage && model.parts.removesMembers
     SettingsSection(heading) {
         for (person in people.members) {
-            val tag = if (person.isOwner) owner else external.takeIf { person.guest }
+            val role = if (person.isOwner) owner else if (person.guest) external else member
             custom {
                 PartsRow {
                     PersonAvatar(person.label, 32.dp, picture = person.image)
-                    Named(person.label, person.email.takeIf { it != person.label }, Modifier.weight(1f), tag)
+                    Named(person.label, person.email.takeIf { it != person.label }, Modifier.weight(1f))
+                    Text(role, color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
                     if (removes && !person.isOwner) PersonEnd(model, person)
                 }
             }
         }
         if (people.canManage && (people.takesSpaceInvites || people.addable.isNotEmpty())) {
-            row(invite, icon = Nadi2Icons.UserRoundPlus, onClick = { if (!state.busy) open = true }) {
+            row(invite, icon = Nadi2Icons.UserRoundPlus, trailing = SettingsTrailing.Chevron, onClick = { if (!state.busy) open = true }) {
                 fun choose(action: () -> Unit): () -> Unit = {
                     open = false
                     action()

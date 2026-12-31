@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The home: chat list, sidebar, phone menu, and the shared components. Malay is in values-ms. -->
 <resources>
-    <string name="home_chats">Chats</string>
+    <string name="place_bots">Bots</string>
+    <string name="home_all_spaces">All Spaces</string>
     <string name="home_settings_of">Settings, %1$s</string>
     <string name="home_new_bot">New bot</string>
     <string name="home_pinned">Pinned</string>
@@ -29,7 +30,7 @@
     <string name="home_details">Details</string>
     <string name="rail_artifacts">Artifacts</string>
     <string name="rail_usage">Usage</string>
-    <string name="rail_connect">App Connect</string>
+    <string name="rail_connect">Plugins</string>
     <string name="rail_label">Main sections</string>
     <string name="coming_soon_title">Coming soon</string>
     <string name="home_read">Read</string>

@@ -7,14 +7,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,8 +33,11 @@ import com.nadi2.client.ui.ListGroupRow
 import com.nadi2.client.ui.NameQuestion
 import com.nadi2.client.ui.SectionsSidebar
 import com.nadi2.client.ui.SettingsAreaPage
+import com.nadi2.client.ui.components.ButtonSize
+import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.EmptyState
+import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.SettingsSection
@@ -405,11 +411,14 @@ private fun SpaceGeneral(model: SpaceSettingsViewModel, space: ChatSpace) {
     val askName = { model.ask(SpaceQuestion.RENAME) }
     SettingsSection(null) {
         row(
-            name, icon = space.icon, subtitle = space.title,
+            name,
             trailing = when {
-                !renames -> null
-                desktop -> SettingsTrailing.Button(rename, askName)
-                else -> SettingsTrailing.Chevron
+                !renames -> SettingsTrailing.Value(space.title)
+                desktop -> SettingsTrailing.Custom {
+                    Text(space.title, Modifier.widthIn(max = 320.dp), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.control, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Nadi2Button(rename, askName, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
+                }
+                else -> SettingsTrailing.ValueChevron(space.title)
             },
             onClick = askName.takeIf { renames && !desktop },
         )

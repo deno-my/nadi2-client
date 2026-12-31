@@ -53,7 +53,7 @@ class SpaceWordsUiTest {
             waitFor("No files in Work yet")
             press("Boards")
             waitFor("No boards in Work yet")
-            press("App Connect")
+            press("Plugins")
             waitFor("Search plugins in Work")
         }
     }
@@ -82,7 +82,7 @@ class SpaceWordsUiTest {
             waitFor("No artifacts yet")
             press("Boards")
             waitFor("Your boards will be listed here.")
-            press("App Connect")
+            press("Plugins")
             waitFor("Search apps")
         }
     }

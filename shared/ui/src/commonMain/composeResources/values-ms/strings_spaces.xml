@@ -31,6 +31,7 @@
     <string name="spaces_owner">Pemilik</string>
     <string name="spaces_external">Luaran</string>
     <string name="spaces_invite">Jemput</string>
+    <string name="spaces_invite_someone">Jemput seseorang</string>
     <string name="spaces_invite_email">Jemput melalui email</string>
     <string name="spaces_invite_copy">Salin pautan jemputan</string>
     <string name="spaces_invite_share">Kongsi pautan jemputan</string>

@@ -189,7 +189,7 @@ internal fun UsageSidebar(state: UsageUiState, onSelect: (UsagePage) -> Unit) {
 
 /** A computer's Usage, in its panel. */
 @Composable
-internal fun UsageScreen(viewModel: UsageViewModel, state: UsageUiState) = DesktopSettingsPage(stringResource(state.page.title), Modifier) {
+internal fun UsageScreen(viewModel: UsageViewModel, state: UsageUiState) = DesktopSettingsPage(stringResource(state.page.title), Modifier, max = SettingsPageWidth.Wide) {
     if (state.page == UsagePage.ACTIVITY) ActivityContent(viewModel, state) else CreditContent(viewModel, state)
 }
 

@@ -328,10 +328,10 @@ fun SettingsContent(
 }
 
 @Composable
-internal fun DesktopSettingsPage(title: String, modifier: Modifier, onBack: (() -> Unit)? = null, subtitle: String? = null, page: @Composable () -> Unit) {
+internal fun DesktopSettingsPage(title: String, modifier: Modifier, onBack: (() -> Unit)? = null, subtitle: String? = null, max: Dp = SettingsPageWidth.Max, page: @Composable () -> Unit) {
     val colors = Nadi2Theme.colors
     BoxWithConstraints(modifier.fillMaxSize().background(colors.background)) {
-        val layout = SettingsPageWidth.layout(maxWidth)
+        val layout = SettingsPageWidth.layout(maxWidth, max)
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState())) {
             Column(
                 Modifier
@@ -363,15 +363,18 @@ const val SettingsPageContentTag = "settings.page.content"
  * narrower than [Min] scrolls sideways.
  */
 object SettingsPageWidth {
-    val Max: Dp = 990.dp
+    val Max: Dp = 680.dp
+
+    /** The same for a page of figures side by side, such as Usage. */
+    val Wide: Dp = 990.dp
     val Min: Dp = 480.dp
 
     /** The smallest space kept before and after the page while it can still shrink. */
     val Edge: Dp = 32.dp
 
-    /** Where the page starts and how wide it is, in a right pane [paneWidth] wide. */
-    fun layout(paneWidth: Dp): SettingsPageLayout {
-        val content = (paneWidth - Edge * 2).coerceIn(Min, Max)
+    /** Where the page starts and how wide it is, at most [max], in a right pane [paneWidth] wide. */
+    fun layout(paneWidth: Dp, max: Dp = Max): SettingsPageLayout {
+        val content = (paneWidth - Edge * 2).coerceIn(Min, max)
         val start = ((paneWidth - content) / 2).coerceAtLeast(0.dp)
         return SettingsPageLayout(start, content)
     }

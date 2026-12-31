@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- App Connect: the catalog, one app's page, its accounts, a bot's apps and the chat card. No em dashes or middle dots in copy. -->
+<!-- Plugins: the catalog, one app's page, its accounts, a bot's apps and the chat card. No em dashes or middle dots in copy. -->
 <resources>
     <string name="apps_all">Semua apl</string>
     <string name="apps_connected_tab">Disambungkan</string>
@@ -245,7 +245,7 @@
     <string name="channel_link_dms">Pautkan DM</string>
     <string name="channel_add_workspace">Tambah workspace</string>
     <string name="channel_no_bots">Setiap bot anda sudah mempunyai apl chat. Nyahpaut satu dahulu.</string>
-    <string name="channel_install_elsewhere">Untuk menambah workspace %1$s, buka App Connect di Mac atau di web.</string>
+    <string name="channel_install_elsewhere">Untuk menambah workspace %1$s, buka Plugin di Mac atau di web.</string>
     <string name="channel_install_browser">Selesaikan penambahan workspace %1$s di sana. Halaman ini dikemas kini apabila anda selesai.</string>
     <string name="channel_disconnect_text">Bot anda berhenti menjawab dalam workspace ini. Perbualan yang dibawanya kekal dalam Nadi Bot.</string>
 </resources>

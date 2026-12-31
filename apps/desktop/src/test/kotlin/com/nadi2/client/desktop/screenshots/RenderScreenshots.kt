@@ -639,6 +639,9 @@ fun main(args: Array<String>) {
             for ((name, bot) in OWN_BUBBLE_BOTS) add(
                 Shot("own-bubble-$name", device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.thread = ownBubbles(bot).json() }, {}, edgeToEdge = phone, window = LAPTOP_WINDOW.takeUnless { phone }) { Home(HomeStart(chatWithBot = bot)) },
             )
+            spaceFrameShots(server, phone, dark, home = { start, destination -> Home(destination, start = start) }) { one ->
+                shot(one.name, ready = { server.spacesServed.get() > 0 }, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
+            }
             spaceOrganizationShots(server, phone, dark, home = { start, destination ->
                 if (phone) Home(destination, start = start) else WithComputer(remember { readyComputer() }) { Home(destination, start = start) }
             }) { one ->

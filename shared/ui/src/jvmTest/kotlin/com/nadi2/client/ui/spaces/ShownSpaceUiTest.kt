@@ -24,7 +24,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 
-/** Usage and App Connect are of the Space that shows, in the whole app. */
+/** Every page is of the Space whose tab is chosen, and never shows what is of the one before. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 class ShownSpaceUiTest {
     private val home = FakeHome()
@@ -63,10 +63,8 @@ class ShownSpaceUiTest {
     fun usageIsOfTheShownSpaceAndNeverOfTheOneBefore() = open {
         press("Usage")
         waitFor("\$11.00")
-        press("Chats")
-        press("Work")
         val late = Held(usageOf("Work")).also { home.answers["work:/usage"] = it }
-        press("Usage")
+        press("Work")
         assertFalse(shows("\$11.00"))
         late.letGo()
         waitFor("\$22.00")
@@ -78,9 +76,7 @@ class ShownSpaceUiTest {
     fun aLateAnswerForTheSpaceBeforeIsDropped() = open {
         val late = Held(usageOf("Personal")).also { home.answers["personal:/usage"] = it }
         press("Usage")
-        press("Chats")
         press("Work")
-        press("Usage")
         waitFor("\$22.00")
         late.letGo()
         mainClock.advanceTimeBy(500)
@@ -90,14 +86,12 @@ class ShownSpaceUiTest {
 
     @Test
     fun appConnectIsOfTheShownSpaceAndNeverOfTheOneBefore() = open {
-        press("App Connect")
+        press("Plugins")
         waitUntil("its accounts are read", 10_000) { shows("Connected  1") }
         onNodeWithText("Connected  1").performClick()
         waitFor("Personal wiki")
-        press("Chats")
-        press("Work")
         val late = Held(accountsOf("Work")).also { home.answers["work:/apps/accounts"] = it }
-        press("App Connect")
+        press("Work")
         assertFalse(shows("Personal wiki"))
         late.letGo()
         // Still on Connected, now of the other Space.
@@ -110,10 +104,8 @@ class ShownSpaceUiTest {
     @Test
     fun aLateListOfAppsForTheSpaceBeforeIsDropped() = open {
         val late = Held(accountsOf("Personal")).also { home.answers["personal:/apps/accounts"] = it }
-        press("App Connect")
-        press("Chats")
+        press("Plugins")
         press("Work")
-        press("App Connect")
         waitUntil("its accounts are read", 10_000) { shows("Connected  1") }
         onNodeWithText("Connected  1").performClick()
         waitFor("Work wiki")
@@ -121,6 +113,44 @@ class ShownSpaceUiTest {
         mainClock.advanceTimeBy(500)
         waitForIdle()
         assertFalse(shows("Personal wiki"))
+    }
+
+    private fun filesOf(space: String) =
+        """{"items":[{"id":"${idOf(space)}-file","botId":"${idOf(space)}-bot","name":"$space plan.txt","mimeType":"text/plain","size":12,"version":1,"createdAt":"2026-12-24T01:00:00.000Z","versionCount":1,"latestId":"${idOf(space)}-file"}],"nextCursor":null}"""
+
+    @Test
+    fun filesAreOfTheShownSpaceAndALateListIsDropped() = open {
+        for (space in listOf("Work", "School")) home.answer("${idOf(space)}:/artifacts", filesOf(space))
+        val late = Held(filesOf("Personal")).also { home.answers["personal:/artifacts"] = it }
+        press("Artifacts")
+        press("Work")
+        waitFor("Work plan.txt")
+        late.letGo()
+        mainClock.advanceTimeBy(500)
+        waitForIdle()
+        assertFalse(shows("Personal plan.txt"))
+        press("School")
+        assertFalse(shows("Work plan.txt"))
+        waitFor("School plan.txt")
+    }
+
+    private fun peopleOf(space: String) =
+        """{"spaceName":"$space","canManage":true,"openInvites":0,"takesSpaceInvites":true,"members":[{"userId":"u1","name":"$space owner","email":"${idOf(space)}@example.com","role":"owner"}],"addable":[]}"""
+
+    @Test
+    fun settingsAreOfTheShownSpaceAndALateAnswerIsDropped() = open {
+        for (space in listOf("Work", "School")) home.answer("/spaces/${idOf(space)}/members", peopleOf(space))
+        val late = Held(peopleOf("Personal")).also { home.answers["/spaces/personal/members"] = it }
+        press("Space settings")
+        press("Work")
+        waitFor("Work owner")
+        late.letGo()
+        mainClock.advanceTimeBy(500)
+        waitForIdle()
+        assertFalse(shows("Personal owner"))
+        press("School")
+        assertFalse(shows("Work owner") || shows("Work settings"))
+        waitFor("School owner")
     }
 
     @Test

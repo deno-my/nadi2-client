@@ -153,7 +153,7 @@ class MeetingUiTest {
         onNodeWithContentDescription("Settings").performClick()
         waitFor("General")
         waitUntil("it records on", 10_000) { host.meetings.current.value!!.state.value.millis > before }
-        onAllNodesWithContentDescription("Chats").onFirst().performClick()
+        onAllNodesWithContentDescription("Bots").onFirst().performClick()
         waitFor("Recording meeting")
         onNodeWithText("Open").performClick()
         waitFor("Recording, saved on this device")

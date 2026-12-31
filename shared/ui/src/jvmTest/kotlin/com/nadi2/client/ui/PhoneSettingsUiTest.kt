@@ -188,22 +188,22 @@ class PhoneSettingsUiTest {
         assertSettingsClosed()
     }
 
-    private fun ComposeUiTest.appConnectIsOpen() = runCatching { onNodeWithContentDescription("Settings, Aina Rahman").assertDoesNotExist() }.isSuccess && shows("App Connect") && !shows("Artifacts")
+    private fun ComposeUiTest.appConnectIsOpen() = runCatching { onNodeWithContentDescription("Settings, Aina Rahman").assertDoesNotExist() }.isSuccess && shows("Plugins") && !shows("Artifacts")
 
     @Test
     fun appConnectOpenedInSettingsGoesBackToSettings() = phone {
         openSettings()
         onNodeWithText("Artifacts").performScrollTo()
-        onNodeWithText("App Connect").performClick()
+        onNodeWithText("Plugins").performClick()
         waitForIdle()
         assertTrue(appConnectIsOpen())
         onNodeWithContentDescription("Back").performClick()
         waitForIdle()
         // Still where the list was scrolled to.
-        onNodeWithText("App Connect").assertIsDisplayed()
+        onNodeWithText("Plugins").assertIsDisplayed()
         onNodeWithText("Artifacts").assertIsDisplayed()
         // A swipe from the edge goes the same way.
-        onNodeWithText("App Connect").performClick()
+        onNodeWithText("Plugins").performClick()
         waitForIdle()
         assertTrue(appConnectIsOpen())
         onNodeWithTag(PHONE_PAGE_TAG).performTouchInput { drag(Offset(4f, 400f), Offset(320f, 0f)) }
@@ -217,13 +217,13 @@ class PhoneSettingsUiTest {
     fun appConnectOpenedBesideSearchGoesBackToTheChats() = phone {
         // Once from Settings, which must not be remembered.
         openSettings()
-        onNodeWithText("App Connect").performScrollTo().performClick()
+        onNodeWithText("Plugins").performScrollTo().performClick()
         waitForIdle()
         onNodeWithContentDescription("Back").performClick()
         waitForIdle()
         onNodeWithContentDescription("Close").performClick()
         assertSettingsClosed()
-        onNodeWithContentDescription("App Connect").performClick()
+        onNodeWithContentDescription("Plugins").performClick()
         waitForIdle()
         assertTrue(appConnectIsOpen())
         onNodeWithContentDescription("Back").performClick()
@@ -248,7 +248,7 @@ class PhoneSettingsUiTest {
     @Test
     fun itsRowsAreInOrderAndTheVersionEndsIt() = phone {
         openSettings()
-        val rows = listOf("App Connect", "Artifacts", "Boards", "Space settings", "Usage", "You", "General", "Models", "Appearance and language", "Organization", "Billing", "Sign out", "Nadi Bot ${AppInfo.VERSION}")
+        val rows = listOf("Plugins", "Artifacts", "Boards", "Space settings", "Usage", "You", "General", "Models", "Appearance and language", "Organization", "Billing", "Sign out", "Nadi Bot ${AppInfo.VERSION}")
         val tops = rows.map { onNodeWithText(it).getUnclippedBoundsInRoot().top }
         assertEquals(tops.sorted(), tops)
         onNodeWithText("Nadi Bot ${AppInfo.VERSION}").performScrollTo().assertIsDisplayed()

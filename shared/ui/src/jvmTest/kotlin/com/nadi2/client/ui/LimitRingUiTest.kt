@@ -186,14 +186,15 @@ class LimitRingUiTest {
         ring("Claude").assertDoesNotExist()
     }
 
-    /** The smallest window is 480 high, and its rail 436. */
+    /** The smallest window is 480 high, and its rail 436. The rings and Settings stay, and the places above them scroll. */
     @Test
-    fun threeSubscriptionsAndEveryPlaceFitTheSmallestWindow() = runComposeUiTest {
+    fun threeSubscriptionsLeaveEveryPlaceInReachInTheSmallestWindow() = runComposeUiTest {
         rail(plan("a", "Claude", "", "week" to 1.0), plan("b", "ChatGPT", "b@", "week" to 1.0), plan("c", "ChatGPT", "c@", "week" to 1.0), height = 436.dp)
         for (name in listOf("Claude", "b@", "c@")) ring(name).assertIsDisplayed()
-        val usage = onNodeWithContentDescription("Usage").getUnclippedBoundsInRoot()
-        assertTrue(usage.bottom <= ring("Claude").getUnclippedBoundsInRoot().top, "$usage")
-        assertTrue(ring("c@").getUnclippedBoundsInRoot().bottom <= onNodeWithContentDescription("App Connect").getUnclippedBoundsInRoot().top)
+        for (place in listOf("Space settings", "Usage", "Bots")) onNodeWithContentDescription(place).performScrollTo().assertIsDisplayed()
+        val last = onNodeWithContentDescription("Space settings").performScrollTo().getUnclippedBoundsInRoot()
+        assertTrue(last.bottom <= ring("Claude").getUnclippedBoundsInRoot().top, "$last")
+        assertTrue(ring("c@").getUnclippedBoundsInRoot().bottom <= onNodeWithContentDescription("Settings").getUnclippedBoundsInRoot().top)
     }
 
     private val threePlans = """{"credentialId":"a","name":"Claude","label":"a@example.com","windows":[{"period":"session","usedPercent":12,"resetsAt":null}]},{"credentialId":"b","name":"ChatGPT","label":"b@example.com","windows":[{"period":"week","usedPercent":91,"resetsAt":null}]},{"credentialId":"c","name":"ChatGPT","label":"c@example.com","windows":[{"period":"week","usedPercent":85,"resetsAt":null}]}"""

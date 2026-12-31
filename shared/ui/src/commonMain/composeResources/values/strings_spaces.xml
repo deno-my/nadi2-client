@@ -32,6 +32,7 @@
     <string name="spaces_owner">Owner</string>
     <string name="spaces_external">External</string>
     <string name="spaces_invite">Invite</string>
+    <string name="spaces_invite_someone">Invite someone</string>
     <string name="spaces_invite_email">Invite by email</string>
     <string name="spaces_invite_copy">Copy invite link</string>
     <string name="spaces_invite_share">Share invite link</string>
