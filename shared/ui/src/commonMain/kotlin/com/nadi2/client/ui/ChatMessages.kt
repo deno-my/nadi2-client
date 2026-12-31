@@ -167,8 +167,8 @@ internal fun MessageRow(
     /** The side chats started at this message. */
     sideChats: List<SideChat> = emptyList(),
     onOpenSideChat: (String) -> Unit = {},
-    /** Shows the message a quoted passage is from. */
-    onShowInChat: (String) -> Unit = {},
+    /** Shows the message that is answered or that a quoted passage is from; null where there is no way to it. */
+    onShowInChat: ((String) -> Unit)? = null,
 ) {
     val message = item.message
     // A message the server does not have yet cannot be answered, or reacted to.
@@ -231,7 +231,7 @@ private fun MessageBody(
     members: Map<String, ChatMember>,
     onResend: (String) -> Unit,
     onDiscard: (String) -> Unit,
-    onShowInChat: (String) -> Unit,
+    onShowInChat: ((String) -> Unit)?,
 ) {
     val message = item.message
     when (message.role) {
@@ -293,7 +293,12 @@ private fun NotSent(message: ChatMessage, onResend: (String) -> Unit, onDiscard:
 internal fun UserMessage(message: ChatMessage, header: ChatHeader, bots: Collection<ChatMember>, onShowInChat: ((String) -> Unit)? = null) {
     val bubble = userBubbleColors(Nadi2Theme.colors, header.botColor, header.group)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        message.reply?.let { AnsweredQuote(it, Modifier.fillMaxWidth(Nadi2Theme.dimens.userBubbleMaxFraction).wrapContentWidth(Alignment.End).widthIn(max = Nadi2Theme.dimens.bubbleMaxWidth)) }
+        message.reply?.let { reply ->
+            AnsweredQuote(
+                reply, Modifier.fillMaxWidth(Nadi2Theme.dimens.userBubbleMaxFraction).wrapContentWidth(Alignment.End).widthIn(max = Nadi2Theme.dimens.bubbleMaxWidth),
+                onShow = onShowInChat?.takeIf { reply.messageId.isNotEmpty() }?.let { show -> { show(reply.messageId) } },
+            )
+        }
         val text = message.plainText
         message.parts.forEachIndexed { i, part ->
             when (part) {

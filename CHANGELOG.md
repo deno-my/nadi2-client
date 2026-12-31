@@ -297,6 +297,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A press on the line over your message that says what it answers, the small picture or the words, goes to that message in the chat. It did nothing.
 - The line over the chat list that says a chat was exported, or that a change did not work, no longer has the icon of a lost connection.
 - On a Mac, a bot that uses an app still gets the numbered elements of its window when the picture fails or takes too long, and can go on by number. Clicking a place still needs a new picture. After screen control hung, the next request starts it again at once. A click or typing that got no answer is not repeated, and the bot is told to check the window first.
 - On a Mac where the app runs twice, a bot that uses an app could wait for a picture of the screen that never came, until the app was started again. The second app is now told within about a second that the other one takes the pictures, and a bot there goes on with the numbered elements.

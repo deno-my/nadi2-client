@@ -27,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -45,6 +47,7 @@ import com.nadi2.client.data.thread.ReplyQuote
 import com.nadi2.client.data.thread.copyText
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.components.onLongPress
 import com.nadi2.client.ui.components.quotable
 import com.nadi2.client.ui.components.rememberQuotable
 import com.nadi2.client.ui.files.LocalChatFileHost
@@ -163,13 +166,28 @@ internal fun QuotedPassages(quotes: List<QuotedPassage>, ink: Color, onShowInCha
 
 private val SPACES = Regex("""\s+""")
 
-/** Over a sent message: the passage or the picture it answers. */
+/**
+ * Over a sent message: the passage or the picture it answers. All of it is one button that shows
+ * that message with [onShow]; without it the line is only read.
+ */
 @Composable
-internal fun AnsweredQuote(quote: ReplyQuote, modifier: Modifier = Modifier) {
+internal fun AnsweredQuote(quote: ReplyQuote, modifier: Modifier = Modifier, onShow: (() -> Unit)? = null) {
     val colors = Nadi2Theme.colors
-    Row(modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = if (quote.picture == null) Alignment.Top else Alignment.CenterVertically) {
+    val line = quote.line()
+    Row(modifier.then(if (onShow == null) Modifier else Modifier.showsAnswered(line, onShow)).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = if (quote.picture == null) Alignment.Top else Alignment.CenterVertically) {
         Nadi2Icon(Nadi2Icons.Reply, 14.dp, colors.faintForeground, if (quote.picture == null) Modifier.padding(top = 2.dp) else Modifier)
         quote.picture?.let { QuotedPicture(it, 28.dp) }
-        Text(quote.line(), color = colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(line, color = colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
+}
+
+@Composable
+private fun Modifier.showsAnswered(line: String, onShow: () -> Unit): Modifier {
+    val name = "$line, ${stringResource(Res.string.quote_show_in_chat)}"
+    return clip(RoundedCornerShape(4.dp))
+        .pointerHoverIcon(PointerIcon.Hand)
+        // A finger that rests on the line, as on a message for its menu, does not jump when it lets go.
+        .then(if (Nadi2Theme.isDesktop) Modifier else Modifier.onLongPress {})
+        .clickable(role = Role.Button, onClick = onShow)
+        .semantics { contentDescription = name }
 }
