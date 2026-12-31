@@ -500,13 +500,13 @@ private fun OrganizationHome(
     val drawings = remember(webs) { webs?.let { MessageDrawings(it, drawingsScope) } }
     val menus = remember(signedIn) { MenuHost() }
     val connect = remember(signedIn) { ProviderConnect(AppApiProviderRepository(session.appTransport(), currentClientKind().removeSuffix("-native"), ofSpace = false)) }
-    // App Connect: the person's apps and accounts, and the catalog's logos kept on disk.
+    // App Connect: the apps and accounts of each Space, and the catalog's logos kept on disk.
     val appsScope = rememberCoroutineScope()
     val browser = LocalUriHandler.current
     val appCards = remember(signedIn) {
-        val api = AppsApi(session.appTransport())
         val openPage = { url: String -> runCatching { browser.openUri(url) }.isSuccess }
-        AppCards(AppsViewModel(AppsStore(api, appSignInMode(openPage)), appsScope, ConnectPages(openPage, loopbackReturn(openPage))))
+        val connectPages = ConnectPages(openPage, loopbackReturn(openPage))
+        AppCards { space -> AppsViewModel(AppsStore(AppsApi(session.appTransport { space }), appSignInMode(openPage)), appsScope, connectPages) }
     }
     val appSettings by settings.settings.collectAsStateWithLifecycle()
     val speechSpeed = remember { SpeechSpeed(preferences) }
@@ -718,11 +718,19 @@ private fun HomeContent(
     // Asked for each time, as commands are heard by a composition long past.
     fun spaceNow() = state.list.spaces.let { all -> all.firstOrNull { it.spaceId == shownSpace } ?: all.firstOrNull { it.isCurrent } ?: all.firstOrNull() }
     val space = spaceNow()
+    val appCards = LocalAppCards.current!!
     val showSpace: (String?) -> Unit = { id ->
         val from = spaceNow()?.spaceId
         if (id != null && id != from) {
             leftOpen[from] = openChat
             openChat = leftOpen[id]
+            // The place stays, and what was open in it for the other space closes.
+            appCards.modelIn(id).showTab(appCards.modelIn(from).tab.value)
+            appCards.modelIn(from).run {
+                open(null)
+                showCategory(null)
+                forBot(null)
+            }
             shownSpace = id
             preferences.setString(SPACE_KEY, id)
             state.list.spaces.firstOrNull { it.spaceId == id }?.let(organizations::follow)
@@ -837,15 +845,19 @@ private fun HomeContent(
                 val readable = ServerRoute.CREDIT_USAGE in serverRoutes(session.appTransport()).orEmpty() && AppApiOnboarding(session.appTransport()).plan().getOrNull()?.canManage == true
                 if (readable) session.appTransport().creditBalance().getOrNull()?.balanceUsd else null
             },
-            loadCatalog = { botsIn(spaceNow()?.spaceId).models().getOrNull() },
+            loadCatalog = { botsIn(it).models().getOrNull() },
             home = session.homeSpace,
+            activityIn = { space -> AppApiBilling(session.appTransport { space }) },
         )
     }
-    val usageState by usage.state.collectAsStateWithLifecycle()
+    val usageState = usage.state.collectAsStateWithLifecycle().value.inSpace(space?.spaceId)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(usage, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { usage.followLimits() } }
     LaunchedEffect(usage, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { usage.dropOldLimits() } }
-    LaunchedEffect(destination) { if (destination == Destination.USAGE) usage.open() }
+    LaunchedEffect(destination, space?.spaceId) {
+        usage.showSpace(space?.spaceId)
+        if (destination == Destination.USAGE) usage.open()
+    }
     // How many files a message may carry and how large, as the server says; its defaults until it answers.
     LaunchedEffect(signedIn) {
         (session.appApi().me() as? Nadi2Result.Success)?.value?.let {
@@ -866,18 +878,14 @@ private fun HomeContent(
     val artifactsSpace = space?.spaceId
     val artifacts = viewModel(key = "artifacts-$artifactsSpace") { ArtifactsViewModel(ArtifactsApi(session.appTransport { artifactsSpace })) }
     val artifactBots = remember(space) { ArtifactBots(space?.rows.orEmpty().filter { it.kind == ChatRow.Kind.BOT }) }
-    // App Connect, opened from the icon bar, the chat list, a bot's apps or a chat card.
-    val appCards = LocalAppCards.current!!
-    val apps = appCards.model
+    // App Connect of that space, opened from the icon bar, the chat list, a bot's apps or a chat card.
+    val apps = appCards.modelIn(artifactsSpace)
     val appsOpen by apps.open.collectAsState()
     val appsCategory by apps.category.collectAsState()
     // The unified inbox moves between organizations without starting over.
     val organization by organizations.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
-        snapshotFlow { organization.home }.drop(1).collect {
-            noticesModel.checkCredit()
-            apps.refresh()
-        }
+        snapshotFlow { organization.home }.drop(1).collect { noticesModel.checkCredit() }
     }
     // The boards of that space.
     val boards = viewModel(key = "boards-$artifactsSpace") {
@@ -914,6 +922,7 @@ private fun HomeContent(
         }
         appCards.openWeb = { botId -> runCatching { browser.openUri(signedIn.config.webChatUrl(botId)) } }
         appCards.botName = { botId -> state.list.botRow(botId)?.name }
+        appCards.spaceOf = { botId -> state.list.botRow(botId)?.spaceId }
     }
     // On a phone: the file open full screen, from the list it was opened in, and the bot whose files its profile opened.
     var phoneArtifact by remember { mutableStateOf<Pair<ArtifactsViewModel, Artifact>?>(null) }

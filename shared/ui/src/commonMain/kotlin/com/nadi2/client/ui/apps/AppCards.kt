@@ -7,11 +7,22 @@ import com.nadi2.client.data.apps.ConnectKind
 import com.nadi2.client.data.apps.forBot
 
 /**
- * What a chat's app card needs from App Connect: how the app stands for the chat's bot, and what
- * its buttons do. A sign-in app starts its sign-in right in the chat; any other opens its page in
- * App Connect, and an app outside the catalog opens the web chat, which can connect it.
+ * App Connect in each Space, and what a chat's app card needs from it: how the app stands for the
+ * chat's bot, and what its buttons do. A sign-in app starts its sign-in right in the chat; any other
+ * opens its page in App Connect, and an app outside the catalog opens the web chat, which can connect it.
  */
-class AppCards(val model: AppsViewModel) {
+class AppCards(private val connectIn: (spaceId: String?) -> AppsViewModel) {
+    private val models = HashMap<String?, AppsViewModel>()
+
+    /** App Connect as [spaceId] has it. Each Space keeps its own, so what one answers late never shows in another. */
+    fun modelIn(spaceId: String?): AppsViewModel = models.getOrPut(spaceId) { connectIn(spaceId) }
+
+    /** App Connect in the Space of [botId]. */
+    fun modelOf(botId: String?): AppsViewModel = modelIn(botId?.let(spaceOf))
+
+    /** The Space a bot is in. Set by the home's content. */
+    var spaceOf: (botId: String) -> String? = { null }
+
     /** Opens App Connect at the app. Set by the home's content. */
     var openApp: (appId: String) -> Unit = {}
 
@@ -23,12 +34,13 @@ class AppCards(val model: AppsViewModel) {
 
     /** How [appId] stands for [botId]; null when the app is not in the catalog or nothing is read yet. */
     fun state(appId: String?, botId: String?): BotAppState? {
-        val state = model.state.value
+        val state = modelOf(botId).state.value
         if (appId == null || botId == null || !state.accountsRead || state.app(appId) == null) return null
         return state.forBot(appId, botId)
     }
 
     fun connect(appId: String?, botId: String?, messageId: String) {
+        val model = modelOf(botId)
         val app = model.state.value.app(appId)
         if (app == null || botId == null) {
             botId?.let(openWeb)
@@ -44,6 +56,7 @@ class AppCards(val model: AppsViewModel) {
     /** Lets the chat's bot use the app's first working account, as "Use in Nadi" does. The card names
      *  no account, so the server is not told which message it was. */
     fun useInBot(appId: String?, botId: String?) {
+        val model = modelOf(botId)
         val state = model.state.value
         val app = state.app(appId) ?: return
         val account = state.accountsOf(app.id).firstOrNull { it.status == AccountStatus.CONNECTED } ?: return

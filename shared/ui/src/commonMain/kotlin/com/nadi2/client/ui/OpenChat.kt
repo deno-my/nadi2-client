@@ -207,7 +207,7 @@ internal fun OpenChat(
         val appCards = LocalAppCards.current
         val offers = if (readOnlyBanner != null) ComposerOffers() else rememberComposerOffers(
             remember { ChatApi(session.appTransport { row.spaceId }) }.takeIf { ServerRoute.SKILLS in routes },
-            appCards?.model, remember { AppsApi(session.appTransport { row.spaceId }) }, row.target.botId,
+            appCards?.modelIn(row.spaceId), remember { AppsApi(session.appTransport { row.spaceId }) }, row.target.botId,
             actions = if (onSlashAction == null) emptyList() else SlashAction.entries.filter {
                 // The chat adds Compact and Side chat itself where it has them.
                 it != SlashAction.COMPACT && it != SlashAction.SIDE_CHAT && (it != SlashAction.CHAT_SETTINGS || row.kind == ChatRow.Kind.BOT)
@@ -240,7 +240,7 @@ internal fun OpenChat(
         val latestOpenPlace by rememberUpdatedState(onOpenPlace)
         val cards = remember {
             if (readOnlyBanner != null) null
-            else ChatCards(ChatApi(session.appTransport { row.spaceId }), store, scope, routes, appCards?.model, { botId, routine -> latestAddRoutine(botId, routine) }, openWeb, { botId, place -> latestOpenPlace(botId, place) }, AppApiApprovals(session.appTransport { row.spaceId }))
+            else ChatCards(ChatApi(session.appTransport { row.spaceId }), store, scope, routes, appCards?.modelIn(row.spaceId), { botId, routine -> latestAddRoutine(botId, routine) }, openWeb, { botId, place -> latestOpenPlace(botId, place) }, AppApiApprovals(session.appTransport { row.spaceId }))
         }
         SideEffect { cards?.routes = routes }
         val readAloud = rememberReadAloud(session, routes, scope, row, sideThreadId = null)
@@ -411,7 +411,7 @@ internal fun OpenChat(
                 }
                 // "Linear is connected. Nadi can use it now.", after a card's sign-in.
                 if (appCards != null) {
-                    val toast = toastText(appCards.model)
+                    val toast = toastText(appCards.modelIn(row.spaceId))
                     ArtifactNotice(toast.first, toast.second, Modifier.align(Alignment.TopCenter).padding(top = if (wide) 16.dp else 64.dp))
                 }
             }
@@ -454,7 +454,7 @@ private fun SideChatPane(
     FollowBots(store, row.target.botId)
     val cards = remember(store) {
         // No rules from cards: the server looks for the card in the bot's main chat only.
-        ChatCards(ChatApi(session.appTransport(open.id) { row.spaceId }), store, scope, routes, appCards?.model, onAddRoutine, appCards?.let { { botId: String -> it.openWeb(botId) } }, onOpenPlace)
+        ChatCards(ChatApi(session.appTransport(open.id) { row.spaceId }), store, scope, routes, appCards?.modelIn(row.spaceId), onAddRoutine, appCards?.let { { botId: String -> it.openWeb(botId) } }, onOpenPlace)
     }
     SideEffect { cards.routes = routes }
     DisposableEffect(store) {
