@@ -323,7 +323,7 @@ internal fun SpaceSettingsPane(model: SpaceSettingsViewModel, account: AccountVi
     if (state.spaceId == space.spaceId) SpaceSettingsQuestions(model, account, space)
 }
 
-/** A phone's list of the sections of a Space's settings, with its Usage at the end: a page over the chat that led to it, or without a way [onBack] the place under the tabs. */
+/** A phone's list of the sections of a Space's settings, with its Usage at the end: a page over the chat that led to it, or without a way [onBack] a place of the home. The top bar there has the Space's name where there are several, so only one Space needs a title. */
 @Composable
 internal fun PhoneSpaceSettings(model: SpaceSettingsViewModel, space: ChatSpace, onUsage: () -> Unit, onBack: (() -> Unit)?) {
     val title = spaceSettingsTitle()
@@ -345,7 +345,7 @@ internal fun PhoneSpaceSettings(model: SpaceSettingsViewModel, space: ChatSpace,
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.md, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(title, Modifier.padding(horizontal = Nadi2Spacing.lg).semantics { heading() }, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.title)
+        if (LocalSpaceName.current == null) Text(title, Modifier.padding(horizontal = Nadi2Spacing.lg).semantics { heading() }, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.title)
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) { sections() }
     }
 }

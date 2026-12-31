@@ -324,24 +324,26 @@ internal fun AppsTabs(model: AppsViewModel, state: AppsState, modifier: Modifier
     )
 }
 
-/** "Add custom": what the person can add that the catalog does not have. */
+/** What the person can add that the catalog does not have. */
+@Composable
+internal fun addCustomChoices(model: AppsViewModel): List<MenuItem> = listOf(
+    MenuItem(stringResource(Res.string.custom_add_server), Nadi2Icons.Plug) { model.add(AddCustom.SERVER) },
+    MenuItem(stringResource(Res.string.custom_add_from_github), Nadi2Icons.Download) { model.add(AddCustom.SKILL_FROM_GITHUB) },
+    MenuItem(stringResource(Res.string.custom_add_skill), Nadi2Icons.Pencil) { model.add(AddCustom.SKILL) },
+)
+
+/** "Add custom", with the [addCustomChoices]. On a phone's Plugins of the home they are in the plus button on top. */
 @Composable
 internal fun AddCustomButton(model: AppsViewModel) {
     val menus = LocalMenuHost.current
     var anchor by remember { mutableStateOf(Rect.Zero) }
     val title = stringResource(Res.string.custom_add)
-    val server = stringResource(Res.string.custom_add_server)
-    val fromGitHub = stringResource(Res.string.custom_add_from_github)
-    val write = stringResource(Res.string.custom_add_skill)
+    val choices = addCustomChoices(model)
     val open = {
         menus.open(
             MenuRequest(
                 title,
-                listOf(
-                    MenuItem(server, Nadi2Icons.Plug) { model.add(AddCustom.SERVER) },
-                    MenuItem(fromGitHub, Nadi2Icons.Download) { model.add(AddCustom.SKILL_FROM_GITHUB) },
-                    MenuItem(write, Nadi2Icons.Pencil) { model.add(AddCustom.SKILL) },
-                ),
+                choices,
                 // At the end of the page: the menu lines up with the button's end.
                 anchor, at = anchor.bottomRight,
             ),

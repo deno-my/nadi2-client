@@ -161,6 +161,7 @@ import com.nadi2.client.ui.apps.LocalAppLogos
 import com.nadi2.client.ui.apps.LocalTeamChats
 import com.nadi2.client.ui.apps.PhoneAppCategoryPage
 import com.nadi2.client.ui.apps.PhoneAppConnectPage
+import com.nadi2.client.ui.apps.addCustomChoices
 import com.nadi2.client.ui.apps.PhoneAppPage
 import com.nadi2.client.ui.apps.appSignInMode
 import com.nadi2.client.ui.apps.loopbackReturn
@@ -186,6 +187,7 @@ import com.nadi2.client.ui.boards.ReadsBoards
 import com.nadi2.client.ui.boards.listFitsBesideBoardItem
 import com.nadi2.client.ui.boards.phoneBoardsPages
 import com.nadi2.client.ui.calls.CallBarUnder
+import com.nadi2.client.ui.calls.callBar
 import com.nadi2.client.ui.calls.CallHome
 import com.nadi2.client.ui.calls.CallLayer
 import com.nadi2.client.ui.calls.CallNeeds
@@ -208,6 +210,7 @@ import com.nadi2.client.ui.components.LocalServerHost
 import com.nadi2.client.ui.components.LocalTextSelecting
 import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.MenuHost
+import com.nadi2.client.ui.components.MenuItem
 import com.nadi2.client.ui.components.MenuLayer
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.TextSelecting
@@ -277,6 +280,7 @@ import com.nadi2.client.ui.needsyou.NeedsYouTitle
 import com.nadi2.client.ui.pointask.LocalPointAsk
 import com.nadi2.client.ui.pointask.PointAskOffer
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.boards_new
 import com.nadi2.client.ui.resources.boards_title
 import com.nadi2.client.ui.resources.chat_bot_profile
 import com.nadi2.client.ui.resources.group_deleted
@@ -752,7 +756,7 @@ private fun HomeContent(
             state.list.spaces.firstOrNull { it.spaceId == id }?.let(organizations::follow)
         }
     }
-    // From the tabs: a space, or null for "All".
+    // From the tabs or a phone's menu: a space, or null for "All".
     val selectSpace: (String?) -> Unit = { id ->
         allChats = id == null
         showSpace(id)
@@ -1731,7 +1735,7 @@ private fun HomeContent(
         }
     }
     SideEffect { boards.takesChanges = ServerRoute.MAKE_BOARD in routes }
-    // A phone's place under the Spaces' tabs. The account's sheet and Usage lie over it and leave it as it was. What a
+    // A phone's place in the row at the bottom. The account's sheet and Usage lie over it and leave it as it was. What a
     // chat leads to is a page over that chat, which goes back to it, and the chats stay the place.
     val placeBefore = remember { arrayOf(Destination.CHATS) }
     val overChats = !wide && (open != null || showArchived || needsYouOpen && needsYou != null || panel != null || teamChat != null || recorder?.page != null)
@@ -1833,11 +1837,12 @@ private fun HomeContent(
             destination = Destination.SETTINGS
         }
     }
-    // One row of tabs, for whatever page is of the chosen Space. With one Space there is nothing to choose.
-    val spaceTabs: (@Composable () -> Unit)? = if (state.list.spaces.size < 2) null else ({
+    // One way to choose the Space for whatever page is of it. With one Space there is nothing to choose.
+    val spaceChoice: (@Composable () -> Unit)? = if (state.list.spaces.size < 2) null else ({
         // "All" is of the chats. Any other page is of one Space, also while "All" is chosen for them.
         val all = state.list.origins.isNotEmpty() && place == Destination.CHATS
-        HomeSpaceTabs(state.list, space?.spaceId.takeUnless { allChats && all }, needsYouState, selectSpace, all = all, inStrip = wide)
+        val chosen = space?.spaceId.takeUnless { allChats && all }
+        if (wide) HomeSpaceTabs(state.list, chosen, needsYouState, selectSpace, all = all) else HomeSpaceSwitcher(state.list, chosen, needsYouState, selectSpace, all = all)
     })
     val chatSearch = rememberTextFieldState()
     // Only a person with several Spaces reads the name of one.
@@ -1915,7 +1920,7 @@ private fun HomeContent(
                     }
                 }
                 // A chat beside its bot's computer in the full window keeps to itself, without the way to another Space.
-                val stripTabs = spaceTabs.takeUnless { besideFull }
+                val stripTabs = spaceChoice.takeUnless { besideFull }
                 WindowStrip(
                     // The chat's name starts over the right pane, and follows the divider as it is dragged.
                     titleStart = RailWidth + rightPaneStart + Nadi2Spacing.md,
@@ -2139,8 +2144,11 @@ private fun HomeContent(
                 }
             }
         } else {
-            // Each page keeps clear of the status bar and the keyboard by itself, so its background reaches the edges.
-            fun page(id: Any, content: @Composable () -> Unit) = PhonePage(id) { Box(Modifier.fillMaxSize().safeDrawingPadding()) { content() } }
+            // Each page keeps clear of the status bar and the keyboard by itself, so its background reaches the edges, and has the call's bar at its end.
+            fun page(id: Any, content: @Composable () -> Unit) = PhonePage(id) { CallBarUnder(side = 12.dp) { room -> Box(room.safeDrawingPadding()) { content() } } }
+            val topAndSides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
+            val phoneSearch = remember { PhoneSearch(chatSearch) }
+            val appsState by apps.state.collectAsStateWithLifecycle()
             val spaceSettingsState by spaceSettings.state.collectAsStateWithLifecycle()
             val spaceBack: () -> Unit = { if (!spaceSettings.back()) spaceSettings.open(null) }
             if (space != null && shows(Destination.SPACE_SETTINGS) && spaceSettingsState.spaceId == space.spaceId) SpaceSettingsQuestions(spaceSettings, accountModel, space)
@@ -2152,7 +2160,8 @@ private fun HomeContent(
             val leave = { destination = place }
             val phonePages = buildList {
                 add(
-                    page("chats") {
+                    // The places at its end stay where they are, so the call's bar and the keyboard are the pane's own matter.
+                    PhonePage("chats") { Box(Modifier.fillMaxSize().windowInsetsPadding(topAndSides)) {
                         ChatListPane(
                             store,
                             wide = false,
@@ -2161,7 +2170,7 @@ private fun HomeContent(
                             onFromTemplate = openTemplates,
                             spaceId = space?.spaceId,
                             onSelectSpace = selectSpace,
-                            tabs = spaceTabs,
+                            title = spaceChoice,
                             search = chatSearch,
                             allChats = allChats,
                             account = account,
@@ -2176,25 +2185,36 @@ private fun HomeContent(
                             onOpenUsage = openUsage,
                             places = {
                                 PhonePlacesRow(place, onSelect = {
+                                    phoneSearch.close()
                                     if (it == Destination.SPACE_SETTINGS && place != it) spaceSettings.open(null)
                                     destination = it
                                 })
                             },
                             place = when (place) {
-                                Destination.ARTIFACTS -> ({ PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it }, searchBelow = true) })
-                                Destination.BOARDS -> ({ PhoneBoards(boards, artifactBots, onBack = null, onAsk = askAboutBoard) })
-                                Destination.CONNECT -> ({ PhoneAppConnectPage(apps, artifactBots.rows, onBack = null) })
+                                Destination.ARTIFACTS -> ({ PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it }, search = phoneSearch) })
+                                Destination.BOARDS -> ({ PhoneBoards(boards, artifactBots, onBack = null, onAsk = askAboutBoard, search = phoneSearch) })
+                                Destination.CONNECT -> ({ PhoneAppConnectPage(apps, artifactBots.rows, onBack = null, search = phoneSearch) })
                                 Destination.SPACE_SETTINGS -> ({ space?.let { of -> PhoneSpaceSettings(spaceSettings, of, onUsage = openUsage, onBack = null) } })
                                 else -> null
                             },
-                            onNewBoard = { boards.making = true }.takeIf { place == Destination.BOARDS && boards.takesChanges },
-                            onOpenChat = openRow,
+                            placeNew = when {
+                                place == Destination.BOARDS && boards.takesChanges -> listOf(MenuItem(stringResource(Res.string.boards_new), Nadi2Icons.ClipboardList) { boards.making = true })
+                                place == Destination.CONNECT && appsState.takesServers -> addCustomChoices(apps)
+                                else -> emptyList()
+                            },
+                            phoneSearch = phoneSearch,
+                            // Found from another place, a chat is still over the chats.
+                            onOpenChat = {
+                                openRow(it)
+                                destination = Destination.CHATS
+                            },
                             finder = finder,
                             organization = organization.active?.let { SpaceOrganization(it.id, it.name) },
                             onOpenFound = openFound,
                             onEditProfile = {
                                 profileBot = it.id
                                 editBot = it.id
+                                destination = Destination.CHATS
                             },
                             archivedCount = archivedState.bots.inSpace(space?.spaceId).size,
                             onOpenArchived = openArchived,
@@ -2207,12 +2227,12 @@ private fun HomeContent(
                             banner = banner,
                             bottom = firstSteps,
                         )
-                    },
+                    } },
                 )
                 if (showArchived) add(page("archived") { ArchivedPane(archived, wide = false, onBack = closeArchived, onRestored = onRestored, spaceId = space?.spaceId) })
                 if (needsYouOpen && needsYou != null) add(page("needs you") { NeedsYouPage(space?.title.orEmpty(), onBack = { needsYouOpen = false }, needsYouPane) })
                 // A chat reaches the end of the screen, behind its message box, and keeps clear of the keyboard by itself.
-                if (open != null) add(PhonePage(open.key) { Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) { chat(open, false) } })
+                if (open != null) add(PhonePage(open.key) { CallBarUnder(shown = calls?.chatCovered == true, side = 12.dp) { room -> Box(room.windowInsetsPadding(topAndSides)) { chat(open, false) } } })
                 if (recorder?.page != null) add(page("meeting") { meetingPage(false) })
                 if (questions != null) teamChat?.let { asked -> add(page("team chat ${asked.chat.id}") { TeamChatQuestionsPage(questions, asked, onBack = { teamChat = null }) }) }
                 panel?.let { of -> add(page("profile ${of.kind} ${of.id}") { panelOf(of, false) }) }
@@ -2246,7 +2266,7 @@ private fun HomeContent(
                     if (usageState.page == UsagePage.CREDIT) add(page("usage credit") { PhoneSpaceSettingsPage(stringResource(Res.string.usage_credit), { usage.back() }) { CreditContent(usage, usageState) } })
                 }
             }
-            CallBarUnder(shown = phonePages.last().id != open?.key || calls?.chatCovered == true, side = 12.dp) { room -> Box(room) { PhonePages(
+            PhonePages(
                 phonePages,
                 onBack = {
                     when {
@@ -2272,14 +2292,16 @@ private fun HomeContent(
                 // A saved page open in the chat goes back to the chat first, and text being selected is let go first.
                 // A finger from the edge is the mouse of a computer the person controls.
                 swipes = !selecting.on && botComputers.open?.let { botComputers.of(it).state.collectAsState().value.controls } != true && (pages?.request == null || phonePages.last().id != open?.key),
-            ) } }
+            )
             val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels, organizations = organizations, onUsage = openUsage)
             if (destination == Destination.SETTINGS && sharedPage == null) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = leave)
             // Before the app is left, the system's back leads to the bots.
             SystemBack(enabled = phonePages.size == 1 && place != Destination.CHATS && destination == place) { destination = Destination.CHATS }
+            SystemBack(enabled = phonePages.size == 1 && phoneSearch.isOpen && destination == place, onBack = phoneSearch::close)
         }
-        // Over the message box and the bar at the bottom of the phone's list.
-        ArtifactNotice(homeNotice?.let { stringResource(it) }, onDismiss = { homeNotice = null }, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 88.dp))
+        // Over the message box, or a phone's places and the call's bar on them.
+        val callRoom = if (expanded || callBar() == null) 0.dp else 66.dp
+        ArtifactNotice(homeNotice?.let { stringResource(it) }, onDismiss = { homeNotice = null }, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 88.dp + callRoom))
     } }
 
     if (shows(Destination.BOARDS)) {
