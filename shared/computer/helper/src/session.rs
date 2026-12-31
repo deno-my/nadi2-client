@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use crate::area::{self, Shown};
 use crate::belonging::{Kind, Related};
 use crate::crop::cut;
-use crate::desktop::{Answer, Bounds, Desktop, Height, Window, failed};
+use crate::desktop::{Answer, Bounds, Desktop, Height, LeftOut, Text, Window, failed};
 use crate::person::{DRIFT, Person, Tell};
 use crate::point::{self, Described, Found};
 use crate::protocol::{
@@ -81,8 +81,24 @@ struct Target {
     live: bool,
     typed: Typed,
     revision: u64,
-    trees: VecDeque<(u64, CompactA11ySnapshot)>,
+    trees: VecDeque<(u64, Tree)>,
     frames: VecDeque<Frame>,
+}
+
+/// What was read of a window, with the ids that the app gets.
+struct Tree {
+    controls: CompactA11ySnapshot,
+    texts: Vec<Text>,
+    left_out: Vec<LeftOut>,
+    password: bool,
+}
+
+impl Tree {
+    fn is_like(&self, other: &Self) -> bool {
+        self.controls.content_eq(&other.controls)
+            && self.texts == other.texts
+            && self.left_out == other.left_out
+    }
 }
 
 struct Frame {
@@ -371,7 +387,7 @@ impl<D: Desktop> Session<D> {
         self.need_live()?;
         let target = self.opened_mut(ask.target)?;
         let known = target.trees.back();
-        if known.is_none_or(|(_, last)| !last.content_eq(&tree)) {
+        if known.is_none_or(|(_, last)| !last.is_like(&tree)) {
             target.revision += 1;
             target.trees.push_back((target.revision, tree));
             if target.trees.len() > TREES_KEPT {
@@ -384,9 +400,14 @@ impl<D: Desktop> Session<D> {
         let since = ask
             .since
             .and_then(|since| target.trees.iter().find(|(number, _)| *number == since));
-        Ok(match since {
+        let mut answer = match since {
             Some((number, before)) => {
-                let delta = compute_a11y_delta(Some(before), now, *revision, Some(*number));
+                let delta = compute_a11y_delta(
+                    Some(&before.controls),
+                    &now.controls,
+                    *revision,
+                    Some(*number),
+                );
                 json!({
                     "revision": revision,
                     "full": false,
@@ -398,10 +419,17 @@ impl<D: Desktop> Session<D> {
             None => json!({
                 "revision": revision,
                 "full": true,
-                "controls": now.nodes,
-                "truncated": now.truncated,
+                "controls": now.controls.nodes,
+                "truncated": now.controls.truncated,
             }),
-        })
+        };
+        if !now.texts.is_empty() {
+            answer["texts"] = json!(now.texts);
+        }
+        if !now.left_out.is_empty() {
+            answer["left_out"] = json!(now.left_out);
+        }
+        Ok(answer)
     }
 
     fn screenshot(&mut self, ask: &Screenshot) -> Answer<Value> {
@@ -478,6 +506,7 @@ impl<D: Desktop> Session<D> {
             // Reading can fail for the same reason.
             let items: Vec<CompactA11yNode> = match self.read_window(window) {
                 Ok(tree) => tree
+                    .controls
                     .nodes
                     .into_iter()
                     .filter(|n| n.role == "AXMenuItem" && n.name == ask.item)
@@ -906,7 +935,10 @@ impl<D: Desktop> Session<D> {
         let is_listed = id == target || self.related(&window)?.iter().any(is_dialog);
         let id = if is_listed { id } else { target };
         let tree = self.read_window(id)?;
-        for node in &tree.nodes {
+        if tree.password {
+            return Err(protected());
+        }
+        for node in &tree.controls.nodes {
             let takes_text = node.editable || point::is_secure(&node.role, "");
             if takes_text && self.desktop.is_password(id, &node.id)? {
                 return Err(protected());
@@ -1455,7 +1487,7 @@ impl<D: Desktop> Session<D> {
     }
 
     /// The controls of the target and of its dialogs. Its menus, sheets and popovers are in its own tree.
-    fn read_tree(&mut self) -> Answer<CompactA11ySnapshot> {
+    fn read_tree(&mut self) -> Answer<Tree> {
         let target = self.target.as_ref().ok_or_else(wrong_target)?;
         let id = target.id;
         let window = self.check_window(id)?;
@@ -1468,26 +1500,40 @@ impl<D: Desktop> Session<D> {
                 continue;
             }
             let more = self.read_window(other)?;
-            tree.truncated |= more.truncated;
-            tree.nodes
-                .extend(more.nodes.into_iter().map(|n| named(other, n)));
+            tree.controls.truncated |= more.controls.truncated;
+            let controls = more.controls.nodes.into_iter();
+            tree.controls
+                .nodes
+                .extend(controls.map(|n| named(other, n)));
+            tree.texts.extend(more.texts);
+            for what in more.left_out {
+                if !tree.left_out.contains(&what) {
+                    tree.left_out.push(what);
+                }
+            }
         }
         // Each id says which window it is in. The app only hands it back.
-        for node in &mut tree.nodes {
+        for node in &mut tree.controls.nodes {
             if !node.id.contains('/') {
                 node.id = format!("{id}/{}", node.id);
             }
         }
-        tree.total_nodes = tree.nodes.len();
+        tree.controls.total_nodes = tree.controls.nodes.len();
         Ok(tree)
     }
 
     /// Reads one window, with the ids that `Desktop::press` takes.
-    fn read_window(&mut self, id: u32) -> Answer<CompactA11ySnapshot> {
+    fn read_window(&mut self, id: u32) -> Answer<Tree> {
         let window = self.check_window(id)?;
-        let raw = self.desktop.read(&window)?;
+        let mut read = self.desktop.read(&window)?;
         self.check_window(id)?;
-        Ok(compact_a11y_snapshot(&raw, A11yFilter::default()))
+        read.tree.truncated |= read.left_out.iter().any(|what| what.hides_controls());
+        Ok(Tree {
+            controls: compact_a11y_snapshot(&read.tree, A11yFilter::default()),
+            texts: read.texts,
+            left_out: read.left_out,
+            password: read.password,
+        })
     }
 
     /// Reads the control's window again and finds the control in it, if it is still as the app saw it.
@@ -1499,7 +1545,7 @@ impl<D: Desktop> Session<D> {
             .and_then(|(window, node)| Some((window.parse::<u32>().ok()?, node)))
             .ok_or_else(|| Refusal::new(Code::BadRequest, "The control's id is not one of ours"))?;
         let tree = self.read_window(window)?;
-        let same = tree.nodes.iter().any(|now| {
+        let same = tree.controls.nodes.iter().any(|now| {
             now.id == node
                 && now.role == seen.role
                 && now.name == seen.name

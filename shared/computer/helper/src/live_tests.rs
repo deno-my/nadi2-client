@@ -661,6 +661,14 @@ fn a_password_field_is_not_filled_and_not_pictured() {
     rig.call("fill", name).unwrap();
 }
 
+#[test]
+fn a_password_field_that_is_not_among_the_controls_is_not_pictured_either() {
+    let mut rig = Rig::live();
+    rig.call("screenshot", picture()).unwrap();
+    rig.demo.state().password = true;
+    assert_eq!(rig.refused("screenshot", picture()), Code::Protected);
+}
+
 // Commands
 
 #[test]

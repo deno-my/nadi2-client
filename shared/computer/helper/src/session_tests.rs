@@ -1860,3 +1860,64 @@ fn a_bot_reads_the_whole_window_behind_our_own() {
     assert!(!read.to_string().contains("Our own"), "{read}");
     assert!(rig.picture()["jpeg"].is_string());
 }
+
+/// A page with a pager, as `page` gives it.
+fn invoices(rig: &Rig) {
+    let mut state = rig.demo.state();
+    state
+        .nodes
+        .push((TARGET, node("AXButton", "Next", [300, 350, 60, 25])));
+    state.texts = vec![Text {
+        text: "INV-1 | RM 1.50".into(),
+        row: true,
+    }];
+}
+
+#[test]
+fn the_pager_of_a_page_is_pressed_and_its_text_is_given_apart_from_the_controls() {
+    let mut rig = Rig::new();
+    invoices(&rig);
+    let all = rig.call("controls", json!({"target": 1})).unwrap();
+    assert_eq!(
+        all["texts"],
+        json!([{"text": "INV-1 | RM 1.50", "row": true}])
+    );
+    assert_eq!(
+        (&all["left_out"], &all["truncated"]),
+        (&Value::Null, &json!(false))
+    );
+    let next = rig.seen("Next");
+    rig.call("press", json!({"target": 1, "control": next}))
+        .unwrap();
+    assert_eq!(rig.sent(), ["press 11 Next"]);
+}
+
+#[test]
+fn a_pager_that_moved_with_the_new_page_is_stale() {
+    let mut rig = Rig::new();
+    invoices(&rig);
+    let next = rig.seen("Next");
+    rig.demo.state().nodes.last_mut().unwrap().1.y += 30;
+    let press = json!({"target": 1, "control": next});
+    assert_eq!(rig.refused("press", press), Code::Stale);
+    assert!(rig.sent().is_empty());
+}
+
+#[test]
+fn what_is_missing_is_said_and_only_missing_controls_make_the_list_incomplete() {
+    let mut rig = Rig::new();
+    rig.demo.state().left_out = vec![LeftOut::Text, LeftOut::Unnamed];
+    let all = rig.call("controls", json!({"target": 1})).unwrap();
+    assert_eq!(
+        (&all["left_out"], &all["truncated"]),
+        (&json!(["text", "unnamed"]), &json!(false))
+    );
+    rig.demo.state().left_out = vec![LeftOut::Depth];
+    let changed = json!({"target": 1, "since": all["revision"]});
+    assert_eq!(
+        rig.call("controls", changed).unwrap()["left_out"],
+        json!(["depth"])
+    );
+    let all = rig.call("controls", json!({"target": 1})).unwrap();
+    assert_eq!(all["truncated"], json!(true));
+}
