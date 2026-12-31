@@ -91,6 +91,15 @@ jobs:
           ./gradlew :shared:core:jvmTest :shared:api:jvmTest :shared:data:jvmTest
           :shared:ui:jvmTest :apps:cli:test
 
+      # Upstream's bots beside ours as this machine draws them, to look at by eye. Kept when the tests fail too.
+      - name: Keep the pictures of the bots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bot-pictures
+          path: shared/ui/build/bots/*.png
+          retention-days: 7
+
       - name: Android debug build
         run: ./gradlew :apps:android:assembleDebug
 
