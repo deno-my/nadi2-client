@@ -63,7 +63,7 @@ class SpaceWordsUiTest {
         home.hasSpaces("Personal", "Work", empty = setOf("Work"))
         home.open(Nadi2FormFactor.TOUCH, chat = null, shown = "Personal bot") {
             assertTrue(shows("Search all Spaces"))
-            press("Work")
+            chooseSpace("Work")
             waitFor("No bots in Work yet")
         }
     }

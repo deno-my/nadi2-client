@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import com.nadi2.client.ui.spaces.openSearch
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -37,7 +38,8 @@ class GroupFoundUiTest {
         answer("/search", """{"hits":[{"kind":"message","groupId":"g","groupName":"Penang trip","title":"Penang trip","snippet":"three **hotels** by the ferry","messageId":"m1","seq":1}]}""")
     }
 
-    private fun ComposeUiTest.openWhatIsFound() {
+    private fun ComposeUiTest.openWhatIsFound(form: Nadi2FormFactor) {
+        if (form == Nadi2FormFactor.TOUCH) openSearch("Search")
         onAllNodes(hasSetTextAction()).onFirst().performTextInput("hotels")
         waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("three hotels", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         onAllNodes(hasText("three hotels", substring = true) and hasClickAction()).onFirst().performClick()
@@ -47,7 +49,7 @@ class GroupFoundUiTest {
 
     @Test
     fun aMessageFoundInAGroupOpensTheGroup() {
-        for (form in Nadi2FormFactor.entries) home().apply { answer("/spaces", withGroup) }.open(form, chat = null) { openWhatIsFound() }
+        for (form in Nadi2FormFactor.entries) home().apply { answer("/spaces", withGroup) }.open(form, chat = null) { openWhatIsFound(form) }
     }
 
     @Test
@@ -56,7 +58,7 @@ class GroupFoundUiTest {
         home.open(Nadi2FormFactor.TOUCH, chat = null) {
             home.answer("/spaces", withGroup)
             val before = home.listAsked
-            openWhatIsFound()
+            openWhatIsFound(Nadi2FormFactor.TOUCH)
             assertTrue(home.listAsked > before)
         }
     }

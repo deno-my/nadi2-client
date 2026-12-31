@@ -97,7 +97,7 @@ class SpaceTabsUiTest {
     private val many = arrayOf(space("Personal", 1), space("Work", 4), space("Family", 2), space("University", 5), space("Neighbourhood", 1), space("Book club", 3))
 
     @Test
-    fun tabsThatDoNotFitSayWhatIsUnreadOutOfViewOnAPhone() = edgesCount(Nadi2FormFactor.TOUCH)
+    fun tabsThatDoNotFitSayWhatIsUnreadOutOfViewOnATablet() = edgesCount(Nadi2FormFactor.TOUCH)
 
     @Test
     fun tabsThatDoNotFitSayWhatIsUnreadOutOfViewOnAComputer() = edgesCount(Nadi2FormFactor.DESKTOP)

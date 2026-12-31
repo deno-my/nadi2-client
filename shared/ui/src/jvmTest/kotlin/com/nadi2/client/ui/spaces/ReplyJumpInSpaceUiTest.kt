@@ -76,8 +76,8 @@ class ReplyJumpInSpaceUiTest {
         waitForIdle()
     }
 
-    private fun ComposeUiTest.openWork() {
-        press("Work")
+    private fun ComposeUiTest.openWork(form: Nadi2FormFactor) {
+        if (form == Nadi2FormFactor.TOUCH) chooseSpace("Work") else press("Work")
         press("Work bot")
         waitFor("Work answer")
         waitForIdle()
@@ -94,7 +94,7 @@ class ReplyJumpInSpaceUiTest {
     @Test
     fun itLeadsToThePictureAndStaysInTheSpace() {
         for (form in Nadi2FormFactor.entries) open(form) {
-            openWork()
+            openWork(form)
             assertFalse(shows("Work photo"))
             pressTheLine(form)
             waitUntil("$form", 8_000) { isInSight("Work photo") }
@@ -104,11 +104,12 @@ class ReplyJumpInSpaceUiTest {
             if (form == Nadi2FormFactor.DESKTOP) {
                 // Under the tabs and the bar with the chat's name.
                 assertTrue(onNodeWithText("Work photo").fetchSemanticsNode().boundsInRoot.top >= 88f)
+                onNodeWithContentDescription("Work").assertIsSelected()
             } else {
                 press("Back")
                 waitFor("Work bot")
+                assertEquals("Work, opens the Spaces menu", saidOfSpaces())
             }
-            onNodeWithContentDescription("Work").assertIsSelected()
         }
     }
 
@@ -119,7 +120,7 @@ class ReplyJumpInSpaceUiTest {
         open(Nadi2FormFactor.DESKTOP) {
             press("Personal bot")
             waitFor("Personal answer")
-            openWork()
+            openWork(Nadi2FormFactor.DESKTOP)
             pressTheLine(Nadi2FormFactor.DESKTOP)
             waitUntil("the older page is asked for", 5_000) { "work" in home.askedIn("/thread/messages") }
             press("Personal")
