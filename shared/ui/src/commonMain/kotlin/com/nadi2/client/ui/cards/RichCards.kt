@@ -1,5 +1,6 @@
 package com.nadi2.client.ui.cards
 
+import com.nadi2.client.ui.appcards.AppCard
 import com.nadi2.client.ui.apps.LocalChatBot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -90,7 +91,8 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * What the chat lets rich cards do: stop a helper (null where the server has no route for it),
  * open its work beside the chat (null where there is no room for that), answer a message, show
- * another one, add credit (null for someone who does not manage billing), and open another bot.
+ * another one, add credit (null for someone who does not manage billing), open another bot, and
+ * offer words for the message box.
  */
 class RichCardHost(
     val onStopHelper: ((messageId: String) -> Unit)? = null,
@@ -99,6 +101,8 @@ class RichCardHost(
     val onShowInChat: ((messageId: String) -> Unit)? = null,
     val onAddCredit: (() -> Unit)? = null,
     val onOpenBot: ((botId: String) -> Unit)? = null,
+    /** Puts words in the message box for the person to send; null in a chat that is only read. */
+    val onOfferWords: ((text: String) -> Unit)? = null,
 )
 
 val LocalRichCardHost = staticCompositionLocalOf { RichCardHost() }
@@ -107,12 +111,15 @@ val LocalRichCardHost = staticCompositionLocalOf { RichCardHost() }
 val MessagePart.isRich: Boolean
     get() = this is MessagePart.Chart || this is MessagePart.Products || this is MessagePart.Helper || this is MessagePart.CloudAgent ||
         this is MessagePart.RoutineEvent || this is MessagePart.FeedbackReceipt || this is MessagePart.CreditNotice ||
-        this is MessagePart.ChildBot || this is MessagePart.ImportSetup || this is MessagePart.WebOnly || this is MessagePart.VoiceCall ||
+        this is MessagePart.ChildBot || this is MessagePart.ImportSetup || this is MessagePart.AppCard || this is MessagePart.WebOnly || this is MessagePart.VoiceCall ||
         this is MessagePart.BotChange || this is MessagePart.ChannelMessage
 
-/** One rich part of the bot's message [messageId]: a chart, products, a helper, a notice and so on. */
+/**
+ * One rich part of the bot's message [messageId]: a chart, products, a helper, a notice and so on.
+ * [place] counts the message's connected app cards, which can be the same but for that.
+ */
 @Composable
-fun RichCard(part: MessagePart, messageId: String, modifier: Modifier = Modifier) {
+fun RichCard(part: MessagePart, messageId: String, modifier: Modifier = Modifier, place: Int = 0) {
     when (part) {
         is MessagePart.Chart -> ChartCard(part, modifier)
         is MessagePart.Products -> ProductsCard(part.items, modifier)
@@ -130,6 +137,7 @@ fun RichCard(part: MessagePart, messageId: String, modifier: Modifier = Modifier
         is MessagePart.ImportSetup -> SetupCard(part, modifier)
         is MessagePart.BotChange -> BotChangeCard(part, messageId, modifier)
         is MessagePart.ChannelMessage -> ChannelMessageRow(part, modifier)
+        is MessagePart.AppCard -> AppCard(part, messageId, place, modifier)
         // The end of a call the person made shows as the call's card. This is the end of one that a bot made.
         is MessagePart.WebOnly, is MessagePart.VoiceCall -> UseWebRow(modifier)
         else -> Unit

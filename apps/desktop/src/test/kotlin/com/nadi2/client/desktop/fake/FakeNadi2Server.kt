@@ -133,8 +133,13 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     val eventsAsked = AtomicInteger()
     val botsServed = AtomicInteger()
 
+    /** The documents of connected apps' cards, by their ids. */
+    @Volatile
+    var cardDocuments: Map<String, String> = emptyMap()
+
     fun reset() {
         phone.bots = null
+        cardDocuments = emptyMap()
         chatFiles.reset()
         computers.reset()
         FakeTables.listed = false
@@ -327,6 +332,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
             }
             computers.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST", bodyText(request))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
+            cardDocuments[request.url.encodedPath.removePrefix("/api/app/files/")]?.let { return@addHandler respond(it, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/html")) }
             FakeTables.file(request.url.encodedPath.removePrefix("/api/app/files/"))?.let { return@addHandler respond(it.bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, it.mimeType)) }
             if (request.url.encodedPath == "/api/app/artifacts") FakeTables.page()?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             chatFiles.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }

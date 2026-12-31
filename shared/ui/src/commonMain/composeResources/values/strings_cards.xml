@@ -126,6 +126,13 @@
     <string name="card_child_deleted">Deleted %1$s</string>
     <string name="card_import_setup">Finish setting up</string>
     <string name="card_use_web">Open Nadi Bot on the web to use this.</string>
+    <string name="card_app_open">Open</string>
+    <string name="card_app_closed">Closed</string>
+    <string name="card_app_show">Show</string>
+    <string name="card_app_hide">Hide</string>
+    <string name="card_app_loading">Loading the app</string>
+    <string name="card_app_failed">This app did not load.</string>
+    <string name="card_app_try_again">Try again</string>
     <string name="card_products_previous">Previous products</string>
     <string name="card_products_next">More products</string>
     <plurals name="card_chart_more_rows">

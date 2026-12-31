@@ -155,17 +155,19 @@ expect val pageWebAvailable: Boolean
  * [html], a whole document, in the platform's own web view. A link in it opens in the browser. It
  * has nothing of the app's: no session, no files. A [locked] view goes nowhere at all: it only
  * shows its own document ([com.nadi2.client.ui.artifacts.htmlPreviewAllows]) and opens no link.
- * With a [bridge] the document is one of its own ([PageBridge.wrap]): the view goes nowhere then
- * either, and carries what the page and the app say to each other.
+ * With a [bridge] the document is one of its own (such as [PageBridge.wrap]): the view goes nowhere then
+ * either, and carries what the page and the app say to each other. A view [inChat] lies in a list
+ * that scrolls: it shows only where the list does, lets the ground under it through, and plays
+ * nothing before it is tapped.
  * [onPaper] gets what prints it while it shows, where that can be done, and null after.
  */
 @Composable
-expect fun PageWeb(html: String, modifier: Modifier, locked: Boolean = false, bridge: PageBridge? = null, onPaper: (PagePaper?) -> Unit = {})
+expect fun PageWeb(html: String, modifier: Modifier, locked: Boolean = false, bridge: WebTalk? = null, inChat: Boolean = false, onPaper: (PagePaper?) -> Unit = {})
 
 /** Draws a page in place of [PageWeb], for tests and pictures; null to use the platform's view. */
 val LocalPageWeb = staticCompositionLocalOf<DrawnPage?> { null }
 
-typealias DrawnPage = @Composable (html: String, modifier: Modifier, bridge: PageBridge?, onPaper: (PagePaper?) -> Unit) -> Unit
+typealias DrawnPage = @Composable (html: String, modifier: Modifier, bridge: WebTalk?, onPaper: (PagePaper?) -> Unit) -> Unit
 
 /** How many layers are open over the app's content. A native view would cover them, so it hides meanwhile. */
 internal object LayersOverNativeViews {

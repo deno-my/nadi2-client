@@ -224,7 +224,27 @@ sealed interface MessagePart {
      */
     data class VoiceCall(val callId: String?, val title: String, val seconds: Int?, val farewell: String = "") : MessagePart
 
-    /** A card this app cannot show yet (connected app views, the calls of bots). [kind] is the block's kind. */
+    /**
+     * A connected app's own card for what one of its tools did. Its document is the hidden file
+     * [artifactId], which is not to be trusted, and it gets [arguments] and [result] to draw.
+     */
+    data class AppCard(
+        val artifactId: String,
+        /** The app and its account, such as `Notion (Work)`; empty when the account has no name of its own. */
+        val app: String,
+        /** What the tool does, in words. */
+        val action: String,
+        /** The account the tool ran with, as App Connect lists it. */
+        val serverId: String? = null,
+        val arguments: JsonObject = JsonObject(emptyMap()),
+        val result: JsonObject = JsonObject(emptyMap()),
+        /** The addresses the app says its card needs, as it wrote them. */
+        val csp: JsonObject? = null,
+        /** The tool's own description, for the card. */
+        val toolInfo: JsonObject? = null,
+    ) : MessagePart
+
+    /** A card this app cannot show yet (the calls of bots). [kind] is the block's kind. */
     data class WebOnly(val kind: String) : MessagePart
 
     /** A small form a connected tool asks to have filled in while it works. */
@@ -259,7 +279,7 @@ internal const val CREDIT_PAUSED_NOTICE = "Out of credit. Your computer was save
 internal val CREDIT_LOW_NOTICE = Regex("""^Credit runs out in about (\d+) minutes? \((\$\d+\.\d\d) left\)\. The computer will save and pause then\.$""")
 
 /** Cards that need what this app does not have yet: they say to use the web. */
-internal val WEB_ONLY_KINDS = setOf("app", "call_request", "phone_call")
+internal val WEB_ONLY_KINDS = setOf("call_request", "phone_call")
 
 private fun productOf(element: JsonElement): Product? {
     val o = element as? JsonObject ?: return null
@@ -488,6 +508,8 @@ data class ChatMessage(
                 }?.takeIf { it.isNotEmpty() }?.let { MessagePart.ImportSetup(it) }
                 "skill_install", "skill_draft", "mcp_approval", "computer" -> chatCardPart(o)
                 "voice_call" -> MessagePart.VoiceCall(str("callId")?.takeIf { it.isNotEmpty() }, str("title").orEmpty().trim(), (o["durationSeconds"] as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 }, str("farewell").orEmpty().trim())
+                // Without its document there is nothing to open, and it stays a line.
+                "app" -> appCard(o) ?: MessagePart.WebOnly("app")
                 in WEB_ONLY_KINDS -> MessagePart.WebOnly(str("kind")!!)
                 "meta" -> str("text")?.takeIf { it.isNotBlank() }?.let { text ->
                     when {

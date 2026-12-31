@@ -236,6 +236,16 @@ class ChatApi(private val transport: AppApiTransport) {
         }
     }
 
+    /**
+     * Runs [tool] for the connected app's card [artifactId] in message [messageId]. The server checks
+     * that the message holds the card, runs only what a card may run, and refuses the rest.
+     */
+    suspend fun callCardTool(chat: ChatTarget, messageId: String, artifactId: String, tool: String, arguments: JsonObject): Nadi2Result<JsonObject> {
+        val at = if (chat.groupId != null) "groupId" to chat.groupId else "botId" to chat.botId.orEmpty()
+        val fields = listOf(at, "messageId" to messageId, "artifactId" to artifactId, "name" to tool).associate { (k, v) -> k to JsonPrimitive(v) }
+        return transport.send("POST", "/thread/app-card/call-tool", emptyList(), JsonObject(fields + ("arguments" to arguments)), JsonObject.serializer(), JsonObject.serializer())
+    }
+
     private suspend fun send(path: String, body: JsonObject): Nadi2Result<Unit> =
         transport.send("POST", path, emptyList(), body, JsonObject.serializer(), JsonElement.serializer()).map { }
 
