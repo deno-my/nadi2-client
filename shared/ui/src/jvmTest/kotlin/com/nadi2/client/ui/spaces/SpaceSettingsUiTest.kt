@@ -1,6 +1,5 @@
 package com.nadi2.client.ui.spaces
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsOff
@@ -13,15 +12,21 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.waitUntilExactlyOneExists
+import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.chats.ChatListStore
+import com.nadi2.client.ui.organization.press
+import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
+import com.nadi2.client.ui.waitFor
 import io.ktor.http.HttpStatusCode
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,12 +35,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 
+/** General and Members of a Space's settings, and what a new Space asks. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
-class SpacesAreaUiTest {
+class SpaceSettingsUiTest {
     private val server = SpacesServer("home" to "Personal", "work" to "Work")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val shown = CopyOnWriteArrayList<String>()
-    private val removed = CopyOnWriteArrayList<Pair<String, String>>()
 
     @BeforeTest
     fun setMain() = Dispatchers.setMain(Dispatchers.Unconfined)
@@ -46,69 +51,88 @@ class SpacesAreaUiTest {
         Dispatchers.resetMain()
     }
 
-    private fun section(form: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, check: ComposeUiTest.(SpacesArea) -> Unit) = runComposeUiTest {
+    private fun settings(form: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, of: String = "work", check: ComposeUiTest.(SpaceSettingsStage) -> Unit) = runComposeUiTest {
+        val stage = SpaceSettingsStage(server, scope, of, SpaceParts(ServerRoute.entries.toSet()), null, null)
+        with(stage) { show(form) }
+        waitFor("General")
+        check(stage)
+    }
+
+    private fun newSpace(check: ComposeUiTest.() -> Unit) = runComposeUiTest {
         val store = ChatListStore(server::transport, scope)
-        val area = SpacesArea(SpacesViewModel(store, shown = { "home" }, onShow = { shown += it }, onRemoved = { gone, next -> removed += gone to next }))
-        area.open()
-        setContent {
-            Nadi2Theme(darkTheme = false, formFactor = form) {
-                Column { area.pages().last().content() }
-                area.Questions()
-            }
-        }
-        waitUntilExactlyOneExists(hasText("Work"))
-        check(area)
+        setContent { Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) { NewSpaceQuestion(store, "home", {}, { shown += it }) } }
+        check()
     }
 
     @Test
-    fun aSpaceIsRenamed() = section { area ->
-        onNodeWithText("Work").performClick()
+    fun aSpaceIsRenamed() = settings {
+        waitFor("Work settings")
         onNodeWithText("Rename").performClick()
         onNode(hasSetTextAction()).performTextReplacement("Shop")
         onNodeWithText("Rename Space").assertExists()
         onAllNodes(hasText("Rename"))[1].performClick()
-        waitUntilExactlyOneExists(hasText("Shop"))
+        waitFor("Shop settings")
         assertEquals("""POST /spaces/work {"name":"Shop"}""", server.sent.single())
-        assertEquals(true, area.back())
-        assertEquals(false, area.back())
     }
 
     @Test
-    fun deletingSaysHowManyBotsGoAndShowsTheSpaceTheServerNames() = section(Nadi2FormFactor.TOUCH) {
+    fun deletingSaysHowManyBotsGoAndTheNextSpacesSettingsShow() = settings(Nadi2FormFactor.TOUCH) { stage ->
         server.answers["POST /spaces/work/remove"] = HttpStatusCode.Conflict to """{"code":"CONFLICT","status":409,"message":"A bot is still working"}"""
-        onNodeWithText("Work").performClick()
-        onNodeWithText("Delete Space").performClick()
+        openSection("General")
+        press("Delete Space")
         onNodeWithText("Delete Work and its 2 bots?").assertExists()
         onNodeWithText("Delete").performClick()
-        waitUntilExactlyOneExists(hasText("A bot is still working"))
-        assertEquals(emptyList(), removed.toList())
+        waitFor("A bot is still working")
+        assertEquals(emptyList(), stage.gone.toList())
         server.answers.clear()
         onNodeWithText("Delete").performClick()
-        waitUntil { removed.isNotEmpty() }
-        assertEquals("work" to "home", removed.single())
-        onNodeWithText("Personal").performClick()
-        // The person's own space has nothing to delete.
+        waitUntil { stage.gone.isNotEmpty() }
+        assertEquals("work" to "home", stage.gone.single())
+        // One is left, so there is no name to say and nobody to delete it for.
+        waitFor("Space settings")
+        openSection("General")
+        waitFor("Personal")
         onNodeWithText("Delete Space").assertDoesNotExist()
     }
 
+    /** With one Space all of its settings are one list, and what is the person's own is with the account's. */
     @Test
-    fun aNewSpaceAsksWhatItMayUseOnlyWhereThereIsSomething() = section {
-        onNodeWithText("New Space").performClick()
+    fun anOnlySpaceHasNoNameInItsSettingsAndNoGroupForThePerson() {
+        server.spaces.removeIf { it.first == "work" }
+        for (form in Nadi2FormFactor.entries) settings(form, of = "home") {
+            waitFor("Space settings")
+            for (shown in listOf("Members", "Rules", "Memory", "Computers")) assertTrue(shows(shown), shown)
+            for (hidden in listOf("Models", "Approvals", "Vault", "Voice", "Everyone in Personal", "Only you in Personal", "Personal settings", "Delete Space")) assertFalse(shows(hidden), hidden)
+        }
+    }
+
+    @Test
+    fun severalSpacesHaveWhatIsForEveryoneApartFromWhatIsForThePerson() {
+        server.spaces += "trips" to "Trips"
+        server.answers["GET /space-settings"] = HttpStatusCode.OK to """["voice"]"""
+        people()
+        for (form in Nadi2FormFactor.entries) settings(form) {
+            for (shown in listOf("Work settings", "Everyone in Work", "Only you in Work", "2", "Own")) waitFor(shown)
+            // Models, approvals and the vault. The voice is the Space's own.
+            assertEquals(3, onAllNodes(hasText("Same as account")).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
+    fun aNewSpaceAsksWhatItMayUseOnlyWhereThereIsSomething() = newSpace {
         onNode(hasSetTextAction()).performTextInput("Shop")
         onNodeWithText("Create").performClick()
         waitUntil { shown == listOf("made") }
-        onNodeWithText("Shop").assertExists()
         onNodeWithText("What can this Space use?").assertDoesNotExist()
     }
 
     @Test
-    fun whatANewSpaceMayUseStartsAsChosenForAllSpaces() = section {
+    fun whatANewSpaceMayUseStartsAsChosenForAllSpaces() = newSpace {
         server.answers["GET /space-items"] = HttpStatusCode.OK to """[{"kind":"skill","id":"k1","name":"House style","availability":{"allSpaces":true}},{"kind":"install","id":"p1","name":"Baker","availability":{"allSpaces":false,"spaceIds":["home"]}}]"""
         server.answers["POST /space-items"] = HttpStatusCode.InternalServerError to """{"message":"Boom"}"""
-        onNodeWithText("New Space").performClick()
         onNode(hasSetTextAction()).performTextInput("Shop")
         onNodeWithText("Create").performClick()
-        waitUntilExactlyOneExists(hasText("What can this Space use?"))
+        waitFor("What can this Space use?")
         onNodeWithText("House style").assertIsOn()
         onNodeWithText("Baker").assertIsOff().performClick()
         onNodeWithText("House style").performClick()
@@ -128,35 +152,40 @@ class SpacesAreaUiTest {
             "addable":[{"userId":"u3","name":"Hakim","email":"hakim@example.com","role":"member"}]}"""
     }
 
+    /** The Members page of Work, with the people [people] says. */
+    private fun members(canManage: Boolean = true, open: Int = 0, outside: Boolean = true, check: ComposeUiTest.() -> Unit) {
+        people(canManage, open, outside)
+        settings {
+            openSection("Members")
+            check()
+        }
+    }
+
     @Test
-    fun anInvitationByEmailSaysWhatSomeoneFromOutsideSees() = section {
-        people()
+    fun anInvitationByEmailSaysWhatSomeoneFromOutsideSees() = members() {
         server.answers["POST /spaces/work/invites"] = HttpStatusCode.OK to """{"url":"https://example.test/invite/abc","expiresAt":"2030-01-01T00:00:00.000Z","emailed":true}"""
-        onNodeWithText("Work").performClick()
         waitUntilExactlyOneExists(hasText("Owner"))
         onNodeWithText("External").assertExists()
-        onNodeWithText("Invite").performClick()
+        onNodeWithText("Invite someone").performClick()
         onNodeWithText("Hakim").assertExists()
         onNodeWithText("Invite by email").performClick()
         onNode(hasSetTextAction()).performTextInput("new@example")
         onNodeWithText("Not in Bakery. They'll only see this Space.").assertDoesNotExist()
         onNode(hasSetTextAction()).performTextInput(".org")
         onNodeWithText("Not in Bakery. They'll only see this Space.").assertExists()
-        onAllNodes(hasText("Invite"))[1].performClick()
+        onNodeWithText("Invite").performClick()
         waitUntilExactlyOneExists(hasText("Invitation sent"))
         assertEquals("""POST /spaces/work/invites {"email":"new@example.org"}""", server.sent.single())
     }
 
     @Test
-    fun aLinkIsCopiedAndSomeoneOfTheOrganizationIsAddedAtOnce() = section {
-        people(open = 1)
+    fun aLinkIsCopiedAndSomeoneOfTheOrganizationIsAddedAtOnce() = members(open = 1) {
         server.answers["POST /spaces/work/invites"] = HttpStatusCode.OK to """{"url":"https://example.test/invite/abc","expiresAt":"2030-01-01T00:00:00.000Z"}"""
-        onNodeWithText("Work").performClick()
-        waitUntilExactlyOneExists(hasText("Invite"))
-        onNodeWithText("Invite").performClick()
+        waitUntilExactlyOneExists(hasText("Invite someone"))
+        onNodeWithText("Invite someone").performClick()
         onNodeWithText("Copy invite link").performClick()
         waitUntilExactlyOneExists(hasText("Link copied"))
-        onNodeWithText("Invite").performClick()
+        onNodeWithText("Invite someone").performClick()
         onNodeWithText("Hakim").performClick()
         waitUntil { server.sent.size == 2 }
         waitUntil { onAllNodes(hasText("Link copied")).fetchSemanticsNodes().isEmpty() }
@@ -166,20 +195,16 @@ class SpacesAreaUiTest {
     }
 
     @Test
-    fun aMemberSeesThePeopleAndInvitesNobody() = section {
-        people(canManage = false, open = 1)
-        onNodeWithText("Work").performClick()
+    fun aMemberSeesThePeopleAndInvitesNobody() = members(canManage = false, open = 1) {
         waitUntilExactlyOneExists(hasText("Owner"))
-        onNodeWithText("Invite").assertDoesNotExist()
+        onNodeWithText("Invite someone").assertDoesNotExist()
         onNodeWithText("Cancel open invites").assertDoesNotExist()
     }
 
     @Test
-    fun anOrganizationThatKeepsToItselfOnlyAddsItsOwn() = section {
-        people(outside = false)
-        onNodeWithText("Work").performClick()
-        waitUntilExactlyOneExists(hasText("Invite"))
-        onNodeWithText("Invite").performClick()
+    fun anOrganizationThatKeepsToItselfOnlyAddsItsOwn() = members(outside = false) {
+        waitUntilExactlyOneExists(hasText("Invite someone"))
+        onNodeWithText("Invite someone").performClick()
         onNodeWithText("Hakim").assertExists()
         onNodeWithText("Invite by email").assertDoesNotExist()
         onNodeWithText("Copy invite link").assertDoesNotExist()

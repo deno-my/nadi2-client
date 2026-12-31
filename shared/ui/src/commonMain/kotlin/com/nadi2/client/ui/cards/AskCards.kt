@@ -701,9 +701,10 @@ private fun ChatAppCard(message: ChatMessage, card: MessagePart.AppConnect, host
     val apps = LocalAppCards.current
     val botId = message.botId ?: LocalChatBot.current
     if (apps == null) return AppConnectCard(card, onConnect = host?.let { { it.onConnectApp(message, card) } })
-    LaunchedEffect(apps) { apps.model.readOnce() }
-    val state by apps.model.state.collectAsState()
-    val busy by apps.model.busy.collectAsState()
+    val connect = apps.modelOf(botId)
+    LaunchedEffect(connect) { connect.readOnce() }
+    val state by connect.state.collectAsState()
+    val busy by connect.busy.collectAsState()
     val signingIn = state.signingIn?.appId == card.appId && card.appId != null
     AppConnectCard(
         card,

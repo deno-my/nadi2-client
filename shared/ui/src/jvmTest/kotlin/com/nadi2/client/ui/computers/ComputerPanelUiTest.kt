@@ -269,7 +269,7 @@ internal class ComputerPanelUiTest : BotComputerTest() {
         assertEquals(true, preferences.boolean(SidebarViewModel.KEY_EXPANDED), "with no computer open it is a choice like any other")
     }
 
-    private fun ComposeUiTest.botsIcon() = onNode(hasContentDescription("Chats") and isSelectable())
+    private fun ComposeUiTest.botsIcon() = onNode(hasContentDescription("Bots") and isSelectable())
 
     // Take control in the chat
 

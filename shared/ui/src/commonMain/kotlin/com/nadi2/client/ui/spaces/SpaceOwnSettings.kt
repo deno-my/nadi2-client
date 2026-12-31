@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
@@ -18,6 +17,7 @@ import com.nadi2.client.ui.AccountViewModel
 import com.nadi2.client.ui.RetryLine
 import com.nadi2.client.ui.SettingsArea
 import com.nadi2.client.ui.SettingsAreaPage
+import com.nadi2.client.ui.Spinner
 import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.ConfirmDialog
 import com.nadi2.client.ui.components.DropdownChoice
@@ -29,30 +29,23 @@ import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.memory.MemorySettingsState
 import com.nadi2.client.ui.memory.MemorySettingsViewModel
-import com.nadi2.client.ui.memory.ProviderFormPage
 import com.nadi2.client.ui.memory.ProviderSection
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.home_delete
 import com.nadi2.client.ui.resources.memory_disconnect
 import com.nadi2.client.ui.resources.memory_provider
-import com.nadi2.client.ui.resources.own_approvals
 import com.nadi2.client.ui.resources.own_computer_size
-import com.nadi2.client.ui.resources.own_models
 import com.nadi2.client.ui.resources.own_settings_footer
-import com.nadi2.client.ui.resources.own_settings_own
 import com.nadi2.client.ui.resources.own_size_as_yours
 import com.nadi2.client.ui.resources.own_size_large
 import com.nadi2.client.ui.resources.own_size_next
 import com.nadi2.client.ui.resources.own_size_standard
 import com.nadi2.client.ui.resources.own_size_xlarge
-import com.nadi2.client.ui.resources.own_voice
-import com.nadi2.client.ui.resources.settings_vault
 import com.nadi2.client.ui.resources.spaces_as_account
 import com.nadi2.client.ui.resources.spaces_customize
 import com.nadi2.client.ui.resources.spaces_delete_body
 import com.nadi2.client.ui.resources.spaces_drop_provider
 import com.nadi2.client.ui.resources.spaces_drop_vault
-import com.nadi2.client.ui.resources.spaces_own_settings
 import com.nadi2.client.ui.resources.spaces_use_account
 import com.nadi2.client.ui.text
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -68,14 +61,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-internal enum class OwnSetting(val wire: String? = null) { VAULT(SpacesApi.OWN_VAULT), MEMORY, MODELS(SpacesApi.OWN_MODELS), APPROVALS(SpacesApi.OWN_APPROVALS), VOICE(SpacesApi.OWN_VOICE) }
+enum class OwnSetting(val wire: String) { VAULT(SpacesApi.OWN_VAULT), MODELS(SpacesApi.OWN_MODELS), APPROVALS(SpacesApi.OWN_APPROVALS), VOICE(SpacesApi.OWN_VOICE) }
 
 internal data class SpaceOwnState(
     val spaceId: String? = null,
     /** The settings the space has of its own; null until they are read. */
     val own: List<String>? = null,
     val unread: Nadi2Error? = null,
-    /** The setting whose page is open. */
+    /** The setting whose section is open, whether the space has its own or not. */
     val open: OwnSetting? = null,
     /** Deleting the space's vault is being asked about. */
     val dropping: Boolean = false,
@@ -127,6 +120,7 @@ class SpaceOwnSettings(
                     is Nadi2Result.Failure -> it.copy(unread = answer.error)
                 }
             }
+            if (state.value.spaceId == spaceId) enter()
         }
         if (parts.computerSize) scope.launch { readSize(spaceId) }
     }
@@ -162,22 +156,32 @@ class SpaceOwnSettings(
         mutableState.value = SpaceOwnState()
     }
 
-    /** Goes back within a setting's pages, and from its first one to the space's. */
+    /** Goes back within the open setting's pages; false at its first. */
     fun back(): Boolean {
-        if (memory?.back() == true) return true
         val open = state.value.open ?: return false
-        if (open == OwnSetting.VAULT && vault?.back() == true) return true
-        if (area?.back() == true) return true
-        area?.leave()
-        area = null
-        mutableState.update { it.copy(open = null) }
-        return true
+        return if (open == OwnSetting.VAULT) vault?.back() == true else area?.back() == true
     }
 
+    /** Opens the section of [setting] at its first page. */
     internal fun show(setting: OwnSetting) {
+        hide()
         mutableState.update { it.copy(open = setting, problem = null) }
-        if (setting == OwnSetting.VAULT) vault?.load()
-        area = state.value.spaceId?.let { id -> setting.wire?.let { areasOf(id, it) } }?.also { it.open() }
+        enter()
+    }
+
+    /** Closes the open section. */
+    internal fun hide() {
+        leave()
+        while (back()) Unit
+        area = null
+        mutableState.update { it.copy(open = null, dropping = false, problem = null) }
+    }
+
+    /** Reads the open setting where the space has its own. One that is the account's stays there. */
+    private fun enter() {
+        val now = state.value
+        val open = now.open?.takeIf { it.wire in now.own.orEmpty() } ?: return
+        if (open == OwnSetting.VAULT) vault?.load() else if (area == null) area = now.spaceId?.let { areasOf(it, open.wire) }?.also { it.open() }
     }
 
     fun customizeVault() = setOwn(OwnSetting.VAULT, own = true)
@@ -195,18 +199,15 @@ class SpaceOwnSettings(
     fun dropVault() = setOwn(OwnSetting.VAULT, own = false)
 
     private fun setOwn(setting: OwnSetting, own: Boolean) {
-        val wire = setting.wire ?: return
         val spaceId = state.value.spaceId?.takeIf { !state.value.busy } ?: return
         update(spaceId) { it.copy(busy = true, problem = null) }
         scope.launch {
-            when (val answer = api.setOwn(spaceId, wire, own)) {
+            when (val answer = api.setOwn(spaceId, setting.wire, own)) {
                 is Nadi2Result.Failure -> update(spaceId) { it.copy(busy = false, problem = answer.error) }
                 is Nadi2Result.Success -> {
-                    update(spaceId) { it.copy(own = answer.value, busy = false, dropping = false, open = null) }
-                    if (state.value.spaceId != spaceId) return@launch
-                    area?.leave()
-                    area = null
-                    if (own) show(setting)
+                    update(spaceId) { it.copy(own = answer.value, busy = false, dropping = false) }
+                    // The person may have gone on to another section, or another space, meanwhile.
+                    if (state.value.spaceId == spaceId && state.value.open == setting) show(setting)
                 }
             }
         }
@@ -217,50 +218,19 @@ class SpaceOwnSettings(
         mutableState.update { if (it.spaceId == spaceId) change(it) else it }
 }
 
-/** The settings a space can have of its own, on its page. */
+/** How large the computers of a space start: a size of its own, which its owner sets for everyone there, or the person's. */
 @Composable
-internal fun SpaceOwnSection(model: SpaceOwnSettings) {
+internal fun SpaceComputerSizeSection(model: SpaceOwnSettings) {
     val state by model.state.collectAsStateWithLifecycle()
-    val memory = model.memory
-    val provider = memory?.state?.collectAsStateWithLifecycle()?.value
-    val own = state.own
-    if (own == null) {
-        state.unread?.let { RetryLine(it.userText(), model::load) }
-        return
-    }
-    val vault = stringResource(Res.string.settings_vault)
-    val memoryProvider = stringResource(Res.string.memory_provider)
-    val asAccount = stringResource(Res.string.spaces_as_account)
-    val customize = stringResource(Res.string.spaces_customize)
-    val its = stringResource(Res.string.own_settings_own)
-    val models = stringResource(Res.string.own_models)
-    val approvals = stringResource(Res.string.own_approvals)
-    val voice = stringResource(Res.string.own_voice)
-    val parts = model.parts
-    val size = state.size
+    val size = state.size ?: return
     val sizeName = stringResource(Res.string.own_computer_size)
-    val sizeValue = size?.let { sizeText(it.size) }.orEmpty()
+    val sizeValue = sizeText(size.size)
     val next = stringResource(Res.string.own_size_next)
-    val sizes = size?.takeIf { it.canManage }?.available.orEmpty().map { it to sizeText(it) }
+    val sizes = size.takeIf { it.canManage }?.available.orEmpty().map { it to sizeText(it) }
     val asYours = stringResource(Res.string.own_size_as_yours)
     var sizing by remember { mutableStateOf(false) }
-    SettingsSection(stringResource(Res.string.spaces_own_settings), footer = stringResource(Res.string.own_settings_footer)) {
-        fun setting(title: String, icon: ImageVector, setting: OwnSetting) =
-            if (setting.wire in own) row(title, icon = icon, subtitle = its, trailing = SettingsTrailing.Chevron, onClick = { model.show(setting) })
-            else row(title, icon = icon, subtitle = asAccount, trailing = SettingsTrailing.Button(customize) { model.customize(setting) })
-        if (parts.models) setting(models, Nadi2Icons.Cpu, OwnSetting.MODELS)
-        if (parts.approvals) setting(approvals, Nadi2Icons.ShieldCheck, OwnSetting.APPROVALS)
-        setting(vault, Nadi2Icons.KeyRound, OwnSetting.VAULT)
-        val options = provider?.options.orEmpty()
-        val config = provider?.config
-        if (memory != null && config != null) {
-            val name = options.firstOrNull { it.id == config.provider }?.displayName ?: config.provider
-            row(memoryProvider, icon = Nadi2Icons.Brain, trailing = SettingsTrailing.ValueChevron(name), onClick = { model.show(OwnSetting.MEMORY) })
-        } else if (memory != null && options.isNotEmpty()) {
-            row(memoryProvider, icon = Nadi2Icons.Brain, subtitle = asAccount, trailing = SettingsTrailing.Button(customize, memory::openForm))
-        }
-        if (parts.voice) setting(voice, Nadi2Icons.Volume, OwnSetting.VOICE)
-        if (size != null) row(
+    SettingsSection(null) {
+        row(
             sizeName, icon = Nadi2Icons.Monitor, subtitle = next.takeIf { size.size != null },
             trailing = if (sizes.isEmpty()) SettingsTrailing.Value(sizeValue) else SettingsTrailing.ValueChevron(sizeValue),
             onClick = { sizing = true }.takeIf { sizes.isNotEmpty() && !state.busy },
@@ -273,9 +243,20 @@ internal fun SpaceOwnSection(model: SpaceOwnSettings) {
             }
         }
     }
+    state.problem?.let { ErrorLine(it.userText()) }
+}
+
+/** The memory provider a space has of its own, which is everyone's there, or the way to give it one in place of the account's. */
+@Composable
+internal fun SpaceMemoryProvider(memory: MemorySettingsViewModel, state: MemorySettingsState) {
+    if (state.config != null) return ProviderSection(memory, state, ofSpace = true)
     // Without an answer the space's own provider could go unseen.
-    if (memory != null && provider?.loadError != null) RetryLine(provider.loadError.text(), memory::loadProvider)
-    if (!state.dropping) state.problem?.let { ErrorLine(it.userText()) }
+    if (state.loadError != null) return RetryLine(state.loadError.text(), memory::loadProvider)
+    if (state.options.isNullOrEmpty()) return
+    val provider = stringResource(Res.string.memory_provider)
+    val asAccount = stringResource(Res.string.spaces_as_account)
+    val customize = stringResource(Res.string.spaces_customize)
+    SettingsSection(null) { row(provider, icon = Nadi2Icons.Link, subtitle = asAccount, trailing = SettingsTrailing.Button(customize, memory::openForm)) }
 }
 
 @Composable
@@ -287,44 +268,43 @@ private fun sizeText(size: String?): String = when (size) {
     else -> size
 }
 
-/** The pages open from [SpaceOwnSection]. [account] knows how the person can say who they are. */
+/**
+ * The pages of the section of [setting], the first of them called [title]: the space's own, with the way back to the
+ * account's under them, or the way to give the space its own. [account] knows how the person can say who they are.
+ */
 @Composable
-internal fun ownSettingPages(model: SpaceOwnSettings, account: AccountViewModel): List<SettingsAreaPage> {
+internal fun ownSettingPages(model: SpaceOwnSettings, account: AccountViewModel, setting: OwnSetting, title: String, id: Any): List<SettingsAreaPage> {
     val state by model.state.collectAsStateWithLifecycle()
-    val vault = model.vault
-    val memory = model.memory
-    val provider: MemorySettingsState? = memory?.state?.collectAsStateWithLifecycle()?.value
-    val vaultState = vault?.state?.collectAsStateWithLifecycle()?.value
-    val shared = model.area?.takeIf { state.open != OwnSetting.VAULT }?.pages()
-    return buildList {
-        val open = state.open
-        if (open != null && shared != null) {
-            val first = shared.first()
-            add(SettingsAreaPage("own ${first.id}", first.title) {
-                Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.lg)) {
-                    first.content()
-                    UseAccount(enabled = !state.busy) { model.useAccount(open) }
-                }
-            })
-            addAll(shared.drop(1))
+    val own = state.own
+    if (own == null || setting.wire !in own) return listOf(SettingsAreaPage("account $id", title) {
+        val unread = state.unread
+        if (own != null) SameAsAccount(model, state, setting) else if (unread != null) RetryLine(unread.userText(), model::load) else Spinner()
+    })
+    // It shows in a moment, once the section that was open is this one.
+    val pages = when {
+        state.open != setting -> null
+        setting == OwnSetting.VAULT -> model.vault?.let { VaultArea(it, account).pages() }
+        else -> model.area?.pages()
+    } ?: return listOf(SettingsAreaPage("own $id", title) { })
+    val first = pages.first()
+    return listOf(SettingsAreaPage("own $id", title) {
+        Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.lg)) {
+            first.content()
+            if (!state.dropping) state.problem?.let { ErrorLine(it.userText()) }
+            UseAccount(enabled = !state.busy) { model.useAccount(setting) }
         }
-        if (state.open == OwnSetting.VAULT && vault != null) {
-            val pages = VaultArea(vault, account).pages()
-            val items = pages.first()
-            add(SettingsAreaPage("own-vault", items.title) {
-                Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.lg)) {
-                    items.content()
-                    UseAccount(enabled = vaultState?.busy != true, model::askToDrop)
-                }
-            })
-            addAll(pages.drop(1))
-        }
-        if (memory == null || provider == null) return@buildList
-        if (state.open == OwnSetting.MEMORY && provider.config != null) {
-            add(SettingsAreaPage("own-memory", stringResource(Res.string.memory_provider)) { ProviderSection(memory, provider, ofSpace = true) })
-        }
-        provider.form?.let { form -> add(SettingsAreaPage("own-provider", stringResource(Res.string.memory_provider)) { ProviderFormPage(memory, provider, form) }) }
+    }) + pages.drop(1)
+}
+
+/** A setting the space has no own of: it follows the account's until the person gives it one. */
+@Composable
+private fun SameAsAccount(model: SpaceOwnSettings, state: SpaceOwnState, setting: OwnSetting) {
+    val asAccount = stringResource(Res.string.spaces_as_account)
+    val customize = stringResource(Res.string.spaces_customize)
+    SettingsSection(null, footer = stringResource(Res.string.own_settings_footer)) {
+        row(asAccount, trailing = SettingsTrailing.Button(customize) { model.customize(setting) })
     }
+    state.problem?.let { ErrorLine(it.userText()) }
 }
 
 @Composable

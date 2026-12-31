@@ -16,9 +16,7 @@
     <string name="memory_download">Muat turun</string>
     <string name="memory_delete_title">Padam %1$s?</string>
     <string name="memory_delete_body">Ini memadam nota ini. Anda tidak boleh membatalkannya.</string>
-    <string name="memory_shared">Memori kongsi</string>
     <string name="memory_shared_one">Setiap bot membaca memori ini dan memastikannya sentiasa terkini.</string>
-    <string name="memory_shared_spaces">Setiap bot dalam sebuah Ruang membaca memorinya dan memastikannya sentiasa terkini.</string>
     <string name="memory_nothing">Belum ada apa-apa yang diingati</string>
     <string name="memory_provider">Penyedia memori</string>
     <string name="memory_provider_name">Penyedia</string>
@@ -63,7 +61,4 @@
     <string name="memory_field_user_peer">Peer pengguna</string>
     <string name="memory_field_what_to_recall">Apa yang perlu diingat semula</string>
     <string name="memory_field_workspace">Workspace</string>
-    <plurals name="memory_count">
-        <item quantity="other">%1$d memori</item>
-    </plurals>
 </resources>

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -65,6 +64,8 @@ import com.nadi2.client.data.boards.newBoard
 import com.nadi2.client.data.boards.viewsFor
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.ui.PanelTitleTop
+import com.nadi2.client.ui.PhoneBarHeight
+import com.nadi2.client.ui.PhoneSearchBar
 import com.nadi2.client.ui.RetryLine
 import com.nadi2.client.ui.Spinner
 import com.nadi2.client.ui.accessibilityActions
@@ -90,6 +91,10 @@ import com.nadi2.client.ui.components.hairline
 import com.nadi2.client.ui.components.opensMenu
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.*
+import com.nadi2.client.ui.resources.boards_none_in
+import com.nadi2.client.ui.resources.boards_search_space
+import com.nadi2.client.ui.spaces.LocalSpaceName
+import com.nadi2.client.ui.spaces.spaceWords
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -318,7 +323,7 @@ fun BoardsSidebar(model: BoardsViewModel) {
         }
         when {
             state.boards.isNotEmpty() -> {
-                SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.md), placeholder = stringResource(Res.string.boards_search), onClear = { search.clearText() })
+                SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.md), placeholder = spaceWords(Res.string.boards_search, Res.string.boards_search_space), onClear = { search.clearText() })
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
                     BoardSections(state, search.text.toString()) { title, boards ->
                         if (title != null) SectionHeader(title)
@@ -330,7 +335,7 @@ fun BoardsSidebar(model: BoardsViewModel) {
             }
             state.error != null && !state.unavailable -> RetryLine(stringResource(Res.string.boards_load_failed), model::refresh)
             state.unavailable -> Unit
-            state.loaded -> Text(stringResource(Res.string.boards_none_yet), Modifier.padding(horizontal = Nadi2Spacing.lg), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+            state.loaded -> Text(spaceWords(Res.string.boards_none_yet, Res.string.boards_none_in), Modifier.padding(horizontal = Nadi2Spacing.lg), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
             else -> Spinner()
         }
     }
@@ -516,28 +521,30 @@ private fun TileRow(icon: ImageVector, title: String, line: String?, small: Bool
 /** The pages of Boards on a phone, the top one last. Each has an id of its own for the stack. */
 class BoardsPhonePage(val id: String, val content: @Composable () -> Unit)
 
-fun phoneBoardsPages(model: BoardsViewModel, bots: ArtifactBots, personId: String?, onBack: () -> Unit, onAsk: (ChatRow, String) -> Unit): List<BoardsPhonePage> = buildList {
-    add(BoardsPhonePage("boards") { PhoneBoards(model, bots, onBack, onAsk) })
+/** With [onBack] the boards are a page over the chat that led to them; without it they are the place under the Spaces' tabs, and only what opens over them is here. */
+fun phoneBoardsPages(model: BoardsViewModel, bots: ArtifactBots, personId: String?, onBack: (() -> Unit)?, onAsk: (ChatRow, String) -> Unit): List<BoardsPhonePage> = buildList {
+    if (onBack != null) add(BoardsPhonePage("boards") { PhoneBoards(model, bots, onBack, onAsk) })
     if (model.making) add(BoardsPhonePage("new board") { PhoneNewBoard(model, bots, onAsk) })
     model.boardId?.let { id -> add(BoardsPhonePage("board $id") { PhoneBoard(model, id, bots, onAsk) }) }
     for (place in model.openItems) add(BoardsPhonePage("item ${place.boardId} ${place.itemId}") { PhoneItemPage(model, place, bots, personId) })
 }
 
+/** Every board of the shown Space on a phone: a page with a way [onBack], or without one a place with its search at the bottom. */
 @Composable
-private fun PhoneBoards(model: BoardsViewModel, bots: ArtifactBots, onBack: () -> Unit, onAsk: (ChatRow, String) -> Unit) {
+internal fun PhoneBoards(model: BoardsViewModel, bots: ArtifactBots, onBack: (() -> Unit)?, onAsk: (ChatRow, String) -> Unit) {
     val state by model.state.collectAsState()
     val search = rememberTextFieldState()
     Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(leading = { BackTo(null, onBack) }, trailing = {
+            if (onBack != null) TopBar(leading = { BackTo(null, onBack) }, trailing = {
                 if (state.boards.isNotEmpty() && model.takesChanges) Nadi2IconButton(Nadi2Icons.Plus, stringResource(Res.string.boards_new), { model.making = true }, iconSize = 24.dp)
             })
-            PageTitle(stringResource(Res.string.boards_title))
+            if (onBack != null) PageTitle(stringResource(Res.string.boards_title))
             when {
                 state.unavailable -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Unavailable(Modifier) }
                 state.boards.isNotEmpty() -> {
-                    SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 4.dp), placeholder = stringResource(Res.string.boards_search), onClear = { search.clearText() })
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
+                    if (onBack != null) SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 4.dp), placeholder = spaceWords(Res.string.boards_search, Res.string.boards_search_space), onClear = { search.clearText() })
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = if (onBack == null) PhoneBarHeight + Nadi2Spacing.md else 20.dp)) {
                         BoardSections(state, search.text.toString()) { title, boards ->
                             if (title != null) GroupLabel(title)
                             Group(if (title == null) Modifier.padding(top = 16.dp) else Modifier) {
@@ -551,12 +558,13 @@ private fun PhoneBoards(model: BoardsViewModel, bots: ArtifactBots, onBack: () -
                         }
                     }
                 }
-                state.loaded -> WaysToBegin(model, bots, onAsk, Modifier.weight(1f))
+                state.loaded -> WaysToBegin(model, bots, onAsk, Modifier.weight(1f).padding(top = if (onBack == null) Nadi2Spacing.lg else 0.dp))
                 state.error != null -> RetryLine(stringResource(Res.string.boards_load_failed), model::refresh)
                 else -> Spinner()
             }
         }
-        BoardsNoticeLine(model, Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp))
+        if (onBack == null && state.boards.isNotEmpty() && !state.unavailable) PhoneSearchBar(search, spaceWords(Res.string.boards_search, Res.string.boards_search_space), Modifier.align(Alignment.BottomCenter))
+        BoardsNoticeLine(model, Modifier.align(Alignment.BottomCenter).padding(bottom = if (onBack == null) 80.dp else 40.dp))
     }
 }
 
@@ -575,6 +583,9 @@ private fun WaysToBegin(model: BoardsViewModel, bots: ArtifactBots, onAsk: (Chat
     val words = readyWords()
     var asking by remember { mutableStateOf(false) }
     Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
+        if (!model.making) LocalSpaceName.current?.let {
+            Text(stringResource(Res.string.boards_none_in, it), Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.cardTitle)
+        }
         Text(stringResource(Res.string.boards_line), Modifier.padding(horizontal = 20.dp), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.body)
         if (model.takesChanges) {
             GroupLabel(stringResource(Res.string.boards_ready))

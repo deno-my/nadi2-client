@@ -10,7 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.nadi2.client.data.computers.CloudComputer
 import com.nadi2.client.data.computers.ComputersChange
 import com.nadi2.client.data.computers.ComputersStore
@@ -27,13 +26,16 @@ import com.nadi2.client.ui.resources.devices_remove_confirm
 import com.nadi2.client.ui.resources.devices_remove_other_text
 import com.nadi2.client.ui.resources.devices_remove_text
 import com.nadi2.client.ui.resources.devices_remove_title
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/** The person's devices and the hosted computers in Settings, with the pages and questions over their list. */
+/** The person's devices in Settings, or the hosted computers of a Space in its settings, with the pages and questions over their list. */
 @Stable
-internal class DeviceSettings(private val store: ComputersStore, val showsDevices: Boolean, val showsCloud: Boolean, canSetBots: Boolean) : ViewModel() {
+internal class DeviceSettings(private val store: ComputersStore, val showsDevices: Boolean, val showsCloud: Boolean, canSetBots: Boolean, private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) : ViewModel(scope) {
     private var openCloud: String? by mutableStateOf(null)
     private var removing: PairedDevice? by mutableStateOf(null)
     private var leaving by mutableStateOf(false)
@@ -86,9 +88,9 @@ internal class DeviceSettings(private val store: ComputersStore, val showsDevice
     }
 
     @Composable
-    fun Lists() {
+    fun Lists(/** In place of the hosted computers while there are none. */ noCloud: @Composable () -> Unit = {}) {
         val state by store.state.collectAsState()
-        DeviceLists(state, showsDevices, showsCloud, actions)
+        DeviceLists(state, showsDevices, showsCloud, actions, noCloud)
     }
 
     /** The page over the lists; null while none is. */
@@ -147,6 +149,6 @@ internal class DeviceSettings(private val store: ComputersStore, val showsDevice
     }
 
     private fun launch(work: suspend () -> Unit) {
-        viewModelScope.launch { work() }
+        scope.launch { work() }
     }
 }

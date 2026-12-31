@@ -16,8 +16,8 @@
     <string name="space_everyone_off_title">Stop adding new members to %1$s?</string>
     <string name="space_everyone_off_text">Everyone already in this Space keeps access. Remove people individually to revoke access.</string>
     <string name="space_everyone_off_confirm">Stop adding</string>
-    <string name="rules_title">Rules for this Space</string>
     <string name="rules_same_model">Same model for every bot</string>
+    <string name="rules_same_model_off">Off, so each bot can have its own</string>
     <string name="rules_choose_model">Model for every bot</string>
     <string name="rules_create_bots">Members can create bots</string>
     <string name="rules_limit_tools">Limit tools</string>
@@ -34,10 +34,7 @@
     <string name="rules_search">Search tools</string>
     <string name="rules_no_match">No tool matches</string>
     <string name="own_settings_footer">A Space uses your account's settings until you customize one.</string>
-    <string name="own_settings_own">Own settings</string>
     <string name="own_models">Models</string>
-    <string name="own_approvals">Approvals</string>
-    <string name="own_voice">Voice</string>
     <string name="own_computer_size">Computer size</string>
     <string name="own_size_standard">Standard</string>
     <string name="own_size_large">Large</string>

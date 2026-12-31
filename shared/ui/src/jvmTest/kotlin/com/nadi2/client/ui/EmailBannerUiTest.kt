@@ -20,6 +20,7 @@ import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.chats.ChatListStore
+import com.nadi2.client.data.needsyou.NeedsYouState
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.engine.mock.MockEngine
@@ -85,6 +86,7 @@ class EmailBannerUiTest {
                     Box(Modifier.size(width, 700.dp)) {
                         ChatListPane(
                             store, wide = form == Nadi2FormFactor.DESKTOP,
+                            tabs = store.state.value.list.takeIf { it.spaces.size > 1 }?.let { list -> { HomeSpaceTabs(list, "home", NeedsYouState(), onSelect = {}) } },
                             banner = { EmailBanner(notices, onResend = { pressed += "resend" }, onDismiss = { pressed += "dismiss" }) },
                         )
                     }

@@ -54,7 +54,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The apps beyond the catalog and the chat apps, in App Connect. */
+/** The apps beyond the catalog and the chat apps, in Plugins. */
 @OptIn(ExperimentalTestApi::class)
 class MoreAppsUiTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -260,7 +260,7 @@ class MoreAppsUiTest {
         onNodeWithText("Chat from Slack").performClick()
         waitUntilExactlyOneExists(hasText("Message your bots from Slack"), wait)
         // A phone cannot add a workspace, and says where to.
-        onNodeWithText("To add a Slack workspace, open App Connect on a Mac or on the web.").assertExists()
+        onNodeWithText("To add a Slack workspace, open Plugins on a Mac or on the web.").assertExists()
         onNodeWithText("Connect").assertDoesNotExist()
         runOnIdle { model.back() }
         waitUntilExactlyOneExists(hasText("Chat from Slack"), wait)

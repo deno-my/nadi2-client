@@ -87,8 +87,8 @@ internal class PointAskHomeUiTest : BotComputerTest() {
             waitUntil(timeoutMillis = 10_000) { shell.pointBots.value != null }
             assertNull(shell.pointChat)
             commands.send(AppCommand.Settings)
-            waitFor("Computers")
-            onAllNodesWithText("Computers").onFirst().performClick()
+            waitFor("Your computers")
+            onAllNodesWithText("Your computers").onFirst().performClick()
             waitForIdle()
             assertFalse(shows("Ask a bot about something on your screen."))
             pointAsk.needs(PointAskNeed.SERVER)

@@ -45,7 +45,7 @@ internal fun spaceOrganizationShots(server: FakeNadi2Server, phone: Boolean, dar
     }
 
     fun organization(name: String, first: Boolean = false, setup: () -> Unit = {}, then: (ImageComposeScene, (String, String) -> String) -> Unit = { _, _ -> }) = picture(name, first, setup) { scene, say ->
-        scene.press(say("Organization", "Organisasi"))
+        scene.press(say("People and sharing", "Orang dan perkongsian"))
         scene.settle(millis = 700)
         then(scene, say)
     }
@@ -87,26 +87,28 @@ internal fun spaceOrganizationShots(server: FakeNadi2Server, phone: Boolean, dar
     organization("1i-organization-as-member", setup = { server.organization.role = "member" })
     organization("1i2-organization-members-as-member", setup = { server.organization.role = "member" }) { scene, _ -> scene.press("Members") }
 
-    fun space(name: String, first: Boolean = false, setup: () -> Unit = {}, then: (ImageComposeScene, (String, String) -> String) -> Unit = { _, _ -> }) = picture(name, first, setup) { scene, say ->
-        scene.press(say("Spaces", "Ruang"))
-        scene.settle(millis = 700)
-        scene.press(say("Shop", "Kedai"))
+    fun space(name: String, first: Boolean = false, setup: () -> Unit = {}, then: (ImageComposeScene, (String, String) -> String) -> Unit = { _, _ -> }) = picture(name, first, setup, destination = Destination.SPACE_SETTINGS) { scene, say ->
+        scene.pressNamed(say("Shop", "Kedai"))
         scene.settle(millis = 900)
         then(scene, say)
     }
     space("2a-space-settings", first = true)
-    space("2b-space-settings-more") { scene, _ -> scene.reveal("Rules for this Space") }
-    space("2b2-space-settings-end") { scene, _ -> scene.reveal("Memory provider") }
-    space("2b3-space-tools") { scene, _ -> scene.press("Limit tools") }
-    space("2b4a-space-member-menu", first = true) { scene, say -> scene.pressNamed(say("More for Daniel Tan", "Lagi untuk Daniel Tan")) }
+    space("2b-space-settings-more") { scene, _ -> scene.press("Rules") }
+    space("2b2-space-settings-end") { scene, _ -> scene.press("Memory") }
+    space("2b3-space-tools") { scene, _ ->
+        scene.press("General")
+        scene.press("Limit tools")
+    }
+    space("2b4a-space-member-menu", first = true) { scene, say ->
+        scene.press(say("Members", "Ahli"))
+        scene.pressNamed(say("More for Daniel Tan", "Lagi untuk Daniel Tan"))
+    }
     space("2b4-space-remove") { scene, _ ->
+        scene.press("Members")
         scene.pressNamed("More for Daniel Tan")
         scene.press("Remove from Space")
     }
-    space("2b6-space-voice", first = true, setup = { server.voice.reset(); server.voice.ofSpace = "xai" }) { scene, say ->
-        scene.reveal(say("Voice", "Suara"))
-        scene.press(say("Voice", "Suara"))
-    }
+    space("2b6-space-voice", first = true, setup = { server.voice.reset(); server.voice.ofSpace = "xai" }) { scene, say -> scene.press(say("Voice", "Suara")) }
     space("2b5-space-as-member", setup = { server.organization.role = "member" })
 
     val profile = HomeStart(chatWithBot = FakeBots.TRAVEL, profileOfBot = FakeBots.TRAVEL)

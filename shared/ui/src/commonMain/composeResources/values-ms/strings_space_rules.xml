@@ -16,8 +16,8 @@
     <string name="space_everyone_off_title">Berhenti menambah ahli baharu ke %1$s?</string>
     <string name="space_everyone_off_text">Semua orang yang sudah berada dalam Ruang ini kekal mempunyai akses. Keluarkan orang satu demi satu untuk menarik balik akses.</string>
     <string name="space_everyone_off_confirm">Berhenti menambah</string>
-    <string name="rules_title">Peraturan untuk Ruang ini</string>
     <string name="rules_same_model">Model yang sama untuk setiap bot</string>
+    <string name="rules_same_model_off">Dimatikan, jadi setiap bot boleh ada model sendiri</string>
     <string name="rules_choose_model">Model untuk setiap bot</string>
     <string name="rules_create_bots">Ahli boleh mencipta bot</string>
     <string name="rules_limit_tools">Hadkan alat</string>
@@ -33,10 +33,7 @@
     <string name="rules_search">Cari alat</string>
     <string name="rules_no_match">Tiada alat yang sepadan</string>
     <string name="own_settings_footer">Ruang menggunakan tetapan akaun anda sehingga anda menyuaikannya.</string>
-    <string name="own_settings_own">Tetapan sendiri</string>
     <string name="own_models">Model</string>
-    <string name="own_approvals">Kelulusan</string>
-    <string name="own_voice">Suara</string>
     <string name="own_computer_size">Saiz komputer</string>
     <string name="own_size_standard">Standard</string>
     <string name="own_size_large">Besar</string>

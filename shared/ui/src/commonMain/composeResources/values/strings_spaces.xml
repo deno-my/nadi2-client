@@ -1,8 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Settings, Spaces, and the questions about a Space. Malay is in values-ms. -->
 <resources>
-    <string name="spaces_apart">Spaces keep work apart. Bots, chats, memory and computers never cross between them.</string>
     <string name="spaces_name">Name</string>
+    <string name="space_settings">Space settings</string>
+    <string name="space_settings_of">%1$s settings</string>
+    <string name="space_everyone_in">Everyone in %1$s</string>
+    <string name="space_only_you_in">Only you in %1$s</string>
+    <string name="space_only_you">Only you</string>
+    <string name="space_own">Own</string>
+    <string name="space_as_account">Same as account</string>
+    <string name="space_follows">Models, approvals, vault and voice follow your account until %1$s has its own.</string>
+    <string name="space_rules">Rules</string>
+    <string name="space_rules_for">Rules for %1$s</string>
+    <string name="space_no_computers">No cloud computers yet</string>
     <string name="spaces_rename">Rename Space</string>
     <string name="spaces_delete">Delete Space</string>
     <string name="spaces_delete_title">Delete %1$s?</string>
@@ -22,6 +32,7 @@
     <string name="spaces_owner">Owner</string>
     <string name="spaces_external">External</string>
     <string name="spaces_invite">Invite</string>
+    <string name="spaces_invite_someone">Invite someone</string>
     <string name="spaces_invite_email">Invite by email</string>
     <string name="spaces_invite_copy">Copy invite link</string>
     <string name="spaces_invite_share">Share invite link</string>
@@ -37,7 +48,6 @@
     <string name="spaces_join_accounts">Bots use the accounts of whoever messages them</string>
     <string name="spaces_link_gone">This invite link is no longer valid.</string>
     <string name="spaces_join_gone">This invitation is no longer valid.</string>
-    <string name="spaces_own_settings">Settings for this Space</string>
     <string name="spaces_as_account">Same as your account</string>
     <string name="spaces_customize">Customize</string>
     <string name="spaces_use_account">Use account settings</string>

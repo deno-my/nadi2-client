@@ -74,6 +74,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     @Volatile
     var spaces: List<FakeSpace> = FakeSpace.TWO
 
+    /** Whether the bots of the first space have made the files of [FakeArtifacts]. */
+    var hasFiles = false
+
     /** The sections of the first space, by id. */
     val sections = java.util.concurrent.ConcurrentSkipListMap(FakeSpace.SECTIONS)
 
@@ -148,6 +151,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
         sideChats = "[]"
         today = false
         spaces = FakeSpace.TWO
+        hasFiles = false
         managing = FakeSpaces(this)
         sections.clear()
         sections.putAll(FakeSpace.SECTIONS)
@@ -335,7 +339,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
             voice.answer(request.url.encodedPath.removePrefix("/api/app/"), inSpace = query["scope"] == "space")?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             val space = request.headers["x-nadi2-space-id"]
             val fileId = request.url.encodedPath.removePrefix("/api/app/files/")
-            if (showcase && (request.url.encodedPath == "/api/app/artifacts" || FakeArtifacts.isOne(fileId))) {
+            if ((showcase || hasFiles) && (request.url.encodedPath == "/api/app/artifacts" || FakeArtifacts.isOne(fileId))) {
                 if (!FakeArtifacts.has(space, spaces)) return@addHandler respond("""{"code":"UNAUTHORIZED","status":401,"message":"Sign in first."}""", HttpStatusCode.Unauthorized, json)
                 if (request.url.encodedPath == "/api/app/artifacts") return@addHandler respond(FakeArtifacts.page(space, query["botId"]), HttpStatusCode.OK, json)
                 val (bytes, type) = FakeArtifacts.file(fileId, space) ?: return@addHandler respond("""{"code":"NOT_FOUND","status":404,"message":"Not found"}""", HttpStatusCode.NotFound, json)
@@ -881,6 +885,7 @@ data class FakeSpace(val id: String, val name: String, val unread: Int = 0, val 
         val OWN = listOf(FakeSpace("personal", "Personal", shared = false))
         val ONE = listOf(FakeSpace("personal", "Personal"))
         val TWO = ONE + FakeSpace("work", "Work", unread = 4)
+        val THREE = TWO + FakeSpace("school", "School")
         val SIX = TWO + listOf(FakeSpace("family", "Family"), FakeSpace("university", "University", 5), FakeSpace("residents", "Residents", 2), FakeSpace("club", "Book club", 1))
 
         val SECTIONS = mapOf("writing" to "Writing and research")

@@ -50,6 +50,8 @@ import com.nadi2.client.data.apps.MoreAppList
 import com.nadi2.client.data.apps.MoreAppsState
 import com.nadi2.client.data.apps.mark
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.ui.PhoneBarHeight
+import com.nadi2.client.ui.PhoneSearchBar
 import com.nadi2.client.ui.Spinner
 import com.nadi2.client.ui.artifacts.ArtifactNotice
 import com.nadi2.client.ui.components.EmptyState
@@ -66,7 +68,6 @@ import com.nadi2.client.ui.resources.apps_count
 import com.nadi2.client.ui.resources.apps_load_failed
 import com.nadi2.client.ui.resources.apps_load_failed_text
 import com.nadi2.client.ui.resources.apps_more_tab
-import com.nadi2.client.ui.resources.apps_search
 import com.nadi2.client.ui.resources.apps_search_in
 import com.nadi2.client.ui.resources.apps_see_all
 import com.nadi2.client.ui.resources.apps_try_again
@@ -78,10 +79,11 @@ import com.nadi2.client.ui.resources.connected_custom
 import com.nadi2.client.ui.resources.connected_custom_row
 import com.nadi2.client.ui.resources.connected_custom_server
 import com.nadi2.client.ui.resources.connected_empty
+import com.nadi2.client.ui.resources.connected_empty_in
 import com.nadi2.client.ui.resources.connected_empty_text
 import com.nadi2.client.ui.resources.connected_one_all
 import com.nadi2.client.ui.resources.rail_connect
-import com.nadi2.client.ui.resources.skills_search
+import com.nadi2.client.ui.spaces.spaceWords
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -90,11 +92,12 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The phone's App Connect, pushed from the chat list: a large title, the search, All apps and
- * Connected, then each category's first apps as grouped rows with See all. A row pushes the app.
+ * A phone's Plugins: All apps and Connected, then each category's first apps as grouped rows with
+ * See all. A row pushes the app. It is a place under the Spaces' tabs with its search at the
+ * bottom, or, with a way [onBack], a page over the chat that led to it, under a large title.
  */
 @Composable
-fun PhoneAppConnectPage(model: AppsViewModel, bots: List<ChatRow>, onBack: () -> Unit) {
+fun PhoneAppConnectPage(model: AppsViewModel, bots: List<ChatRow>, onBack: (() -> Unit)?) {
     ReadsAppsOnOpen(model)
     val colors = Nadi2Theme.colors
     val state by model.state.collectAsState()
@@ -107,18 +110,21 @@ fun PhoneAppConnectPage(model: AppsViewModel, bots: List<ChatRow>, onBack: () ->
     val channels by model.channels.state.collectAsState()
     Box(Modifier.fillMaxSize().background(colors.background)) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(
+            if (onBack != null) TopBar(
                 leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp) },
                 trailing = { if (state.takesServers) AddCustomButton(model) },
             )
-            Text(
+            if (onBack != null) Text(
                 stringResource(Res.string.rail_connect),
                 Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp).semantics { heading() },
                 color = colors.foreground, style = Nadi2Theme.type.largeTitle,
             )
-            SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.lg), placeholder = stringResource(if (tab == AppsTab.SKILLS) Res.string.skills_search else Res.string.apps_search), onClear = { search.clearText() })
+            if (onBack != null) SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.lg), placeholder = appsSearchWords(tab), onClear = { search.clearText() })
             if (query.isBlank() || tab == AppsTab.SKILLS) {
-                AppsTabs(model, state, Modifier.fillMaxWidth().padding(horizontal = Nadi2Spacing.lg).padding(top = 12.dp))
+                Row(Modifier.fillMaxWidth().padding(start = Nadi2Spacing.lg, end = if (onBack == null && state.takesServers) Nadi2Spacing.xs else Nadi2Spacing.lg, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AppsTabs(model, state, Modifier.weight(1f))
+                    if (onBack == null && state.takesServers) AddCustomButton(model)
+                }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
@@ -132,23 +138,24 @@ fun PhoneAppConnectPage(model: AppsViewModel, bots: List<ChatRow>, onBack: () ->
                             NoMatch(query, Modifier.align(Alignment.TopCenter).padding(top = 60.dp, start = 24.dp, end = 24.dp))
                         } else {
                             val title = stringResource(Res.string.apps_more_tab)
-                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp)) {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = PhoneBarHeight + Nadi2Spacing.md)) {
                                 entryRows("search", null, null, rows)
                                 if (found != null && !found.empty) moreRows(model, more, found, title)
                             }
                         }
                     }
                     tab == AppsTab.CONNECTED -> PhoneConnected(model, state, bots, onBrowse = { model.showTab(AppsTab.ALL) })
-                    tab == AppsTab.MORE && more.offered -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp)) { moreRows(model, more, more.all, null) }
+                    tab == AppsTab.MORE && more.offered -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = PhoneBarHeight + Nadi2Spacing.md)) { moreRows(model, more, more.all, null) }
                     else -> {
                         val sections = state.catalog!!.categories.map { it to catalogCards(model, state, channels, it.id) }.filter { (_, rows) -> rows.isNotEmpty() }
-                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)) {
+                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = PhoneBarHeight + Nadi2Spacing.md)) {
                             sections.forEach { (category, rows) -> entryRows(category.id, category.name, rows.size, rows.take(4)) { model.showCategory(category.id) } }
                         }
                     }
                 }
             }
         }
+        if (onBack == null) PhoneSearchBar(search, appsSearchWords(tab), Modifier.align(Alignment.BottomCenter))
         AddCustomDialogs(model)
         val toast = toastText(model)
         ArtifactNotice(toast.first, toast.second, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 28.dp))
@@ -187,7 +194,7 @@ fun PhoneAppCategoryPage(model: AppsViewModel, categoryId: String, onBack: () ->
     }
 }
 
-/** One app on a phone: back to App Connect, then [AppPageBody] with its key form in a sheet. */
+/** One app on a phone: back to Plugins, then [AppPageBody] with its key form in a sheet. */
 @Composable
 fun PhoneAppPage(model: AppsViewModel, key: String, bots: List<ChatRow>, onBack: () -> Unit) {
     val more by model.more.state.collectAsState()
@@ -242,7 +249,7 @@ fun PhoneAppPage(model: AppsViewModel, key: String, bots: List<ChatRow>, onBack:
 @Composable
 private fun PhoneSkills(model: AppsViewModel, query: String) {
     val groups = skillGroups(model, query) ?: return
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = PhoneBarHeight + Nadi2Spacing.md)) {
         groups.forEach { group ->
             item(key = "head ${group.title}") { SmallLabel(group.title) }
             itemsIndexed(group.rows, key = { _, row -> "${group.title} ${row.key}" }) { index, row ->
@@ -348,7 +355,7 @@ private fun PhoneConnected(model: AppsViewModel, state: AppsState, bots: List<Ch
     if (state.accounts.isEmpty() && apps.isEmpty()) {
         Box(Modifier.fillMaxSize()) {
             EmptyState(
-                stringResource(Res.string.connected_empty), stringResource(Res.string.connected_empty_text), Modifier.align(Alignment.TopCenter).padding(top = 80.dp),
+                spaceWords(Res.string.connected_empty, Res.string.connected_empty_in), stringResource(Res.string.connected_empty_text), Modifier.align(Alignment.TopCenter).padding(top = 80.dp),
                 icon = Nadi2Icons.Plug, actionLabel = stringResource(Res.string.connected_browse), actionIcon = null, onAction = onBrowse,
             )
         }
@@ -356,7 +363,7 @@ private fun PhoneConnected(model: AppsViewModel, state: AppsState, bots: List<Ch
     }
     val colors = Nadi2Theme.colors
     val custom = state.custom
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = PhoneBarHeight + Nadi2Spacing.md)) {
         if (apps.isNotEmpty()) {
             item { SmallLabel(stringResource(Res.string.connected_apps)) }
             itemsIndexed(apps, key = { _, app -> "c ${app.entry.key}" }) { index, app ->

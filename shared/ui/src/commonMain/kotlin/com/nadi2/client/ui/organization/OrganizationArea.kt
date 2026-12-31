@@ -72,7 +72,7 @@ import com.nadi2.client.ui.resources.org_sign_in_title
 import com.nadi2.client.ui.resources.org_vault
 import com.nadi2.client.ui.resources.org_vault_count
 import com.nadi2.client.ui.resources.org_vault_none
-import com.nadi2.client.ui.resources.settings_organization
+import com.nadi2.client.ui.resources.settings_people
 import com.nadi2.client.ui.spaces.OrganizationsState
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -96,7 +96,7 @@ class OrganizationArea(
     override fun pages(): List<SettingsAreaPage> {
         val state by model.state.collectAsStateWithLifecycle()
         val all by model.all.collectAsStateWithLifecycle()
-        return listOf(SettingsAreaPage("organization", stringResource(Res.string.settings_organization)) { Overview(model, state, all) }) +
+        return listOf(SettingsAreaPage("organization", stringResource(Res.string.settings_people)) { Overview(model, state, all) }) +
             state.pages.mapNotNull { page(it, state, all) }
     }
 

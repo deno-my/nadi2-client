@@ -68,26 +68,26 @@ internal class SpacePagesUiTest {
     }
 
     /** Opens the page [name] of the account in Settings. */
-    private fun accountPage(name: String, test: ComposeUiTest.() -> Unit) = inSettings {
-        settings.calls.clear()
-        press(name)
+    private fun accountPage(name: String, test: ComposeUiTest.() -> Unit) = settings(Destination.SETTINGS, "Settings") {
+        openSection(name)
         test()
     }
 
     /** Opens the page [name] of the space "Home". */
-    private fun spacePage(name: String, test: ComposeUiTest.() -> Unit) = inSettings {
-        press("Spaces")
-        press("Home")
-        waitFor("Settings for this Space")
-        waitUntil("its own settings are read", 10_000) { onAllNodesWithText("Own settings").fetchSemanticsNodes().size == 3 }
-        settings.calls.clear()
-        onAllNodesWithText(name).onLast().performScrollTo()
-        press(name)
+    private fun spacePage(name: String, test: ComposeUiTest.() -> Unit) = settings(Destination.SPACE_SETTINGS, "Home settings") {
+        openSection(name)
         waitFor("Use account settings")
         test()
     }
 
-    private fun inSettings(test: ComposeUiTest.() -> Unit) = home.open(Nadi2FormFactor.DESKTOP, chat = null, shown = "Spaces", destination = Destination.SETTINGS, test = test)
+    private fun settings(of: Destination, title: String, test: ComposeUiTest.() -> Unit) {
+        home.hasSpaces("Home", "Work")
+        home.open(Nadi2FormFactor.DESKTOP, chat = null, shown = title, destination = of) {
+            waitForIdle()
+            settings.calls.clear()
+            test()
+        }
+    }
 
     /** All of [paths] were asked, and each for [scope] alone. */
     private fun assertAsked(scope: String, vararg paths: String) {

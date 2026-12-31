@@ -307,7 +307,7 @@ class SettingsViewModelTest {
     @Test
     fun listsItsSectionsAndOpensTheirPages() = runTest {
         val vm = model()
-        assertEquals(listOf(SettingsPage.GENERAL, SettingsPage.MODELS, SettingsPage.BILLING), vm.state.value.pages)
+        assertEquals(listOf(SettingsPage.GENERAL, SettingsPage.MODELS, SettingsPage.APPEARANCE, SettingsPage.BILLING), vm.state.value.pages)
         // A phone starts on the sections list; a computer shows the first section beside it.
         assertEquals(null, vm.state.value.openPage)
         assertEquals(SettingsPage.GENERAL, vm.state.value.shownPage)
@@ -318,55 +318,26 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun aPhoneRowOpensItsPageOrComingSoon() = runTest {
-        val vm = model()
-        vm.openRow(PhoneSettingsRow.MODEL)
-        assertEquals(SettingsPage.MODELS, vm.state.value.openPage)
-        assertEquals(null, vm.state.value.openSoon)
-        vm.openRow(PhoneSettingsRow.VAULT)
-        assertEquals(null, vm.state.value.openPage)
-        assertEquals(PhoneSettingsRow.VAULT, vm.state.value.openSoon)
-        vm.closePage()
-        assertEquals(null, vm.state.value.openSoon)
-        // "+ Provider" leads to Models whatever was open.
-        vm.openRow(PhoneSettingsRow.VAULT)
-        vm.openPage(SettingsPage.MODELS)
-        assertEquals(SettingsPage.MODELS, vm.state.value.openPage)
-        assertEquals(null, vm.state.value.openSoon)
-    }
-
-    @Test
     fun aSectionShowsOnlyWhereTheServerHasIt() = runTest {
         val vm = model()
-        assertEquals(listOf(SettingsPage.GENERAL, SettingsPage.MODELS, SettingsPage.BILLING), vm.state.value.pages)
+        assertEquals(listOf(SettingsPage.GENERAL, SettingsPage.MODELS, SettingsPage.APPEARANCE, SettingsPage.BILLING), vm.state.value.pages)
         vm.serve(setOf(SettingsPage.MEMORY, SettingsPage.VAULT))
-        assertEquals(listOf(SettingsPage.GENERAL, SettingsPage.MODELS, SettingsPage.VAULT, SettingsPage.MEMORY, SettingsPage.BILLING), vm.state.value.pages)
-        vm.openRow(PhoneSettingsRow.VAULT)
-        assertEquals(SettingsPage.VAULT, vm.state.value.openPage)
-        vm.openRow(PhoneSettingsRow.APPROVALS)
-        assertEquals(PhoneSettingsRow.APPROVALS, vm.state.value.openSoon)
+        assertEquals(listOf(SettingsPage.GENERAL, SettingsPage.MODELS, SettingsPage.VAULT, SettingsPage.MEMORY, SettingsPage.APPEARANCE, SettingsPage.BILLING), vm.state.value.pages)
     }
 }
 
-class PhoneSettingsRowTest {
+class SettingsPagesTest {
     @Test
-    fun theListHasItsGroupsInOrder() {
+    fun theSectionsAreInTheGroupsOfWhoseTheyAre() {
         assertEquals(
-            listOf(
-                listOf("APP_CONNECT", "ARTIFACTS", "BOARDS", "IMPORT"),
-                listOf("GENERAL", "MODEL", "APPROVALS", "VAULT", "SPACES", "ORGANIZATION", "MEMORY", "VOICE", "COMPUTERS"),
-                listOf("USAGE", "BILLING", "STORAGE", "ACTIVITY_LOG"),
+            mapOf(
+                SettingsGroup.YOU to listOf("GENERAL", "MODELS", "APPROVALS", "VAULT", "VOICE", "MEMORY", "COMPUTERS", "IMPORT"),
+                SettingsGroup.DEVICE to listOf("APPEARANCE", "UPDATES"),
+                SettingsGroup.ORGANIZATION to listOf("ORGANIZATION", "BILLING", "STORAGE", "ACTIVITY_LOG"),
             ),
-            PhoneSettingsGroups.map { group -> group.map { it.name } },
+            ListedSettingsPages.groupBy({ it.group }, { it.name }),
         )
-    }
-
-    @Test
-    fun theRowsWithAPageOpenIt() {
-        assertEquals(
-            mapOf(PhoneSettingsRow.USAGE to SettingsPage.USAGE, PhoneSettingsRow.ARTIFACTS to SettingsPage.ARTIFACTS, PhoneSettingsRow.GENERAL to SettingsPage.GENERAL, PhoneSettingsRow.MODEL to SettingsPage.MODELS, PhoneSettingsRow.BILLING to SettingsPage.BILLING, PhoneSettingsRow.PROFILE to SettingsPage.ACCOUNT, PhoneSettingsRow.APPROVALS to SettingsPage.APPROVALS, PhoneSettingsRow.VAULT to SettingsPage.VAULT, PhoneSettingsRow.SPACES to SettingsPage.SPACES, PhoneSettingsRow.MEMORY to SettingsPage.MEMORY, PhoneSettingsRow.VOICE to SettingsPage.VOICE, PhoneSettingsRow.ACTIVITY_LOG to SettingsPage.ACTIVITY_LOG, PhoneSettingsRow.COMPUTERS to SettingsPage.COMPUTERS, PhoneSettingsRow.ORGANIZATION to SettingsPage.ORGANIZATION, PhoneSettingsRow.STORAGE to SettingsPage.STORAGE, PhoneSettingsRow.IMPORT to SettingsPage.IMPORT),
-            PhoneSettingsRow.entries.mapNotNull { row -> row.page?.let { row to it } }.toMap(),
-        )
+        assertEquals(ListedSettingsPages.sortedBy { it.group }, ListedSettingsPages)
     }
 
     @Test

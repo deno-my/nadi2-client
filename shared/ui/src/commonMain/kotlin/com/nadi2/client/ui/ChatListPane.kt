@@ -14,8 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -26,10 +24,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
@@ -49,7 +47,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -67,6 +64,7 @@ import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.billing.PlanLimits
+import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.chats.ChatSearch
@@ -93,12 +91,10 @@ import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.MenuRequest
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Dropdown
-import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.OfflineBanner
 import com.nadi2.client.ui.components.OpenSwipe
 import com.nadi2.client.ui.components.PersonAvatar
-import com.nadi2.client.ui.components.PlainTextField
 import com.nadi2.client.ui.components.SearchField
 import com.nadi2.client.ui.components.SectionHeader
 import com.nadi2.client.ui.components.ServerUnreachable
@@ -112,6 +108,7 @@ import com.nadi2.client.ui.files.safeFileName
 import com.nadi2.client.ui.files.saveNotice
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.boards_new
 import com.nadi2.client.ui.resources.group_new
 import com.nadi2.client.ui.resources.home_chat_actions
 import com.nadi2.client.ui.resources.home_collapse_sidebar
@@ -121,8 +118,10 @@ import com.nadi2.client.ui.resources.home_mark_failed
 import com.nadi2.client.ui.resources.home_new
 import com.nadi2.client.ui.resources.home_new_bot
 import com.nadi2.client.ui.resources.home_new_space
+import com.nadi2.client.ui.resources.home_no_bots_body
+import com.nadi2.client.ui.resources.home_no_bots_in
 import com.nadi2.client.ui.resources.home_offline
-import com.nadi2.client.ui.resources.models_search_clear
+import com.nadi2.client.ui.resources.home_search_all
 import com.nadi2.client.ui.resources.templates_add_from
 import com.nadi2.client.ui.resources.templates_from
 import com.nadi2.client.ui.resources.home_no_chats
@@ -135,7 +134,8 @@ import com.nadi2.client.ui.resources.home_unassigned
 import com.nadi2.client.ui.resources.home_unsnooze
 import com.nadi2.client.ui.resources.list_folded
 import com.nadi2.client.ui.resources.list_open
-import com.nadi2.client.ui.resources.rail_connect
+import com.nadi2.client.ui.spaces.LocalSpaceName
+import com.nadi2.client.ui.spaces.spaceWords
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -226,13 +226,23 @@ internal class FooterAtBottom(private val footer: Int) : Arrangement.Vertical {
     override fun hashCode() = footer
 }
 
+/** The time now, each minute, for the times shown, and when the next snoozed chat of [list] comes back. */
+@Composable
+internal fun rememberNow(list: ChatList): State<Instant> = produceState(Clock.System.now(), list) {
+    while (true) {
+        value = Clock.System.now()
+        val wake = list.spaces.flatMap { it.rows }.mapNotNull { it.snoozedUntil }.filter { it > value }.minOrNull()
+        delay(minOf(1.minutes, wake?.let { it - value } ?: 1.minutes) + 1.milliseconds)
+    }
+}
+
 /**
  * The chats of one space ([spaceId], or the one the session opened): the pinned ones side by side,
- * then the others by section. Spaces never mix here; with more than one, a row of tabs chooses.
+ * then the others by section. Spaces never mix here; with more than one, the [tabs] choose.
  *
  * On a computer ([wide]) this is the panel beside the open chat, with search and the plus button
  * on top and the tabs under them. On a phone it fills the screen: the menu and plus buttons on
- * top, the tabs under them, and at the bottom App Connect and search over the end of the list.
+ * top, the tabs and the row of places under them, and at the bottom the search over the end of the list.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -245,8 +255,12 @@ fun ChatListPane(
     /** Opens the bot templates; null where there are none to offer. */
     onFromTemplate: (() -> Unit)? = null,
     spaceId: String? = null,
-    /** A space chosen from the tabs; null is the unified inbox's "All". */
+    /** Shows a space that was made here. */
     onSelectSpace: (String?) -> Unit = {},
+    /** The tabs of the spaces, over the list while nothing is searched; null with one space. */
+    tabs: (@Composable () -> Unit)? = null,
+    /** What is typed in the search field. */
+    search: TextFieldState = rememberTextFieldState(),
     /** "All" is chosen, where the account has it. */
     allChats: Boolean = false,
     /** Whose picture the phone's Settings button shows, and what it opens. */
@@ -256,8 +270,12 @@ fun ChatListPane(
     limits: List<PlanLimits> = emptyList(),
     onReadLimits: () -> Unit = {},
     onOpenUsage: () -> Unit = {},
-    /** The phone's App Connect button. */
-    onAppConnect: () -> Unit = {},
+    /** A phone's row of places, under the tabs while nothing is searched. */
+    places: (@Composable () -> Unit)? = null,
+    /** The place a phone shows where the chats would be, with a search of its own; null for the chats. */
+    place: (@Composable () -> Unit)? = null,
+    /** Makes a board, from the plus button; null where the shown place has none. */
+    onNewBoard: (() -> Unit)? = null,
     /** The open chat, highlighted in the wide layout. */
     selected: ChatKey? = null,
     onOpenChat: (ChatRow) -> Unit = {},
@@ -299,20 +317,12 @@ fun ChatListPane(
     val colors = Nadi2Theme.colors
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
-    val search = rememberTextFieldState()
     val collapsed = remember { mutableStateListOf<String>() }
-    // Each minute, for the times shown, and when the next snoozed chat comes back.
-    val now by produceState(Clock.System.now(), state.list) {
-        while (true) {
-            value = Clock.System.now()
-            val wake = state.list.spaces.flatMap { it.rows }.mapNotNull { it.snoozedUntil }.filter { it > value }.minOrNull()
-            delay(minOf(1.minutes, wake?.let { it - value } ?: 1.minutes) + 1.milliseconds)
-        }
-    }
+    val now by rememberNow(state.list)
     val zone = remember { TimeZone.currentSystemDefault() }
     val timeLabels = chatTimeLabels()
     val query = search.text.toString()
-    val searching = query.isNotBlank()
+    val searching = query.isNotBlank() && place == null
     val searched = finder?.state?.collectAsState()?.value ?: SearchState()
     var filter by remember(searching) { mutableStateOf(SearchFilter.ALL) }
     val spaces = state.list.spaces
@@ -482,12 +492,15 @@ fun ChatListPane(
     }
 
     val newSpace: (() -> Unit)? = if (ServerRoute.CREATE_SPACE in routes) ({ asking = ListQuestion.NewSpace }) else null
-    val tabs: @Composable () -> Unit = {
+    val underTop: @Composable () -> Unit = {
         if (searching) {
             if (!wide) SearchFilters(filter) { filter = it }
-        } else if (spaces.size > 1) SpaceTabs(spaces, space?.spaceId.takeUnless { all }, now, onSelect = { onSelectSpace(it) }, origins = origins, needsYou = needsYou::needsYou)
+        } else {
+            tabs?.invoke()
+            if (!wide) places?.invoke()
+        }
     }
-    // On a phone App Connect and search float over the end of the list.
+    // On a phone the search floats over the end of the list.
     var bottomHeight by remember { mutableStateOf(0) }
     Column(Modifier.fillMaxSize().background(colors.background)) {
     Box(Modifier.weight(1f)) {
@@ -499,13 +512,13 @@ fun ChatListPane(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SearchField(search, Modifier.weight(1f).focusRequester(searchFocus), onClear = search::clearText)
+                SearchField(search, Modifier.weight(1f).focusRequester(searchFocus), placeholder = spaceWords(Res.string.home_search, Res.string.home_search_all), onClear = search::clearText)
                 NewMenu(onNewBot, onNewGroup, onFromTemplate, newSpace, openNew) { label, open ->
                     Nadi2IconButton(Nadi2Icons.Plus, label, open, tint = colors.mutedForeground, iconSize = 18.dp, square = true)
                 }
             }
             // The chat's side says when the server is out of reach.
-            tabs()
+            underTop()
         } else {
             LocalWindowChrome.current.let { chrome ->
                 chrome.dragArea(Modifier.fillMaxWidth()) {
@@ -516,18 +529,22 @@ fun ChatListPane(
                         AccountButton(account, onOpenSettings)
                         Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
                             PhoneLimitRings(limits, onReadLimits, onOpenUsage)
-                            NewMenu(onNewBot, onNewGroup, onFromTemplate, newSpace) { label, open -> GlassButton(Nadi2Icons.Plus, label, open, iconSize = 24.dp) }
+                            NewMenu(onNewBot, onNewGroup, onFromTemplate, newSpace, onNewBoard = onNewBoard) { label, open -> GlassButton(Nadi2Icons.Plus, label, open, iconSize = 24.dp) }
                         }
                     }
                 }
             }
             banner()
-            tabs()
+            underTop()
             if (offline && !nothingLoaded) OfflineBanner(stringResource(Res.string.home_offline, cannotReach()), trying = state.trying, onRetry = retry)
         }
         if (changeFailed) OfflineBanner(stringResource(Res.string.home_mark_failed), offline = false)
         notice?.let { OfflineBanner(it, offline = false) }
 
+        if (place != null) {
+            Box(Modifier.weight(1f).fillMaxWidth()) { place() }
+            return@Column
+        }
         if (searching) {
             val listed = remember(spaces) { spaces.flatMap { it.rows }.mapTo(HashSet()) { it.key } }
             // What was typed last may not have reached the search yet.
@@ -548,14 +565,15 @@ fun ChatListPane(
         }
         if (empty) {
             if (wide) {
-                Text(stringResource(Res.string.home_no_chats), Modifier.padding(horizontal = 20.dp, vertical = Nadi2Spacing.xl), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+                // With several Spaces the chat's side names the one that is empty.
+                if (LocalSpaceName.current == null) Text(stringResource(Res.string.home_no_chats), Modifier.padding(horizontal = 20.dp, vertical = Nadi2Spacing.xl), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
             } else {
                 // Above the empty state: that fills the screen, so a row after it would be off screen.
                 if (archivedCount > 0) ArchivedRow(archivedCount, onOpenArchived)
                 Box(Modifier.fillMaxSize().padding(top = 150.dp), contentAlignment = Alignment.TopCenter) {
                     EmptyState(
-                        stringResource(Res.string.home_no_chats),
-                        stringResource(Res.string.home_no_chats_body),
+                        spaceWords(Res.string.home_no_chats, Res.string.home_no_bots_in),
+                        stringResource(if (LocalSpaceName.current == null) Res.string.home_no_chats_body else Res.string.home_no_bots_body),
                         actionLabel = stringResource(Res.string.home_new_bot),
                         onAction = onNewBot,
                         linkLabel = onFromTemplate?.let { stringResource(Res.string.templates_add_from) },
@@ -682,9 +700,9 @@ fun ChatListPane(
         }
         }
     }
-        if (!wide) {
+        if (!wide && place == null) {
             if (!searching) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = PhoneBarHeight).onSizeChanged { bottomHeight = it.height }) { bottom() }
-            PhoneBar(search, searchFocus, onAppConnect, Modifier.align(Alignment.BottomCenter))
+            PhoneSearchBar(search, spaceWords(Res.string.home_search, Res.string.home_search_all), Modifier.align(Alignment.BottomCenter), searchFocus)
         }
     }
         if (wide && !searching) bottom()
@@ -737,8 +755,8 @@ private fun Modifier.droppedOn(on: Boolean): Modifier {
 
 /** The plus button, and its menu where there is more to make than a bot. [button] gets its name and what it does. */
 @Composable
-private fun NewMenu(onNewBot: () -> Unit, onNewGroup: (() -> Unit)?, onFromTemplate: (() -> Unit)?, onNewSpace: (() -> Unit)?, asked: Int = 0, button: @Composable (String, () -> Unit) -> Unit) {
-    if (onNewGroup == null && onFromTemplate == null && onNewSpace == null) {
+private fun NewMenu(onNewBot: () -> Unit, onNewGroup: (() -> Unit)?, onFromTemplate: (() -> Unit)?, onNewSpace: (() -> Unit)?, asked: Int = 0, onNewBoard: (() -> Unit)? = null, button: @Composable (String, () -> Unit) -> Unit) {
+    if (onNewGroup == null && onFromTemplate == null && onNewSpace == null && onNewBoard == null) {
         button(stringResource(Res.string.home_new_bot), onNewBot)
         return
     }
@@ -748,6 +766,12 @@ private fun NewMenu(onNewBot: () -> Unit, onNewGroup: (() -> Unit)?, onFromTempl
     Box {
         button(stringResource(Res.string.home_new)) { open = true }
         Nadi2Dropdown(open, { open = false }, minWidth = if (Nadi2Theme.isDesktop) 172.dp else 224.dp) {
+            if (onNewBoard != null) {
+                DropdownChoice(stringResource(Res.string.boards_new), Nadi2Icons.SquareKanban) {
+                    open = false
+                    onNewBoard()
+                }
+            }
             DropdownChoice(stringResource(Res.string.home_new_bot), Nadi2Icons.UserRoundPlus) {
                 open = false
                 onNewBot()
@@ -770,36 +794,6 @@ private fun NewMenu(onNewBot: () -> Unit, onNewGroup: (() -> Unit)?, onFromTempl
                     onNewSpace()
                 }
             }
-        }
-    }
-}
-
-/** How much of the phone's list its bottom bar covers. */
-private val PhoneBarHeight = 64.dp
-
-/** App Connect and search, at the bottom of the phone's list. */
-@Composable
-private fun PhoneBar(search: TextFieldState, focus: FocusRequester, onAppConnect: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = Nadi2Theme.colors
-    val page = colors.background
-    Row(
-        modifier
-            .fillMaxWidth()
-            // Rows fade out under the bar.
-            .background(Brush.verticalGradient(0f to page.copy(alpha = 0f), 0.45f to page))
-            .padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.lg, bottom = Nadi2Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        GlassButton(Nadi2Icons.Blocks, stringResource(Res.string.rail_connect), onAppConnect, size = 48.dp)
-        Row(
-            Modifier.weight(1f).height(48.dp).glass(CircleShape).padding(horizontal = Nadi2Spacing.lg),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
-        ) {
-            Nadi2Icon(Nadi2Icons.Search, 17.dp, colors.mutedForeground)
-            PlainTextField(search, stringResource(Res.string.home_search), Nadi2Theme.type.control, Modifier.weight(1f).focusRequester(focus), placeholderColor = colors.mutedForeground)
-            if (search.text.isNotEmpty()) Nadi2IconButton(Nadi2Icons.CircleX, stringResource(Res.string.models_search_clear), search::clearText, tint = colors.faintForeground, iconSize = 17.dp, size = 32.dp)
         }
     }
 }

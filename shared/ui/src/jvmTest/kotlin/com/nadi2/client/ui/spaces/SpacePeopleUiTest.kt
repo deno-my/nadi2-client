@@ -1,46 +1,21 @@
 package com.nadi2.client.ui.spaces
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
-import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.ServerRoute
-import com.nadi2.client.data.auth.AppApiAccountData
-import com.nadi2.client.data.auth.AppApiAccountSettings
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.data.bots.ModelChoice
-import com.nadi2.client.data.chats.ChatListStore
-import com.nadi2.client.data.memory.AppApiMemory
-import com.nadi2.client.data.memory.AppApiMemoryProvider
-import com.nadi2.client.data.spaces.AppApiSpaces
-import com.nadi2.client.data.vault.AppApiVault
-import com.nadi2.client.ui.AccountDataViewModel
-import com.nadi2.client.ui.AccountViewModel
 import com.nadi2.client.ui.SettingsArea
 import com.nadi2.client.ui.SettingsAreaPage
-import com.nadi2.client.ui.components.LocalMenuHost
-import com.nadi2.client.ui.components.MenuHost
-import com.nadi2.client.ui.components.MenuLayer
-import com.nadi2.client.ui.memory.MemorySettingsViewModel
 import com.nadi2.client.ui.organization.flip
 import com.nadi2.client.ui.organization.press
 import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.theme.Nadi2FormFactor
-import com.nadi2.client.ui.theme.Nadi2Theme
-import com.nadi2.client.ui.vault.VaultViewModel
 import com.nadi2.client.ui.waitFor
 import com.nadi2.client.ui.waitGone
 import io.ktor.http.HttpStatusCode
@@ -100,40 +75,14 @@ class SpacePeopleUiTest {
 
     private val managed = ModelChoice("anthropic", "claude-big", "Claude Big", recommended = true, managed = true)
 
-    private fun space(parts: SpaceParts = all, form: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, check: ComposeUiTest.(SpacesArea) -> Unit) = runComposeUiTest {
-        val account = AccountViewModel(AppApiAccountSettings(server.transport(null)), { emptySet() }, { Nadi2Result.Success(null) }, {}, {}, {})
-        val area = SpacesArea(
-            SpacesViewModel(
-                ChatListStore(server::transport, scope), shown = { "home" }, onShow = {}, onRemoved = { gone, next -> left += gone to next },
-                ownSettings = { scope ->
-                    SpaceOwnSettings(
-                        AppApiSpaces(server::transport),
-                        vaultOf = { id -> VaultViewModel(AppApiVault(server.transport(id), { emptyList() }), { AccountDataViewModel(AppApiAccountData(server.transport(null)), { Nadi2Result.Success(null) }, {}, it) }, scope = scope) },
-                        memoryOf = { id -> MemorySettingsViewModel({ emptyList() }, { AppApiMemory(server.transport(id)) }, AppApiMemoryProvider(server.transport(id), ofSpace = true), scope) },
-                        scope, parts,
-                        areasOf = { _, setting -> OwnPage(setting) },
-                    )
-                },
-                parts = parts,
-                catalogOf = { ModelCatalog(listOf(managed, ModelChoice("openai", "own", "Own model", recommended = false)), "openai", "own") },
-            ),
-            account,
-        )
-        area.open()
-        setContent {
-            Nadi2Theme(darkTheme = false, formFactor = form) {
-                val menus = remember { MenuHost() }
-                CompositionLocalProvider(LocalMenuHost provides menus) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) { area.pages().last().content() }
-                    area.Questions()
-                    MenuLayer(menus)
-                }
-            }
-        }
-        waitFor("Work")
-        press("Work")
-        waitFor("Settings for this Space")
-        check(area)
+    /** Opens the section called [section] of Work's settings. */
+    private fun space(section: String, parts: SpaceParts = all, form: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, check: ComposeUiTest.(SpaceSettingsViewModel) -> Unit) = runComposeUiTest {
+        val catalog = ModelCatalog(listOf(managed, ModelChoice("openai", "own", "Own model", recommended = false)), "openai", "own")
+        val stage = SpaceSettingsStage(server, scope, "work", parts, { _, setting -> OwnPage(setting) }, catalog)
+        with(stage) { show(form) }
+        openSection(section)
+        check(stage.model)
+        left += stage.gone
     }
 
     private class OwnPage(private val setting: String) : SettingsArea {
@@ -152,7 +101,7 @@ class SpacePeopleUiTest {
     private fun ComposeUiTest.tap(text: String) = press(text, last = true)
 
     @Test
-    fun theOwnerTakesSomeoneOutAfterAsking() = space {
+    fun theOwnerTakesSomeoneOutAfterAsking() = space("Members") {
         waitFor("Daniel")
         assertFalse(shows("Leave Space"))
         assertFalse(shows("More for Aina"), "the owner is not taken out")
@@ -178,36 +127,38 @@ class SpacePeopleUiTest {
         answer("GET /space-policy", policy(canEdit = false))
         answer("GET /computer-size", """{"size":"large","available":["standard","large"],"canManage":false}""")
         answer("POST /spaces/work/leave", """{"ok":true,"activeSpaceId":"home"}""")
-        space {
+        space("General") {
             waitFor("Leave Space")
-            for (hidden in listOf("More for Daniel", "Add everyone in the organization", "Rules for this Space", "Delete Space", "Rename")) assertFalse(shows(hidden), hidden)
+            for (hidden in listOf("More for Daniel", "Add everyone in the organization", "Rules", "Rules for Work", "Delete Space", "Rename")) assertFalse(shows(hidden), hidden)
+            openSection("Computers")
             waitFor("Large")
             tap("Computer size")
             assertFalse(shows("Same as yours"), "the size is only read")
+            openSection("Members")
             tap("Leave Space")
             waitFor("Leave Work?")
             tap("Leave")
-            waitUntil(timeoutMillis = 10_000) { left.isNotEmpty() }
+            waitFor("Personal settings")
         }
         assertEquals(listOf("work" to "home"), left.toList())
     }
 
     @Test
     fun whatTheServerHasNoRouteForIsNotShown() {
-        space(SpaceParts()) {
+        space("Members", SpaceParts()) {
             waitFor("Daniel")
-            for (hidden in listOf("More for Daniel", "Add everyone in the organization", "Rules for this Space", "Models", "Approvals", "Voice", "Computer size")) assertFalse(shows(hidden), hidden)
+            for (hidden in listOf("More for Daniel", "Add everyone in the organization", "Rules", "Computers", "Models", "Approvals", "Voice", "Computer size")) assertFalse(shows(hidden), hidden)
         }
         server.joined += "work"
         people(owner = false)
-        space(SpaceParts()) {
+        space("Members", SpaceParts()) {
             waitFor("Daniel")
             assertFalse(shows("Leave Space"))
         }
     }
 
     @Test
-    fun everyoneInTheOrganizationJoinsOnlyAfterTheWarning() = space {
+    fun everyoneInTheOrganizationJoinsOnlyAfterTheWarning() = space("Members") {
         waitFor("Add everyone in the organization")
         flip("Add everyone in the organization")
         waitFor("Share Work with Bakery?")
@@ -224,8 +175,8 @@ class SpacePeopleUiTest {
     }
 
     @Test
-    fun theRulesAreSavedAsTheyChange() = space {
-        waitFor("Rules for this Space")
+    fun theRulesAreSavedAsTheyChange() = space("Rules") {
+        waitFor("Off, so each bot can have its own")
         flip("Same model for every bot")
         // The owner's own model is not one the server runs for everyone, so the first of those is.
         waitFor("Claude Big")
@@ -246,7 +197,7 @@ class SpacePeopleUiTest {
     }
 
     @Test
-    fun aRuleThatWasNotSavedGoesBack() = space {
+    fun aRuleThatWasNotSavedGoesBack() = space("Rules") {
         waitFor("Members can create bots")
         answer("POST /space-policy", """{"code":"INTERNAL","status":500,"message":"Boom"}""", HttpStatusCode.InternalServerError)
         tap("Limit tools")
@@ -257,26 +208,28 @@ class SpacePeopleUiTest {
     }
 
     @Test
-    fun aSettingBecomesTheSpacesOwnAndGoesBack() = space { area ->
-        waitFor("Voice")
+    fun aSettingBecomesTheSpacesOwnAndGoesBack() = space("Voice") {
+        waitFor("Same as your account")
+        assertFalse(shows("Page of voice"))
         answer("POST /space-settings", """["voice"]""")
-        // Models, approvals, vault and voice, as no memory provider can be chosen here.
-        onAllNodesWithText("Customize").onLast().performScrollTo().performClick()
+        tap("Customize")
         waitFor("Page of voice")
+        waitFor("Own")
         assertEquals("""POST /space-settings {"setting":"voice","enabled":true}""", server.sent.single())
-        area.back()
-        waitFor("Own settings")
-        tap("Voice")
+        openSection("Approvals")
+        waitFor("Same as your account")
+        openSection("Voice")
         waitFor("Page of voice")
         answer("POST /space-settings", "[]")
         tap("Use account settings")
         waitGone("Page of voice")
-        waitGone("Own settings")
+        waitFor("Same as your account")
+        assertFalse(shows("Own"))
         assertEquals("""POST /space-settings {"setting":"voice","enabled":false}""", server.sent.last())
     }
 
     @Test
-    fun theSizeOfTheSpacesComputersIsChosen() = space(form = Nadi2FormFactor.TOUCH) {
+    fun theSizeOfTheSpacesComputersIsChosen() = space("Computers", form = Nadi2FormFactor.TOUCH) {
         waitFor("Computer size")
         tap("Computer size")
         waitFor("Standard")

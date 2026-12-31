@@ -7,8 +7,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.lifecycle.ViewModel
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
-import com.nadi2.client.data.memory.MemoryApi
-import com.nadi2.client.data.memory.MemoryOwner
 import com.nadi2.client.data.memory.MemoryProviderApi
 import com.nadi2.client.data.memory.MemoryProviderConfig
 import com.nadi2.client.data.memory.MemoryProviderOption
@@ -19,16 +17,12 @@ import com.nadi2.client.ui.botLoadText
 import com.nadi2.client.ui.botWriteText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-data class MemorySpace(val id: String, val name: String)
 
 /** What is typed and chosen in a provider's form. */
 @Stable
@@ -61,11 +55,6 @@ class ProviderForm(val option: MemoryProviderOption, saved: Map<String, String>?
 }
 
 data class MemorySettingsState(
-    val spaces: List<MemorySpace> = emptyList(),
-    /** The space whose notes are open. */
-    val space: MemorySpace? = null,
-    /** The open space has one note, which stands in for its list. */
-    val lone: Boolean = false,
     /** Null until they are read, and empty where the server has none. */
     val options: List<MemoryProviderOption>? = null,
     val config: MemoryProviderConfig? = null,
@@ -79,27 +68,16 @@ data class MemorySettingsState(
     val askingToDisconnect: Boolean = false,
 )
 
-/** Settings, Memory: what each space's bots share, and the account's memory provider. */
+/** The memory provider of the account, or of a space that has its own. */
 class MemorySettingsViewModel(
-    private val spaces: () -> List<MemorySpace>,
-    private val memoryIn: (spaceId: String) -> MemoryApi,
     private val provider: MemoryProviderApi,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** What is remembered is read through the provider, which changed. */
+    private val onChanged: () -> Unit = {},
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(MemorySettingsState())
 
     val state: StateFlow<MemorySettingsState> = mutableState.asStateFlow()
-
-    private val memories = HashMap<String, MemoryViewModel>()
-    private var watching: Job? = null
-
-    fun memory(space: MemorySpace): MemoryViewModel = memories.getOrPut(space.id) { MemoryViewModel(memoryIn(space.id), MemoryOwner.SPACE, null, scope) }
-
-    fun load() {
-        mutableState.update { it.copy(spaces = spaces()) }
-        state.value.spaces.forEach { memory(it).load() }
-        loadProvider()
-    }
 
     fun loadProvider() {
         if (state.value.busy) return
@@ -117,33 +95,9 @@ class MemorySettingsViewModel(
         }
     }
 
-    fun openSpace(space: MemorySpace) {
-        mutableState.update { it.copy(space = space, lone = false) }
-        val memory = memory(space)
-        memory.load()
-        watching?.cancel()
-        watching = scope.launch {
-            val only = memory.state.first { it.documents != null || it.loadFailed }.documents?.singleOrNull() ?: return@launch
-            memory.open(only)
-            mutableState.update { it.copy(lone = true) }
-            memory.state.first { it.open == null }
-            closeSpace()
-        }
-    }
-
-    private fun closeSpace() = mutableState.update { it.copy(space = null, lone = false) }
-
-    /** One page back: from a note to its list, and from a space or the form to the section. */
+    /** Back from the form; false when it is not open. */
     fun back(): Boolean {
         val now = state.value
-        now.space?.let { space ->
-            val memory = memory(space)
-            if (memory.state.value.open != null) memory.close() else {
-                watching?.cancel()
-                closeSpace()
-            }
-            return true
-        }
         if (now.form == null) return false
         if (!now.busy) mutableState.update { it.copy(form = null, problem = null) }
         return true
@@ -196,8 +150,7 @@ class MemorySettingsViewModel(
             when (val result = save()) {
                 is Nadi2Result.Success -> {
                     mutableState.update { done(it).copy(config = result.value, busy = false) }
-                    // What is remembered is read through the provider.
-                    state.value.spaces.forEach { memory(it).load() }
+                    onChanged()
                 }
                 is Nadi2Result.Failure -> mutableState.update { undo(it).copy(busy = false, problem = result.error.botWriteText()) }
             }

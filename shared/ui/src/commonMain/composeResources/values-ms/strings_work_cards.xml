@@ -28,7 +28,7 @@
     <string name="server_approve">Luluskan</string>
     <string name="server_connecting">Menyambung…</string>
     <string name="server_not_now">Bukan sekarang</string>
-    <string name="server_dismissed">Diabaikan. Anda boleh menyambungkannya dari App Connect pada bila-bila masa.</string>
+    <string name="server_dismissed">Diabaikan. Anda boleh menyambungkannya dari Plugin pada bila-bila masa.</string>
     <string name="server_failed">Tidak dapat melakukannya. Semak sambungan anda dan cuba lagi.</string>
     <string name="computer_title">Komputer</string>
     <string name="computer_needs_you">Perlukan anda</string>

@@ -28,7 +28,7 @@
     <string name="server_approve">Approve</string>
     <string name="server_connecting">Connecting…</string>
     <string name="server_not_now">Not now</string>
-    <string name="server_dismissed">Dismissed. You can connect it from App Connect at any time.</string>
+    <string name="server_dismissed">Dismissed. You can connect it from Plugins at any time.</string>
     <string name="server_failed">Could not do that. Check your connection and try again.</string>
     <string name="computer_title">Computer</string>
     <string name="computer_needs_you">Needs you</string>

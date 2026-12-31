@@ -100,9 +100,8 @@ class SheetMenusUiTest {
             "/spaces/home/members",
             """{"members":[{"userId":"u1","name":"Aina","email":"aina@example.com","role":"owner"},{"userId":"u2","name":"Daniel","email":"daniel@example.com","role":"member"}],"canManage":true,"openInvites":0,"addable":[],"spaceName":"Home"}""",
         )
-        home.open(phone, chat = null, shown = "Spaces", destination = Destination.SETTINGS) {
-            press("Spaces")
-            press("Home", last = true)
+        home.open(phone, chat = null, shown = "Space settings", destination = Destination.SPACE_SETTINGS) {
+            press("Members")
             waitFor("Daniel")
             more("Daniel")
             onNodeWithText("Remove from Space").performClick()
