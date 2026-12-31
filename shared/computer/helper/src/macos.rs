@@ -390,7 +390,11 @@ fn composed(text: &str) -> String {
 unsafe extern "C" {
     fn CGSessionCopyCurrentDictionary() -> CFDictionaryRef;
     fn CGPreflightListenEventAccess() -> bool;
+    fn CGEventSourceSecondsSinceLastEventType(state: i32, kind: u32) -> f64;
 }
+
+/// `kCGEventSourceStateHIDSystemState`: what came from the keyboard itself.
+const HARDWARE: i32 = 1;
 
 /// What the system says of the person's session: who it is and whether the screen is locked. It has text
 /// keys.
@@ -777,6 +781,15 @@ impl Desktop for Mac {
     fn cursor(&self) -> Option<(i32, i32)> {
         let cursor = self.runtime.block_on(self.backend.cursor_state()).ok()??;
         Some((cursor.x, cursor.y))
+    }
+
+    #[allow(unsafe_code)]
+    fn since_key(&self) -> Option<Duration> {
+        // SAFETY: it takes two numbers, needs no permission and only answers.
+        let seconds = unsafe {
+            CGEventSourceSecondsSinceLastEventType(HARDWARE, CGEventType::KeyDown as u32)
+        };
+        Duration::try_from_secs_f64(seconds).ok()
     }
 
     fn read(&mut self, window: &Window) -> Answer<A11ySnapshot> {

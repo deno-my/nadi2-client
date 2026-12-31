@@ -1,6 +1,6 @@
 //! What the helper needs of a desktop. One implementation for each system, and a made-up one for tests.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use axp_cu::{A11ySnapshot, ClickButton, RawFrame};
 
@@ -113,6 +113,9 @@ pub trait Desktop: Send {
     fn owner_at(&self, x: i32, y: i32) -> Option<i32>;
 
     fn cursor(&self) -> Option<(i32, i32)>;
+
+    /// How long ago a key was last pressed in any app, or None when the system does not say.
+    fn since_key(&self) -> Option<Duration>;
 
     /// The controls of exactly this window. Remembers them for `press` and `set_text`.
     fn read(&mut self, window: &Window) -> Answer<A11ySnapshot>;

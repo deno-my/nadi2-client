@@ -42,7 +42,7 @@ A request with a field that is not known is refused. Bounds are `[x, y, width, h
 | `window_at` | `x`, `y`, `layers`? | `window`, `pid`, `started_ms`, `app`, `title`, `bounds`, `spot` (`[x, y]` from the window's corner, or null) |
 | `front_window` | | The same, with no `spot` |
 | `window_again` | `window`, `pid`, `started_ms` | `title`, `bounds`, `hidden` |
-| `forward` | `target` | Once the live window has the keyboard |
+| `forward` | `target` | Once the target is in front |
 | `others` | | `windows` as for `windows`, without `belongs_as`: those a live session may go to |
 | `switch` | `target`, `window`, `pid`, `started_ms` | `target` |
 | `layers` | `layers` | Once clicks are taken to go through these windows of the app |
@@ -81,7 +81,7 @@ The target is a window number, a process id and the time that process started. A
 - Press, fill and pick go to a control inside the target's own tree, never to "the app in front". The target may be behind another window.
 - Click and scroll need the target's app in front and the target, or a window that belongs to it, on top at that place.
 - Typing and shortcuts need the keyboard to be in the target or a window that belongs to it.
-- None of these brings a window to the front. Only `forward` does, for a live window.
+- None of these brings a window to the front. Only `forward` does. It never brings back a minimized or hidden window, except a live one. Unless the window is live, it first waits up to 3 seconds until no key was pressed for a second, and is refused (`user_took_over`) when the person goes on typing. Each action is checked afterwards as if nothing had been raised.
 
 A window belongs to the target when it is of the same process, is in front of it, and one of these holds:
 

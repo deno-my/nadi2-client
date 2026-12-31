@@ -38,6 +38,10 @@ const MENU_WAIT: Duration = Duration::from_secs(2);
 const MENU_PAUSE: Duration = Duration::from_millis(40);
 /// How long a window may take to come to the front.
 const RAISE_WAIT: Duration = Duration::from_secs(1);
+/// Longer than between two letters. No window takes the keyboard from a person who types.
+const TYPING: Duration = Duration::from_secs(1);
+/// How long a pause in that is waited for.
+const TYPING_WAIT: Duration = Duration::from_secs(3);
 /// What the library sends as one key event. The checks are made again before each.
 const PIECE_UNITS: usize = 20;
 const MAX_TEXT: usize = 100_000;
@@ -716,17 +720,14 @@ impl<D: Desktop> Session<D> {
         })
     }
 
-    /// Brings the live window to the front, unless it is there already.
+    /// Brings the target to the front, unless it is there already. Only a live window also when it is hidden.
     fn forward(&mut self, ask: &Forward, stop: &Stop) -> Answer<Value> {
         let target = self.opened(ask.target)?;
-        if !target.live {
-            let message = "Only a live window is brought to the front";
-            return Err(Refusal::new(Code::NotAllowed, message));
-        }
+        let live = target.live;
         self.need_accessibility()?;
         let windows = self.desktop.windows()?;
         let window = match self.identified(target, &windows) {
-            Err(gone) if gone.code == Code::WindowGone => {
+            Err(gone) if live && gone.code == Code::WindowGone => {
                 let hidden = self.desktop.hidden_window(target.id)?;
                 let hidden: Vec<Window> = hidden.into_iter().collect();
                 if hidden.is_empty() {
@@ -736,22 +737,60 @@ impl<D: Desktop> Session<D> {
             }
             found => found?.clone(),
         };
-        self.need_readable(&window)?;
+        if live {
+            self.need_readable(&window)?;
+        }
         stop.check()?;
-        if self.with_keyboard(&windows).is_ok() {
+        if self.is_forward(&windows, live).is_ok() {
             return Ok(json!({}));
+        }
+        if !live {
+            self.need_pause(stop)?;
         }
         self.desktop.raise(&window)?;
         let start = Instant::now();
         loop {
             stop.check()?;
             let windows = self.desktop.windows()?;
-            let there = self.with_keyboard(&windows);
+            let there = self.is_forward(&windows, live);
             if there.is_ok() || start.elapsed() >= RAISE_WAIT {
-                return there.map(|_| json!({}));
+                return there.map(|()| json!({}));
             }
             std::thread::sleep(MENU_PAUSE);
         }
+    }
+
+    /// Whether the target needs no raising. A live window has to have the keyboard. For another it is enough
+    /// that its app has it, with the target or what belongs to it in front of the app's other windows, as an
+    /// app may not say which window has it. What the action itself needs is checked with the action.
+    fn is_forward(&self, windows: &[Window], live: bool) -> Answer<()> {
+        let there = self.with_keyboard(windows).map(|_| ());
+        if live || there.is_ok() {
+            return there;
+        }
+        self.in_front(windows)?;
+        let target = self.target.as_ref().ok_or_else(wrong_target)?;
+        let window = self.identified(target, windows)?;
+        let first = windows.iter().find(|w| w.pid == target.pid && !w.invisible);
+        let is_first = match first {
+            Some(first) if first.id == window.id => true,
+            Some(first) => self.related(window)?.iter().any(|r| r.id == first.id),
+            None => false,
+        };
+        if is_first { Ok(()) } else { there }
+    }
+
+    /// Waits until the person does not type, wherever that is: the next letters would go to the raised window.
+    fn need_pause(&self, stop: &Stop) -> Answer<()> {
+        let start = Instant::now();
+        while self.desktop.since_key().is_some_and(|since| since < TYPING) {
+            stop.check()?;
+            if start.elapsed() >= TYPING_WAIT {
+                return Err(Refusal::new(Code::UserTookOver, "The person is typing"));
+            }
+            std::thread::sleep(MENU_PAUSE);
+        }
+        Ok(())
     }
 
     /// The windows a live session may go to, front to back, without those that are never used.

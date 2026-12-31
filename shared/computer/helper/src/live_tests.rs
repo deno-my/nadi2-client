@@ -764,18 +764,6 @@ fn a_hidden_window_comes_back_but_only_the_same_one() {
     assert_eq!(rig.sent(), ["raise 11", "type hello"]);
 }
 
-#[test]
-fn another_target_is_never_brought_to_the_front() {
-    let mut rig = Rig::new();
-    let open = json!({"window": TARGET, "pid": APP, "started_ms": STARTED});
-    rig.call("open", open).unwrap();
-    assert_eq!(
-        rig.refused("forward", json!({"target": 1})),
-        Code::NotAllowed
-    );
-    assert_eq!(rig.sent(), Vec::<String>::new());
-}
-
 fn to_decoy(target: u64) -> Value {
     json!({"target": target, "window": DECOY, "pid": OTHER_APP, "started_ms": STARTED})
 }

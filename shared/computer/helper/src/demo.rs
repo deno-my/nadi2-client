@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 use std::time::Instant;
 
 use axp_cu::{
@@ -66,6 +67,8 @@ pub struct State {
     pub hidden: Vec<Window>,
     /// Whether a window that is raised comes to the front.
     pub raises: bool,
+    /// How long ago the person pressed a key.
+    pub since_key: Option<Duration>,
     /// Whether the system lets the person be noticed.
     pub can_watch: bool,
     /// Who hears of the person, while someone does.
@@ -196,6 +199,7 @@ impl Default for Demo {
             }),
             hidden: Vec::new(),
             raises: true,
+            since_key: None,
             can_watch: true,
             watching: None,
             found: Vec::new(),
@@ -365,6 +369,12 @@ impl Desktop for Demo {
 
     fn cursor(&self) -> Option<(i32, i32)> {
         Some(self.state().cursor)
+    }
+
+    fn since_key(&self) -> Option<Duration> {
+        let since = self.state().since_key;
+        self.done("since_key");
+        since
     }
 
     fn read(&mut self, window: &Window) -> Answer<A11ySnapshot> {

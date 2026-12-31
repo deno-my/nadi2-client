@@ -196,7 +196,7 @@ pub struct Open {
     pub switching: bool,
 }
 
-/// Brings the live window to the front.
+/// Brings the target to the front.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Forward {
