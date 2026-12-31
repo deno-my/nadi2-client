@@ -6,7 +6,9 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.auth.AiConsent
 import com.nadi2.client.data.pages.PageComment
 import com.nadi2.client.data.pages.PageDraft
 import com.nadi2.client.data.pages.PagePassage
@@ -245,7 +247,11 @@ internal class PageCommentsModel(
         problem = null
         scope.launch {
             try {
-                if (work() is Nadi2Result.Failure) problem = failed else read()
+                when (val result = work()) {
+                    is Nadi2Result.Success -> read()
+                    // "Not now" is the person's own answer, and no problem to tell of.
+                    is Nadi2Result.Failure -> if ((result.error as? Nadi2Error.Http)?.code != AiConsent.CODE) problem = failed
+                }
             } finally {
                 busyWith = null
             }
