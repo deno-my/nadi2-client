@@ -66,6 +66,10 @@ internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEv
     private var panels = emptyList<Panel>()
     private var keyboard: Panel? = null
 
+    /** The screen with the keyboard, also while the pointer is on none: what the person writes in has to be there. */
+    var at: ScreenBox? by mutableStateOf(null)
+        private set
+
     /** Changes each time they are shown or closed, so that [makeWay] brings back only what is still wanted. */
     private var turn = 0
 
@@ -84,6 +88,7 @@ internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEv
     }
 
     private suspend fun show(first: Panel): List<Long> {
+        at = first.screen
         for (panel in panels) {
             panel.window.isAutoRequestFocus = panel === first
             panel.window.isVisible = true
@@ -99,6 +104,11 @@ internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEv
     fun pointerAt(place: ScreenPlace) {
         val panel = panelAt(place) ?: return
         if (panel !== keyboard) takeKeyboard(panel)
+    }
+
+    /** [place], or the nearest to it on [screen] when it is on none, as at the end of a drag over the edge. */
+    fun inSight(place: ScreenPlace, screen: ScreenBox): ScreenPlace = if (panelAt(place) != null) place else {
+        ScreenPlace(place.x.coerceIn(screen.x.toDouble(), screen.x + screen.width - 1.0), place.y.coerceIn(screen.y.toDouble(), screen.y + screen.height - 1.0))
     }
 
     fun changed() = panels.map { it.screen } != screens().map { it.bounds.toScreenBox() }
@@ -128,6 +138,7 @@ internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEv
     private fun takeKeyboard(panel: Panel) {
         keyboard?.window?.loseKeyboard()
         keyboard = panel
+        at = panel.screen
         panel.window.takeKeyboard()
     }
 }
@@ -176,12 +187,12 @@ internal class PointPanels(private val settings: AppSettingsStore, keys: KeyGuar
     private fun Layer(view: PointView, screen: ScreenBox) {
         val chosen by settings.settings.collectAsState()
         val state by view.pointing.state.collectAsState()
-        val here by remember(view) { derivedStateOf { view.pointer?.let { it in screen } == true } }
+        val here by remember(view) { derivedStateOf { panels.at == screen } }
         val density = LocalDensity.current
         val mouse = remember(view, density) {
-            fun placeOf(at: Offset) = ScreenPlace(screen.x + (at.x / density.density).toDouble(), screen.y + (at.y / density.density).toDouble())
+            fun placeOf(at: Offset) = panels.inSight(ScreenPlace(screen.x + (at.x / density.density).toDouble(), screen.y + (at.y / density.density).toDouble()), screen)
             val pointing = view.pointing
-            PointMouse({ at, more -> pointing.click(placeOf(at), more) }, { from, to -> pointing.drag(placeOf(from), placeOf(to)) }, { at, more -> pointing.drop(placeOf(at), more) }, pointing::stopMarking)
+            PointMouse({ at, more -> pointing.click(placeOf(at), more) }, { from, to -> pointing.drag(placeOf(from), placeOf(to)) }, { at, more -> pointing.drop(placeOf(at), more) }, pointing::letGo)
         }
         val need = remember(view) { PictureNeed(systemVersion, view.openSettings, view.pointing::leaveNote) }
         ProvideAppLanguage(chosen.language.tag) {

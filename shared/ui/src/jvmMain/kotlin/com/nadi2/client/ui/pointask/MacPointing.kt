@@ -104,6 +104,10 @@ class MacPointing internal constructor(
     /** Shows where the system lets this app take pictures of the screen. */
     private val openSettings: () -> Unit,
     private val missing: (PointAskNeed?) -> Unit,
+    /** Whether the main mouse button is down. */
+    private val held: () -> Boolean = { true },
+    /** Notes what closed or ended by itself. */
+    private val log: (String) -> Unit = {},
 ) : OwnPanels {
     private enum class End {
         /** The person is done, so they go on in the app they were in. */
@@ -187,8 +191,8 @@ class MacPointing internal constructor(
         }
     }
 
-    /** Whether the person points or types here right now. */
-    private suspend fun inUse(): Boolean = layer?.box?.writing?.let { !it.open || it.typing } ?: (panel?.writing?.typing == true && answers.hasKeyboard())
+    /** Whether the person points or types here right now, or a picture is taken for them. */
+    private suspend fun inUse(): Boolean = layer?.let { !it.box.writing.open || it.box.writing.typing || it.pointing.state.value.taking != null } ?: (panel?.writing?.typing == true && answers.hasKeyboard())
 
     /** macOS can still count this app as the one in front once its panel let go. Goes back only to where the person was. */
     private suspend fun giveBack() {
@@ -253,6 +257,12 @@ class MacPointing internal constructor(
         val writing = sender.writing
         fun send() {
             val asked = bot ?: return
+            if (view?.pointing?.state?.value?.taking != null) {
+                writing.waits = writing.text.text.isNotBlank()
+                return
+            }
+            // They read it, and go on without the picture.
+            view?.pointing?.leaveNote()
             if (chat == null) chat = chatOf(asked)?.also { onAsk(Asked(asked, writing.about, it)) }
             sender.send(chat, view?.pointing?.state?.value?.picks.orEmpty())
         }
@@ -263,7 +273,7 @@ class MacPointing internal constructor(
             words = { view?.words ?: PointWords() },
             ask = {
                 bot = it.bot
-                writing.about = it.picks.lastOrNull()?.box
+                writing.about = it.about
                 writing.open = true
             },
         )
@@ -276,14 +286,24 @@ class MacPointing internal constructor(
             layers = screens.open(shown)
             launch { follow(shown) }
             launch {
+                pointing.state.collect {
+                    if (it.taking != null || !writing.waits) return@collect
+                    writing.waits = false
+                    // Without the picture they decide again.
+                    if (it.note == null) send()
+                }
+            }
+            launch {
                 while (!isLocked()) {
-                    if (screens.changed()) end.complete(End.LOST)
+                    if (screens.changed() && end.complete(End.LOST)) log("Point and Ask closed: the screens changed")
                     delay(WATCH_MILLIS)
                 }
+                log("Point and Ask closed: the screen is locked")
                 lose()
             }
             launch {
                 this@MacPointing.bots.first { it == null }
+                log("Point and Ask closed: nobody is signed in")
                 lose()
             }
             end.await()
@@ -302,7 +322,15 @@ class MacPointing internal constructor(
 
     private suspend fun follow(view: PointView) {
         var last: ScreenPlace? = null
+        var up = 0L
         while (!view.box.writing.open) {
+            // Its release can go to another window. A real one comes first, as it is only on its way for a moment.
+            up = if (view.pointing.marks && !held()) up + FOLLOW_MILLIS else 0
+            if (up >= UNSEEN_MILLIS) {
+                log("Point and Ask: the button was let go unseen")
+                view.pointing.letGo()
+                up = 0
+            }
             val place = pointer()
             if (place != null && place != last) {
                 view.pointer = place
@@ -368,7 +396,7 @@ class MacPointing internal constructor(
         fun create(on: Flow<Boolean>, reader: PointReader, shell: AppShell, settings: AppSettingsStore, preferences: LocalPreferences, locked: () -> Boolean, openApp: (PointBot?) -> Unit, openSettings: () -> Unit, missing: (PointAskNeed?) -> Unit) = MacPointing(
             CoroutineScope(SupervisorJob() + Dispatchers.Main), reader, shell.pointBots, PointPanels(settings, CarbonKeys), AnswerWindow(settings, shell, preferences, CarbonKeys),
             pointer = { MouseInfo.getPointerInfo()?.location?.let { ScreenPlace(it.x.toDouble(), it.y.toDouble()) } }, locked,
-            chats = { shell.pointChat }, faceOf = { shell.faceOf(it) }, openApp, openSettings, missing,
+            chats = { shell.pointChat }, faceOf = { shell.faceOf(it) }, openApp, openSettings, missing, MouseButton::isDown, ::macLog,
         ).also { it.follow(on) }
 
         private const val BEGIN_MILLIS = 500
@@ -381,6 +409,9 @@ class MacPointing internal constructor(
         /** For macOS to move the keyboard to the other app. */
         private const val SETTLE_MILLIS = 150L
         private const val ARRIVE_MILLIS = 100L
+
+        /** How long the button is up before an area that is still being marked ends. */
+        private const val UNSEEN_MILLIS = 300L
 
         /** A little more often than most screens draw. */
         private const val FOLLOW_MILLIS = 8L

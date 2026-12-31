@@ -10,6 +10,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -19,6 +20,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PointingTest {
@@ -51,10 +53,11 @@ class PointingTest {
         val asked = mutableListOf<ScreenBox>()
         var takes = 200L
         var refuse: PointRefusal? = null
+        var stops = true
 
         suspend fun take(area: ScreenBox): PointTaken {
             asked += area
-            delay(takes)
+            if (stops) delay(takes) else withContext(NonCancellable) { delay(takes) }
             return refuse?.let(PointTaken::Refused) ?: PointTaken.Picture(PointPicture(ByteArray(3), area.width, area.height), "Safari", 9, "Shop", null, "https://example.com")
         }
     }
@@ -174,7 +177,8 @@ class PointingTest {
         assertNull((pointing.state.value.hover as PointHover.Thing).pick.source.text)
         assertTrue(camera.asked.isEmpty(), "nothing is taken before the click")
         pointing.click(row(EMPTY), more = false).also { advanceUntilIdle() }
-        val pick = questions.single().picks.single()
+        assertEquals(ScreenBox(0, 4_000, 1_000, 100), questions.single().about)
+        val pick = pointing.state.value.picks.single()
         assertEquals(listOf(ScreenBox(0, 4_000, 1_000, 100)), camera.asked)
         assertEquals(listOf("Safari", "Shop", "https://example.com"), pick.source.run { listOf(app, windowTitle, pageUrl) })
         assertTrue(pick.source.picture != null && !pick.marked)
@@ -190,7 +194,7 @@ class PointingTest {
     }
 
     @Test
-    fun anAreaIsTakenWhenItIsLetGoAndThenAskedAbout() = test { pointing ->
+    fun anAreaIsAskedAboutAtOnceAndItsPictureComesLater() = test { pointing ->
         pointing.move(row(2)).also { advanceUntilIdle() }
         pointing.drag(at(300, 250), at(200, 200))
         pointing.move(row(1)).also { advanceUntilIdle() }
@@ -201,11 +205,12 @@ class PointingTest {
         pointing.drag(at(300, 250), at(100, 120))
         pointing.drop(at(100, 120), more = false).also { runCurrent() }
         assertEquals(listOf(ScreenBox(100, 120, 200, 130)), camera.asked, "whichever way it was marked")
-        assertTrue(questions.isEmpty())
+        assertEquals(PointQuestion(bots[0], emptyList(), about = ScreenBox(100, 120, 200, 130)), questions.single(), "nobody waits for the picture")
         pointing.drag(at(0, 0), at(900, 900))
         assertEquals(200, pointing.state.value.taking!!.box.width, "it stays as it was asked for")
         advanceUntilIdle()
-        val pick = questions.single().picks.single()
+        assertEquals(1, questions.size)
+        val pick = pointing.state.value.picks.single()
         assertEquals(listOf("Safari", "Area", "Shop"), pick.source.run { listOf(app, label, windowTitle) })
         assertEquals(1, camera.asked.size)
         assertNull(pointing.state.value.taking)
@@ -239,7 +244,7 @@ class PointingTest {
     @Test
     fun whyThereIsNoPictureIsSaidForAWhile() = test { pointing ->
         camera.refuse = PointRefusal.PRIVATE
-        mark(pointing)
+        mark(pointing, more = true)
         advanceTimeBy(201)
         val note = PointNote(PointRefusal.PRIVATE, ScreenBox(100, 120, 200, 130), at(100, 120))
         assertEquals(note, pointing.state.value.note)
@@ -251,7 +256,7 @@ class PointingTest {
         advanceUntilIdle()
         assertEquals("Row 7", pointing.over)
         assertTrue(questions.isEmpty() && pointing.picked.isEmpty())
-        mark(pointing).also { advanceTimeBy(201) }
+        mark(pointing, more = true).also { advanceTimeBy(201) }
         pointing.drag(at(0, 0), at(5, 5))
         assertNull(pointing.state.value.note, "the next drag takes it away")
     }
@@ -259,7 +264,7 @@ class PointingTest {
     @Test
     fun whatToAllowStaysUntilThePersonDidSomething() = test { pointing ->
         camera.refuse = PointRefusal.NO_RECORDING
-        for (ask in listOf({ mark(pointing) }, { pointing.click(row(EMPTY), more = false) })) for (leave in listOf({ pointing.leaveNote() }, { pointing.click(row(3), more = true) })) {
+        for (ask in listOf({ mark(pointing, more = true) }, { pointing.click(row(EMPTY), more = true) })) for (leave in listOf({ pointing.leaveNote() }, { pointing.click(row(3), more = true) })) {
             ask()
             advanceTimeBy(60_000)
             assertEquals(PointRefusal.NO_RECORDING, pointing.state.value.note?.why)
@@ -274,33 +279,86 @@ class PointingTest {
     }
 
     @Test
-    fun aPictureThatTakesTooLongIsLeft() = test { pointing ->
-        camera.takes = 60_000
+    fun inTheQuestionWhyThereIsNoPictureStays() = test { pointing ->
+        for (why in PointRefusal.entries) {
+            questions.clear()
+            camera.refuse = why
+            val again = Pointing(this, bots, desk::at, camera::take, ask = questions::add)
+            mark(again)
+            assertEquals(ScreenBox(100, 120, 200, 130), questions.single().about, "$why")
+            advanceTimeBy(60_000)
+            assertEquals(why, again.state.value.note?.why)
+            assertTrue(again.picked.isEmpty())
+            again.leaveNote()
+            assertNull(again.state.value.note)
+            assertEquals(1, questions.size)
+            again.end()
+        }
+    }
+
+    @Test
+    fun aPictureThatTakesTooLongIsLeft() {
+        for (stops in listOf(true, false)) test { pointing ->
+            camera.takes = 60_000
+            camera.stops = stops
+            mark(pointing)
+            advanceTimeBy(4_900)
+            assertEquals(1, questions.size)
+            assertEquals(ScreenBox(100, 120, 200, 130), pointing.state.value.taking?.box, "it is still on its way")
+            advanceTimeBy(101)
+            assertEquals(PointRefusal.UNREADABLE, pointing.state.value.note?.why, "also with a helper that hangs and cannot be stopped: ${!stops}")
+            assertNull(pointing.state.value.taking)
+            advanceTimeBy(60_000)
+            assertTrue(pointing.picked.isEmpty())
+            questions.clear()
+        }
+    }
+
+    @Test
+    fun aSlowLookBeforeItDoesNotHoldUpTheQuestion() = test { pointing ->
+        desk.takes = -1
+        pointing.move(row(1)).also { runCurrent() }
         mark(pointing)
-        advanceTimeBy(5_001)
-        assertEquals(PointRefusal.UNREADABLE, pointing.state.value.note?.why)
-        advanceTimeBy(60_000)
-        assertTrue(pointing.picked.isEmpty())
+        assertEquals(1, questions.size)
+        assertTrue(camera.asked.isEmpty(), "one thing at a time")
+        advanceUntilIdle()
+        assertEquals(1 to 1, camera.asked.size to pointing.picked.size)
+    }
+
+    @Test
+    fun aButtonThatIsLetGoUnseenEndsTheAreaWhereItWas() = test { pointing ->
+        pointing.letGo()
+        pointing.drag(at(300, 250), at(100, 120))
+        assertTrue(pointing.marks)
+        pointing.letGo()
+        assertEquals(ScreenBox(100, 120, 200, 130), questions.single().about)
+        assertTrue(!pointing.marks)
+        pointing.letGo()
+        pointing.drop(at(100, 120), more = false)
+        advanceUntilIdle()
+        assertEquals(1 to 1, questions.size to camera.asked.size, "a release that comes after all changes nothing")
+        assertEquals(1, pointing.picked.size)
     }
 
     @Test
     fun whoeverTypesMeanwhileGetsTheQuestionWithThePicture() = test { pointing ->
         mark(pointing, more = true)
-        pointing.finish()
         assertTrue(questions.isEmpty())
+        pointing.finish()
+        assertEquals(ScreenBox(100, 120, 200, 130), questions.single().about)
         advanceUntilIdle()
-        assertEquals(1, questions.single().picks.size)
+        assertEquals(1, pointing.picked.size)
     }
 
     @Test
     fun whoeverTypesMeanwhileGetsTheQuestionAlsoWithoutAPicture() = test { pointing ->
         camera.refuse = PointRefusal.PRIVATE
-        mark(pointing)
-        pointing.finish()
+        mark(pointing, more = true)
         advanceTimeBy(201)
-        assertEquals(PointRefusal.PRIVATE, pointing.state.value.note?.why)
+        pointing.finish()
+        assertEquals(PointQuestion(bots[0], emptyList(), about = ScreenBox(100, 120, 200, 130)), questions.single())
         advanceUntilIdle()
-        assertTrue(questions.single().picks.isEmpty())
+        assertEquals(PointRefusal.PRIVATE, pointing.state.value.note?.why, "typing does not take away what is not read yet")
     }
 
     @Test
@@ -317,7 +375,8 @@ class PointingTest {
             mark(pointing)
             pointing.end()
             advanceUntilIdle()
-            assertTrue(questions.isEmpty() && pointing.picked.isEmpty())
+            assertTrue(pointing.picked.isEmpty())
+            assertNull(pointing.state.value.taking ?: pointing.state.value.note)
         }
     }
 

@@ -53,6 +53,9 @@
     <string name="pointask_area_failed">Gambar tidak dapat diambil. Cuba lagi.</string>
     <string name="pointask_area_needs">Untuk menghantar gambar kawasan, benarkan Nadi Bot di bawah %1$s. Anda mungkin perlu membuka semula Nadi Bot selepas membenarkannya.</string>
     <string name="pointask_area_without">Anda masih boleh menunjuk teks tanpanya.</string>
+    <string name="pointask_box_failed">Gambar tidak dapat diambil.</string>
+    <string name="pointask_box_without">Soalan anda masih boleh dihantar tanpa gambar.</string>
+    <string name="pointask_box_taking">Mengambil gambar…</string>
     <string name="pointask_open_settings">Buka Tetapan Sistem</string>
     <string name="pointask_no_permission">Nadi Bot tidak dibenarkan membaca skrin.</string>
     <string name="pointask_no_more">Anda boleh memilih hingga %1$d perkara.</string>

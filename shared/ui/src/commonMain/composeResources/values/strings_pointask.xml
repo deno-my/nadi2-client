@@ -53,6 +53,9 @@
     <string name="pointask_area_failed">The picture could not be taken. Try again.</string>
     <string name="pointask_area_needs">To send a picture of an area, allow Nadi Bot under %1$s. You may need to reopen Nadi Bot after you allow it.</string>
     <string name="pointask_area_without">You can still point at text without it.</string>
+    <string name="pointask_box_failed">The picture could not be taken.</string>
+    <string name="pointask_box_without">Your question can still go without a picture.</string>
+    <string name="pointask_box_taking">Taking the picture…</string>
     <string name="pointask_open_settings">Open System Settings</string>
     <string name="pointask_no_permission">Nadi Bot is not allowed to read the screen.</string>
     <string name="pointask_no_more">You can pick up to %1$d things.</string>

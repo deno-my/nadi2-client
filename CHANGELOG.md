@@ -304,6 +304,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On a Mac, Point and Ask opens the question box under an area as soon as you mark it, over any part of the screen. It used to wait up to five seconds for the picture with nothing to see, and did not open when there was none. The picture now comes into the open box, and when it cannot be taken the box says why and your question can go without it.
 - On a Mac, a bot whose click is refused because something lies over the place now says that, and no longer that the window is not in front.
 - A press on the line over your message that says what it answers, the small picture or the words, goes to that message in the chat. It did nothing.
 - The line over the chat list that says a chat was exported, or that a change did not work, no longer has the icon of a lost connection.

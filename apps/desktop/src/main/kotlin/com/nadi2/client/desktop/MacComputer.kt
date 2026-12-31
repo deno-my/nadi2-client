@@ -25,6 +25,7 @@ import com.nadi2.client.ui.pointask.MacPointAsk
 import com.nadi2.client.ui.pointask.MacPointing
 import com.nadi2.client.ui.pointask.PointAsk
 import com.nadi2.client.ui.pointask.isPersonsPress
+import com.nadi2.client.ui.pointask.macLog
 import com.nadi2.client.ui.speech.MacSpeech
 import com.nadi2.client.ui.speech.SystemSpeech
 import java.awt.Desktop
@@ -86,7 +87,7 @@ internal fun macPointAsk(preferences: LocalPreferences, settings: AppSettingsSto
     if (shared == null) return null
     var pointing: MacPointing? = null
     val pointAsk = MacPointAsk.orNull(preferences) { pointing?.toggle() } ?: return null
-    pointing = MacPointing.create(pointAsk.state.map { it.on }, PointHelper(shared), shell, settings, preferences, MacSystem::screenLocked, openApp = { bot ->
+    pointing = MacPointing.create(pointAsk.state.map { it.on }, PointHelper(shared, ::macLog), shell, settings, preferences, MacSystem::screenLocked, openApp = { bot ->
         window.show()
         if (bot != null) commands.send(AppCommand.OpenChat(bot.id, null, bot.spaceId))
     }, openSettings = { computer()?.openSettings(ComputerPermission.SCREEN_RECORDING) }) { need ->

@@ -64,7 +64,7 @@ internal class PointMouse(
     val drag: (from: Offset, to: Offset) -> Unit,
     /** The button was let go at the end of a drag. */
     val drop: (at: Offset, more: Boolean) -> Unit,
-    /** A drag that ended in any other way. */
+    /** A drag that ended in any other way, such as with a button that Compose let go of by itself. */
     val stop: () -> Unit,
 )
 

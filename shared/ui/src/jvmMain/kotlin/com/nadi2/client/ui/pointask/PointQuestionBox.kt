@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.point.PointBot
 import com.nadi2.client.data.point.PointPick
+import com.nadi2.client.data.point.PointRefusal
 import com.nadi2.client.data.point.PointSending
 import com.nadi2.client.data.point.ScreenBox
 import com.nadi2.client.data.point.shownLabel
@@ -68,6 +69,7 @@ import com.nadi2.client.ui.resources.chat_composer_placeholder
 import com.nadi2.client.ui.resources.chat_send
 import com.nadi2.client.ui.resources.chat_sending
 import com.nadi2.client.ui.resources.home_try_again
+import com.nadi2.client.ui.resources.pointask_box_taking
 import com.nadi2.client.ui.resources.pointask_not_sent
 import com.nadi2.client.ui.resources.pointask_refused_chat
 import com.nadi2.client.ui.resources.pointask_refused_other
@@ -95,9 +97,12 @@ class PointWriting {
     var open by mutableStateOf(false)
     var sending: PointSending by mutableStateOf(PointSending.Writing)
 
+    /** It was sent while its picture is still being taken, and goes out with that. */
+    var waits by mutableStateOf(false)
+
     /** The words may change. What the server may have already goes again as it was, or not at all. */
     internal val editable: Boolean get() = when (val now = sending) {
-        PointSending.Writing -> true
+        PointSending.Writing -> !waits
         is PointSending.Failed -> !now.mayHaveIt
         else -> false
     }
@@ -144,10 +149,11 @@ class PointBox(
 
 /**
  * The question box. Its field is there from the start of pointing, unseen and with the keyboard, so that the first
- * letters and an input method have a place to write. It becomes the box without losing either.
+ * letters and an input method have a place to write. It becomes the box without losing either. A picture that is still
+ * being taken, of [taking], has its place already, and [without] says why there is none.
  */
 @Composable
-internal fun QuestionBox(box: PointBox, bot: PointBot, picks: List<PointPick>, place: Modifier) {
+internal fun QuestionBox(box: PointBox, bot: PointBot, picks: List<PointPick>, taking: PointPick?, without: PointRefusal?, need: PictureNeed?, place: Modifier) {
     val writing = box.writing
     val colors = Nadi2Theme.colors
     val focus = remember { FocusRequester() }
@@ -159,7 +165,10 @@ internal fun QuestionBox(box: PointBox, bot: PointBot, picks: List<PointPick>, p
     }
     val shape = RoundedCornerShape(24.dp)
     Column(if (writing.open) place.width(380.dp).menuShadow(shape).background(colors.popover, shape).border(Nadi2Layout.hairline, colors.glassStroke, shape) else Modifier.size(1.dp).alpha(0f)) {
-        if (writing.open) Pictures(picks.filter { it.source.picture != null }, onRemove = box.onRemove.takeIf { writing.canTakeBack })
+        if (writing.open) {
+            Pictures(picks.filter { it.source.picture != null }, taking, onRemove = box.onRemove.takeIf { writing.canTakeBack })
+            without?.let { WithoutPicture(it, need) }
+        }
         Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
             if (writing.open) Face(bot, box.faceOf)
             QuestionField(writing, stringResource(Res.string.chat_composer_placeholder, bot.name), Modifier.weight(1f).padding(vertical = 5.dp).focusRequester(focus))
@@ -171,11 +180,29 @@ internal fun QuestionBox(box: PointBox, bot: PointBot, picks: List<PointPick>, p
 
 /** All of each picture that goes with the question. Several are smaller, side by side. [onRemove] is null while they cannot change. */
 @Composable
-private fun Pictures(picks: List<PointPick>, onRemove: ((PointPick) -> Unit)?) {
-    if (picks.isEmpty()) return
-    val most = if (picks.size == 1) DpSize(238.dp, 180.dp) else DpSize(100.dp, 76.dp)
+private fun Pictures(picks: List<PointPick>, taking: PointPick?, onRemove: ((PointPick) -> Unit)?) {
+    val count = picks.size + if (taking == null) 0 else 1
+    if (count == 0) return
+    val most = if (count == 1) DpSize(238.dp, 180.dp) else DpSize(100.dp, 76.dp)
     FlowRow(Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 4.dp), Arrangement.spacedBy(14.dp), Arrangement.spacedBy(14.dp)) {
         for (pick in picks) key(pick) { PickedPicture(pick, most, onRemove) }
+        taking?.let { ComingPicture(it, most) }
+    }
+}
+
+/** As large as the picture of [box] is shown. */
+private fun Modifier.pictureSize(box: ScreenBox, most: DpSize): Modifier {
+    val scale = minOf(1f, most.width.value / box.width, most.height.value / box.height)
+    return size(maxOf(LEAST_PICTURE, box.width.dp * scale), maxOf(LEAST_PICTURE, box.height.dp * scale))
+}
+
+@Composable
+private fun ComingPicture(taking: PointPick, most: DpSize) {
+    val colors = Nadi2Theme.colors
+    val shape = RoundedCornerShape(10.dp)
+    val coming = stringResource(Res.string.pointask_box_taking)
+    Box(Modifier.pictureSize(taking.box, most).clip(shape).background(colors.secondary).border(Nadi2Layout.hairline, colors.border, shape).semantics { contentDescription = coming; liveRegion = LiveRegionMode.Polite }, Alignment.Center) {
+        BusyIcon(18.dp, colors.mutedForeground)
     }
 }
 
@@ -186,10 +213,8 @@ private fun PickedPicture(pick: PointPick, most: DpSize, onRemove: ((PointPick) 
     val label = pick.source.shownLabel
     val png = pick.source.picture?.png
     val picture = remember(png) { png?.let { runCatching { SkiaImage.makeFromEncoded(it).toComposeImageBitmap() }.getOrNull() } }
-    val scale = minOf(1f, most.width.value / pick.box.width, most.height.value / pick.box.height)
     Box {
-        val size = Modifier.size(maxOf(LEAST_PICTURE, pick.box.width.dp * scale), maxOf(LEAST_PICTURE, pick.box.height.dp * scale))
-        Box(size.clip(shape).background(colors.secondary).border(Nadi2Layout.hairline, colors.border, shape), Alignment.Center) {
+        Box(Modifier.pictureSize(pick.box, most).clip(shape).background(colors.secondary).border(Nadi2Layout.hairline, colors.border, shape), Alignment.Center) {
             picture?.let { Image(it, label, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
         }
         // The keyboard stays with the words.
@@ -216,7 +241,7 @@ internal fun Face(bot: PointBot, faceOf: suspend (String) -> BotFace?, size: Dp 
 @Composable
 internal fun Send(writing: PointWriting, onSend: () -> Unit) {
     val hasWords by remember(writing) { derivedStateOf { writing.text.text.isNotBlank() } }
-    if (writing.sending == PointSending.Writing || writing.sending is PointSending.Failed) {
+    if (!writing.waits && (writing.sending == PointSending.Writing || writing.sending is PointSending.Failed)) {
         SendButton(Nadi2Icons.ArrowUp, stringResource(if (writing.sending is PointSending.Failed) Res.string.home_try_again else Res.string.chat_send), onSend, enabled = hasWords, iconSize = 17.dp)
     } else {
         val sending = stringResource(Res.string.chat_sending)
