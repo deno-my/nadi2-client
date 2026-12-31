@@ -52,8 +52,11 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 
@@ -188,6 +191,29 @@ class PageLinksUiTest {
         show(Nadi2FormFactor.DESKTOP) { TableViewer(table, onClose = { opened += "closed" }) }
         pressLink()
         assertEquals(listOf("closed", "p1 Weekly plan"), opened)
+    }
+
+    @Test
+    fun aGroupHasItInEachBotsWordsAndInYours() {
+        val bots = listOf(ChatMember("w", "Writer", "#2A92FE"), ChatMember("p", "Planner", "#A97EFE"))
+        val said = listOf(
+            FakeChat.message("m1", 1, "user", "See [your list](page:p1)"),
+            FakeChat.message("m2", 2, "bot", "See [the plan](page:p2)", "\"botId\":\"w\","),
+            FakeChat.message("m3", 3, "bot", "See [the menu](page:p3)", "\"botId\":\"p\","),
+        )
+        for (form in Nadi2FormFactor.entries) runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val store = FakeChat(said).store(scope).also { it.start() }
+            show(form) { ChatScreen(store, ChatHeader(title = "Trip", botColor = null, group = true, members = bots, avatar = {}), wide = form == Nadi2FormFactor.DESKTOP, onBack = {}, knownBots = bots) }
+            for (title in listOf("your list", "the plan", "the menu")) {
+                val words = hasText(title, substring = true)
+                waitUntil(title, 5_000) { onAllNodes(words).fetchSemanticsNodes().isNotEmpty() }
+                onNode(words).performFirstLinkClick()
+            }
+            assertEquals(listOf("p1 your list", "p2 the plan", "p3 the menu"), opened, "$form")
+            assertEquals(emptyList(), browsed)
+            scope.cancel()
+        }
     }
 
     /** In the Space of the chat, whichever is the first. */
