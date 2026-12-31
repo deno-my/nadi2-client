@@ -767,7 +767,7 @@ private fun NewMenu(onNewBot: () -> Unit, onNewGroup: (() -> Unit)?, onFromTempl
         button(stringResource(Res.string.home_new)) { open = true }
         Nadi2Dropdown(open, { open = false }, minWidth = if (Nadi2Theme.isDesktop) 172.dp else 224.dp) {
             if (onNewBoard != null) {
-                DropdownChoice(stringResource(Res.string.boards_new), Nadi2Icons.SquareKanban) {
+                DropdownChoice(stringResource(Res.string.boards_new), Nadi2Icons.ClipboardList) {
                     open = false
                     onNewBoard()
                 }

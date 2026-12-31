@@ -267,7 +267,7 @@ internal val ColumnType?.icon: ImageVector
         ColumnType.LINK -> Nadi2Icons.Link
         ColumnType.EMAIL -> Nadi2Icons.Mail
         ColumnType.PHONE -> Nadi2Icons.Phone
-        ColumnType.LINKED -> Nadi2Icons.SquareKanban
+        ColumnType.LINKED -> Nadi2Icons.ClipboardList
     }
 
 /** The icon a board was made with; boards from elsewhere may name one the app does not have. */
@@ -278,7 +278,8 @@ internal fun boardIcon(name: String?): ImageVector = when (name) {
     "megaphone" -> Nadi2Icons.Megaphone
     "truck" -> Nadi2Icons.Truck
     "calendar" -> Nadi2Icons.Calendar
-    else -> Nadi2Icons.SquareKanban
+    "square-kanban" -> Nadi2Icons.SquareKanban
+    else -> Nadi2Icons.ClipboardList
 }
 
 internal val Board.symbol: ImageVector get() = if (isCalendar) Nadi2Icons.Calendar else boardIcon(icon)

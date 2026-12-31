@@ -398,7 +398,7 @@ fun BoardsPane(model: BoardsViewModel, bots: ArtifactBots, onAsk: (ChatRow, Stri
             board != null -> key(board.id) { BoardPage(model, state, board, bots, onAsk) }
             state.boards.isEmpty() && state.error != null -> RetryLine(stringResource(Res.string.boards_load_failed), model::refresh)
             state.boards.isEmpty() -> Spinner()
-            else -> EmptyState(stringResource(Res.string.boards_title), stringResource(Res.string.boards_pick), Modifier.align(Alignment.Center), Nadi2Icons.SquareKanban)
+            else -> EmptyState(stringResource(Res.string.boards_title), stringResource(Res.string.boards_pick), Modifier.align(Alignment.Center), Nadi2Icons.ClipboardList)
         }
         BoardsNoticeLine(model, Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp))
     }
@@ -406,7 +406,7 @@ fun BoardsPane(model: BoardsViewModel, bots: ArtifactBots, onAsk: (ChatRow, Stri
 
 @Composable
 internal fun Unavailable(modifier: Modifier) =
-    EmptyState(stringResource(Res.string.boards_unavailable), stringResource(Res.string.boards_unavailable_line), modifier, Nadi2Icons.SquareKanban)
+    EmptyState(stringResource(Res.string.boards_unavailable), stringResource(Res.string.boards_unavailable_line), modifier, Nadi2Icons.ClipboardList)
 
 /** An open board: its name and buttons, the views as tabs with the search beside them, and the view. */
 @Composable
@@ -446,7 +446,7 @@ private fun FirstVisit(model: BoardsViewModel, bots: ArtifactBots, onAsk: (ChatR
     val words = readyWords()
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = PageInset, vertical = 28.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 720.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(64.dp).clip(CircleShape).background(colors.muted), contentAlignment = Alignment.Center) { Nadi2Icon(Nadi2Icons.SquareKanban, 28.dp, colors.mutedForeground) }
+            Box(Modifier.size(64.dp).clip(CircleShape).background(colors.muted), contentAlignment = Alignment.Center) { Nadi2Icon(Nadi2Icons.ClipboardList, 28.dp, colors.mutedForeground) }
             Text(stringResource(if (model.making) Res.string.boards_new else Res.string.boards_line), Modifier.padding(top = 18.dp).semantics { heading() }, color = colors.foreground, style = type.title, textAlign = TextAlign.Center)
             if (model.takesChanges) {
                 Text(stringResource(Res.string.boards_line_more), Modifier.padding(top = 6.dp), color = colors.mutedForeground, style = type.body, textAlign = TextAlign.Center)

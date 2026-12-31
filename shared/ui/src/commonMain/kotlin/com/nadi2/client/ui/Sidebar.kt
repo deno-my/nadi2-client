@@ -98,7 +98,7 @@ data class RailItem(val destination: Destination, val label: StringResource, val
 val RailTopItems: List<RailItem> = listOf(
     RailItem(Destination.CHATS, Res.string.place_bots, Nadi2Icons.Bot),
     RailItem(Destination.ARTIFACTS, Res.string.rail_artifacts, Nadi2Icons.Layers),
-    RailItem(Destination.BOARDS, Res.string.boards_title, Nadi2Icons.SquareKanban),
+    RailItem(Destination.BOARDS, Res.string.boards_title, Nadi2Icons.ClipboardList),
     RailItem(Destination.CONNECT, Res.string.rail_connect, Nadi2Icons.Blocks),
     RailItem(Destination.USAGE, Res.string.rail_usage, Nadi2Icons.ChartColumn),
     RailItem(Destination.SPACE_SETTINGS, Res.string.space_settings, Nadi2Icons.SlidersHorizontal),
