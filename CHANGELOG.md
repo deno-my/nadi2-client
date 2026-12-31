@@ -304,6 +304,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On a Mac, a bot whose click is refused because something lies over the place now says that, and no longer that the window is not in front.
 - A press on the line over your message that says what it answers, the small picture or the words, goes to that message in the chat. It did nothing.
 - The line over the chat list that says a chat was exported, or that a change did not work, no longer has the icon of a lost connection.
 - On a Mac, a bot that uses an app still gets the numbered elements of its window when the picture fails or takes too long, and can go on by number. Clicking a place still needs a new picture. After screen control hung, the next request starts it again at once. A click or typing that got no answer is not repeated, and the bot is told to check the window first.
