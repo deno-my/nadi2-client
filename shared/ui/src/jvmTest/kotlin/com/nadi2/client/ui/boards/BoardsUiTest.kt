@@ -545,7 +545,7 @@ class BoardsUiTest {
     // On a phone.
 
     @Test
-    fun aPhoneGoesFromTheMenuToAnItemAndBack() = boardsApp(BoardsServer().shop(), phone = true, destination = Destination.SETTINGS) {
+    fun aPhoneGoesFromTheRowOfPlacesToAnItemAndBack() = boardsApp(BoardsServer().shop(), phone = true, destination = Destination.CHATS) {
         press("Boards")
         press("Customers")
         press(hasContentDescription("Talking, 1 item"), "Talking")

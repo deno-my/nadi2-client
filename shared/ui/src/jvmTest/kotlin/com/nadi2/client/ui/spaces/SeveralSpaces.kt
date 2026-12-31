@@ -1,8 +1,12 @@
 package com.nadi2.client.ui.spaces
 
 import com.nadi2.client.ui.FakeHome
+import java.awt.EventQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
 
 /**
  * The home of a person in the Spaces called [names], the first of them the one the server opens
@@ -30,4 +34,9 @@ internal class Held(private val body: String) : (String) -> Pair<Int, String> {
     }
 
     fun letGo() = gate.countDown()
+}
+
+/** One main thread, as the app has: an answer that comes while the page is drawn waits for it. */
+internal object OneMainThread : CoroutineDispatcher() {
+    override fun dispatch(context: CoroutineContext, block: Runnable) = EventQueue.invokeLater(block)
 }

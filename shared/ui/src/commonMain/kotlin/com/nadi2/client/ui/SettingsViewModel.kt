@@ -11,8 +11,6 @@ import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.memory_provider
-import com.nadi2.client.ui.resources.rail_artifacts
-import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.settings_account
 import com.nadi2.client.ui.resources.settings_activity_log
 import com.nadi2.client.ui.resources.settings_appearance_language
@@ -111,16 +109,10 @@ enum class SettingsPage(val title: StringResource, val icon: ImageVector, val gr
 
     /** A phone's only, from the card with the person's name; on a computer it is part of General. */
     ACCOUNT(Res.string.settings_account, Nadi2Icons.CircleUser),
-
-    /** A phone's only; a computer has it in the icon bar. */
-    USAGE(Res.string.rail_usage, Nadi2Icons.Gauge),
-
-    /** A phone's only; a computer has it in the icon bar. */
-    ARTIFACTS(Res.string.rail_artifacts, Nadi2Icons.Layers),
 }
 
 /** The sections Settings lists, in order. */
-val ListedSettingsPages: List<SettingsPage> = SettingsPage.entries - setOf(SettingsPage.ACCOUNT, SettingsPage.USAGE, SettingsPage.ARTIFACTS)
+val ListedSettingsPages: List<SettingsPage> = SettingsPage.entries - SettingsPage.ACCOUNT
 
 /** The sections only some servers or some apps have; [SettingsUiState.served] are those shown. */
 val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.ORGANIZATION, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.COMPUTERS, SettingsPage.STORAGE, SettingsPage.ACTIVITY_LOG, SettingsPage.IMPORT, SettingsPage.UPDATES)

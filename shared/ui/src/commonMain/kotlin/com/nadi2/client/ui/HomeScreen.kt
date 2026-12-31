@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
@@ -172,7 +171,9 @@ import com.nadi2.client.ui.artifacts.ArtifactsPage
 import com.nadi2.client.ui.artifacts.ArtifactsViewModel
 import com.nadi2.client.ui.artifacts.PhoneArtifactViewer
 import com.nadi2.client.ui.artifacts.PhoneArtifactsContent
+import com.nadi2.client.ui.artifacts.PhoneArtifactsPage
 import com.nadi2.client.ui.artifacts.PhoneBotArtifactsPage
+import com.nadi2.client.ui.boards.PhoneBoards
 import com.nadi2.client.ui.bots.BotStates
 import com.nadi2.client.ui.bots.FollowBots
 import com.nadi2.client.ui.bots.LocalBotStates
@@ -292,6 +293,7 @@ import com.nadi2.client.ui.resources.settings_your_account
 import com.nadi2.client.ui.resources.space_settings
 import com.nadi2.client.ui.resources.split_resize_item
 import com.nadi2.client.ui.resources.team_asks_close
+import com.nadi2.client.ui.resources.usage_credit
 import com.nadi2.client.ui.spaces.JoinQuestion
 import com.nadi2.client.ui.spaces.LocalSpaceName
 import com.nadi2.client.ui.spaces.Organizations
@@ -303,7 +305,6 @@ import com.nadi2.client.ui.spaces.SpaceSettingsQuestions
 import com.nadi2.client.ui.spaces.SpaceSettingsSidebar
 import com.nadi2.client.ui.spaces.SwitchFailed
 import com.nadi2.client.ui.spaces.spaceSettingsPages
-import com.nadi2.client.ui.spaces.spaceSettingsTitle
 import com.nadi2.client.ui.speech.LocalSpeechSpeed
 import com.nadi2.client.ui.speech.LocalSystemSpeech
 import com.nadi2.client.ui.speech.SpeechSpeed
@@ -919,17 +920,7 @@ private fun HomeContent(
         else -> null
     }
     val currentToggleSidebar by rememberUpdatedState(toggleSidebar)
-    // App Connect goes back to where a phone opened it: Settings, or the chats.
-    var connectFromSettings by remember { mutableStateOf(false) }
-    val leaveConnect = { destination = if (connectFromSettings) Destination.SETTINGS else Destination.CHATS }
-    val settingsScroll = rememberScrollState()
-    LaunchedEffect(destination) {
-        if (destination != Destination.CONNECT) {
-            apps.forBot(null)
-            connectFromSettings = false
-        }
-        if (destination != Destination.CONNECT && destination != Destination.BOARDS && destination != Destination.SPACE_SETTINGS && destination != Destination.SETTINGS) settingsScroll.scrollTo(0)
-    }
+    LaunchedEffect(destination) { if (destination != Destination.CONNECT) apps.forBot(null) }
     SideEffect {
         appCards.openApp = { appId ->
             apps.showTab(AppsTab.ALL)
@@ -1124,12 +1115,9 @@ private fun HomeContent(
             onSlashAction = { action ->
                 when (action) {
                     SlashAction.CHAT_SETTINGS -> profileBot = row.id
-                    SlashAction.USAGE -> if (wide) {
+                    SlashAction.USAGE -> {
                         usage.turnTo(UsagePage.ACTIVITY)
                         destination = Destination.USAGE
-                    } else {
-                        settingsModel.openPage(SettingsPage.USAGE)
-                        destination = Destination.SETTINGS
                     }
                     else -> {
                         settingsModel.openPage(SettingsPage.GENERAL)
@@ -1499,9 +1487,9 @@ private fun HomeContent(
                 if (!wide) openChat = null
                 openArchived()
             }
-            AppPlace.ARTIFACTS -> if (wide) destination = Destination.ARTIFACTS else settings(SettingsPage.ARTIFACTS)
+            AppPlace.ARTIFACTS -> destination = Destination.ARTIFACTS
             AppPlace.APPS -> destination = Destination.CONNECT
-            AppPlace.USAGE -> if (wide) destination = Destination.USAGE else settings(SettingsPage.USAGE)
+            AppPlace.USAGE -> destination = Destination.USAGE
             AppPlace.SETTINGS -> destination = Destination.SETTINGS
             AppPlace.GENERAL -> settings(SettingsPage.GENERAL)
             AppPlace.LANGUAGE -> {
@@ -1743,15 +1731,25 @@ private fun HomeContent(
         }
     }
     SideEffect { boards.takesChanges = ServerRoute.MAKE_BOARD in routes }
-    // On a phone Boards starts at the boards each time, and goes back to the Settings it was opened from.
-    LaunchedEffect(boards, destination) {
-        if (destination != Destination.BOARDS && !wide) {
+    // A phone's place under the Spaces' tabs. The account's sheet and Usage lie over it and leave it as it was. What a
+    // chat leads to is a page over that chat, which goes back to it, and the chats stay the place.
+    val placeBefore = remember { arrayOf(Destination.CHATS) }
+    val overChats = !wide && (open != null || showArchived || needsYouOpen && needsYou != null || panel != null || teamChat != null || recorder?.page != null)
+    val place = when {
+        wide -> destination
+        overChats -> Destination.CHATS
+        PhonePlaces.any { it.destination == destination } -> destination.also { placeBefore[0] = it }
+        else -> placeBefore[0]
+    }
+    val shows: (Destination) -> Boolean = { destination == it || place == it }
+    // On a phone Boards starts at the boards each time.
+    val boardsLeft = !shows(Destination.BOARDS)
+    LaunchedEffect(boards, boardsLeft) {
+        if (boardsLeft && !wide) {
             boards.making = false
             boards.leave()
         }
     }
-    val leaveBoards = { destination = Destination.SETTINGS }
-    val leaveSpaceSettings = { destination = Destination.SETTINGS }
     val askAboutBoard: (ChatRow, String) -> Unit = { bot, words ->
         // After what is there already: the person sends it, or says more in it first.
         val draft = drafts.of(bot).text
@@ -1789,7 +1787,7 @@ private fun HomeContent(
         catalogIn = { botsIn(it).models().getOrNull() },
     )
     // They are of the Space that shows, whichever that is, and only read while they show.
-    val settingsOf = space?.spaceId?.takeIf { destination == Destination.SPACE_SETTINGS }
+    val settingsOf = space?.spaceId?.takeIf { shows(Destination.SPACE_SETTINGS) }
     DisposableEffect(spaceSettings, settingsOf) {
         settingsOf?.let(spaceSettings::show)
         onDispose { spaceSettings.leave() }
@@ -1798,7 +1796,7 @@ private fun HomeContent(
         session, store, preferences, routes, accountModel, computers, features.settings,
         organizations = organizations,
         providers = connect.repository,
-        onArtifacts = { if (desktopSettings) destination = Destination.ARTIFACTS else settingsModel.openPage(SettingsPage.ARTIFACTS) },
+        onArtifacts = { destination = Destination.ARTIFACTS },
         open = destination == Destination.SETTINGS,
     )
     LaunchedEffect(settingsAreas) { settingsModel.serve(settingsAreas.keys) }
@@ -1838,7 +1836,7 @@ private fun HomeContent(
     // One row of tabs, for whatever page is of the chosen Space. With one Space there is nothing to choose.
     val spaceTabs: (@Composable () -> Unit)? = if (state.list.spaces.size < 2) null else ({
         // "All" is of the chats. Any other page is of one Space, also while "All" is chosen for them.
-        val all = state.list.origins.isNotEmpty() && destination == Destination.CHATS
+        val all = state.list.origins.isNotEmpty() && place == Destination.CHATS
         HomeSpaceTabs(state.list, space?.spaceId.takeUnless { allChats && all }, needsYouState, selectSpace, all = all, inStrip = wide)
     })
     val chatSearch = rememberTextFieldState()
@@ -2145,7 +2143,13 @@ private fun HomeContent(
             fun page(id: Any, content: @Composable () -> Unit) = PhonePage(id) { Box(Modifier.fillMaxSize().safeDrawingPadding()) { content() } }
             val spaceSettingsState by spaceSettings.state.collectAsStateWithLifecycle()
             val spaceBack: () -> Unit = { if (!spaceSettings.back()) spaceSettings.open(null) }
-            if (space != null && destination == Destination.SPACE_SETTINGS && spaceSettingsState.spaceId == space.spaceId) SpaceSettingsQuestions(spaceSettings, accountModel, space)
+            if (space != null && shows(Destination.SPACE_SETTINGS) && spaceSettingsState.spaceId == space.spaceId) SpaceSettingsQuestions(spaceSettings, accountModel, space)
+            val openUsage = {
+                usage.turnTo(UsagePage.ACTIVITY)
+                destination = Destination.USAGE
+            }
+            // Back to the place, or to the chat it was opened from.
+            val leave = { destination = place }
             val phonePages = buildList {
                 add(
                     page("chats") {
@@ -2169,11 +2173,21 @@ private fun HomeContent(
                             },
                             limits = usageState.limits,
                             onReadLimits = { usage.readPlanLimits() },
-                            onOpenUsage = {
-                                settingsModel.openPage(SettingsPage.USAGE)
-                                destination = Destination.SETTINGS
+                            onOpenUsage = openUsage,
+                            places = {
+                                PhonePlacesRow(place, onSelect = {
+                                    if (it == Destination.SPACE_SETTINGS && place != it) spaceSettings.open(null)
+                                    destination = it
+                                })
                             },
-                            onAppConnect = { destination = Destination.CONNECT },
+                            place = when (place) {
+                                Destination.ARTIFACTS -> ({ PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it }, searchBelow = true) })
+                                Destination.BOARDS -> ({ PhoneBoards(boards, artifactBots, onBack = null, onAsk = askAboutBoard) })
+                                Destination.CONNECT -> ({ PhoneAppConnectPage(apps, artifactBots.rows, onBack = null) })
+                                Destination.SPACE_SETTINGS -> ({ space?.let { of -> PhoneSpaceSettings(spaceSettings, of, onUsage = openUsage, onBack = null) } })
+                                else -> null
+                            },
+                            onNewBoard = { boards.making = true }.takeIf { place == Destination.BOARDS && boards.takesChanges },
                             onOpenChat = openRow,
                             finder = finder,
                             organization = organization.active?.let { SpaceOrganization(it.id, it.name) },
@@ -2216,15 +2230,20 @@ private fun HomeContent(
                 }
                 if (linkedPageAlone && pages != null) add(page("saved page") { PhoneSavedPage(pages) })
                 if (sharedPage != null) add(page("shared page") { PhoneSavedPage(sharedPage) })
-                if (destination == Destination.BOARDS) phoneBoardsPages(boards, artifactBots, account.id, onBack = leaveBoards, onAsk = askAboutBoard).forEach { add(page(it.id, it.content)) }
-                if (destination == Destination.SPACE_SETTINGS && space != null) {
-                    add(page("space settings") { PhoneSpaceSettings(spaceSettings, space, onBack = leaveSpaceSettings) })
+                if (destination == Destination.ARTIFACTS && place != destination) add(page("artifacts") { PhoneArtifactsPage(artifacts, artifactBots, onBack = leave, onOpen = { phoneArtifact = artifacts to it }) })
+                if (shows(Destination.BOARDS)) phoneBoardsPages(boards, artifactBots, account.id, onBack = leave.takeIf { place != Destination.BOARDS }, onAsk = askAboutBoard).forEach { add(page(it.id, it.content)) }
+                if (shows(Destination.SPACE_SETTINGS) && space != null) {
+                    if (place != Destination.SPACE_SETTINGS) add(page("space settings") { PhoneSpaceSettings(spaceSettings, space, onUsage = openUsage, onBack = leave) })
                     spaceSettingsState.page?.let { shown -> spaceSettingsPages(spaceSettings, accountModel, space, shown).forEach { add(page(it.id) { PhoneSpaceSettingsPage(it.title, spaceBack, it.content) }) } }
                 }
-                if (destination == Destination.CONNECT) {
-                    add(page("connect") { PhoneAppConnectPage(apps, artifactBots.rows, onBack = leaveConnect) })
+                if (shows(Destination.CONNECT)) {
+                    if (place != Destination.CONNECT) add(page("connect") { PhoneAppConnectPage(apps, artifactBots.rows, onBack = leave) })
                     appsCategory?.let { id -> add(page("connect category $id") { PhoneAppCategoryPage(apps, id, onBack = { apps.showCategory(null) }) }) }
                     appsOpen?.let { key -> add(page("connect app $key") { CompositionLocalProvider(LocalTeamChats provides teamChats) { PhoneAppPage(apps, key, artifactBots.rows, onBack = apps::back) } }) }
+                }
+                if (destination == Destination.USAGE) {
+                    add(page("usage") { PhoneSpaceSettingsPage(stringResource(Res.string.rail_usage), leave) { PhoneUsageContent(usage, usageState) } })
+                    if (usageState.page == UsagePage.CREDIT) add(page("usage credit") { PhoneSpaceSettingsPage(stringResource(Res.string.usage_credit), { usage.back() }) { CreditContent(usage, usageState) } })
                 }
             }
             CallBarUnder(shown = phonePages.last().id != open?.key || calls?.chatCovered == true, side = 12.dp) { room -> Box(room) { PhonePages(
@@ -2233,11 +2252,12 @@ private fun HomeContent(
                     when {
                         phoneArtifact != null -> phoneArtifact = null
                         sharedPage != null -> sharedPage.close()
-                        destination == Destination.CONNECT && appsOpen != null -> apps.back()
-                        destination == Destination.CONNECT && appsCategory != null -> apps.showCategory(null)
-                        destination == Destination.CONNECT -> leaveConnect()
-                        destination == Destination.BOARDS -> if (!boards.back()) leaveBoards()
-                        destination == Destination.SPACE_SETTINGS -> if (spaceSettingsState.page == null) leaveSpaceSettings() else spaceBack()
+                        destination == Destination.USAGE -> if (!usage.back()) leave()
+                        shows(Destination.CONNECT) && appsOpen != null -> apps.back()
+                        shows(Destination.CONNECT) && appsCategory != null -> apps.showCategory(null)
+                        shows(Destination.BOARDS) && boards.back() -> Unit
+                        shows(Destination.SPACE_SETTINGS) && spaceSettingsState.page != null -> spaceBack()
+                        destination != place && destination != Destination.SETTINGS -> leave()
                         linkedPageAlone -> pages?.close()
                         botArtifacts != null -> botArtifacts = null
                         botComputers.open != null -> botComputers.close()
@@ -2253,26 +2273,16 @@ private fun HomeContent(
                 // A finger from the edge is the mouse of a computer the person controls.
                 swipes = !selecting.on && botComputers.open?.let { botComputers.of(it).state.collectAsState().value.controls } != true && (pages?.request == null || phonePages.last().id != open?.key),
             ) } }
-            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels, organizations = organizations, places = listOf(
-                PhonePlace(stringResource(Res.string.rail_connect), Nadi2Icons.Blocks) {
-                    connectFromSettings = true
-                    destination = Destination.CONNECT
-                },
-                PhonePlace(stringResource(Res.string.rail_artifacts), Nadi2Icons.Layers) { settingsModel.openPage(SettingsPage.ARTIFACTS) },
-                PhonePlace(stringResource(Res.string.boards_title), Nadi2Icons.SquareKanban) { destination = Destination.BOARDS },
-                PhonePlace(spaceSettingsTitle(), Nadi2Icons.SlidersHorizontal) { openSpaceSettings[0](null) },
-                PhonePlace(stringResource(Res.string.rail_usage), Nadi2Icons.Gauge) { settingsModel.openPage(SettingsPage.USAGE) },
-            ), homeScroll = settingsScroll) {
-                PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it })
-            }
-            // A file opens full screen, which the sheet would cover; the sheet is back, on Artifacts, when it closes.
-            if (destination == Destination.SETTINGS && phoneArtifact == null && sharedPage == null) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = { destination = Destination.CHATS })
+            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels, organizations = organizations, onUsage = openUsage)
+            if (destination == Destination.SETTINGS && sharedPage == null) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = leave)
+            // Before the app is left, the system's back leads to the bots.
+            SystemBack(enabled = phonePages.size == 1 && place != Destination.CHATS && destination == place) { destination = Destination.CHATS }
         }
         // Over the message box and the bar at the bottom of the phone's list.
         ArtifactNotice(homeNotice?.let { stringResource(it) }, onDismiss = { homeNotice = null }, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 88.dp))
     } }
 
-    if (destination == Destination.BOARDS) {
+    if (shows(Destination.BOARDS)) {
         // Not before the Space is known: the server would answer with those of another one.
         if (artifactsSpace != null) ReadsBoards(boards)
         BoardsDialogs(boards)

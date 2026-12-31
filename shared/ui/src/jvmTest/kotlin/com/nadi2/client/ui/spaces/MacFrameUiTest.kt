@@ -35,7 +35,7 @@ class MacFrameUiTest {
 
     @BeforeTest
     fun setUp() {
-        Dispatchers.setMain(Dispatchers.Unconfined)
+        Dispatchers.setMain(OneMainThread)
         home.answer("/apps/catalog", """{"categories":[],"apps":[]}""")
         home.answer("/apps/accounts", """{"accounts":[]}""")
         home.answer("/artifacts", """{"artifacts":[],"nextCursor":null}""")

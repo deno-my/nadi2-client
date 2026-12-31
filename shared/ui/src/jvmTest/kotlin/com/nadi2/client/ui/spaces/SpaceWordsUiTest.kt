@@ -26,7 +26,7 @@ class SpaceWordsUiTest {
     private val home = FakeHome()
 
     @BeforeTest
-    fun setUp() = Dispatchers.setMain(Dispatchers.Unconfined)
+    fun setUp() = Dispatchers.setMain(OneMainThread)
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()

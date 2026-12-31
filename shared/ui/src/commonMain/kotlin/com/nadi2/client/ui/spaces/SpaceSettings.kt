@@ -58,6 +58,7 @@ import com.nadi2.client.ui.resources.home_delete
 import com.nadi2.client.ui.resources.home_rename
 import com.nadi2.client.ui.resources.home_space_name
 import com.nadi2.client.ui.resources.memory_provider
+import com.nadi2.client.ui.resources.rail_usage
 import com.nadi2.client.ui.resources.rules_limit_tools
 import com.nadi2.client.ui.resources.settings_approvals
 import com.nadi2.client.ui.resources.settings_computers
@@ -322,14 +323,30 @@ internal fun SpaceSettingsPane(model: SpaceSettingsViewModel, account: AccountVi
     if (state.spaceId == space.spaceId) SpaceSettingsQuestions(model, account, space)
 }
 
-/** A phone's list of the sections of a Space's settings. */
+/** A phone's list of the sections of a Space's settings, with its Usage at the end: a page over the chat that led to it, or without a way [onBack] the place under the tabs. */
 @Composable
-internal fun PhoneSpaceSettings(model: SpaceSettingsViewModel, space: ChatSpace, onBack: () -> Unit) = PhoneSpaceSettingsPage(spaceSettingsTitle(), onBack) {
-    for (group in spaceSettingsGroups(model, space)) SettingsSection(group.title) {
-        for (entry in group.rows) row(
-            entry.name, icon = entry.icon, trailing = entry.detail?.let { SettingsTrailing.ValueChevron(it) } ?: SettingsTrailing.Chevron,
-            onClick = { model.open(entry.value) },
-        )
+internal fun PhoneSpaceSettings(model: SpaceSettingsViewModel, space: ChatSpace, onUsage: () -> Unit, onBack: (() -> Unit)?) {
+    val title = spaceSettingsTitle()
+    val usage = stringResource(Res.string.rail_usage)
+    val groups = spaceSettingsGroups(model, space)
+    val sections: @Composable () -> Unit = {
+        groups.forEachIndexed { at, group ->
+            SettingsSection(group.title) {
+                for (entry in group.rows) row(
+                    entry.name, icon = entry.icon, trailing = entry.detail?.let { SettingsTrailing.ValueChevron(it) } ?: SettingsTrailing.Chevron,
+                    onClick = { model.open(entry.value) },
+                )
+                if (at == groups.lastIndex) row(usage, icon = Nadi2Icons.ChartColumn, trailing = SettingsTrailing.Chevron, onClick = onUsage)
+            }
+        }
+    }
+    if (onBack != null) return PhoneSpaceSettingsPage(title, onBack) { sections() }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, top = Nadi2Spacing.md, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(title, Modifier.padding(horizontal = Nadi2Spacing.lg).semantics { heading() }, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.title)
+        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) { sections() }
     }
 }
 

@@ -3,7 +3,7 @@
 <resources>
     <string name="place_bots">Bots</string>
     <string name="home_all_spaces">All Spaces</string>
-    <string name="home_settings_of">Settings, %1$s</string>
+    <string name="home_settings_of">Your account, %1$s</string>
     <string name="home_new_bot">New bot</string>
     <string name="home_pinned">Pinned</string>
     <string name="home_pinned_unread">Pinned, unread</string>

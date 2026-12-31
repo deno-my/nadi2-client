@@ -219,7 +219,7 @@ class LimitRingUiTest {
         for (count in 1..3) for (scale in listOf(1f, 3f)) phone(count, 320.dp, scale) {
             val rings = ring("% left").getUnclippedBoundsInRoot()
             val plus = onNodeWithContentDescription("New", substring = true).getUnclippedBoundsInRoot()
-            val settings = onNodeWithContentDescription("Settings", substring = true).getUnclippedBoundsInRoot()
+            val settings = onNodeWithContentDescription("Your account", substring = true).getUnclippedBoundsInRoot()
             assertTrue(rings.right - rings.left >= 44.dp && rings.bottom - rings.top >= 44.dp, "$count at $scale: $rings")
             assertTrue(rings.left - settings.right >= 8.dp && plus.left - rings.right >= 8.dp, "$count at $scale: $settings $rings $plus")
             assertEquals(plus.top, rings.top)

@@ -75,9 +75,9 @@ import com.nadi2.client.ui.resources.settings_language
 import com.nadi2.client.ui.resources.settings_sign_out
 import com.nadi2.client.ui.resources.settings_signing_out
 import com.nadi2.client.ui.resources.settings_time_zone
-import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.resources.settings_licences
 import com.nadi2.client.ui.resources.settings_version
+import com.nadi2.client.ui.resources.settings_your_account
 import com.nadi2.client.ui.resources.sharing_title
 import com.nadi2.client.ui.resources.spaces_organization
 import com.nadi2.client.ui.resources.usage_credit
@@ -89,14 +89,11 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/** A place of the shown Space that a phone's Settings leads to, outside of the sheet or on a page in it. */
-class PhonePlace(val title: String, val icon: ImageVector, val open: () -> Unit)
-
 /** The space between the status bar and the sheet. */
 internal val SheetGap = 8.dp
 
 /**
- * A phone's Settings: a sheet over the chat list, [height] high but for the status bar. The cross
+ * A phone's Settings, "Your account": a sheet over the shown place, [height] high but for the status bar. The cross
  * or a swipe down closes it. Its first page has the profile, the sections, Sign out, and the logo
  * with the version; a section's page slides in over it.
  */
@@ -112,7 +109,6 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
         when (state.openPage) {
             SettingsPage.MODELS -> models.providers.load()
             SettingsPage.BILLING -> models.billing.open()
-            SettingsPage.USAGE -> models.usage.open()
             SettingsPage.ACCOUNT -> models.account.load()
             // The time zone may have been set elsewhere since.
             SettingsPage.GENERAL -> viewModel.readAccount()
@@ -140,7 +136,6 @@ fun PhoneSettingsSheet(models: SettingsModels, spaceId: String?, height: Dp, onC
                 val within = when (state.openPage) {
                     SettingsPage.MODELS -> models.providers.back()
                     SettingsPage.BILLING -> models.usage.back() || models.billing.back()
-                    SettingsPage.USAGE -> models.usage.back()
                     SettingsPage.ACCOUNT -> models.account.close()
                     SettingsPage.GENERAL -> meetings?.backInSettings() == true || viewModel.closeGeneral()
                     SettingsPage.APPEARANCE -> viewModel.closeGeneral()
@@ -171,12 +166,12 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
     val usageState by usage.state.collectAsStateWithLifecycle()
     val meetings = LocalMeetings.current
     val areaPages = models.areas[state.openPage]?.let { area -> key(area) { area.pages() } }
-    // Over Usage, and over Billing, which leads to it.
+    // Over Billing, which leads to it.
     val creditPage = PhonePage(UsagePage.CREDIT) { SheetPage(stringResource(Res.string.usage_credit), onBack = back, onClose = close) { CreditContent(usage, usageState) } }
     add(
         PhonePage("settings") {
-            SheetPage(stringResource(Res.string.settings_title), onBack = null, onClose = close, scroll = models.homeScroll ?: rememberScrollState()) {
-                SettingsHome(state, usageState, viewModel::openPage, viewModel::requestSignOut, models.onInvite, models.organizations, models.places)
+            SheetPage(stringResource(Res.string.settings_your_account), onBack = null, onClose = close) {
+                SettingsHome(state, usageState, viewModel::openPage, viewModel::requestSignOut, models.onInvite, models.organizations, models.onUsage)
             }
         },
     )
@@ -260,16 +255,7 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
             )
             if (usageState.page == UsagePage.CREDIT) add(creditPage)
         }
-        state.openPage == SettingsPage.ARTIFACTS && models.artifacts != null -> add(
-            PhonePage(SettingsPage.ARTIFACTS) {
-                SheetFrame(stringResource(SettingsPage.ARTIFACTS.title), onBack = back, onClose = close) { models.artifacts.invoke() }
-            },
-        )
         areaPages != null -> for (page in areaPages) add(PhonePage(page.id) { SheetPage(page.title, onBack = back, onClose = close) { page.content() } })
-        state.openPage == SettingsPage.USAGE -> {
-            add(PhonePage(SettingsPage.USAGE) { SheetPage(stringResource(SettingsPage.USAGE.title), onBack = back, onClose = close) { PhoneUsageContent(usage, usageState) } })
-            if (usageState.page == UsagePage.CREDIT) add(creditPage)
-        }
     }
 }
 
@@ -318,12 +304,11 @@ internal fun SheetButton(icon: ImageVector, label: String, iconSize: Dp, modifie
 
 /** The first page: who is signed in, the sections, Sign out, and the app with its version. */
 @Composable
-private fun SettingsHome(state: SettingsUiState, usage: UsageUiState, onOpen: (SettingsPage) -> Unit, onSignOut: () -> Unit, onInvite: (() -> Unit)?, organizations: Organizations?, places: List<PhonePlace>) {
+private fun SettingsHome(state: SettingsUiState, usage: UsageUiState, onOpen: (SettingsPage) -> Unit, onSignOut: () -> Unit, onInvite: (() -> Unit)?, organizations: Organizations?, onUsage: () -> Unit) {
     val colors = Nadi2Theme.colors
     ProfileCard(state.account) { onOpen(SettingsPage.ACCOUNT) }
     organizations?.let { OrganizationSection(it) }
-    if (usage.hasLimits) SettingsSection(null) { custom { LimitRows(usage, { onOpen(SettingsPage.BILLING) }, { onOpen(SettingsPage.USAGE) }) } }
-    if (places.isNotEmpty()) SettingsSection(null) { for (place in places) row(place.title, icon = place.icon, trailing = SettingsTrailing.Chevron, onClick = place.open) }
+    if (usage.hasLimits) SettingsSection(null) { custom { LimitRows(usage, { onOpen(SettingsPage.BILLING) }, onUsage) } }
     for (group in settingsGroups(state.pages, organizations?.state?.collectAsStateWithLifecycle()?.value?.active?.name)) SettingsSection(group.title) {
         for (entry in group.rows) row(entry.name, icon = entry.icon, trailing = SettingsTrailing.Chevron, onClick = { onOpen(entry.value) })
     }

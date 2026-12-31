@@ -146,13 +146,13 @@ class FeaturesUiTest {
     fun settingsShowsASectionOnlyOnceItIsThere() {
         for (form in Nadi2FormFactor.entries) {
             home(filled, form, chat = null) {
-                openSettings()
+                openSettings(form)
                 assertEquals(listOf("Cloud storage"), WAITING.filter { shows(it) }, "$form")
                 onNodeWithText("Cloud storage").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 5_000) { shows("Three files") }
             }
             home(Features(), form, chat = null) {
-                openSettings()
+                openSettings(form)
                 assertEquals(emptyList(), WAITING.filter { shows(it) }, "$form")
             }
         }
@@ -170,8 +170,9 @@ class FeaturesUiTest {
         }
     }
 
-    private fun ComposeUiTest.openSettings() {
-        val button = { onAllNodesWithContentDescription("Settings", substring = true) }
+    private fun ComposeUiTest.openSettings(form: Nadi2FormFactor) {
+        val name = if (form == Nadi2FormFactor.TOUCH) "Your account, " else "Settings"
+        val button = { onAllNodesWithContentDescription(name, substring = true) }
         waitUntil(timeoutMillis = 5_000) { button().fetchSemanticsNodes().isNotEmpty() }
         button().onFirst().performClick()
         waitUntil(timeoutMillis = 10_000) { shows("Voice") }

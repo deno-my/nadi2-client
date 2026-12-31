@@ -1,6 +1,5 @@
 package com.nadi2.client.ui
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
@@ -173,12 +172,8 @@ class SettingsModels(
     val ownModels: OwnModelsViewModel? = null,
     /** On a phone, the organizations to choose from are on its first page. */
     val organizations: Organizations? = null,
-    /** What a phone's Settings has of the shown Space, over the sections. */
-    val places: List<PhonePlace> = emptyList(),
-    /** Where a phone's first page is scrolled to, for as long as Settings is open or a page it led to is. */
-    val homeScroll: ScrollState? = null,
-    /** A phone's Artifacts page, in the sheet. */
-    val artifacts: (@Composable () -> Unit)? = null,
+    /** Opens Usage, from the limits on a phone's first page. */
+    val onUsage: () -> Unit = {},
 )
 
 /**
@@ -321,7 +316,6 @@ fun SettingsContent(
         SettingsPage.MODELS -> ownPages(models)
         SettingsPage.BILLING -> ownPages(billing)
         // A place of its own here, outside Settings.
-        SettingsPage.USAGE, SettingsPage.ARTIFACTS -> Unit
         // One of [ServedSettingsPages].
         else -> area?.let { ownPages(it) }
     }

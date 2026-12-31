@@ -152,14 +152,14 @@ class PhoneSettingsUiTest {
     private fun ComposeUiTest.pageAt() = onNodeWithTag(PHONE_PAGE_TAG).getUnclippedBoundsInRoot().left
 
     private fun ComposeUiTest.openSettings() {
-        onNodeWithContentDescription("Settings, Aina Rahman").performClick()
+        onNodeWithContentDescription("Your account, Aina Rahman").performClick()
         waitForIdle()
-        onNodeWithText("Settings").assertIsDisplayed()
+        onNodeWithText("Your account").assertIsDisplayed()
     }
 
     private fun ComposeUiTest.assertSettingsClosed() {
         waitForIdle()
-        onNodeWithText("Settings").assertDoesNotExist()
+        onNodeWithText("Your account").assertDoesNotExist()
         assertTrue(shows("Writer"))
     }
 
@@ -188,52 +188,10 @@ class PhoneSettingsUiTest {
         assertSettingsClosed()
     }
 
-    private fun ComposeUiTest.appConnectIsOpen() = runCatching { onNodeWithContentDescription("Settings, Aina Rahman").assertDoesNotExist() }.isSuccess && shows("Plugins") && !shows("Artifacts")
-
-    @Test
-    fun appConnectOpenedInSettingsGoesBackToSettings() = phone {
-        openSettings()
-        onNodeWithText("Artifacts").performScrollTo()
-        onNodeWithText("Plugins").performClick()
-        waitForIdle()
-        assertTrue(appConnectIsOpen())
-        onNodeWithContentDescription("Back").performClick()
-        waitForIdle()
-        // Still where the list was scrolled to.
-        onNodeWithText("Plugins").assertIsDisplayed()
-        onNodeWithText("Artifacts").assertIsDisplayed()
-        // A swipe from the edge goes the same way.
-        onNodeWithText("Plugins").performClick()
-        waitForIdle()
-        assertTrue(appConnectIsOpen())
-        onNodeWithTag(PHONE_PAGE_TAG).performTouchInput { drag(Offset(4f, 400f), Offset(320f, 0f)) }
-        waitForIdle()
-        onNodeWithText("Artifacts").assertIsDisplayed()
-        onNodeWithContentDescription("Close").performClick()
-        assertSettingsClosed()
-    }
-
-    @Test
-    fun appConnectOpenedBesideSearchGoesBackToTheChats() = phone {
-        // Once from Settings, which must not be remembered.
-        openSettings()
-        onNodeWithText("Plugins").performScrollTo().performClick()
-        waitForIdle()
-        onNodeWithContentDescription("Back").performClick()
-        waitForIdle()
-        onNodeWithContentDescription("Close").performClick()
-        assertSettingsClosed()
-        onNodeWithContentDescription("Plugins").performClick()
-        waitForIdle()
-        assertTrue(appConnectIsOpen())
-        onNodeWithContentDescription("Back").performClick()
-        assertSettingsClosed()
-    }
-
     @Test
     fun aSwipeDownClosesSettings() = phone {
         openSettings()
-        onNodeWithText("Settings").performTouchInput { drag(center, Offset(0f, 600f)) }
+        onNodeWithText("Your account").performTouchInput { drag(center, Offset(0f, 600f)) }
         assertSettingsClosed()
     }
 
@@ -248,7 +206,7 @@ class PhoneSettingsUiTest {
     @Test
     fun itsRowsAreInOrderAndTheVersionEndsIt() = phone {
         openSettings()
-        val rows = listOf("Plugins", "Artifacts", "Boards", "Space settings", "Usage", "You", "General", "Models", "Appearance and language", "Organization", "Billing", "Sign out", "Nadi Bot ${AppInfo.VERSION}")
+        val rows = listOf("You", "General", "Models", "Appearance and language", "Organization", "Billing", "Sign out", "Nadi Bot ${AppInfo.VERSION}")
         val tops = rows.map { onNodeWithText(it).getUnclippedBoundsInRoot().top }
         assertEquals(tops.sorted(), tops)
         onNodeWithText("Nadi Bot ${AppInfo.VERSION}").performScrollTo().assertIsDisplayed()
@@ -408,12 +366,12 @@ class PhoneSettingsUiTest {
         onNodeWithText("Billing").assertIsDisplayed()
         onNodeWithContentDescription("Back").performClick()
         waitForIdle()
-        onNodeWithText("Settings").assertIsDisplayed()
+        onNodeWithText("Your account").assertIsDisplayed()
     }
 
     @Test
-    fun usageHasTheActivityAndLeadsToTheCredit() = phone {
-        openSettings()
+    fun usageIsInTheSpacesSettingsWithTheActivityAndLeadsToTheCredit() = phone {
+        onNodeWithText("Settings").performClick()
         onNodeWithText("Usage").performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { shows("$12.57") && shows("ChatGPT subscription") && shows("$18.40 left") }
         for (text in listOf("66% left", "128", "3.6M", "GPT-6", "In 1, cached 1, out 1", "$8.92")) onNodeWithText(text).assertExists()
@@ -425,6 +383,24 @@ class PhoneSettingsUiTest {
         onNodeWithContentDescription("Back").performClick()
         waitForIdle()
         onNodeWithText("Balance now").assertDoesNotExist()
+        onNodeWithText("Credit usage").assertExists()
+        onNodeWithContentDescription("Back").performClick()
+        waitForIdle()
+        onNodeWithText("Credit usage").assertDoesNotExist()
+        onNodeWithText("Space settings").assertIsDisplayed()
+    }
+
+    @Test
+    fun theLimitsInTheAccountLeadToUsageAndBackToWhereItWasOpened() = phone {
+        onNodeWithText("Artifacts").performClick()
+        openSettings()
+        waitUntil(timeoutMillis = 5_000) { shows("66% left") }
+        onNodeWithText("66% left").performClick()
+        waitUntil(timeoutMillis = 5_000) { shows("Credit usage") }
+        onNodeWithText("Your account").assertDoesNotExist()
+        onNodeWithContentDescription("Back").performClick()
+        waitForIdle()
+        onNodeWithText("Artifacts").assertIsSelected()
     }
 
     @Test
@@ -437,7 +413,7 @@ class PhoneSettingsUiTest {
         assertTrue(pageAt() > 200.dp, "${pageAt()}")
         onNodeWithTag(PHONE_PAGE_TAG).performTouchInput { up() }
         waitForIdle()
-        onNodeWithText("Settings").assertIsDisplayed()
+        onNodeWithText("Your account").assertIsDisplayed()
         onNodeWithText("Appearance").assertDoesNotExist()
     }
 

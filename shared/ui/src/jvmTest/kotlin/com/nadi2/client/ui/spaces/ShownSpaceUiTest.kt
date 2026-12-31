@@ -31,7 +31,7 @@ class ShownSpaceUiTest {
 
     @BeforeTest
     fun setUp() {
-        Dispatchers.setMain(Dispatchers.Unconfined)
+        Dispatchers.setMain(OneMainThread)
         home.hasSpaces("Personal", "Work", "School")
         for (space in listOf("Personal", "Work", "School")) {
             home.answer("${idOf(space)}:/usage", usageOf(space))

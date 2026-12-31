@@ -85,7 +85,7 @@ internal class SpaceSettingsStage(private val server: SpacesServer, private val 
                     SpaceSettingsPane(model, account, space)
                 } else {
                     val page = model.state.collectAsStateWithLifecycle().value.page
-                    if (page == null) PhoneSpaceSettings(model, space, onBack = {})
+                    if (page == null) PhoneSpaceSettings(model, space, onUsage = {}, onBack = {})
                     else spaceSettingsPages(model, account, space, page).last().let { PhoneSpaceSettingsPage(it.title, { if (!model.back()) model.open(null) }, it.content) }
                     SpaceSettingsQuestions(model, account, space)
                 }
