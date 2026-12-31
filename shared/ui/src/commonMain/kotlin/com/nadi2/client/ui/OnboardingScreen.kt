@@ -22,7 +22,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -74,8 +72,6 @@ import com.nadi2.client.data.models.AppApiProviderRepository
 import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.onboarding.InvitationsApi
 import com.nadi2.client.data.onboarding.OrganizationInvitation
-import com.nadi2.client.data.onboarding.SurveyUse
-import com.nadi2.client.data.onboarding.TeamSize
 import com.nadi2.client.data.serverRoutes
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.BrandMark
@@ -164,15 +160,6 @@ import com.nadi2.client.ui.resources.start_continue
 import com.nadi2.client.ui.resources.start_open_chats
 import com.nadi2.client.ui.resources.start_preparing
 import com.nadi2.client.ui.resources.start_try_again
-import com.nadi2.client.ui.resources.survey_both
-import com.nadi2.client.ui.resources.survey_optional
-import com.nadi2.client.ui.resources.survey_personal
-import com.nadi2.client.ui.resources.survey_reason
-import com.nadi2.client.ui.resources.survey_source
-import com.nadi2.client.ui.resources.survey_team
-import com.nadi2.client.ui.resources.survey_title
-import com.nadi2.client.ui.resources.survey_use
-import com.nadi2.client.ui.resources.survey_work
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -184,11 +171,6 @@ import org.jetbrains.compose.resources.stringResource
 
 /** What the pages of [OnboardingContent] can do. */
 class OnboardingActions(
-    val source: TextFieldState = TextFieldState(),
-    val reason: TextFieldState = TextFieldState(),
-    val chooseUse: (SurveyUse) -> Unit = {},
-    val chooseTeam: (TeamSize) -> Unit = {},
-    val continueSurvey: () -> Unit = {},
     val choosePlan: (PlanChoice) -> Unit = {},
     val confirmPlan: () -> Unit = {},
     val checkPayment: () -> Unit = {},
@@ -231,7 +213,7 @@ fun OnboardingScreen(session: SessionManager, sale: PlanSale, checks: Int, onSpa
             api = AppApiOnboarding(session.appTransport()),
             loadNewcomer = {
                 session.appApi().me().map {
-                    Newcomer(needsSurvey = it.needsSignupSurvey == true, needsModel = it.needsModel, billing = it.billingEnabled, credits = it.modelCreditsEnabled == true)
+                    Newcomer(needsModel = it.needsModel, billing = it.billingEnabled, credits = it.modelCreditsEnabled == true)
                 }
             },
             loadRoutes = { serverRoutes(session.appTransport()) },
@@ -254,7 +236,7 @@ fun OnboardingScreen(session: SessionManager, sale: PlanSale, checks: Int, onSpa
     var connecting by remember { mutableStateOf(false) }
     val actions = remember(model) {
         OnboardingActions(
-            model.source, model.reason, model::chooseUse, model::chooseTeam, model::continueSurvey, model::choosePlan, model::confirmPlan, model::checkPayment, model::loadPlans,
+            model::choosePlan, model::confirmPlan, model::checkPayment, model::loadPlans,
             model::restorePurchases, { connecting = true }, model::useCredit, model::decideLater, model::makeFirstBot, model::leaveFirstBot, { scope.launch { session.signOut() } },
             model::manageBilling, model::chooseModel, model::confirmModel, model::loadModels, model::back, model::addCredit, model::loadPacks, model::skipCredit, model::leaveReady,
             model::setAddsCredit, model::setCreditDollars, model::acceptInvitation,
@@ -279,7 +261,6 @@ fun OnboardingContent(state: OnboardingUiState, actions: OnboardingActions, sold
     key(state.step) {
         when (state.step) {
             null -> StartingUp()
-            OnboardingStep.SURVEY -> StepPage(account, progress, footer = { FormButton(stringResource(Res.string.start_continue), actions.continueSurvey, busy = state.busy) }) { Survey(state, actions) }
             OnboardingStep.PLAN -> StepPage(account, progress = null, footer = { PlanStepFooter(state, actions, soldInStore) }) { Plan(state, actions) }
             OnboardingStep.AI -> StepPage(account, progress, footer = { FormLink(stringResource(Res.string.ai_later), { if (!state.busy) actions.decideLater() }, quiet = true) }) { SetUpAi(state, actions) }
             OnboardingStep.MODEL -> StepPage(account, progress, footer = { ModelFooter(state, actions) }) { ChooseModel(state, actions) }
@@ -358,72 +339,6 @@ private fun StepProgress(done: StepsDone, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun StepTitle(text: String) = FormTitle(text, Modifier.padding(top = if (Nadi2Theme.isDesktop) 18.dp else 22.dp), align = TextAlign.Start)
-
-// ---- survey ----
-
-@Composable
-private fun Question(text: String) {
-    val desktop = Nadi2Theme.isDesktop
-    Text(
-        text,
-        Modifier.padding(top = if (desktop) 18.dp else 20.dp, bottom = if (desktop) 8.dp else 9.dp),
-        color = Nadi2Theme.colors.foreground,
-        style = (if (desktop) sized(14, 20) else sized(16, 21)).copy(fontWeight = FontWeight.Medium),
-    )
-}
-
-@Composable
-private fun Survey(state: OnboardingUiState, actions: OnboardingActions) {
-    val desktop = Nadi2Theme.isDesktop
-    StepTitle(stringResource(Res.string.survey_title, AppInfo.NAME))
-    Question(stringResource(Res.string.survey_use, AppInfo.NAME))
-    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-        for ((use, label, icon) in listOf(
-            Triple(SurveyUse.PERSONAL, Res.string.survey_personal, Nadi2Icons.User),
-            Triple(SurveyUse.WORK, Res.string.survey_work, Nadi2Icons.Briefcase),
-            Triple(SurveyUse.BOTH, Res.string.survey_both, Nadi2Icons.Layers),
-        )) {
-            Choice(state.use == use, { actions.chooseUse(use) }, RoundedCornerShape(12.dp), Modifier.weight(1f).height(if (desktop) 74.dp else 78.dp)) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Nadi2Icon(icon, if (desktop) 20.dp else 22.dp, Nadi2Theme.colors.mutedForeground)
-                    Text(stringResource(label), color = Nadi2Theme.colors.foreground, style = (if (desktop) sized(14, 20) else sized(17, 22)).copy(fontWeight = FontWeight.Medium), maxLines = 1)
-                }
-            }
-        }
-    }
-    if (state.use == SurveyUse.WORK || state.use == SurveyUse.BOTH) {
-        Question(stringResource(Res.string.survey_team))
-        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(if (desktop) 8.dp else 6.dp)) {
-            for ((size, label) in TeamSize.entries.zip(listOf("1", "2–10", "11–50", "51–200", "200+"))) {
-                val on = state.teamSize == size
-                // As wide as its words ask for, and all of them together as wide as the page.
-                Choice(on, { actions.chooseTeam(size) }, CircleShape, Modifier.weight(0.6f + label.length * 0.2f).height(if (desktop) 34.dp else 44.dp)) {
-                    Text(label, color = Nadi2Theme.colors.foreground, style = (if (desktop) sized(14, 20) else sized(15, 20)).copy(fontWeight = if (on) FontWeight.Medium else FontWeight.Normal), maxLines = 1, softWrap = false)
-                }
-            }
-        }
-    }
-    val source = stringResource(Res.string.survey_source)
-    Question(source)
-    FormField(actions.source, null, "", FormFieldKind.TEXT, description = source, maxLength = 500)
-    val reason = stringResource(Res.string.survey_reason, AppInfo.NAME)
-    Question(reason)
-    FormField(actions.reason, null, stringResource(Res.string.survey_optional), FormFieldKind.LONG_TEXT, description = reason, maxLength = 2_000)
-}
-
-/** One of a few answers: outlined, and darker and filled when it is the one. */
-@Composable
-private fun Choice(selected: Boolean, onSelect: () -> Unit, shape: Shape, modifier: Modifier, content: @Composable () -> Unit) {
-    val colors = Nadi2Theme.colors
-    Box(
-        modifier
-            .clip(shape)
-            .background(if (selected) colors.secondary else colors.dialog)
-            .hairline(if (selected) colors.foreground else colors.input, shape, if (selected) 1.5.dp else 1.dp)
-            .selectable(selected, role = Role.RadioButton, onClick = onSelect),
-        contentAlignment = Alignment.Center,
-    ) { content() }
-}
 
 // ---- plan ----
 

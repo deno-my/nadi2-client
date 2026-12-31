@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
+import com.nadi2.client.ui.calls.shown
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.PlainTextField
@@ -120,14 +121,18 @@ fun findSegments(message: ChatMessage): List<String> = when (message.role) {
 /** How many times [query] is in [segments]. */
 fun findCount(segments: List<String>, query: String): Int = segments.sumOf { findRanges(it, query).size }
 
-/** One match: the transcript row it is in, and which match of that message it is, from 0. */
+/** One match: the transcript row it is in, and which match of that message, or of that call, it is, from 0. */
 data class FindMatch(val itemKey: String, val messageId: String, val occurrence: Int)
 
 /** Every match of [query] in the transcript's messages, oldest first. */
 fun findMatches(items: List<ChatItem>, query: String): List<FindMatch> {
     if (normalizeFindQuery(query).isEmpty()) return emptyList()
-    return items.filterIsInstance<ChatItem.Message>().flatMap { item ->
-        List(findCount(findSegments(item.message), query)) { FindMatch(item.key, item.message.id, it) }
+    return items.flatMap { item ->
+        when (item) {
+            is ChatItem.Message -> List(findCount(findSegments(item.message), query)) { FindMatch(item.key, item.message.id, it) }
+            is ChatItem.Call -> item.call.words.flatMap { said -> List(findCount(listOf(said.shown), query)) { said.messageId } }.mapIndexed { i, id -> FindMatch(item.key, id, i) }
+            else -> emptyList()
+        }
     }
 }
 

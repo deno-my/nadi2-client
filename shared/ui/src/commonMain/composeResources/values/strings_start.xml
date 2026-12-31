@@ -1,15 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="start_account">Account</string>
-    <string name="survey_title">Welcome to %1$s</string>
-    <string name="survey_use">How will you use %1$s?</string>
-    <string name="survey_personal">Personal</string>
-    <string name="survey_work">Work</string>
-    <string name="survey_both">Both</string>
-    <string name="survey_team">How big is your team?</string>
-    <string name="survey_source">How did you hear about us?</string>
-    <string name="survey_reason">What do you most want %1$s to help with?</string>
-    <string name="survey_optional">Optional</string>
     <string name="start_continue">Continue</string>
     <string name="ai_title">Set up your AI</string>
     <string name="ai_detail">This sets your main model. You can change it later.</string>

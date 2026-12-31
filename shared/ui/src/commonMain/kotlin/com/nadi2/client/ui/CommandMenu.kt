@@ -75,6 +75,7 @@ import com.nadi2.client.ui.resources.command_skills
 import com.nadi2.client.ui.resources.command_templates
 import com.nadi2.client.ui.resources.command_none
 import com.nadi2.client.ui.resources.command_shortcuts
+import com.nadi2.client.ui.resources.group_new
 import com.nadi2.client.ui.resources.settings_theme_dark
 import com.nadi2.client.ui.resources.settings_theme_light
 import com.nadi2.client.ui.resources.settings_theme_system
@@ -121,6 +122,7 @@ internal fun menuActions(
     settings: SettingsUiState,
     onAppearance: (Appearance) -> Unit,
     onNewBot: () -> Unit,
+    onNewGroup: (() -> Unit)?,
     onNewSection: (() -> Unit)?,
     onNewSpace: (() -> Unit)?,
     onApps: (AppsTab) -> Unit,
@@ -129,6 +131,7 @@ internal fun menuActions(
     onSettings: (SettingsPage) -> Unit,
 ): List<MenuAction> = buildList {
     add(MenuAction(stringResource(Res.string.command_new_bot), Nadi2Icons.Plus, run = onNewBot))
+    onNewGroup?.let { add(MenuAction(stringResource(Res.string.group_new), Nadi2Icons.Users, run = it)) }
     onNewSection?.let { add(MenuAction(stringResource(Res.string.command_new_section), Nadi2Icons.FolderPlus, run = it)) }
     onNewSpace?.let { add(MenuAction(stringResource(Res.string.command_new_space), Nadi2Icons.Lock, run = it)) }
     add(MenuAction(stringResource(Res.string.command_connect), Nadi2Icons.Blocks) { onApps(AppsTab.ALL) })
@@ -214,7 +217,7 @@ internal fun CommandMenu(state: CommandMenuState, bots: List<ChatRow>, actions: 
             }
             LazyColumn(Modifier.fillMaxWidth().padding(top = Nadi2Spacing.sm).heightIn(max = 320.dp), list) {
                 itemsIndexed(foundBots, key = { _, bot -> "bot ${bot.id}" }) { index, bot ->
-                    MenuRow(index == chosen, bot.name, bot.preview.trim(), onClick = { run(index) }, mark = { BotAvatar(bot.color, bot.id, 28.dp, working = bot.working, logo = bot.logoAvatar) }) {
+                    MenuRow(index == chosen, bot.name, bot.preview.trim(), onClick = { run(index) }, mark = { BotAvatar(bot.color, bot.id, 28.dp, working = bot.working) }) {
                         if (index < SHORTCUT_BOTS) KeyCap("\u2318${index + 1}")
                     }
                 }

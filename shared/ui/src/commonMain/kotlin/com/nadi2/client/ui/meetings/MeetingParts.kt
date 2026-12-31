@@ -146,7 +146,7 @@ internal fun RedDot(size: Dp) = Box(Modifier.size(size).background(Nadi2Theme.co
 /** Which chat the words go to, by its bot. */
 @Composable
 internal fun GoesTo(chat: MeetingChat, modifier: Modifier = Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-    BotAvatar(chat.botColor, chat.botId, 22.dp, logo = chat.botLogo)
+    BotAvatar(chat.botColor, chat.botId, 22.dp)
     val said = when (chat.privacy) {
         ChatPrivacy.PRIVATE -> Res.string.meeting_chat_private
         ChatPrivacy.SHARED -> Res.string.meeting_chat_shared

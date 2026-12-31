@@ -8,6 +8,7 @@ import com.nadi2.client.data.thread.ThreadStores
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -118,5 +119,16 @@ class PointChatTest {
         beside.chat.close()
         pass()
         assertEquals(emptyList(), beside.net.asked.filter { "stop" in it || "cancel" in it })
+    }
+
+    @Test
+    fun aChatInUseTwiceBesideTheAppStaysUntilBothAreDone() = runTest {
+        val beside = asked()
+        val call = beside.stores.beside("b1") { error("it is open already") }
+        assertTrue(call === beside.chat.store)
+        beside.chat.close()
+        assertTrue(call.state.value.live, "the call still follows it")
+        beside.stores.leaveBeside(call)
+        assertFalse(call.state.value.live)
     }
 }

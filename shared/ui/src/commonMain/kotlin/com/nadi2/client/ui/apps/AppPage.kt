@@ -596,7 +596,7 @@ private fun BotsSheet(model: AppsViewModel, account: AppAccount, appName: String
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),
                     ) {
-                        BotAvatar(bot.color, bot.id, 28.dp, logo = bot.logoAvatar)
+                        BotAvatar(bot.color, bot.id, 28.dp)
                         Text(bot.name, Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (on) Nadi2Icon(Nadi2Icons.Check, 18.dp, if (account.allBots) colors.mutedForeground else colors.link)
                     }

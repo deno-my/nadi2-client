@@ -107,7 +107,7 @@ val LocalRichCardHost = staticCompositionLocalOf { RichCardHost() }
 val MessagePart.isRich: Boolean
     get() = this is MessagePart.Chart || this is MessagePart.Products || this is MessagePart.Helper || this is MessagePart.CloudAgent ||
         this is MessagePart.RoutineEvent || this is MessagePart.FeedbackReceipt || this is MessagePart.CreditNotice ||
-        this is MessagePart.ChildBot || this is MessagePart.ImportSetup || this is MessagePart.WebOnly ||
+        this is MessagePart.ChildBot || this is MessagePart.ImportSetup || this is MessagePart.WebOnly || this is MessagePart.VoiceCall ||
         this is MessagePart.BotChange || this is MessagePart.ChannelMessage
 
 /** One rich part of the bot's message [messageId]: a chart, products, a helper, a notice and so on. */
@@ -130,7 +130,8 @@ fun RichCard(part: MessagePart, messageId: String, modifier: Modifier = Modifier
         is MessagePart.ImportSetup -> SetupCard(part, modifier)
         is MessagePart.BotChange -> BotChangeCard(part, messageId, modifier)
         is MessagePart.ChannelMessage -> ChannelMessageRow(part, modifier)
-        is MessagePart.WebOnly -> UseWebRow(modifier)
+        // The end of a call the person made shows as the call's card. This is the end of one that a bot made.
+        is MessagePart.WebOnly, is MessagePart.VoiceCall -> UseWebRow(modifier)
         else -> Unit
     }
 }

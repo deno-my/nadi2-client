@@ -381,6 +381,10 @@ fun markdownFindSegments(source: String): List<String> = parseMarkdown(source).f
 
 private fun blockFindSegments(block: MdBlock): List<String> = findSources(block).map { parseInlineMarkdown(it, LightColors, FontFamily.Monospace).text }
 
+/** The words of [source] without its Markdown, for a place that has no room to lay it out. */
+internal fun markdownPlainText(source: String): String =
+    parseMarkdown(source).flatMap { if (it is MdBlock.Code) listOf(it.code) else blockFindSegments(it) }.joinToString("\n")
+
 /** How many texts [MarkdownContent] draws for [block]. */
 private fun textCount(block: MdBlock): Int = if (block is MdBlock.Code || block is MdBlock.Math) 1 else findSources(block).size
 

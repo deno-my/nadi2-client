@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_deleted">Kumpulan ini telah dipadam.</string>
+    <string name="group_too_few_bots">Kumpulan ini ditutup. Botnya tinggal kurang daripada 2.</string>
+    <string name="group_new">Chat kumpulan baharu</string>
+    <string name="group_name">Nama</string>
+    <string name="group_bots">Bot</string>
+    <string name="group_bots_count">%1$d daripada %2$d</string>
+    <string name="group_restricted">Akses terhad</string>
+    <string name="group_new_footer">Pilih 2 hingga 10 bot. Tanpa nama, kumpulan menggunakan nama bot di dalamnya.</string>
+    <string name="group_new_too_few">Kumpulan memerlukan sekurang-kurangnya 2 bot. Cipta satu lagi bot dalam Ruang ini dahulu.</string>
+    <string name="group_new_shared">Semua orang dalam %1$s boleh melihat kumpulan ini, menulis di dalamnya dan mengubahnya.</string>
+    <string name="group_bot_restricted">Satu bot yang anda pilih kini mempunyai akses terhad dan tidak boleh berada dalam kumpulan. Semak bot dan cuba lagi.</string>
+    <string name="group_bot_gone">Satu bot yang anda pilih tiada lagi dalam Ruang ini. Semak bot dan cuba lagi.</string>
+    <string name="group_settings">Tetapan kumpulan</string>
+    <string name="group_save">Simpan</string>
+    <string name="group_add">Tambah bot</string>
+    <string name="group_add_confirm">Tambah</string>
+    <string name="group_remove_bot">Keluarkan %1$s</string>
+    <string name="group_min_bots">Kumpulan memerlukan sekurang-kurangnya 2 bot.</string>
+    <string name="group_bots_changed">Bot dalam kumpulan ini telah berubah. Cuba lagi.</string>
+    <string name="group_delete">Padam kumpulan</string>
+    <string name="group_delete_footer">Memadam chat, fail dan memori. Botnya kekal.</string>
+    <string name="group_delete_title">Padam %1$s?</string>
+    <string name="group_delete_body">Chat, fail dan memorinya akan dipadam secara kekal. Botnya kekal.</string>
+    <string name="group_delete_body_shared">Chat, fail dan memorinya akan dipadam secara kekal, untuk semua orang dalam Ruang ini. Botnya kekal.</string>
+    <string name="group_clear_title">Kosongkan perbualan dalam %1$s?</string>
+    <string name="group_clear_body">Semua mesej dipadam selama-lamanya. Kumpulan dan botnya kekal.</string>
+    <string name="group_clear_body_shared">Semua mesej dipadam selama-lamanya, untuk semua orang dalam Ruang ini. Kumpulan dan botnya kekal.</string>
+</resources>

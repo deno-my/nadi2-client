@@ -49,7 +49,6 @@ import com.nadi2.client.ui.resources.page_box_whole
 import com.nadi2.client.ui.speech.Dictation
 import com.nadi2.client.ui.speech.DictationBar
 import com.nadi2.client.ui.theme.Nadi2Theme
-import com.nadi2.client.ui.theme.contrastRatio
 import com.nadi2.client.ui.theme.readableOn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -75,6 +74,7 @@ internal fun ChatComposer(
     focus: FocusRequester,
     onSend: () -> Unit,
     onDictate: (() -> Unit)?,
+    onCall: (() -> Unit)?,
     dictation: Dictation?,
     model: @Composable () -> Unit,
     modelMenu: @Composable () -> Unit,
@@ -105,7 +105,7 @@ internal fun ChatComposer(
                 draft.text, draft.cites, stringResource(Res.string.chat_composer_placeholder, header.title), modifier,
                 tint = quoteTint(header), onShowInChat = { onShowInChat(it.messageId) }, onTooLong = onTooLong,
                 inputTransformation = pasteWatch,
-                outputTransformation = if (picked.isEmpty() && taggedBots.isEmpty()) null else MentionColors(picked, colors.link, draft.bots, botColors),
+                outputTransformation = if (picked.isEmpty() && taggedBots.isEmpty() && !header.group) null else MentionColors(picked, colors.link, draft.bots, botColors, header.group),
                 // The on-screen keyboard's return key sends.
                 keyboardOptions = if (enterSends && !wide) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
                 onKeyboardAction = if (enterSends && !wide) KeyboardActionHandler { onSend() } else null,
@@ -134,6 +134,7 @@ internal fun ChatComposer(
         onAttach = if (canAttach || more.isNotEmpty()) ({ attachMenuOpen = true }) else null,
         onDictate = onDictate,
         dictation = dictation?.takeIf { it.active }?.let { { DictationBar(it) } },
+        onCall = onCall,
         streaming = state.working,
         onStop = { if (!state.stopping) scope.launch { store.stopReplies() } },
         hasFiles = filesState.files.isNotEmpty() || draft.skills.isNotEmpty() || draft.pages.any { it.passage != null },
@@ -181,16 +182,15 @@ internal fun ChatComposer(
 }
 
 /**
- * A picked bot's name is in the bot's colour on a computer. In dark mode it is as much lighter as the
- * box needs to be easy to read; in light mode one with no contrast with the page is in the text's colour.
+ * A picked bot's name is in the bot's colour on a computer, as much lighter or darker as the box needs
+ * to be easy to read. One that never is, such as white in light mode, is in the text's colour.
  */
 @Composable
 private fun mentionColor(bot: ChatMember): Color {
     val colors = Nadi2Theme.colors
     if (isBotPhoto(bot.color)) return colors.link
-    val own = botLook(bot.color, bot.botId, bot.logoAvatar).color
-    if (colors.isDark) return readableOn(own, surface = colors.composerFill, fallback = colors.foreground)
-    return own.takeIf { contrastRatio(it, colors.background) >= 1.8 } ?: colors.foreground
+    val own = botLook(bot.color, bot.botId).color
+    return remember(own, colors) { readableOn(own, surface = colors.composerFill, fallback = colors.foreground) }
 }
 
 /** What marks a quoted passage in the composer: the bot's own colour, or the link colour in a group. */

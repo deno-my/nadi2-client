@@ -59,9 +59,11 @@ import com.nadi2.client.ui.cards.isRich
 import com.nadi2.client.ui.chat.LocalMessagePicking
 import com.nadi2.client.ui.chat.LocalPictureActions
 import com.nadi2.client.ui.chat.pickedText
+import com.nadi2.client.ui.components.AuthorAvatar
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.cards.LocalRichCardHost
 import com.nadi2.client.ui.components.BotBubble
+import com.nadi2.client.ui.components.BotName
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.LocalBubbleRing
@@ -126,12 +128,8 @@ internal fun BotColumn(group: Boolean, showAuthor: Boolean, member: ChatMember?,
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (group && showAuthor) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                BotAvatar(member?.color, botId, 24.dp, logo = member?.logoAvatar == true)
-                Text(
-                    member?.name?.takeIf { it.isNotBlank() } ?: authorName ?: stringResource(Res.string.chat_bot_fallback_name),
-                    color = Nadi2Theme.colors.mutedForeground,
-                    style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold),
-                )
+                BotAvatar(member?.color, botId, AuthorAvatar)
+                BotName(member?.name?.takeIf { it.isNotBlank() } ?: authorName ?: stringResource(Res.string.chat_bot_fallback_name))
             }
         }
         content(Modifier.padding(start = if (group) 32.dp else 0.dp))

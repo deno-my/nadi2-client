@@ -1,18 +1,14 @@
 package com.nadi2.client.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -20,42 +16,24 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.nadi2.client.data.bots.BotModel
-import com.nadi2.client.data.bots.InstructionVersion
-import com.nadi2.client.data.bots.ModelCatalog
-import com.nadi2.client.data.bots.ModelChange
-import com.nadi2.client.data.bots.savedThinking
-import com.nadi2.client.ui.components.BotAvatar
+import com.nadi2.client.ui.bots.BotShape
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.CloseButton
@@ -64,90 +42,40 @@ import com.nadi2.client.ui.components.Nadi2BottomSheet
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.Nadi2Dialog
 import com.nadi2.client.ui.components.Nadi2Icon
-import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.Nadi2TextField
-import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.components.SheetHeader
-import com.nadi2.client.ui.components.botLook
 import com.nadi2.client.ui.components.dialogTitleStyle
 import com.nadi2.client.ui.components.hairline
-import com.nadi2.client.ui.components.lookColor
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_archive
 import com.nadi2.client.ui.resources.bot_busy
 import com.nadi2.client.ui.resources.bot_colour
-import com.nadi2.client.ui.resources.bot_colour_blue
-import com.nadi2.client.ui.resources.bot_colour_brown
-import com.nadi2.client.ui.resources.bot_colour_current
-import com.nadi2.client.ui.resources.bot_colour_green
-import com.nadi2.client.ui.resources.bot_colour_grey
-import com.nadi2.client.ui.resources.bot_colour_orange
-import com.nadi2.client.ui.resources.bot_colour_pink
-import com.nadi2.client.ui.resources.bot_colour_red
-import com.nadi2.client.ui.resources.bot_colour_teal
-import com.nadi2.client.ui.resources.bot_colour_violet
-import com.nadi2.client.ui.resources.bot_colour_white
-import com.nadi2.client.ui.resources.bot_colour_yellow
-import com.nadi2.client.ui.resources.bot_description
-import com.nadi2.client.ui.resources.bot_description_placeholder
-import com.nadi2.client.ui.resources.bot_history
-import com.nadi2.client.ui.resources.bot_instructions
-import com.nadi2.client.ui.resources.bot_instructions_placeholder
-import com.nadi2.client.ui.resources.bot_look
-import com.nadi2.client.ui.resources.bot_model
 import com.nadi2.client.ui.resources.bot_name
 import com.nadi2.client.ui.resources.bot_reload
+import com.nadi2.client.ui.resources.bot_shape
 import com.nadi2.client.ui.resources.bot_thinking_high
 import com.nadi2.client.ui.resources.bot_thinking_low
 import com.nadi2.client.ui.resources.bot_thinking_medium
 import com.nadi2.client.ui.resources.bot_thinking_off
-import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.common_cancel
-import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Motion
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
-import com.nadi2.client.ui.theme.contrastRatio
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-
-/** The names a screen reader gives the colours, in the order of [Nadi2Brand.botColorValues]. */
-private val ColorNames: List<StringResource> = listOf(
-    Res.string.bot_colour_white,
-    Res.string.bot_colour_violet,
-    Res.string.bot_colour_green,
-    Res.string.bot_colour_orange,
-    Res.string.bot_colour_teal,
-    Res.string.bot_colour_blue,
-    Res.string.bot_colour_yellow,
-    Res.string.bot_colour_brown,
-    Res.string.bot_colour_red,
-    Res.string.bot_colour_pink,
-    Res.string.bot_colour_grey,
-)
 
 /** What the bot form can do. [onArchive] is set when editing, for the Archive bot row. */
 @Immutable
 class BotFormActions(
     val onColor: (String) -> Unit = {},
-    val onLook: (Int) -> Unit = {},
+    val onShape: (BotShape) -> Unit = {},
     val onPhoto: (String?) -> Unit = {},
     val onProblem: (BotMessage) -> Unit = {},
-    val onModel: (ModelChange.To?) -> Unit = {},
-    val onThinking: (String?) -> Unit = {},
-    /** A provider was connected from the model picker. */
-    val onReloadModels: () -> Unit = {},
     val onConfirm: () -> Unit = {},
     val onDismiss: () -> Unit = {},
     val onArchive: (() -> Unit)? = null,
-    /** The bot's earlier instructions, and what puts one back; null where the person may not change the bot. */
-    val history: List<InstructionVersion> = emptyList(),
-    val onRestore: ((InstructionVersion) -> Unit)? = null,
-    /** Brings in instructions that were changed elsewhere. */
-    val onReload: () -> Unit = {},
 )
 
 /**
@@ -162,19 +90,17 @@ internal fun BotFormHost(
     form: BotForm,
     avatarId: String?,
     actions: BotFormActions,
-    /** Set for a new bot; an existing bot's models are changed in its profile. */
-    models: NewBotModels? = null,
 ) {
     if (Nadi2Theme.isDesktop) {
-        Nadi2Dialog(actions.onDismiss) { BotFormCard(title, confirmLabel, form, avatarId, actions, models) }
+        Nadi2Dialog(actions.onDismiss) { BotFormCard(title, confirmLabel, form, avatarId, actions) }
     } else {
         Nadi2BottomSheet(actions.onDismiss) { BotFormSheetContent(title, confirmLabel, form, avatarId, actions) }
     }
 }
 
 /**
- * The bot form as a desktop dialog, as in mockup 08: the photo, the name, colour and look side by
- * side, the instructions and for a new bot its model; editing adds Archive bot. Cancel and the action close it.
+ * The bot form as a desktop dialog: how the bot looks, which is its photo, name, shape and colour;
+ * editing adds Archive bot. What it does is set in its profile. Cancel and the action close it.
  */
 @Composable
 fun BotFormCard(
@@ -183,39 +109,23 @@ fun BotFormCard(
     form: BotForm,
     avatarId: String?,
     actions: BotFormActions,
-    models: NewBotModels? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = Nadi2Theme.colors
-    var history by rememberSaveable { mutableStateOf(false) }
-    DialogSurface(modifier, width = 460.dp) {
-        if (history) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), { history = false }, Modifier.padding(end = Nadi2Spacing.xs), tint = colors.mutedForeground, square = true)
-                Text(stringResource(Res.string.bot_history), Modifier.weight(1f).semantics { heading() }, color = colors.foreground, style = dialogTitleStyle)
-                CloseButton(actions.onDismiss)
-            }
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = Nadi2Spacing.lg)) {
-                InstructionVersions(actions) { history = false }
-            }
-            return@DialogSurface
-        }
+    DialogSurface(modifier.padding(vertical = Nadi2Spacing.lg), width = 484.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f).semantics { heading() }, color = colors.foreground, style = dialogTitleStyle)
             CloseButton(actions.onDismiss)
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            FormPhoto(form, avatarId, actions, 76.dp, Modifier.padding(top = Nadi2Spacing.lg, bottom = Nadi2Spacing.sm))
+            FormPhoto(form, avatarId, actions, 84.dp, Modifier.padding(top = Nadi2Spacing.lg, bottom = Nadi2Spacing.sm))
             FormLabel(stringResource(Res.string.bot_name))
             Nadi2TextField(form.name, stringResource(Res.string.bot_name))
-            FormChoices(form, avatarId, actions, sideBySide = true)
-            FormDescription(form)
-            FormInstructions(form, actions) { history = true }
-            if (models != null) FormModel(form, models, actions)
+            FormChoices(form, avatarId, actions)
             actions.onArchive?.let { ArchiveRow(it, form.busy) }
         }
         // Outside the scroll, so a failed save is read next to the buttons.
-        FormError(form, actions)
+        FormError(form.error)
         HorizontalDivider(Modifier.padding(top = 20.dp, bottom = Nadi2Spacing.lg), thickness = Nadi2Layout.hairline, color = colors.border)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End)) {
             Nadi2Button(stringResource(Res.string.common_cancel), actions.onDismiss, variant = ButtonVariant.SECONDARY)
@@ -225,8 +135,8 @@ fun BotFormCard(
 }
 
 /**
- * The bot form as a phone sheet: Cancel, the title and the action on top, as in mockup 08. A new
- * bot starts on the person's default model, which its profile can change.
+ * The bot form as a phone sheet: Cancel, the title and the action on top. A new bot starts on the
+ * person's default model and with no instructions, which its profile can change.
  */
 @Composable
 fun BotFormSheetContent(
@@ -238,138 +148,56 @@ fun BotFormSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val colors = Nadi2Theme.colors
-    var history by rememberSaveable { mutableStateOf(false) }
-    if (history) {
-        SheetPage(stringResource(Res.string.bot_history), onBack = { history = false }, onClose = actions.onDismiss) { InstructionVersions(actions) { history = false } }
-        return
-    }
     Column(modifier.fillMaxWidth().imePadding()) {
         SheetHeader(title, actions.onDismiss) {
-            Text(
-                confirmLabel,
-                Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = form.canSubmit, role = Role.Button, onClick = actions.onConfirm)
-                    .padding(horizontal = Nadi2Spacing.sm, vertical = 10.dp),
-                color = if (form.canSubmit) colors.link else colors.faintForeground,
-                style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.SemiBold),
-            )
+            SheetAction(confirmLabel, form.canSubmit, actions.onConfirm)
         }
         // Up here, so a failed save is read right under the action that failed.
-        Box(Modifier.padding(horizontal = 20.dp)) { FormError(form, actions) }
+        Box(Modifier.padding(horizontal = 20.dp)) { FormError(form.error) }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = Nadi2Spacing.xl)) {
             FormPhoto(form, avatarId, actions, 88.dp, Modifier.padding(top = Nadi2Spacing.lg))
             FormLabel(stringResource(Res.string.bot_name))
             Nadi2TextField(form.name, stringResource(Res.string.bot_name))
-            FormChoices(form, avatarId, actions, sideBySide = false)
-            FormDescription(form)
-            FormInstructions(form, actions) { history = true }
+            FormChoices(form, avatarId, actions)
             actions.onArchive?.let { ArchiveRow(it, form.busy) }
         }
     }
 }
 
+/** What a sheet does, as the words at the right of its header. */
+@Composable
+internal fun SheetAction(label: String, enabled: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = Nadi2Spacing.sm, vertical = 10.dp),
+        color = if (enabled) Nadi2Theme.colors.link else Nadi2Theme.colors.faintForeground,
+        style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.SemiBold),
+    )
+}
+
 @Composable
 private fun FormPhoto(form: BotForm, avatarId: String?, actions: BotFormActions, size: Dp, modifier: Modifier) {
-    val id = avatarId ?: AvatarLooks[form.look ?: DEFAULT_LOOK].previewId
-    BotPhotoField(form.photo, form.color, id, form.logoAvatar, size, actions.onPhoto, actions.onProblem, modifier)
+    BotPhotoField(form.photo, form.color, avatarId ?: NEW_BOT, size, actions.onPhoto, actions.onProblem, modifier)
 }
+
+/** Stands for the id of a bot that has none yet, which picks its eyes. */
+private const val NEW_BOT = "new-bot"
 
 /**
- * The colour, and for a new bot the look. A photo replaces both (the server keeps one picture
- * for a bot), so they are hidden while the form has one; Remove photo brings them back.
+ * The shape and the colour. A photo replaces both (the server keeps one picture for a bot), so they
+ * are hidden while the form has one; Remove photo brings them back.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FormChoices(form: BotForm, avatarId: String?, actions: BotFormActions, sideBySide: Boolean) {
+private fun FormChoices(form: BotForm, avatarId: String?, actions: BotFormActions) {
     if (form.photo != null) return
-    val desktop = Nadi2Theme.isDesktop
-    val colour: @Composable () -> Unit = {
-        Column {
-            FormLabel(stringResource(Res.string.bot_colour))
-            // Wraps, so no swatch is cut off.
-            FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(if (desktop) 4.dp else 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                form.colors.forEach { value ->
-                    val index = Nadi2Brand.botColorValues.indexOfFirst { it.equals(value, ignoreCase = true) }
-                    ColorSwatch(
-                        color = botLook(value, value).color,
-                        name = stringResource(ColorNames.getOrNull(index) ?: Res.string.bot_colour_current),
-                        selected = value.equals(lookColor(form.color), ignoreCase = true),
-                        onClick = { actions.onColor(value) },
-                    )
-                }
-            }
-        }
-    }
-    val look: @Composable () -> Unit = {
-        Column {
-            FormLabel(stringResource(Res.string.bot_look))
-            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(if (desktop) 4.dp else Nadi2Spacing.sm)) {
-                AvatarLooks.forEachIndexed { index, choice ->
-                    LookTile(choice, form.color, selected = index == form.look, onClick = { actions.onLook(index) })
-                }
-            }
-        }
-    }
-    val showLook = avatarId == null && form.look != null
-    if (sideBySide && showLook) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xl)) {
-            Box(Modifier.weight(1f)) { colour() }
-            look()
-        }
-    } else {
-        colour()
-        if (showLook) look()
-    }
-}
-
-/** What the other bots read to know what this one is for. */
-@Composable
-private fun FormDescription(form: BotForm) {
-    val description = form.description ?: return
-    val label = stringResource(Res.string.bot_description)
-    FormLabel(label)
-    Nadi2TextField(description, stringResource(Res.string.bot_description_placeholder), singleLine = false, inputTransformation = InputTransformation.maxLength(MAX_DESCRIPTION), label = label)
-}
-
-private const val MAX_DESCRIPTION = 4_000
-
-@Composable
-private fun FormInstructions(form: BotForm, actions: BotFormActions, onHistory: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
-        FormLabel(stringResource(Res.string.bot_instructions))
-        if (actions.history.isNotEmpty()) LinkText(stringResource(Res.string.bot_history), onHistory, Modifier.padding(bottom = if (Nadi2Theme.isDesktop) Nadi2Spacing.sm else 0.dp))
-    }
-    Nadi2TextField(form.instructions, stringResource(Res.string.bot_instructions_placeholder), singleLine = false, minHeight = 96.dp)
-}
-
-/** What the New bot form needs to offer models. */
-@Immutable
-data class NewBotModels(val catalog: ModelCatalog)
-
-/** The new bot's model, as its profile will show it, with the model picker. */
-@Composable
-private fun FormModel(form: BotForm, models: NewBotModels, actions: BotFormActions) {
-    var picking by remember { mutableStateOf(false) }
-    val model = form.model?.let { BotModel(it.provider, it.id, it.credentialId) }
-    FormLabel(stringResource(Res.string.bot_model))
-    Box {
-        SettingsSection(null) {
-            custom { ModelSettingRow(models.catalog, model, known = models.catalog !== ModelCatalog.EMPTY, onClick = { picking = true }) }
-        }
-        if (picking) {
-            ModelPicker(
-                ModelPickerState(models.catalog, setOfNotNull(model?.provider), model, onDefault = model == null, thinking = form.thinking, thinkingOnDefault = false),
-                ModelPickerActions(
-                    onModel = { choice, credentialId -> actions.onModel(ModelChange.To(choice.provider, choice.id, credentialId)) },
-                    onDefault = { actions.onModel(null) },
-                    onThinking = { level -> actions.onThinking(models.catalog.find(model?.provider, model?.modelId)?.savedThinking(level)) },
-                    onConnected = actions.onReloadModels,
-                ),
-                onDismiss = { picking = false },
-            )
-        }
-    }
+    val id = avatarId ?: NEW_BOT
+    FormLabel(stringResource(Res.string.bot_shape))
+    ShapeChoices(form.color, id, actions.onShape)
+    FormLabel(stringResource(Res.string.bot_colour))
+    ColorChoices(form.color, id, actions.onColor)
 }
 
 /** The words for a thinking level; one the app does not offer is shown as the server names it. */
@@ -414,54 +242,13 @@ internal fun FormLabel(text: String) {
     )
 }
 
+/** Why a form was not saved, with Reload beside it where [onReload] can help. */
 @Composable
-private fun FormError(form: BotForm, actions: BotFormActions) {
-    AnimatedVisibility(form.error != null, enter = fadeIn(tween(Nadi2Motion.COLOR_MS)), exit = fadeOut(tween(Nadi2Motion.COLOR_MS))) {
+internal fun FormError(error: BotMessage?, onReload: (() -> Unit)? = null, busy: Boolean = false) {
+    AnimatedVisibility(error != null, enter = fadeIn(tween(Nadi2Motion.COLOR_MS)), exit = fadeOut(tween(Nadi2Motion.COLOR_MS))) {
         Row(Modifier.fillMaxWidth().padding(top = Nadi2Spacing.md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
-            Text(form.error?.text().orEmpty(), Modifier.weight(1f), color = Nadi2Theme.colors.destructive, style = Nadi2Theme.type.caption, textAlign = TextAlign.Start)
-            if (form.conflict) Nadi2Button(stringResource(Res.string.bot_reload), actions.onReload, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, enabled = !form.busy)
+            Text(error?.text().orEmpty(), Modifier.weight(1f), color = Nadi2Theme.colors.destructive, style = Nadi2Theme.type.caption, textAlign = TextAlign.Start)
+            if (onReload != null) Nadi2Button(stringResource(Res.string.bot_reload), onReload, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, enabled = !busy)
         }
-    }
-}
-
-/** One colour of the palette: a filled circle, ringed when chosen. At least 44 points on touch. */
-@Composable
-private fun ColorSwatch(color: Color, name: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    val desktop = Nadi2Theme.isDesktop
-    val ring by animateColorAsState(if (selected) colors.foreground else Color.Transparent, tween(Nadi2Motion.COLOR_MS))
-    val outer: Dp = if (desktop) 30.dp else Nadi2Layout.touchTarget
-    Box(
-        Modifier
-            .size(outer)
-            .clip(CircleShape)
-            .selectable(selected, role = Role.RadioButton, onClick = onClick)
-            .semantics { contentDescription = name }
-            .border(2.dp, ring, CircleShape)
-            .padding(if (desktop) 4.dp else 5.dp)
-            .clip(CircleShape)
-            .background(color)
-            // A white swatch would be lost on the dialog.
-            .then(if (contrastRatio(color, colors.dialog) < 1.3) Modifier.hairline(colors.input, CircleShape) else Modifier),
-    )
-}
-
-/** One look: the body drawn in the chosen colour, on a soft tile when chosen. */
-@Composable
-private fun LookTile(look: AvatarLook, color: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    val label = stringResource(look.label)
-    val fill by animateColorAsState(if (selected) colors.secondary else Color.Transparent, tween(Nadi2Motion.COLOR_MS))
-    val desktop = Nadi2Theme.isDesktop
-    Box(
-        Modifier
-            .size(if (desktop) 36.dp else Nadi2Layout.touchTarget + 8.dp)
-            .clip(RoundedCornerShape(if (desktop) 8.dp else Nadi2Radius.card))
-            .background(fill)
-            .selectable(selected, role = Role.RadioButton, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        BotAvatar(color, look.previewId, if (desktop) 26.dp else 34.dp)
     }
 }

@@ -222,20 +222,18 @@ fun FormLink(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     }
 }
 
-enum class FormFieldKind { NAME, EMAIL, PASSWORD, NEW_PASSWORD, TEXT, LONG_TEXT }
+enum class FormFieldKind { NAME, EMAIL, PASSWORD, NEW_PASSWORD }
 
 /**
  * A field of a form. On a computer its [label] stands over it and [hint] is in it while it is
- * empty; on a phone the label itself is in it. [label] null leaves the naming to the question over
- * the field, which is then [description].
+ * empty; on a phone the label itself is in it.
  */
 @Composable
 fun FormField(
     state: TextFieldState,
-    label: String?,
+    label: String,
     hint: String,
     kind: FormFieldKind,
-    description: String = label.orEmpty(),
     maxLength: Int = 320,
     /** Return in the last field presses the page's button. */
     onDone: (() -> Unit)? = null,
@@ -245,7 +243,6 @@ fun FormField(
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val password = kind == FormFieldKind.PASSWORD || kind == FormFieldKind.NEW_PASSWORD
-    val long = kind == FormFieldKind.LONG_TEXT
     var shown by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -256,7 +253,7 @@ fun FormField(
             had = focused
         }
     }
-    if (desktop && label != null) {
+    if (desktop) {
         Text(label, Modifier.padding(top = 14.dp, bottom = 6.dp), color = colors.mutedForeground, style = Nadi2Theme.type.body.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium))
     }
     // The page's button stays in view with the last field, so the keyboard does not cover it.
@@ -269,36 +266,34 @@ fun FormField(
     val shape = RoundedCornerShape(if (desktop) 8.dp else 13.dp)
     val style = formText().copy(color = colors.foreground)
     val keyboard = KeyboardOptions(
-        capitalization = if (kind == FormFieldKind.NAME) KeyboardCapitalization.Words else if (kind == FormFieldKind.TEXT || long) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
-        autoCorrectEnabled = kind == FormFieldKind.TEXT || long,
+        capitalization = if (kind == FormFieldKind.NAME) KeyboardCapitalization.Words else KeyboardCapitalization.None,
+        autoCorrectEnabled = false,
         keyboardType = if (kind == FormFieldKind.EMAIL) KeyboardType.Email else if (password) KeyboardType.Password else KeyboardType.Text,
-        imeAction = if (long) ImeAction.Default else if (onDone != null) ImeAction.Go else ImeAction.Next,
+        imeAction = if (onDone != null) ImeAction.Go else ImeAction.Next,
     )
     val onKeyboard = KeyboardActionHandler { default -> if (onDone != null) onDone() else default() }
     val named = Modifier.fillMaxWidth().semantics {
-        contentDescription = description
+        contentDescription = label
         when (kind) {
             FormFieldKind.EMAIL -> contentType = ContentType.EmailAddress + ContentType.Username
             FormFieldKind.PASSWORD -> contentType = ContentType.Password
             FormFieldKind.NEW_PASSWORD -> contentType = ContentType.NewPassword
             FormFieldKind.NAME -> contentType = ContentType.PersonFullName
-            else -> Unit
         }
     }
     Row(
         Modifier
             .fillMaxWidth()
             .bringIntoViewRequester(view)
-            .height(if (long) (if (desktop) 76.dp else 92.dp) else if (desktop) 40.dp else 50.dp)
+            .height(if (desktop) 40.dp else 50.dp)
             .clip(shape)
             .background(colors.dialog)
             .hairline(if (focused) colors.foreground else colors.input, shape, if (focused) 1.5.dp else 1.dp)
-            .padding(start = if (desktop) 12.dp else 16.dp, end = if (password) (if (desktop) 6.dp else 4.dp) else if (desktop) 12.dp else 16.dp)
-            .then(if (long) Modifier.padding(vertical = if (desktop) 9.dp else 13.dp) else Modifier),
-        verticalAlignment = if (long) Alignment.Top else Alignment.CenterVertically,
+            .padding(start = if (desktop) 12.dp else 16.dp, end = if (password) (if (desktop) 6.dp else 4.dp) else if (desktop) 12.dp else 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (state.text.isEmpty()) Text(if (desktop || label == null) hint else label, color = colors.faintForeground, style = formText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (state.text.isEmpty()) Text(if (desktop) hint else label, color = colors.faintForeground, style = formText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (password) {
                 BasicSecureTextField(
                     state, named, textStyle = style, keyboardOptions = keyboard, onKeyboardAction = onKeyboard, interactionSource = interaction,
@@ -306,9 +301,9 @@ fun FormField(
                 )
             } else {
                 BasicTextField(
-                    state, named, textStyle = style, keyboardOptions = keyboard, onKeyboardAction = if (long) null else onKeyboard, interactionSource = interaction,
+                    state, named, textStyle = style, keyboardOptions = keyboard, onKeyboardAction = onKeyboard, interactionSource = interaction,
                     inputTransformation = InputTransformation.maxLength(maxLength), cursorBrush = SolidColor(colors.foreground),
-                    lineLimits = if (long) TextFieldLineLimits.MultiLine() else TextFieldLineLimits.SingleLine,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                 )
             }
         }

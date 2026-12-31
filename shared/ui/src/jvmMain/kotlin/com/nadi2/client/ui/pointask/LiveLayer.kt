@@ -106,7 +106,7 @@ import org.jetbrains.compose.resources.stringResource
 /** What Live Assist draws over [screen]: the window under the pointer, or the permission for the chosen one. [pointer] is as for [PointLayer]. */
 @Composable
 fun LiveLayer(view: LiveView, screen: ScreenBox, pointer: () -> DpOffset?, here: Boolean, iconOf: suspend (processId: Long) -> ImageBitmap?) {
-    val color = botLook(view.bot.color, view.bot.id, view.bot.logo).color
+    val color = botLook(view.bot.color, view.bot.id).color
     val asking = view.asking
     if (asking != null) {
         Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.overlay), contentAlignment = Alignment.Center) {

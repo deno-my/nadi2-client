@@ -11,6 +11,9 @@ enum class MicrophoneUser {
 
     /** The message the iPhone's Action button records. */
     VOICE_MESSAGE,
+
+    /** A call with a bot, also while the person is muted. */
+    CALL,
 }
 
 /** Who has the microphone. One at a time: another waits until it is given back. */

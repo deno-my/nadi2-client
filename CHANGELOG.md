@@ -8,6 +8,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- A group in the chat list has the menu a bot has: pin, move to a section, snooze, export, clear and delete, and on an iPhone the swipes. On a computer it can be dragged into another section. Only who may delete a group can clear it, and in a shared Space the question says that it is for everyone. Pin and Delete show once the server can.
+- Group settings: press a group's name, or the button at the right of the window, to rename it, add and take out bots, or delete it after a question. When its bots were changed elsewhere meanwhile, it says so and shows them as they are now. Delete is there only for who may do it. Shows once the server can; until then the bots can be read.
+- New group chat, in the plus menu and the command menu: pick 2 to 10 bots of a Space, and give the group a name or leave it to take those of its bots. A bot with restricted access is grey and says why. In a shared Space it says that everyone there can see the group, write in it and change it. Shows once the server can.
+- A group in the chat list has the green dot and "Working…" while one of its bots works there, and leaves the list while it is snoozed. Shows once the server can. An open group that was deleted elsewhere, or that has too few bots left, closes with a short note.
+- In a group chat, `@` lists "Everyone" first and then the bots of that group. Everyone asks all of them.
+- In a group chat, each bot at work has a line of its own with its picture, its name and what it is doing, such as "Searching the web".
+- Search finds groups by name, and the messages, files and links in them. A press opens the group there. An iPhone has a Groups filter.
+- A bot shows what it is doing: thinking, searching the web, reading, working, writing, waiting for you, trying again or out of usage. It cheers when it finishes and droops when it fails, and on a long job it now and then flips, rolls or stretches. It shows the same wherever you see it. With Reduce Motion only its face changes.
+- Settings, General has a Licences page with the licence of Botijo, which the bots are drawn with.
+- Bots that showed the Nadi Bot logo's tile, such as Guide, are drawn like every other bot, in their own colour. A chosen shape or photo stays.
+- A bot's instructions have a page of their own, opened from a card on its profile that shows how they start. How other bots see the bot is there too. Leaving the page with changes asks first, and another chat and back finds them as they were. New bot and Edit bot now only set how a bot looks. A new bot starts on your default model with no instructions.
+- New bot and Edit bot have a shape picker with all 18 shapes, 16 colours, and a colour of your own from a picker or a colour code. They work with the keyboard and a screen reader. A colour a bot already has stays, also when it is no longer offered, and another colour never changes its shape.
+- Bots have a new look: 18 shapes with a soft matte finish, eyes of their own and a body in the exact colour you chose. A bot you never gave a shape has one picked from its id, the same on every device. Bots with a photo keep it. In the web app and older versions of the apps a new shape shows as one of the first eight.
+- A call you made to a bot shows in its chat as one card, with how long it took and, when opened, all that was said. Pages, files and permissions that came of it are under the card. Find in chat finds the words of a call and opens its card. Calls that a bot made still say to use the web.
 - Linked AI subscriptions show what is left of their limits as rings around their logo: the week outside, the session inside, green, amber under 30% and red under 10%, with a red mark when one is used up. On a computer they are in the icon bar, with the numbers and resets under the pointer. On a phone they are beside the plus button and open a sheet. The numbers keep themselves up to date while the app is in front, and one that is out of date goes away.
 - "Needs you" says in one way, in red with a hand, that a bot waits for your answer. A line under a chat's header leads to the card and on to the next one, also when it is far up. A button over the list, which stays there while the list scrolls, counts the cards that wait in the Space and opens a page with all of them, oldest first, where most can be answered. A chat's row says it in the list, and a red dot on Chats, or on Back on an iPhone, says that something waits in any Space. The dot is also on the tab of each Space where something waits, and on the picture of a pinned chat. An app account that needs a sign-in or does not work has the same red and hand on its page. The button and its page show once the server can.
 - A bot's request for permission has "Always allow..." beside "Allow once". It drafts a rule for you to edit, shows how the rule is read, then saves it and allows the request in one step. Shows once the server can.
@@ -96,8 +110,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Settings has the Vault: logins, cards, contacts, API keys and variables your bots can use, which bots may use each one, and its latest uses. A saved value shows only after you confirm it's you, and hides again after 30 seconds. Logins can be brought in from another password manager's CSV file.
 - Settings has Approvals: when bots ask, rules in your own words with how each one is read before you save it, what the rules approved, and a spending limit with recent payments.
 - Settings has Memory: what the bots of each Space share, to read and change, and a memory provider to connect, with its default scope.
-- Edit bot has the history of its instructions: when and why each version changed, its words, and Restore. When they were changed elsewhere, Reload brings the new ones in.
-- A bot's profile shows what it remembers, to read, change, download or delete, and the built-in tools it goes without. Edit also has what other bots read about it.
+- A bot's Instructions page has their history: when and why each version changed, its words, and Restore. When they were changed elsewhere, Reload brings the new ones in.
+- A bot's profile shows what it remembers, to read, change, download or delete, and the built-in tools it goes without.
 - A bot's profile has its switches: daily check-ins, short texts, reading replies aloud, a computer of its own, managing other bots, talking across Spaces, one chat for all or one for each member, and speaking in meetings.
 - A bot's profile shows its email address, with Copy, once it has one. Ask the bot in chat to set one up.
 - With "Open links without asking" off in Settings, a link in a chat that leaves Nadi Bot asks first and shows where it really leads. Always open trusts its site. The switch is the account's, and on to start with.
@@ -189,7 +203,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On iPhone, Siri and Shortcuts can run a routine: "Run a routine in Nadi Bot" lists the routines of the Space the app showed last and runs the one picked. Siri answers "Started." or the server's reason, in English or Malay.
 
 - Signing in inside the app: Apple, Google, or an email and password, with Create account and Forgot password, over a sky that is day in the light theme and night in the dark one. A server that does not offer a way in yet leaves its button out.
-- The first steps of a new account: a short survey, the plan (Free, Monthly or Yearly), setting up your AI, and a first chat with Nadi. On iPhone a plan is paid for through the App Store, at the store's price; on a computer in the browser.
+- The first steps of a new account: the plan (Free, Monthly or Yearly), setting up your AI, and a first chat with Nadi. On iPhone a plan is paid for through the App Store, at the store's price; on a computer in the browser.
 - Nadi's first question is answered or dismissed as on the web: the reply and the apps it suggests connecting are the same, and an answer given on one device shows on the others. Connect opens the bot's chat in the web app.
 - A banner over the Space tabs and the chat list when your email is not verified, with Resend, and a question when your device is in another time zone than your account.
 - A round button over the bottom of a chat brings back the newest message. It shows once you scroll more than a little way up, and fades in and out unless Reduce Motion is on.
@@ -219,6 +233,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- On a Mac, Settings, Computers helps when a permission you allowed is still not seen: after Open, once you are back in Nadi Bot, a line under Accessibility says to turn on both when Nadi Bot is in the list twice, or to quit it and open it again. macOS 27 calls this permission Device Control and Data Access.
+- When the model credit has run out, the chat says that the bot could not answer and why, with Add credit first. It no longer asks you to connect your AI to start chatting, which is for who has not chosen one yet.
 - Every open question from a bot has an X that closes it without an answer, in its chat and in "Needs you". The bot goes on, and "Needs you" says Dismissed. Only some questions had it before.
 - The account menu, Settings on a phone and the Usage page say how much of a linked subscription is left, not how much is used. Their bars get shorter as it is used, in the colours of the rings.
 - A small picture shows at its own size, in the chat and in the viewer, instead of being enlarged. In the viewer 100% is the size of the picture itself.
@@ -266,7 +282,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The message box has the text on a row of its own, over the buttons.
 - A bot's model is changed in its profile, no longer in Edit bot.
 - A bot's profile no longer has a Message button.
-- A bot's profile no longer shows its instructions. They are read and changed in Edit.
 - An archived chat on a computer has its banner with Restore at the top. The chat is loaded without following it live, which the server refuses for archived bots, so it no longer shows as offline.
 - Changes to a chat or a bot name the space they are in, so they also work outside the default space.
 - On a Mac, the light theme is a soft grey: grey window, light grey panels, and Settings groups with a visible outline. The Settings sections open 290 wide, and a Settings page is up to 990 wide, in the middle of its pane, shrinking to 480 in a narrow window.
@@ -282,6 +297,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The line over the chat list that says a chat was exported, or that a change did not work, no longer has the icon of a lost connection.
+- On a Mac, a bot that uses an app still gets the numbered elements of its window when the picture fails or takes too long, and can go on by number. Clicking a place still needs a new picture. After screen control hung, the next request starts it again at once. A click or typing that got no answer is not repeated, and the bot is told to check the window first.
+- On a Mac where the app runs twice, a bot that uses an app could wait for a picture of the screen that never came, until the app was started again. The second app is now told within about a second that the other one takes the pictures, and a bot there goes on with the numbered elements.
+- On a Mac with two screens of different sharpness, a bot's click in a window that lies across both could go to the wrong place in that window. It now goes where the bot meant, or the bot goes on with the numbered elements when the picture is not of the whole window.
+- The Voice, Models and Approvals pages of a Space that has its own show and change that Space's settings. They showed your account's, and a change there changed your account and every Space that follows it. A bot's voices are now those of its Space, and dictating without a voice leads to the settings that apply there.
+- Dictating in a Space with its own voice setting asks for that voice, where the server writes the words down. The app looked at the account's voice, so it could say that none was connected.
 - On a computer, scrolling the chat list past its top no longer leaves the refresh circle standing over the chats. The list updates by itself there; on a phone and a tablet you still pull it down to load it again.
 - A comment you are typing on a page stays when the page loads again, with the words or section it is about.
 - On a Mac, turning off "Let bots use this computer" also ends programs that a bot's command started in a group of their own, as long as what started them still runs. A server that cut every tie to the command goes on, as you may be using it by then.
@@ -290,6 +311,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A chat opened while its bot is at work shows which steps are done and which failed, as when you watch from the start. So does one you come back to, or whose connection was lost for a while. Shows once the server can.
 - On an iPad, the row with the chat's name starts below the clock and the battery, so its buttons can be pressed again. A page or a bot's computer in the full window does the same.
 - On an iPad and on an iPhone on its side, the plus, model, microphone and send buttons stay over the keyboard, also over the short bar an iPad shows with a keyboard connected. The row with the chat's name stays in view and the messages keep their place.
+- On a Mac, the app could very rarely quit by itself just as a bot's live screen was closed or loaded again. The screen and its connection still end at once.
+- On an iPhone and an iPad, a bot's live screen stayed connected for up to half a minute after you closed it. Its connection now ends at once.
 - On a Mac, Command-V and Command-C did nothing on a bot's computer while you controlled it. Command-V now pastes the Mac's text there, and Command-C reaches the computer's screen.
 - What two bots said to each other opens at once, also in a long chat. It shows the newest messages first and loads older ones as you scroll up, where the app used to read the whole chat before it showed anything, and again for each new message. If older ones cannot be loaded, what is there stays and you can try again. In a group it still reads the whole chat. Works once the server can.
 - After signing in, the app could very rarely stay on its opening screen until it was started again.

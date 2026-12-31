@@ -103,6 +103,10 @@ internal fun spaceOrganizationShots(server: FakeNadi2Server, phone: Boolean, dar
         scene.pressNamed("More for Daniel Tan")
         scene.press("Remove from Space")
     }
+    space("2b6-space-voice", first = true, setup = { server.voice.reset(); server.voice.ofSpace = "xai" }) { scene, say ->
+        scene.reveal(say("Voice", "Suara"))
+        scene.press(say("Voice", "Suara"))
+    }
     space("2b5-space-as-member", setup = { server.organization.role = "member" })
 
     val profile = HomeStart(chatWithBot = FakeBots.TRAVEL, profileOfBot = FakeBots.TRAVEL)

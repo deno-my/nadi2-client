@@ -1,7 +1,7 @@
 //! The messages: one JSON object on each line, requests on stdin and one answer to each on stdout.
 //!
-//! `{"v":1,"id":7,"method":"press","params":{…}}` is answered by `{"v":1,"id":7,"ok":{…}}` or
-//! `{"v":1,"id":7,"error":{"code":"stale","message":"…"}}`. The README lists the methods.
+//! `{"v":1,"id":7,"session":2,"method":"press","params":{…}}` is answered by `{"v":1,"id":7,"session":2,"ok":{…}}`
+//! or `{"v":1,"id":7,"session":2,"error":{"code":"stale","message":"…"}}`. The README lists the methods.
 
 use axp_cu::ClickButton;
 use serde::de::DeserializeOwned;
@@ -54,6 +54,8 @@ pub enum Code {
     Blocked,
     /// Not while a live window is open, or not without one.
     NotAllowed,
+    /// Another helper of the same program file takes the pictures. No permission is missing, and all else works.
+    Busy,
     Failed,
 }
 
@@ -93,6 +95,7 @@ impl Refusal {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Request {
     pub id: u64,
+    pub session: u64,
     pub call: Call,
 }
 
@@ -124,6 +127,8 @@ pub enum Call {
     Restore,
     Cancel,
     Close,
+    /// Ends the session for good. The others go on.
+    End,
 }
 
 impl Call {
@@ -155,6 +160,7 @@ impl Call {
             Self::Restore => "restore",
             Self::Cancel => "cancel",
             Self::Close => "close",
+            Self::End => "end",
         }
     }
 
@@ -373,21 +379,37 @@ struct Envelope {
     params: Value,
 }
 
-/// Reads one line. The error carries the request's id when there is one to answer to.
-pub fn parse(line: &[u8]) -> Result<Request, (Option<u64>, Refusal)> {
+/// A line that is no request, with what is known of where the answer goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unread {
+    pub id: Option<u64>,
+    pub session: Option<u64>,
+    pub refusal: Refusal,
+}
+
+/// Reads one line. Without a session it is for number 0, but one that is not understood is never taken for that.
+pub fn parse(line: &[u8]) -> Result<Request, Unread> {
     // Without the parser's own message: it can quote what was to be typed.
-    let bad = |what: &str| Refusal::new(Code::BadRequest, what);
+    let unread = |id, session, what: &str| Unread {
+        id,
+        session,
+        refusal: Refusal::new(Code::BadRequest, what),
+    };
     let value: Value =
-        serde_json::from_slice(line).map_err(|_| (None, bad("The line is not JSON")))?;
-    let id = value
-        .get("id")
-        .and_then(Value::as_u64)
-        .ok_or_else(|| (None, bad("The request has no id")))?;
-    let envelope: Envelope = serde_json::from_value(value)
-        .map_err(|_| (Some(id), bad("The request has no version or method")))?;
+        serde_json::from_slice(line).map_err(|_| unread(None, None, "The line is not JSON"))?;
+    let session = value.get("session").map_or(Some(0), Value::as_u64);
+    let id = value.get("id").and_then(Value::as_u64);
+    let id = id.ok_or_else(|| unread(None, session, "The request has no id"))?;
+    let bad = |what: &str| unread(Some(id), session, what);
+    let session = session.ok_or_else(|| bad("The session is not a number"))?;
+    let envelope: Envelope =
+        serde_json::from_value(value).map_err(|_| bad("The request has no version or method"))?;
     if envelope.v != VERSION {
         let message = format!("This helper speaks version {VERSION}");
-        return Err((Some(id), Refusal::new(Code::UnsupportedVersion, message)));
+        return Err(Unread {
+            refusal: Refusal::new(Code::UnsupportedVersion, message),
+            ..bad("")
+        });
     }
     let params = envelope.params;
     let call = match envelope.method.as_str() {
@@ -417,11 +439,12 @@ pub fn parse(line: &[u8]) -> Result<Request, (Option<u64>, Refusal)> {
         "restore" => Ok(Call::Restore),
         "cancel" => Ok(Call::Cancel),
         "close" => Ok(Call::Close),
-        _ => return Err((Some(id), bad("There is no such method"))),
+        "end" => Ok(Call::End),
+        _ => return Err(bad("There is no such method")),
     };
     match call {
-        Ok(call) => Ok(Request { id, call }),
-        Err(()) => Err((Some(id), bad("The parameters do not fit the method"))),
+        Ok(call) => Ok(Request { id, session, call }),
+        Err(()) => Err(bad("The parameters do not fit the method")),
     }
 }
 
@@ -429,20 +452,25 @@ fn read<T: DeserializeOwned>(params: Value) -> Result<T, ()> {
     serde_json::from_value(params).map_err(|_| ())
 }
 
-pub fn answer(id: Option<u64>, result: &Result<Value, Refusal>) -> String {
-    match result {
-        Ok(value) => json!({"v": VERSION, "id": id, "ok": value}).to_string(),
-        Err(refusal) => json!({"v": VERSION, "id": id, "error": refusal}).to_string(),
-    }
+pub fn answer(session: Option<u64>, id: Option<u64>, result: &Result<Value, Refusal>) -> String {
+    let (kind, value) = match result {
+        Ok(value) => ("ok", value.clone()),
+        Err(refusal) => ("error", json!(refusal)),
+    };
+    json!({"v": VERSION, "session": session, "id": id, kind: value}).to_string()
 }
 
-/// Said without being asked, so it has no id.
-pub fn noticed(person: Person) -> String {
-    match person {
-        Person::Press(by) => json!({"v": VERSION, "event": "person", "what": "press", "by": by}),
-        _ => json!({"v": VERSION, "event": "person", "what": person}),
+/// Said to a session without being asked, so it has no id.
+pub fn noticed(session: u64, person: Person) -> String {
+    let (what, by) = match person {
+        Person::Press(by) => (json!("press"), Some(by)),
+        _ => (json!(person), None),
+    };
+    let mut event = json!({"v": VERSION, "session": session, "event": "person", "what": what});
+    if let Some(by) = by {
+        event["by"] = json!(by);
     }
-    .to_string()
+    event.to_string()
 }
 
 #[cfg(test)]
@@ -451,14 +479,14 @@ mod tests {
 
     #[test]
     fn a_press_says_who_made_it() {
-        let told: Value = serde_json::from_str(&noticed(Person::Press(77))).unwrap();
-        let press = json!({"v": 1, "event": "person", "what": "press", "by": 77});
+        let told: Value = serde_json::from_str(&noticed(2, Person::Press(77))).unwrap();
+        let press = json!({"v": 1, "session": 2, "event": "person", "what": "press", "by": 77});
         assert_eq!(told, press);
     }
 
     fn code(line: &str) -> (Option<u64>, Code) {
-        let (id, refusal) = parse(line.as_bytes()).unwrap_err();
-        (id, refusal.code)
+        let unread = parse(line.as_bytes()).unwrap_err();
+        (unread.id, unread.refusal.code)
     }
 
     #[test]
@@ -468,8 +496,10 @@ mod tests {
             target: 2,
             text: "hi".into(),
         });
-        assert_eq!(request, Ok(Request { id: 7, call }));
-        assert!(parse(br#"{"v":1,"id":8,"method":"status"}"#).is_ok());
+        let (id, session) = (7, 0);
+        assert_eq!(request, Ok(Request { id, session, call }));
+        let of_session = parse(br#"{"v":1,"id":8,"session":3,"method":"status"}"#);
+        assert_eq!(of_session.unwrap().session, 3);
     }
 
     #[test]
@@ -497,7 +527,8 @@ mod tests {
     #[test]
     fn a_refusal_does_not_repeat_what_was_to_be_typed() {
         let line = br#"{"v":1,"id":1,"method":"type","params":{"target":"hunter2","text":3}}"#;
-        let (id, refusal) = parse(line).unwrap_err();
-        assert!(!answer(id, &Err(refusal)).contains("hunter2"));
+        let unread = parse(line).unwrap_err();
+        let answer = answer(unread.session, unread.id, &Err(unread.refusal));
+        assert!(!answer.contains("hunter2"));
     }
 }

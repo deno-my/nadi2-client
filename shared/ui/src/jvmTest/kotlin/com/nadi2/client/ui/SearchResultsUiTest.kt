@@ -53,7 +53,11 @@ class SearchResultsUiTest {
 
     private val hits = """{"kind":"message","botId":"coach","botName":"Coach","title":"Coach","snippet":"your **invoice** is ready","messageId":"m1","seq":3},
         {"kind":"routine","botId":"coach","botName":"Coach","title":"Send invoices","snippet":"Each Friday","routineId":"r1"},
-        {"kind":"message","botId":"coach","botName":"Coach","groupId":"g1","groupName":"Accounts","title":"Accounts","snippet":"group **invoice**","messageId":"m2","seq":1}"""
+        {"kind":"message","groupId":"g1","groupName":"Accounts","title":"Accounts","snippet":"group **invoice**","messageId":"m2","seq":1},
+        {"kind":"file","groupId":"g1","groupName":"Accounts","title":"invoice.pdf","snippet":"application/pdf","artifactId":"a1","messageId":"m3","seq":2},
+        {"kind":"link","groupId":"g1","groupName":"Accounts","title":"https://example.com/invoice","snippet":"see it","url":"https://example.com/invoice","messageId":"m4","seq":3},
+        {"kind":"conversation","groupId":"g1","groupName":"Accounts","title":"Accounts","snippet":""},
+        {"kind":"conversation","groupId":"g2","groupName":"Invoice club","title":"Invoice club","snippet":""}"""
 
     private val elsewhere = ChatSpace(
         "shop", "Shop", isCurrent = false, organization = SpaceOrganization("o2", "Bakery"),
@@ -69,7 +73,8 @@ class SearchResultsUiTest {
                 "/search" -> respond(if (request.headers["x-nadi2-space-id"] == "home" && request.url.parameters["q"] != "zebra") """{"hits":[$hits]}""" else """{"hits":[]}""", searchStatus, json)
                 else -> respond(
                     """{"current":{"id":"home","name":"Home","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[{"id":"home","name":"Home","isDefault":true,"hasContent":true,
-                        "groups":[],"externalConversations":[],"botSections":[],"bots":[${bot("writer", "Invoice writer")},${bot("coach", "Coach")}]}]}""",
+                        "groups":[{"id":"g1","spaceId":"home","name":"Accounts","pinned":false,"sectionId":null,"unread":false,"preview":"The invoice is sent","updatedAt":"2026-12-10T01:00:00Z",
+                            "members":[{"botId":"writer","name":"Invoice writer","color":"#2A92FE","avatarSet":""},{"botId":"coach","name":"Coach","color":"#2A92FE","avatarSet":""}]}],"externalConversations":[],"botSections":[],"bots":[${bot("writer", "Invoice writer")},${bot("coach", "Coach")}]}]}""",
                     HttpStatusCode.OK, json,
                 )
             }
@@ -98,7 +103,7 @@ class SearchResultsUiTest {
         type("invoice")
         onNodeWithText("Invoice writer").assertExists()
         waitUntilExactlyOneExists(hasText("your invoice is ready"))
-        onNodeWithText("Message").assertExists()
+        onNode(hasText("your invoice is ready") and hasText("Message")).assertExists()
         // One space needs no name over what it has.
         onNodeWithText("Home").assertDoesNotExist()
         onNodeWithText("your invoice is ready").performClick()
@@ -111,8 +116,6 @@ class SearchResultsUiTest {
     fun aRoutineSaysWhichToOpenAndAPhoneCanShowThoseAlone() = pane(Nadi2FormFactor.TOUCH) {
         type("invoice")
         waitUntilExactlyOneExists(hasText("Send invoices"))
-        onNodeWithText("Groups").assertDoesNotExist()
-        onNodeWithText("group invoice").assertDoesNotExist()
         onNodeWithText("Messages").performClick()
         onNodeWithText("Send invoices").assertDoesNotExist()
         onNodeWithText("Invoice writer").assertDoesNotExist()
@@ -133,6 +136,48 @@ class SearchResultsUiTest {
         waitUntilExactlyOneExists(hasText("Invoice keeper"))
         onNodeWithText("Invoice keeper").performClick()
         assertEquals(listOf(SearchTarget("shop", "till")), found.toList())
+    }
+
+    @Test
+    fun aGroupsMessageFileAndLinkOpenInTheGroup() = pane(Nadi2FormFactor.DESKTOP) {
+        fun open(words: String): SearchTarget {
+            type("invoice")
+            waitUntilExactlyOneExists(hasText(words))
+            onNodeWithText(words).performClick()
+            return found.last()
+        }
+        assertEquals(SearchTarget("home", "", messageId = "m2", groupId = "g1"), open("group invoice"))
+        assertEquals(SearchTarget("home", "", messageId = "m3", groupId = "g1"), open("invoice.pdf"))
+        assertEquals(SearchTarget("home", "", messageId = "m4", groupId = "g1"), open("https://example.com/invoice"))
+        // One the list does not have yet is a group too.
+        assertEquals(SearchTarget("home", "", groupId = "g2"), open("Invoice club"))
+        type("invoice")
+        onNodeWithText("The invoice is sent").performClick()
+        assertEquals(listOf("g1"), opened.toList())
+    }
+
+    @Test
+    fun aPhoneCanShowGroupsAlone() = pane(Nadi2FormFactor.TOUCH) {
+        type("invoice")
+        waitUntilExactlyOneExists(hasText("Invoice club"))
+        onNodeWithText("Groups").performClick()
+        onNodeWithText("The invoice is sent").assertExists()
+        onNode(hasText("Invoice club") and hasText("Group")).assertExists()
+        for (other in listOf("Invoice writer", "group invoice", "invoice.pdf", "Send invoices")) onNodeWithText(other).assertDoesNotExist()
+        onNodeWithText("Bots").performClick()
+        onNodeWithText("Invoice writer").assertExists()
+        for (group in listOf("Accounts", "Invoice club")) onNodeWithText(group).assertDoesNotExist()
+    }
+
+    @Test
+    fun aGroupOfAnotherOrganizationOpensAsAGroup() {
+        val club = ChatRow("club", ChatRow.Kind.GROUP, "Invoice bakers", "", null, null, listOf("#2A92FE", "#A97EFE"), pinned = false, unread = false, spaceId = "shop")
+        pane(Nadi2FormFactor.DESKTOP, others = listOf(elsewhere.copy(rows = listOf(club)))) {
+            type("bakers")
+            waitUntilExactlyOneExists(hasText("Invoice bakers"))
+            onNodeWithText("Invoice bakers").performClick()
+            assertEquals(listOf(SearchTarget("shop", "", groupId = "club")), found.toList())
+        }
     }
 
     @Test

@@ -148,6 +148,15 @@ class SpacesArea(private val viewModel: SpacesViewModel, private val account: Ac
 
     override fun back(): Boolean = viewModel.back()
 
+    /** Turns to the voice that [spaceId] has of its own. False where there is no page for it. */
+    internal fun showVoice(spaceId: String): Boolean {
+        val own = viewModel.own?.takeIf { it.parts.voice && account != null } ?: return false
+        if (viewModel.store.state.value.list.spaces.none { it.spaceId == spaceId }) return false
+        viewModel.open(spaceId)
+        own.show(OwnSetting.VOICE)
+        return true
+    }
+
     @Composable
     override fun pages(): List<SettingsAreaPage> {
         val state by viewModel.state.collectAsStateWithLifecycle()

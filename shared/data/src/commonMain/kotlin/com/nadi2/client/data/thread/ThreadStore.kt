@@ -21,10 +21,10 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.OfflineNotice
 import com.nadi2.client.data.answered
 import com.nadi2.client.data.artifacts.ArtifactsApi
-import com.nadi2.client.data.bots.isLogoAvatarSet
 import com.nadi2.client.data.offline.KeptChat
 import com.nadi2.client.data.offline.KeptLook
 import com.nadi2.client.data.onboarding.OnboardingApi
+import com.nadi2.client.data.point.PointComputer
 import com.nadi2.client.data.point.PointPicture
 import com.nadi2.client.data.point.PointSource
 import com.nadi2.client.data.point.details
@@ -88,7 +88,7 @@ data class ChatTarget(val botId: String? = null, val groupId: String? = null, va
 }
 
 /** A bot in a group chat, for its messages' name and avatar. */
-data class ChatMember(val botId: String, val name: String, val color: String, val logoAvatar: Boolean = false)
+data class ChatMember(val botId: String, val name: String, val color: String)
 
 /**
  * A bot at work on a reply. [text] is the reply so far as it streams in; [activity] is what the
@@ -123,6 +123,8 @@ data class LiveRun(
     val stepWaits: Boolean = false,
     /** The text it was writing was just saved as a message. It ends next, or goes on to a step. */
     val justSaved: Boolean = false,
+    /** The server says that [text] is what the person will read. Only such text is said aloud before it is saved. */
+    val shown: Boolean = false,
 ) {
     /** The tools it used so far, in order, with how each call ended as soon as the server says. */
     val steps: List<ToolStep> get() = calls.steps
@@ -149,6 +151,9 @@ private fun endsSentence(text: String): Boolean = text.isBlank() || SENTENCE_END
 
 /** A reply that failed, shown as an error card; [retryable] (as the server marked it) offers Try again. */
 data class RunFailure(val runId: String, val botId: String?, val message: String, val retryable: Boolean = false)
+
+/** A reply that just came to its end: it is written, or it [failed]. */
+data class RunEnd(val botId: String?, val failed: Boolean)
 
 /** What a chat screen shows. */
 data class ThreadState(
@@ -324,6 +329,8 @@ class ThreadStore(
     private val outgoingMentions = HashMap<String, List<JsonObject>>()
     /** The things picked on the screen that messages being sent are about, by message id, until the server has the message. */
     private val outgoingPicks = HashMap<String, List<PointSource>>()
+    /** The computers that questions being sent were asked on, by message id, until the server has the message. */
+    private val outgoingComputers = HashMap<String, PointComputer>()
     /** The files on the server of picked pictures that no message has yet. */
     private val pictureFiles = HashMap<PointPicture, String>()
     /** Messages the server may have though it did not say so: what they have with them has to stay. */
@@ -359,6 +366,11 @@ class ThreadStore(
 
     /** Tells each time the server took a message or an answer from here, or a reply finished while the chat was followed. */
     val done: SharedFlow<Unit> = mutableDone.asSharedFlow()
+
+    private val mutableEndings = MutableSharedFlow<RunEnd>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Tells of each reply that finished or failed while the chat was followed, and not of one that was stopped or that ended meanwhile. */
+    val endings: SharedFlow<RunEnd> = mutableEndings.asSharedFlow()
 
     /** Replies that finished up to here may have done so while the connection was down; [Long.MAX_VALUE] until known. */
     private var missedUpTo = Long.MAX_VALUE
@@ -431,7 +443,7 @@ class ThreadStore(
                 messages = sortForShow(page.messages + s.messages),
                 opening = false,
                 hasOlder = page.older,
-                members = look.members.map { ChatMember(it.botId, it.name, it.color, it.logo) },
+                members = look.members.map { ChatMember(it.botId, it.name, it.color) },
                 runs = look.waiting.map { LiveRun(it.runId, it.botId, waiting = true, userId = it.userId, routineName = it.routineName) },
                 failures = look.failures.map { RunFailure(it.runId, it.botId, it.message, it.retryable) },
                 runTriggers = look.triggers,
@@ -540,7 +552,7 @@ class ThreadStore(
                         opening = false,
                         hasOlder = olderCursor != null,
                         error = null,
-                        members = thread.members.orEmpty().map { ChatMember(it.botId, it.name, it.color, isLogoAvatarSet(it.avatarSet)) },
+                        members = thread.members.orEmpty().map { ChatMember(it.botId, it.name, it.color) },
                         runs = active.map { run ->
                             caughtUp(s.runs.firstOrNull { it.runId == run.id }, LiveRun(run.id, run.botId), liveRows[LiveRow.idOf(run.id)], loaded, thread.cursor, upToDate)
                                 .copy(waiting = run.status in WAITING, userId = run.userId, queued = run.status in QUEUED, routineName = run.routineName.takeIf { run.trigger == ROUTINE })
@@ -779,6 +791,7 @@ class ThreadStore(
                     previewPicture = (payload["replyPreview"] as? JsonObject)?.let { preview ->
                         (preview["attachment"] as? JsonObject)?.let { ChatMessage.previewPicture(preview.string("text"), it.string("kind"), it.string("artifactId"), it.string("name"), it.string("mimeType"), preview.bool("page")) }
                     },
+                    callId = payload.string("callId"),
                 ).copy(createdAt = known?.createdAt ?: if (early) before else told)
                 mutableState.update { s ->
                     s.copy(
@@ -883,7 +896,11 @@ class ThreadStore(
             }
             "run.completed", "run.cancelled", "run.failed" -> {
                 val runId = event.runId ?: return
-                if (endedRuns.add(runId) && event.type == "run.completed") {
+                val first = endedRuns.add(runId)
+                if (first && event.type != "run.cancelled" && event.seq > missedUpTo) {
+                    mutableEndings.tryEmit(RunEnd(state.value.runs.firstOrNull { it.runId == runId }?.botId ?: event.botId, failed = event.type == "run.failed"))
+                }
+                if (first && event.type == "run.completed") {
                     if (event.seq > missedUpTo) mutableDone.tryEmit(Unit) else if (missedUpTo == Long.MAX_VALUE) finishedMeanwhile += event.seq
                 }
                 mutableState.update { s ->
@@ -945,10 +962,10 @@ class ThreadStore(
     ): Boolean = send(text, reply, connectionIds.map { mention("connector", it) } + botIds.map { mention("bot", it) }, quotes, withFiles = true) != null
 
     /**
-     * Sends [text] with the things [picked] on the screen, and answers the nonce of the message, which it keeps. What is
-     * in the composer stays there. Null when there is neither.
+     * Sends [text] with the things [picked] on the screen of the computer it is [askedOn], and answers the nonce of
+     * the message, which it keeps. What is in the composer stays there. Null when there is neither.
      */
-    fun ask(text: String, picked: List<PointSource>): String? = send(text, null, emptyList(), emptyList(), withFiles = false, picked)
+    fun ask(text: String, picked: List<PointSource>, askedOn: PointComputer?): String? = send(text, null, emptyList(), emptyList(), withFiles = false, picked, askedOn)
 
     private fun mention(kind: String, id: String) = JsonObject(mapOf("kind" to JsonPrimitive(kind), "id" to JsonPrimitive(id)))
 
@@ -957,7 +974,7 @@ class ThreadStore(
         send(COMPACT_COMMAND, null, emptyList(), emptyList(), withFiles = false)
     }
 
-    private fun send(text: String, reply: ReplyQuote?, mentions: List<JsonObject>, quotes: List<QuotedPassage>, withFiles: Boolean, picked: List<PointSource> = emptyList()): String? {
+    private fun send(text: String, reply: ReplyQuote?, mentions: List<JsonObject>, quotes: List<QuotedPassage>, withFiles: Boolean, picked: List<PointSource> = emptyList(), askedOn: PointComputer? = null): String? {
         // What the person wrote on the pictures they marked goes under what they wrote here.
         val notes = if (withFiles) files?.notes().orEmpty() else ""
         val body = listOf(text.trim(), notes).filter { it.isNotEmpty() }.joinToString("\n\n")
@@ -981,6 +998,7 @@ class ThreadStore(
         if (attached.isNotEmpty()) outgoingFiles[message.id] = attached
         if (mentions.isNotEmpty()) outgoingMentions[message.id] = mentions
         if (picked.isNotEmpty()) outgoingPicks[message.id] = picked
+        if (askedOn != null) outgoingComputers[message.id] = askedOn
         if (toHelper) toHelpers += message.id
         caughtUp()
         // After the messages that wait for the server, if any do.
@@ -1064,6 +1082,7 @@ class ThreadStore(
         if (state.value.messages.any { it.id == messageId && it.delivery == Delivery.FAILED }) {
             outgoingFiles.remove(messageId)?.forEach { it.discard() }
             outgoingMentions.remove(messageId)
+            outgoingComputers.remove(messageId)
             val picked = outgoingPicks.remove(messageId).orEmpty()
             if (!maybeThere.remove(messageId)) removePictures(picked)
             toHelpers -= messageId
@@ -1080,7 +1099,7 @@ class ThreadStore(
         val picks = outgoingPicks[message.id]
         UnsentMessage(
             if (waits) message.notReached().copy(sendError = null, failedFile = null) else message, outgoingFiles[message.id], outgoingMentions[message.id], message.id in toHelpers,
-            picks, picks.orEmpty().mapNotNull { it.picture }.mapNotNull { picture -> pictureFiles[picture]?.let { picture to it } }.toMap(), message.id in maybeThere,
+            picks, picks.orEmpty().mapNotNull { it.picture }.mapNotNull { picture -> pictureFiles[picture]?.let { picture to it } }.toMap(), outgoingComputers[message.id], message.id in maybeThere,
         )
     }
 
@@ -1092,6 +1111,7 @@ class ThreadStore(
             if (one.toHelper) toHelpers += one.message.id
             one.picks?.let { outgoingPicks[one.message.id] = it }
             pictureFiles += one.pictureFiles
+            one.askedOn?.let { outgoingComputers[one.message.id] = it }
             if (one.maybeThere) maybeThere += one.message.id
         }
         mutableState.update { s -> s.copy(messages = s.messages + unsent.map { it.message }) }
@@ -1144,6 +1164,7 @@ class ThreadStore(
             replyQuote = message.reply?.sent,
             replyQuotes = message.quotes.mapNotNull { q -> q.sent?.let { ThreadsSendRequest.ReplyQuotesItem(q.messageId, it, q.comment?.ifBlank { null }) } }.ifEmpty { null },
             pointSources = picked?.map { it.toRequest(pictureFiles[it.picture]) },
+            pointComputer = outgoingComputers[message.id]?.let { ThreadsSendRequest.PointComputer(it.id) },
             expectedThreadId = threadId.takeIf { picked.orEmpty().any { it.picture != null } },
             clientNonce = message.clientNonce,
         )
@@ -1154,6 +1175,7 @@ class ThreadStore(
                 missed = 0
                 outgoingFiles.remove(message.id)?.forEach { it.discard() }
                 outgoingMentions.remove(message.id)
+                outgoingComputers.remove(message.id)
                 outgoingPicks.remove(message.id)?.forEach { pictureFiles.remove(it.picture) }
                 maybeThere -= message.id
                 if (toHelper) {
@@ -1503,7 +1525,7 @@ class ThreadStore(
         private const val KEPT_TRIGGERS = 60
 
         private fun lookOf(state: ThreadState) = KeptLook(
-            members = state.members.map { KeptLook.Member(it.botId, it.name, it.color, it.logoAvatar) },
+            members = state.members.map { KeptLook.Member(it.botId, it.name, it.color) },
             waiting = state.runs.filter { it.waiting }.map { KeptLook.Run(it.runId, it.botId, it.userId, it.routineName) },
             failures = state.failures.map { KeptLook.Failure(it.runId, it.botId, it.message, it.retryable) },
             triggers = state.runTriggers.entries.toList().takeLast(KEPT_TRIGGERS).associate { it.key to it.value },
@@ -1511,7 +1533,7 @@ class ThreadStore(
 
         /** How a chat nobody has open looks besides its messages. */
         fun lookOf(thread: ThreadsGetResponse) = KeptLook(
-            members = thread.members.orEmpty().map { KeptLook.Member(it.botId, it.name, it.color, isLogoAvatarSet(it.avatarSet)) },
+            members = thread.members.orEmpty().map { KeptLook.Member(it.botId, it.name, it.color) },
             waiting = thread.activeRuns.orEmpty().filter { it.status in WAITING }.map { run -> KeptLook.Run(run.id, run.botId, run.userId, run.routineName.takeIf { run.trigger == ROUTINE }) },
             failures = listOfNotNull(thread.run?.takeIf { it.status == "failed" }?.let { KeptLook.Failure(it.id, it.botId, it.error ?: FAILED_REPLY, it.retryable == true) }),
             triggers = (listOfNotNull(thread.run?.let { it.id to it.trigger }) + thread.activeRuns.orEmpty().map { it.id to it.trigger }).toMap(),
@@ -1585,8 +1607,8 @@ class ThreadStore(
             val activity = payload.bool("activity")
             val base = if (payload.bool("reset")) run.copy(text = "", activity = null, wait = null, textAtStep = 0, stepWaits = false) else run
             return when {
-                delta != null -> base.wrote(base.text + delta)
-                text != null && streaming && !activity -> base.wrote(text)
+                delta != null -> base.wrote(base.text + delta).copy(shown = payload.bool("shown") && (base.text.isEmpty() || base.shown))
+                text != null && streaming && !activity -> base.wrote(text).copy(shown = payload.bool("shown"))
                 text != null -> base.copy(activity = text.takeIf { it.isNotBlank() }, wait = if (activity && text.isNotBlank()) modelWait(payload) else null)
                 else -> base
             }
@@ -1676,7 +1698,7 @@ class ThreadStore(
 }
 
 internal fun ThreadsGetResponse.MessagesItem.toChatMessage() =
-    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) }, previewPicture = replyPreview?.let { p -> p.attachment?.let { ChatMessage.previewPicture(p.text, it.kind, it.artifactId, it.name, it.mimeType, p.page == true) } })
+    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) }, previewPicture = replyPreview?.let { p -> p.attachment?.let { ChatMessage.previewPicture(p.text, it.kind, it.artifactId, it.name, it.mimeType, p.page == true) } }, callId = callId)
 
 internal fun ThreadsMessagesResponse.MessagesItem.toChatMessage() =
-    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) }, previewPicture = replyPreview?.let { p -> p.attachment?.let { ChatMessage.previewPicture(p.text, it.kind, it.artifactId, it.name, it.mimeType, p.page == true) } })
+    ChatMessage.from(id, seq, role, blocks, createdAt, botId, author?.name, runId, replyToMessageId, replyQuote, replyQuotes.orEmpty().map { QuotedPassage(it.messageId, it.quote, it.comment) }, authorId = author?.id, preview = replyPreview?.let { ChatMessage.previewLine(it.text, it.attachment?.name, it.page == true) }, previewPicture = replyPreview?.let { p -> p.attachment?.let { ChatMessage.previewPicture(p.text, it.kind, it.artifactId, it.name, it.mimeType, p.page == true) } }, callId = callId)

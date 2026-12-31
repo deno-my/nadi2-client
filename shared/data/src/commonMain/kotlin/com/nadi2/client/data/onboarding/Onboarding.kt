@@ -10,13 +10,6 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
-enum class SurveyUse(val wire: String) { PERSONAL("personal"), WORK("work"), BOTH("both") }
-
-enum class TeamSize(val wire: String) { ONE("1"), UP_TO_10("2-10"), UP_TO_50("11-50"), UP_TO_200("51-200"), MORE("201+") }
-
-/** A new account's answers. Each may be left out. */
-data class SurveyAnswers(val use: SurveyUse? = null, val teamSize: TeamSize? = null, val source: String = "", val reason: String = "")
-
 enum class PlanInterval(val wire: String) { MONTH("month"), YEAR("year") }
 
 /** The subscription's prices in US cents. */
@@ -146,7 +139,6 @@ data class PlanStatus(
 
 /** What a new account goes through once it is signed in. */
 interface OnboardingApi {
-    suspend fun saveSurvey(answers: SurveyAnswers): Nadi2Result<Unit>
     suspend fun plan(): Nadi2Result<PlanStatus>
 
     /** [plan], after the server asked the payment provider for news. */
@@ -178,17 +170,6 @@ interface OnboardingApi {
 
 /** [OnboardingApi] on the App API. These routes are in [com.nadi2.client.data.ServerRoute]; ask only a server that has them. */
 class AppApiOnboarding(private val transport: AppApiTransport) : OnboardingApi {
-    override suspend fun saveSurvey(answers: SurveyAnswers) = post(
-        "/onboarding/survey",
-        SurveyBody(
-            use = answers.use?.wire,
-            teamSize = answers.teamSize?.wire.takeIf { answers.use == SurveyUse.WORK || answers.use == SurveyUse.BOTH },
-            source = answers.source.trim().take(SOURCE_MAX).ifEmpty { null },
-            reason = answers.reason.trim().take(REASON_MAX).ifEmpty { null },
-        ),
-        SurveyBody.serializer(), JsonObject.serializer(),
-    ).map { }
-
     override suspend fun plan() = transport.get("/billing/plan", emptyList(), PlanStatus.serializer())
 
     override suspend fun refreshPlan() = post("/billing/refresh", PlanStatus.serializer())
@@ -221,9 +202,6 @@ class AppApiOnboarding(private val transport: AppApiTransport) : OnboardingApi {
         transport.send("POST", path, emptyList(), body, serializer, answer)
 
     @Serializable
-    private class SurveyBody(val use: String? = null, val teamSize: String? = null, val source: String? = null, val reason: String? = null)
-
-    @Serializable
     private class CheckoutBody(val client: String, val interval: String, val creditCents: Int? = null)
 
     @Serializable
@@ -240,9 +218,4 @@ class AppApiOnboarding(private val transport: AppApiTransport) : OnboardingApi {
 
     @Serializable
     private class FirstBotAnswer(val botId: String? = null)
-
-    private companion object {
-        const val SOURCE_MAX = 500
-        const val REASON_MAX = 2_000
-    }
 }

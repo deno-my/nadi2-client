@@ -49,6 +49,12 @@ data class BotComputerState(
 interface BotComputer {
     val state: StateFlow<BotComputerState>
 
+    /**
+     * What the server calls this computer for the person signed in, also while it is off. Null while it is not
+     * paired, or where that is not known.
+     */
+    val serverId: String? get() = null
+
     /** The system's major version, which decides what it calls the two permissions. */
     val systemVersion: Int
 
@@ -76,6 +82,9 @@ interface BotComputer {
     /** Has the system list this app, and opens the page of its settings where the person allows it. */
     fun openSettings(permission: ComputerPermission)
 
-    /** Keeps [BotComputerState.allowed] up to date until it is cancelled. */
-    suspend fun watchPermissions()
+    /**
+     * Keeps [BotComputerState.allowed] up to date until it is cancelled. The system can keep it from an app that runs that
+     * it may now record the screen. With [screen] that is found out all the same, which takes longer.
+     */
+    suspend fun watchPermissions(screen: Boolean = true)
 }

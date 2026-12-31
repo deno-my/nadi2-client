@@ -57,6 +57,8 @@
     <string name="run_error_replace_key">Replace key</string>
     <string name="run_error_connect_model">Connect a model</string>
     <string name="run_error_connect_ai">Connect AI</string>
+    <string name="run_error_no_credit_title">%1$s could not answer</string>
+    <string name="run_error_no_credit_text">There is not enough model credit.</string>
     <string name="run_error_needs_ai_title">Connect your AI to start chatting.</string>
     <string name="run_error_needs_ai_text">Use your own AI subscription or key, or add credit to use Nadi Bot models.</string>
     <string name="run_error_needs_ai_own">Use your own AI subscription or key.</string>

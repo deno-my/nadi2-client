@@ -2,6 +2,7 @@ package com.nadi2.client.data.chats
 
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.LiveUpdate
+import com.nadi2.client.api.app.GroupsUpdateRequest
 import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.api.app.ThreadsMarkReadRequest
 import com.nadi2.client.api.app.ThreadsMarkReadResponse
@@ -48,6 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -129,6 +131,8 @@ class ChatListStore(
     /** Previews read from bots' chats, by bot id, with the [ChatRow.updatedAt] they were read at. */
     private val questions = HashMap<String, Pair<Instant?, String>>()
     private val questionLock = Mutex()
+    /** What [readBots] read, by bot id. */
+    private var details = emptyMap<String, BotDetail>()
     /** Ends the live connection's wait between tries. */
     private val wake = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -257,9 +261,12 @@ class ChatListStore(
         return answer
     }
 
-    /** Puts a bot's chat among the pinned ones, or takes it out (`POST /bots/{botId}`). */
+    /** Puts a chat among the pinned ones, or takes it out (`POST /bots/{botId}` or `/groups/{groupId}`). */
     suspend fun setPinned(row: ChatRow, pinned: Boolean): Nadi2Result<Unit> = change(row, { it.copy(pinned = pinned) }) { transport ->
-        AppApiBotRepository(transport).update(row.id, BotChanges(pinned = pinned)).map { }
+        when (row.kind) {
+            ChatRow.Kind.BOT -> AppApiBotRepository(transport).update(row.id, BotChanges(pinned = pinned)).map { }
+            ChatRow.Kind.GROUP -> GroupsApi(transport).update(row.id, GroupsUpdateRequest(pinned = pinned)).map { }
+        }
     }
 
     /** Puts a chat away until [until], or brings it back now with null (`POST /thread/snooze`). */
@@ -268,23 +275,151 @@ class ChatListStore(
     }
 
     /** Takes a bot out of the list; its chat and memories are kept (`POST /bots/{botId}/archive`). */
-    suspend fun archive(row: ChatRow): Nadi2Result<Unit> = change(row, { null }) { transport ->
-        AppApiBotRepository(transport).archive(row.id)
+    suspend fun archive(row: ChatRow): Nadi2Result<Unit> = row.ifBot {
+        change(row, { null }) { transport -> AppApiBotRepository(transport).archive(row.id) }
     }
 
-    /** Puts a bot's chat in a section of its space, or in none with null (`POST /bots/{botId}`). */
+    /** Puts a chat in a section of its space, or in none with null (`POST /bots/{botId}`, or a section's `/members` for a group). */
     suspend fun moveTo(row: ChatRow, sectionId: String?): Nadi2Result<Unit> = change(row, { it.copy(sectionId = sectionId) }) { transport ->
-        AppApiBotRepository(transport).update(row.id, BotChanges(section = SectionChange(sectionId))).map { }
+        when (row.kind) {
+            ChatRow.Kind.BOT -> AppApiBotRepository(transport).update(row.id, BotChanges(section = SectionChange(sectionId))).map { }
+            // Older servers have these too, unlike the group's own route.
+            ChatRow.Kind.GROUP -> {
+                val from = row.sectionId
+                if (sectionId != null) transport.post("/bot-sections/${sectionId.encodeURLPathPart()}/members", row.named()).map { }
+                else if (from != null) transport.post("/bot-sections/${from.encodeURLPathPart()}/members/remove", row.named()).map { }
+                else Nadi2Result.Success(Unit)
+            }
+        }
     }
 
-    /** Deletes a chat's messages; the bot and its memories stay (`POST /thread/clear`). */
+    /** Deletes a chat's messages; the bot or the group, and what is remembered, stay (`POST /thread/clear`). */
     suspend fun clear(row: ChatRow): Nadi2Result<Unit> = change(row, { it.copy(preview = "", unread = false) }) { transport ->
         transport.post("/thread/clear", row.named()).map { }
     }
 
     /** Makes a second bot like this one, with an empty chat. Answers its id (`POST /bots/{botId}/duplicate`). */
-    suspend fun duplicate(row: ChatRow): Nadi2Result<String> =
+    suspend fun duplicate(row: ChatRow): Nadi2Result<String> = row.ifBot {
         create(row.spaceId) { it.post("/bots/${row.id.encodeURLPathPart()}/duplicate", JsonObject(emptyMap())) }
+    }
+
+    /**
+     * Makes a group of the bots [botIds] in a space (`POST /groups`), which is in the list when this
+     * returns. When the server refuses the bots, the list is read again: one may be restricted or gone by now.
+     */
+    suspend fun createGroup(spaceId: String?, name: String, botIds: List<String>): Nadi2Result<ChatRow> = scope.async {
+        val result = sendLock.withLock { GroupsApi(transport(spaceId)).create(name.trim(), botIds) }
+        when (result) {
+            is Nadi2Result.Success -> {
+                showGroup(result.value)
+                // What the list needs besides, such as the order of all the others.
+                scope.launch { refresh() }
+            }
+            is Nadi2Result.Failure -> {
+                if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
+                if (result.error.refusesBots) {
+                    refresh()
+                    readBots(spaceId)
+                }
+            }
+        }
+        result
+    }.await()
+
+    /** What the list leaves out of a bot: whether only some people can use it, and what it does. */
+    @Serializable
+    private class BotDetail(val id: String, val access: String? = null, val title: String = "")
+
+    /**
+     * Reads from a space's own bots (`GET /bots`) what a group's forms need of them and the list may
+     * leave out: [ChatRow.restricted] and [ChatRow.about]. Without an answer the list stays as it is.
+     */
+    suspend fun readBots(spaceId: String?) {
+        val bots = transport(spaceId).get("/bots", emptyList(), ListSerializer(BotDetail.serializer())).getOrNull() ?: return
+        loadLock.withLock {
+            details = details + bots.associateBy { it.id }
+            showList()
+        }
+    }
+
+    suspend fun renameGroup(row: ChatRow, name: String): GroupOutcome = changeGroup(row, GroupsUpdateRequest(name = name.trim()))
+
+    /**
+     * Makes [botIds] the bots of a group. [shown] are those the person saw: the server changes
+     * nothing when they are no longer the group's. It takes the list as all there are, so it goes
+     * with no other change: archived bots of the group, which no app sees, would be lost.
+     */
+    suspend fun setGroupBots(row: ChatRow, botIds: List<String>, shown: List<String> = row.memberIds): GroupOutcome =
+        changeGroup(row, GroupsUpdateRequest(botIds = botIds, expectedBotIds = shown))
+
+    private suspend fun changeGroup(row: ChatRow, change: GroupsUpdateRequest): GroupOutcome = scope.async {
+        val api = GroupsApi(transport(row.spaceId))
+        when (val result = sendLock.withLock { api.update(row.id, change) }) {
+            is Nadi2Result.Success -> {
+                showGroup(result.value)
+                GroupOutcome.Done(result.value)
+            }
+            is Nadi2Result.Failure -> {
+                val error = result.error
+                if (error is Nadi2Error.Unauthorized) onSessionRefused()
+                val now = if (error.isNotFound) readGroup(row) else null
+                if (change.botIds != null && error.refusesBots) {
+                    refresh()
+                    readBots(row.spaceId)
+                }
+                when {
+                    now is GroupOutcome.Gone -> now
+                    now is GroupOutcome.Done && change.botIds != null -> GroupOutcome.BotsChanged
+                    else -> GroupOutcome.Failed(error)
+                }
+            }
+        }
+    }.await()
+
+    /**
+     * Deletes a group for everyone (`POST /groups/{groupId}/remove`); its bots stay. It leaves the
+     * list once the server has deleted it, not before.
+     */
+    suspend fun removeGroup(row: ChatRow): Nadi2Result<Unit> = scope.async {
+        val result = sendLock.withLock { GroupsApi(transport(row.spaceId)).remove(row.id) }
+        when (result) {
+            is Nadi2Result.Success -> dropGroup(row)
+            is Nadi2Result.Failure -> if (result.error is Nadi2Error.Unauthorized) onSessionRefused()
+        }
+        result
+    }.await()
+
+    /**
+     * Reads a group after the server answered 404 to a change of it, which it does both when the group is gone
+     * and when only something in it is. The list then has it as it is, or no longer.
+     */
+    private suspend fun readGroup(row: ChatRow): GroupOutcome = when (val now = GroupsApi(transport(row.spaceId)).get(row.id)) {
+        is Nadi2Result.Success -> {
+            showGroup(now.value)
+            GroupOutcome.Done(now.value)
+        }
+        is Nadi2Result.Failure -> if (now.error.isNotFound) {
+            dropGroup(row)
+            GroupOutcome.Gone
+        } else GroupOutcome.Failed(now.error)
+    }
+
+    private suspend fun showGroup(group: ChatRow) = loadLock.withLock {
+        serverList = serverList.with(group)
+        showList()
+    }
+
+    private suspend fun dropGroup(row: ChatRow) = loadLock.withLock {
+        serverList = serverList.withRow(ChatRow.Kind.GROUP, row.id) { null }
+        showList()
+    }
+
+    /** The server does not take a bot of a list: it is restricted (409), or not there (404). */
+    private val Nadi2Error.refusesBots get() = (this as? Nadi2Error.Http)?.status.let { it == 404 || it == 409 }
+
+    /** Does what only a bot has a route for. A group's id must never reach one. */
+    private inline fun <T> ChatRow.ifBot(send: () -> Nadi2Result<T>): Nadi2Result<T> =
+        if (kind == ChatRow.Kind.BOT) send() else Nadi2Result.Failure(Nadi2Error.Unexpected("A group is not a bot."))
 
     /** Makes a section in a space, with [row] in it when given. Answers its id (`POST /bot-sections`). */
     suspend fun createSection(spaceId: String?, name: String, row: ChatRow? = null): Nadi2Result<String> = create(spaceId) {
@@ -343,7 +478,9 @@ class ChatListStore(
      * Deletes a bot for good, archived or not (`POST /bots/{botId}/remove`), and answers the ids of
      * the groups deleted with it. They leave the list once the server has deleted them, not before.
      */
-    suspend fun remove(row: ChatRow, deleteMemories: Boolean): Nadi2Result<Set<String>> = scope.async {
+    suspend fun remove(row: ChatRow, deleteMemories: Boolean): Nadi2Result<Set<String>> = row.ifBot { removeBot(row, deleteMemories) }
+
+    private suspend fun removeBot(row: ChatRow, deleteMemories: Boolean): Nadi2Result<Set<String>> = scope.async {
         val result = sendLock.withLock { AppApiBotRepository(transport(row.spaceId)).remove(row.id, deleteMemories) }
         when (result) {
             is Nadi2Result.Success -> loadLock.withLock {
@@ -365,7 +502,9 @@ class ChatListStore(
 
     /** Runs in the store's scope, so leaving the list does not cut a change short. */
     private suspend fun change(row: ChatRow, edit: (ChatRow) -> ChatRow?, send: suspend (AppApiTransport) -> Nadi2Result<Unit>): Nadi2Result<Unit> =
-        changing(row, edit, send).await()
+        changing(row, edit, send).await().also {
+            if (row.kind == ChatRow.Kind.GROUP && it is Nadi2Result.Failure && it.error.isNotFound) scope.async { readGroup(row) }.await()
+        }
 
     /** [change], shown by the time this returns. */
     private fun changing(row: ChatRow, edit: (ChatRow) -> ChatRow?, send: suspend (AppApiTransport) -> Nadi2Result<Unit>): Deferred<Nadi2Result<Unit>> {
@@ -405,7 +544,7 @@ class ChatListStore(
             // Read on another device, once no change of this one is on its way.
             if (edits.value.isEmpty()) open.keptUnread = false
         }
-        val list = edits.value.fold(serverList.withQuestions()) { list, edit -> edit.apply(list) }
+        val list = edits.value.fold(serverList.withQuestions().withDetails()) { list, edit -> edit.apply(list) }
         val inSight = open?.takeIf { front && it.caughtUp && !it.keptUnread }
         return inSight?.readIn(list) ?: list
     }
@@ -415,6 +554,15 @@ class ChatListStore(
             space.copy(rows = space.rows.map { row ->
                 val read = questions[row.id]?.takeIf { row.kind == ChatRow.Kind.BOT && row.preview.isBlank() && it.first == row.updatedAt }
                 if (read == null) row else row.copy(preview = read.second)
+            })
+        },
+    )
+
+    private fun ChatList.withDetails(): ChatList = if (details.isEmpty()) this else copy(
+        spaces = spaces.map { space ->
+            space.copy(rows = space.rows.map { row ->
+                val read = details[row.id].takeIf { row.kind == ChatRow.Kind.BOT }
+                if (read == null) row else row.copy(restricted = read.access == ChatList.SELECTED_PEOPLE, about = read.title.oneLine())
             })
         },
     )

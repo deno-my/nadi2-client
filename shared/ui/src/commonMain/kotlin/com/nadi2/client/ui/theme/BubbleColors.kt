@@ -29,7 +29,7 @@ private const val WHITE_TEXT_FROM = 3.5
 val DarkInk: Color = Nadi2Brand.nameInk
 
 /**
- * Your own bubble. In a bot's chat it wears that bot's colour, as its avatar does. A bright colour
+ * Your own bubble. In a bot's chat it wears that bot's colour. A bright colour
  * stays as it is under near-black text. Any other has white text, and is deepened (in OKLCH, so it
  * keeps its hue) only as far as 4.5:1 contrast. In a group chat, or for a bot with no usable colour, it is the neutral [Nadi2Colors.chatUser].
  */
@@ -55,8 +55,8 @@ fun inkOn(fill: Color): Color {
 }
 
 /**
- * How a bot's stored [color] is drawn, in its avatar and your bubbles: a calmer shade of the same
- * hue. Violet `#A97EFE` becomes `#8F6FD6`, and every other colour gives up the same share of its
+ * How a bot's stored [color] is drawn beside its avatar, as in your bubbles and its name: a calmer
+ * shade of the same hue. Violet `#A97EFE` becomes `#8F6FD6`, and every other colour gives up the same share of its
  * strength and the same lightness. White stays white, and a colour already dark gets no darker.
  */
 fun softBotColor(color: Color): Color {

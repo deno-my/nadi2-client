@@ -27,6 +27,12 @@
 		A10000000000000000000024 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000024 /* ShareViewController.swift */; };
 		A10000000000000000000025 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000028 /* AppGroup.swift */; };
 		A10000000000000000000026 /* Nadi2Share.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A20000000000000000000027 /* Nadi2Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A10000000000000000000031 /* CallSoundLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000031 /* CallSoundLink.swift */; };
+		A10000000000000000000032 /* SoundCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000032 /* SoundCheck.swift */; };
+		A10000000000000000000033 /* PlayQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000033 /* PlayQueue.swift */; };
+		A10000000000000000000034 /* CallSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000034 /* CallSound.swift */; };
+		A10000000000000000000035 /* VoiceDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000035 /* VoiceDevice.swift */; };
+		A10000000000000000000036 /* SpeechClip.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000036 /* SpeechClip.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -97,6 +103,12 @@
 		A20000000000000000000025 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A20000000000000000000026 /* Nadi2Share.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Nadi2Share.entitlements; sourceTree = "<group>"; };
 		A20000000000000000000027 /* Nadi2Share.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Nadi2Share.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000031 /* CallSoundLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallSoundLink.swift; sourceTree = "<group>"; };
+		A20000000000000000000032 /* SoundCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundCheck.swift; sourceTree = "<group>"; };
+		A20000000000000000000033 /* PlayQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayQueue.swift; sourceTree = "<group>"; };
+		A20000000000000000000034 /* CallSound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallSound.swift; sourceTree = "<group>"; };
+		A20000000000000000000035 /* VoiceDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDevice.swift; sourceTree = "<group>"; };
+		A20000000000000000000036 /* SpeechClip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechClip.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -151,6 +163,7 @@
 				A20000000000000000000007 /* StoreKitShop.swift */,
 				A20000000000000000000009 /* RoutineIntents.swift */,
 				A20000000000000000000030 /* BotIntents.swift */,
+				A40000000000000000000008 /* Calls */,
 				A2000000000000000000000A /* Localizable.xcstrings */,
 				A2000000000000000000000B /* AppShortcuts.xcstrings */,
 				A2000000000000000000000C /* InfoPlist.xcstrings */,
@@ -210,6 +223,28 @@
 				A20000000000000000000026 /* Nadi2Share.entitlements */,
 			);
 			path = Nadi2Share;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000008 /* Calls */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000031 /* CallSoundLink.swift */,
+				A20000000000000000000032 /* SoundCheck.swift */,
+				A40000000000000000000009 /* call-sound */,
+			);
+			path = Calls;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000009 /* call-sound */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000033 /* PlayQueue.swift */,
+				A20000000000000000000034 /* CallSound.swift */,
+				A20000000000000000000035 /* VoiceDevice.swift */,
+				A20000000000000000000036 /* SpeechClip.swift */,
+			);
+			name = "call-sound";
+			path = "../../../../shared/computer/mac/call-sound";
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -364,6 +399,12 @@
 				A10000000000000000000007 /* StoreKitShop.swift in Sources */,
 				A10000000000000000000009 /* RoutineIntents.swift in Sources */,
 				A10000000000000000000030 /* BotIntents.swift in Sources */,
+				A10000000000000000000031 /* CallSoundLink.swift in Sources */,
+				A10000000000000000000032 /* SoundCheck.swift in Sources */,
+				A10000000000000000000033 /* PlayQueue.swift in Sources */,
+				A10000000000000000000034 /* CallSound.swift in Sources */,
+				A10000000000000000000035 /* VoiceDevice.swift in Sources */,
+				A10000000000000000000036 /* SpeechClip.swift in Sources */,
 				A10000000000000000000028 /* AppGroup.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

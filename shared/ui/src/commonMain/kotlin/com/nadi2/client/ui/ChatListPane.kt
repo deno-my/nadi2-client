@@ -55,7 +55,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -113,6 +112,7 @@ import com.nadi2.client.ui.files.safeFileName
 import com.nadi2.client.ui.files.saveNotice
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.group_new
 import com.nadi2.client.ui.resources.home_chat_actions
 import com.nadi2.client.ui.resources.home_collapse_sidebar
 import com.nadi2.client.ui.resources.home_expand_sidebar
@@ -240,6 +240,8 @@ fun ChatListPane(
     store: ChatListStore,
     wide: Boolean,
     onNewBot: () -> Unit = {},
+    /** Opens New group chat; null where the server cannot make one. */
+    onNewGroup: (() -> Unit)? = null,
     /** Opens the bot templates; null where there are none to offer. */
     onFromTemplate: (() -> Unit)? = null,
     spaceId: String? = null,
@@ -279,7 +281,7 @@ fun ChatListPane(
     onArchived: (ChatRow) -> Unit = {},
     /** A chat's messages were deleted from the list. */
     onCleared: (ChatRow) -> Unit = {},
-    /** Asks whether to delete a bot. */
+    /** Asks whether to delete a bot or a group. */
     onDelete: (ChatRow) -> Unit = {},
     /** A computer's rows are one line high. */
     compact: Boolean = false,
@@ -375,6 +377,22 @@ fun ChatListPane(
             delete = on(ServerRoute.REMOVE_BOT) { row -> delete(row) },
         )
     }
+    // A group has routes of its own, and no profile, archive or copy.
+    val groupActions = remember(actions, routes) {
+        ChatActions(
+            toggleRead = actions.toggleRead,
+            snooze = actions.snooze,
+            togglePinned = actions.togglePinned.takeIf { ServerRoute.CHANGE_GROUP in routes },
+            moveTo = actions.moveTo,
+            newSection = actions.newSection,
+            renameSection = actions.renameSection,
+            deleteSection = actions.deleteSection,
+            export = actions.export,
+            clear = actions.clear,
+            delete = if (ServerRoute.REMOVE_GROUP in routes) ({ row -> delete(row) }) else null,
+        )
+    }
+    val actionsFor: (ChatRow) -> ChatActions = { if (it.kind == ChatRow.Kind.GROUP) groupActions else actions }
     val labels = chatActionLabels()
     val menus = LocalMenuHost.current
     val openSwipe = remember { OpenSwipe() }
@@ -419,7 +437,7 @@ fun ChatListPane(
     }
     val openMenuFor: (ChatRow, String, Rect, Offset, Boolean) -> Unit = { row, title, anchor, at, toSnooze ->
         val opened = Clock.System.now()
-        val items = chatMenuItems(row, sectionsOf(row), labels, timeLabels, opened, zone, actions)
+        val items = chatMenuItems(row, sectionsOf(row), labels, timeLabels, opened, zone, actionsFor(row))
         openSwipe.key = null
         menus.open(
             MenuRequest(
@@ -439,16 +457,11 @@ fun ChatListPane(
                 .semantics { customActions = accessibilityActions(items) }
         }
     }
-    // Only bots' chats have the menu; groups keep the swipe that marks them read.
     val menuModifier: @Composable (ChatRow) -> Modifier = { row ->
-        if (row.kind == ChatRow.Kind.BOT) {
-            val title = stringResource(Res.string.home_chat_actions, row.name)
-            Modifier
-                .opensMenu(title) { anchor, at -> openMenuFor(row, title, anchor, at, false) }
-                .semantics { customActions = accessibilityActions(chatMenuItems(row, sectionsOf(row), labels, timeLabels, Clock.System.now(), zone, actions)) }
-        } else {
-            Modifier.semantics { customActions = listOf(CustomAccessibilityAction(labels.readChange(row)) { actions.toggleRead(row); true }) }
-        }
+        val title = stringResource(Res.string.home_chat_actions, row.name)
+        Modifier
+            .opensMenu(title) { anchor, at -> openMenuFor(row, title, anchor, at, false) }
+            .semantics { customActions = accessibilityActions(chatMenuItems(row, sectionsOf(row), labels, timeLabels, Clock.System.now(), zone, actionsFor(row))) }
     }
     val chatRow: @Composable (ChatRow, Boolean) -> Unit = { row, snoozed ->
         if (wide) {
@@ -456,12 +469,8 @@ fun ChatListPane(
         } else {
             val title = stringResource(Res.string.home_chat_actions, row.name)
             val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
-            val trailing = if (row.kind == ChatRow.Kind.BOT) {
-                chatSwipes(row, labels, snoozed, actions) {
-                    place[0]?.takeIf { it.isAttached }?.boundsInRoot()?.let { openMenuFor(row, title, it, it.center, true) }
-                }
-            } else {
-                emptyList()
+            val trailing = chatSwipes(row, labels, snoozed, actionsFor(row)) {
+                place[0]?.takeIf { it.isAttached }?.boundsInRoot()?.let { openMenuFor(row, title, it, it.center, true) }
             }
             SwipeRow(row.key, openSwipe, readSwipe(row, labels, colors.unread, actions), trailing, Modifier.onGloballyPositioned { place[0] = it }) {
                 rowItem(row, snoozed, menuModifier(row), false)
@@ -491,7 +500,7 @@ fun ChatListPane(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SearchField(search, Modifier.weight(1f).focusRequester(searchFocus), onClear = search::clearText)
-                NewMenu(onNewBot, onFromTemplate, newSpace, openNew) { label, open ->
+                NewMenu(onNewBot, onNewGroup, onFromTemplate, newSpace, openNew) { label, open ->
                     Nadi2IconButton(Nadi2Icons.Plus, label, open, tint = colors.mutedForeground, iconSize = 18.dp, square = true)
                 }
             }
@@ -507,7 +516,7 @@ fun ChatListPane(
                         AccountButton(account, onOpenSettings)
                         Row(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
                             PhoneLimitRings(limits, onReadLimits, onOpenUsage)
-                            NewMenu(onNewBot, onFromTemplate, newSpace) { label, open -> GlassButton(Nadi2Icons.Plus, label, open, iconSize = 24.dp) }
+                            NewMenu(onNewBot, onNewGroup, onFromTemplate, newSpace) { label, open -> GlassButton(Nadi2Icons.Plus, label, open, iconSize = 24.dp) }
                         }
                     }
                 }
@@ -516,8 +525,8 @@ fun ChatListPane(
             tabs()
             if (offline && !nothingLoaded) OfflineBanner(stringResource(Res.string.home_offline, cannotReach()), trying = state.trying, onRetry = retry)
         }
-        if (changeFailed) OfflineBanner(stringResource(Res.string.home_mark_failed), onRetry = null)
-        notice?.let { OfflineBanner(it, onRetry = null) }
+        if (changeFailed) OfflineBanner(stringResource(Res.string.home_mark_failed), offline = false)
+        notice?.let { OfflineBanner(it, offline = false) }
 
         if (searching) {
             val listed = remember(spaces) { spaces.flatMap { it.rows }.mapTo(HashSet()) { it.key } }
@@ -571,7 +580,7 @@ fun ChatListPane(
         val archivedShown = archivedCount > 0
         val footer = (if (shelf) 1 else 0) + (if (shelfOpen) layout.snoozed.size else 0) + (if (archivedShown) 1 else 0) + 1
         val spinning = state.loading && !state.opening && spaces.isEmpty()
-        // The mouse moves a bot into another section. A phone has "Move to" in the menu, which the long press opens.
+        // The mouse moves a chat into another section. A phone has "Move to" in the menu, which the long press opens.
         val drag = remember { SectionDrag() }
         val moveTo = actions.moveTo
         val sectioned = Nadi2Theme.isDesktop && moveTo != null && layout.groups.any { it.section != null }
@@ -580,7 +589,7 @@ fun ChatListPane(
             fun key(group: ChatGroup, row: ChatRow) = "${group.key}-${row.kind}-${row.id}"
             DragItems(
                 (layout.groups.flatMap { group -> group.rows.map { key(group, it) to group.key } + ("group-${group.key}" to group.key) } + ("group-${ChatGroup.UNASSIGNED}" to ChatGroup.UNASSIGNED)).toMap(),
-                layout.groups.flatMap { group -> group.rows.filter { it.kind == ChatRow.Kind.BOT }.map { key(group, it) to it } }.toMap(),
+                layout.groups.flatMap { group -> group.rows.map { key(group, it) to it } }.toMap(),
             )
         }
         val dragging = if (!sectioned) Modifier else Modifier.dragsIntoSections(drag, listState, dragItems) { row, group -> moveTo?.invoke(row, group.takeIf { it != ChatGroup.UNASSIGNED }) }
@@ -621,7 +630,7 @@ fun ChatListPane(
                     items(group.rows, key = { "${group.key}-${it.kind}-${it.id}" }, contentType = { "chat" }) { row -> chatRow(row, false) }
                 }
             }
-            // Out of every section, while a bot is dragged and nothing is there yet.
+            // Out of every section, while a chat is dragged and nothing is there yet.
             if (sectioned && drag.row != null && layout.groups.none { it.key == ChatGroup.UNASSIGNED }) {
                 item(key = "group-${ChatGroup.UNASSIGNED}", contentType = "header") { SectionHeader(unassigned, Modifier.droppedOn(drag.target == ChatGroup.UNASSIGNED)) }
             }
@@ -713,7 +722,7 @@ private fun UnderLead(lead: (@Composable () -> Unit)?, state: LazyListState, lis
     }
 }
 
-/** The heading of the section a dragged bot would go to. */
+/** The heading of the section a dragged chat would go to. */
 @Composable
 private fun Modifier.droppedOn(on: Boolean): Modifier {
     if (!on) return this
@@ -728,8 +737,8 @@ private fun Modifier.droppedOn(on: Boolean): Modifier {
 
 /** The plus button, and its menu where there is more to make than a bot. [button] gets its name and what it does. */
 @Composable
-private fun NewMenu(onNewBot: () -> Unit, onFromTemplate: (() -> Unit)?, onNewSpace: (() -> Unit)?, asked: Int = 0, button: @Composable (String, () -> Unit) -> Unit) {
-    if (onFromTemplate == null && onNewSpace == null) {
+private fun NewMenu(onNewBot: () -> Unit, onNewGroup: (() -> Unit)?, onFromTemplate: (() -> Unit)?, onNewSpace: (() -> Unit)?, asked: Int = 0, button: @Composable (String, () -> Unit) -> Unit) {
+    if (onNewGroup == null && onFromTemplate == null && onNewSpace == null) {
         button(stringResource(Res.string.home_new_bot), onNewBot)
         return
     }
@@ -742,6 +751,12 @@ private fun NewMenu(onNewBot: () -> Unit, onFromTemplate: (() -> Unit)?, onNewSp
             DropdownChoice(stringResource(Res.string.home_new_bot), Nadi2Icons.UserRoundPlus) {
                 open = false
                 onNewBot()
+            }
+            if (onNewGroup != null) {
+                DropdownChoice(stringResource(Res.string.group_new), Nadi2Icons.Users) {
+                    open = false
+                    onNewGroup()
+                }
             }
             if (onFromTemplate != null) {
                 DropdownChoice(stringResource(Res.string.templates_from), Nadi2Icons.LayoutTemplate) {
@@ -824,20 +839,20 @@ val ChatRow.target: ChatTarget
 fun ChatRow.header(): ChatHeader = ChatHeader(
     title = name,
     botColor = color,
-    logoAvatar = logoAvatar,
     group = kind == ChatRow.Kind.GROUP,
-    members = memberIds.mapIndexed { i, id -> ChatMember(id, memberNames.getOrNull(i).orEmpty(), memberColors.getOrNull(i).orEmpty(), memberLogos.getOrNull(i) == true) },
+    members = memberIds.mapIndexed { i, id -> ChatMember(id, memberNames.getOrNull(i).orEmpty(), memberColors.getOrNull(i).orEmpty()) },
     avatar = { size -> ChatAvatar(this, size, working) },
 )
 
-/** A chat's avatar: the bot, moving and with the green dot while [working], or the group's members. */
+/** A chat's avatar: the bot or the group's members, moving and with the green dot while [working]. */
 @Composable
 fun ChatAvatar(row: ChatRow, size: androidx.compose.ui.unit.Dp, working: Boolean = false) {
     when (row.kind) {
-        ChatRow.Kind.BOT -> BotAvatar(row.color, row.id, size, working = working, logo = row.logoAvatar)
+        ChatRow.Kind.BOT -> BotAvatar(row.color, row.id, size, working = working)
         ChatRow.Kind.GROUP -> GroupAvatar(
-            row.memberColors.mapIndexed { i, c -> AvatarMember(row.memberIds.getOrNull(i) ?: "${row.id}-$i", c, row.memberLogos.getOrNull(i) == true) },
+            row.memberColors.mapIndexed { i, c -> AvatarMember(row.memberIds.getOrNull(i) ?: "${row.id}-$i", c) },
             size,
+            working = working,
         )
     }
 }

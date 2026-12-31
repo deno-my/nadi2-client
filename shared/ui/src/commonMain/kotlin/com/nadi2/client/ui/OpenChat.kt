@@ -66,7 +66,11 @@ import com.nadi2.client.data.voice.VoiceApi
 import com.nadi2.client.ui.apps.LocalAppCards
 import com.nadi2.client.ui.apps.LocalChatBot
 import com.nadi2.client.ui.apps.toastText
+import com.nadi2.client.ui.bots.FollowBots
 import com.nadi2.client.ui.artifacts.ArtifactNotice
+import com.nadi2.client.ui.calls.LocalCalls
+import com.nadi2.client.ui.calls.callProblem
+import com.nadi2.client.ui.calls.whether
 import com.nadi2.client.ui.cards.CardPlace
 import com.nadi2.client.ui.cards.ChatCards
 import com.nadi2.client.ui.cards.HelperActions
@@ -176,6 +180,7 @@ internal fun OpenChat(
             }
         }
         SideEffect { store.reactions = canReact }
+        FollowBots(store, row.target.botId)
         DisposableEffect(store) {
             fill?.opened(row.offlineKey)
             inbox?.opened(row)
@@ -188,6 +193,12 @@ internal fun OpenChat(
             }
         }
         AppInSight(store::left, store::returned, store::reconnect)
+        // Other bots are in the group now, which the @ list and the names over the replies follow.
+        val membersBefore = remember { arrayOf(row.memberIds) }
+        LaunchedEffect(row.memberIds) {
+            if (row.memberIds != membersBefore[0]) store.load()
+            membersBefore[0] = row.memberIds
+        }
         val pins = remember(ServerRoute.PINS in routes) { if (ServerRoute.PINS in routes) PinsStore(session.appApi { row.spaceId }, row.target) else null }
         DisposableEffect(pins) {
             onPins(pins)
@@ -236,7 +247,7 @@ internal fun OpenChat(
         val dictation = if (readOnlyBanner != null) null else rememberDictation(session, routes, scope, row)
         val botId = row.target.botId
         if (readAloud != null && botId != null && bots != null && readOnlyBanner == null) {
-            ReadNewReplies(store.state, readAloud, botId, { dictation?.active == true || MicrophoneTurn.device.user.value == MicrophoneUser.MEETING }) { bots.profile(botId).getOrNull()?.settings?.autoSpeak == true }
+            ReadNewReplies(store.state, readAloud, botId, { dictation?.active == true || MicrophoneTurn.device.user.value.let { it == MicrophoneUser.MEETING || it == MicrophoneUser.CALL } }) { bots.profile(botId).getOrNull()?.settings?.autoSpeak == true }
         }
         var openHelper by remember { mutableStateOf<OpenHelper?>(null) }
         // The computer of the chat's bot, which opens in the same place as a page.
@@ -247,6 +258,9 @@ internal fun OpenChat(
             onDispose { computers?.chatLeft(row, store, wideNow) }
         }
         val computerOpen = computers?.beside?.id == row.id
+        val calls = LocalCalls.current?.takeIf { row.kind == ChatRow.Kind.BOT && readOnlyBanner == null && ServerRoute.CALL_BOT in routes && it.offered }
+        val callGoesOn = calls?.call?.whether { it.end == null } == true
+        val onCall: (() -> Unit)? = if (calls != null && !callGoesOn && !calls.full) ({ calls.start(row, full = !wide) }) else null
         LaunchedEffect(computerOpen, wide) {
             if (computerOpen && wide) {
                 sideChats?.close()
@@ -281,6 +295,12 @@ internal fun OpenChat(
         var showMessage by remember { mutableStateOf<String?>(null) }
         val thread by store.state.collectAsState()
         val helper = openHelper?.let { thread.helper(it.messageId, it.agentId) }
+        // Only the pages with a message box have the call's bar on it.
+        val coversChat = !wide && helper != null
+        DisposableEffect(calls, coversChat) {
+            calls?.chatCovered = coversChat
+            onDispose { calls?.chatCovered = false }
+        }
         val helperPane: @Composable (MessagePart.Helper, OpenHelper) -> Unit = { shown, open ->
             key(open) {
                 HelperPane(
@@ -340,7 +360,7 @@ internal fun OpenChat(
                                 onAddCredit = onAddCredit,
                                 onResubscribe = onResubscribe,
                                 // The picker, or the profile where the message box has none. In a group, the bot's own chat.
-                                onChooseModel = (pickModel ?: onOpenProfile)?.let { { _: String? -> it() } } ?: onOpenBot?.let { { id: String? -> if (id != null) it(id) } },
+                                onChooseModel = (pickModel ?: onOpenProfile.takeIf { row.kind == ChatRow.Kind.BOT })?.let { { _: String? -> it() } } ?: onOpenBot?.let { { id: String? -> if (id != null) it(id) } },
                                 onConnectModel = onConnectModel,
                                 jumpRequest = jumpRequest?.takeIf { it.sideChatId == null }?.messageId ?: showMessage,
                                 jumpToCard = jumpRequest?.toCard == true,
@@ -353,10 +373,12 @@ internal fun OpenChat(
                                 cards = cards,
                                 readAloud = readAloud,
                                 dictation = dictation,
-                                onVoiceSettings = LocalOpenVoiceSettings.current,
+                                onVoiceSettings = LocalOpenVoiceSettings.current?.let { open -> { open(row.spaceId) } },
                                 sideChats = sideChats,
                                 onConnectApp = { message, card -> appCards?.connect(card.appId, message.botId ?: row.target.botId, message.id) },
                                 billingContacts = { savedContacts(session.appTransport { row.spaceId }) },
+                                onCall = onCall,
+                                callProblem = callProblem(row.key),
                             )
                         }
                     }
@@ -429,6 +451,7 @@ private fun SideChatPane(
         stores.open(ChatDrafts.sideStoreKey(open.id)) { life -> chatStore(session, signedIn, row, open.id, life, draft.files, offline = null, reactions = canReact) }
     }
     SideEffect { store.reactions = canReact }
+    FollowBots(store, row.target.botId)
     val cards = remember(store) {
         // No rules from cards: the server looks for the card in the bot's main chat only.
         ChatCards(ChatApi(session.appTransport(open.id) { row.spaceId }), store, scope, routes, appCards?.model, onAddRoutine, appCards?.let { { botId: String -> it.openWeb(botId) } }, onOpenPlace)
@@ -452,7 +475,7 @@ private fun SideChatPane(
         store, row.header(), wide, onBack = host::close, draft = draft, narrow = narrow,
         canReact = canReact, canStopHelpers = ServerRoute.STOP_HELPER in routes,
         onOpenBot = onOpenBot, knownBots = knownBots, onAddCredit = onAddCredit, onResubscribe = onResubscribe,
-        onChooseModel = chooseModel, onConnectModel = onConnectModel, offers = offers, cards = cards, readAloud = rememberReadAloud(session, routes, scope, row, open.id), dictation = rememberDictation(session, routes, scope, row), onVoiceSettings = LocalOpenVoiceSettings.current, sidePane = SidePane(host::close, open.id),
+        onChooseModel = chooseModel, onConnectModel = onConnectModel, offers = offers, cards = cards, readAloud = rememberReadAloud(session, routes, scope, row, open.id), dictation = rememberDictation(session, routes, scope, row), onVoiceSettings = LocalOpenVoiceSettings.current?.let { open -> { open(row.spaceId) } }, sidePane = SidePane(host::close, open.id),
         jumpRequest = jump?.messageId, jumpToCard = true, onJumpHandled = onJumpHandled,
         billingContacts = { savedContacts(session.appTransport { row.spaceId }) },
     )
@@ -508,7 +531,7 @@ private fun rememberDictation(session: SessionManager, routes: Set<ServerRoute>,
         val transport = session.appTransport { row.spaceId }
         val voice = VoiceApi(transport)
         Dictation(
-            scope, ready = { if (transcribes) voice.settings().map { it.transcribe } else Nadi2Result.Success(false) }, consent = { session.consent.check(transport, row.spaceId, "POST", "/voice/transcribe", JsonObject(emptyMap())) },
+            scope, ready = { if (transcribes) voice.settingsInUse().map { it.transcribe } else Nadi2Result.Success(false) }, consent = { session.consent.check(transport, row.spaceId, "POST", "/voice/transcribe", JsonObject(emptyMap())) },
             transcribe = { voice.transcribe(it, language.substringBefore('-')) }, recorder, speech, { language },
         )
     }

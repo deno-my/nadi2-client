@@ -167,7 +167,7 @@ private fun BotLine(bot: ChatRow?, time: String) {
     val desktop = Nadi2Theme.isDesktop
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (desktop) 5.dp else 6.dp)) {
         if (bot != null) {
-            BotAvatar(bot.color, bot.id, if (desktop) 14.dp else 16.dp, logo = bot.logoAvatar)
+            BotAvatar(bot.color, bot.id, if (desktop) 14.dp else 16.dp)
             Text(bot.name, color = colors.faintForeground, style = if (desktop) Nadi2Theme.type.footnote else Nadi2Theme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(time, color = colors.faintForeground, style = if (desktop) Nadi2Theme.type.footnote else Nadi2Theme.type.caption, maxLines = 1)

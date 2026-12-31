@@ -331,7 +331,7 @@ class ChatScreenUiTest {
 
     private fun failed(error: String) = ""","run":{"id":"r1","userId":"u1","botId":"${FakeChat.BOT}","threadId":"t","taskId":"k","status":"failed","trigger":"user","createdAt":"2026-12-09T10:00:00.000Z","retryable":true,"error":${JsonPrimitive(error)}}"""
 
-    private fun ComposeUiTest.showFailed(error: String, fixes: RunErrorFixes) {
+    private fun ComposeUiTest.showFailed(error: String, fixes: RunErrorFixes, until: String = "Details") {
         val store = FakeChat(trip, failed(error)).store(scope).also { it.start() }
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
@@ -341,7 +341,7 @@ class ChatScreenUiTest {
                 )
             }
         }
-        waitFor("Details")
+        waitFor(until)
     }
 
     @Test
@@ -358,10 +358,22 @@ class ChatScreenUiTest {
     }
 
     @Test
-    fun aRejectedKeyIsReplacedAndNoCreditLeadsToTwoWays() = runComposeUiTest {
+    fun creditThatRanOutIsToldAsThat() = runComposeUiTest {
         var connected = 0
         var credit = 0
-        showFailed("Not enough model credits. Add credits in Billing or connect your own API key.", RunErrorFixes(onConnect = { connected++ }, onAddCredit = { credit++ }))
+        showFailed("Not enough model credits. Add credits in Billing or connect your own API key.", RunErrorFixes(onConnect = { connected++ }, onAddCredit = { credit++ }), until = "There is not enough model credit.")
+        onNodeWithText("${row.header().title} could not answer").assertExists()
+        onNodeWithText("Details").assertDoesNotExist()
+        onNodeWithText("Connect AI").performClick()
+        onNodeWithText("Add credit").performClick()
+        assertEquals(1 to 1, connected to credit)
+    }
+
+    @Test
+    fun whoHasNotChosenAnAiIsLedToTwoWays() = runComposeUiTest {
+        var connected = 0
+        var credit = 0
+        showFailed("Connect your own API key in Models or choose Nadi Bot credits in Billing.", RunErrorFixes(onConnect = { connected++ }, onAddCredit = { credit++ }))
         onNodeWithText("Connect your AI to start chatting.").assertExists()
         onNodeWithText("Connect AI").performClick()
         onNodeWithText("Add credit").performClick()

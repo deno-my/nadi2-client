@@ -74,7 +74,7 @@ this is shown: the switch stays off. A server that does not describe
 `/devices/pair` has no Computers page in Settings.
 
 A server may not have these routes yet. The app reads `GET /openapi.json` and leaves out what the
-server cannot do, see `ServerRoute`. The first steps of a new account (the survey, the plan, the AI
+server cannot do, see `ServerRoute`. The first steps of a new account (the plan, the AI
 and the first bot) and the App Store purchase use `/onboarding` and `/billing` routes in the same way.
 
 *Through the system browser*, offered only in development builds. The flow is OAuth's authorization
@@ -161,6 +161,65 @@ once with the plain routes to catch up.
 A chat shows sent messages by the server's `createdAt`, then by `seq` (`ThreadStore`). An event's
 `createdAt` is its own, a little off its message's, so a live message is never put above one with a
 lower `seq` until a page has told its time. The device's clock orders nothing the server has.
+
+## Calls
+
+A call that goes turn by turn uses the routes of a chat and of its voice. Before it, `POST /voice/prepare`
+tells whether the bot has a voice, and `GET /voice/settings` whether the server writes down what is said.
+Then each turn goes to `POST /voice/transcribe` with the `callId`, its words to `POST /thread/send` with the
+`clientNonce` `call:<callId>:<id>`, and the answer through `/voice/prepare` and `POST /voice/speak`. `phoneCallsEnabled` of `GET /me` is false on a server that has calls off.
+
+A space follows the account's voice unless it has that setting of its own. `/voice/settings` does not say
+which one applies: it answers for the copy that `scope` names, the account's without it, and with
+`scope=space` a space that follows the account looks as if it had no voice. So `VoiceApi.settingsInUse` first
+asks `GET /space-settings` in the call's space, and reads `scope=space` only when `voice` is in the list. A
+`404` there is an older server, where the account's voice applies. After any other failure the call does not
+start and says why, as it is not known whose voice it is. Dictating in a chat asks in the same way. Speaking,
+transcribing and the ticket of a live call take no scope: there the server uses the one that applies.
+
+## Settings of one Space
+
+A Space can have a voice, models and approvals of its own. The pages in Settings and those of a Space are the same
+screens over the same classes, `VoiceApi`, `AppApiModelRoles`, `AppApiApprovals` and `AppApiProviderRepository`, which
+name whose settings they mean in `scope`: the account's, or with `ofSpace = true` those of the Space the transport
+acts in. A `scope` that is named wins on the server. Left out, `/voice/...` takes the account's, and the models and
+approvals routes take the one that applies in the Space.
+
+Some things have only one copy, for the account and every Space, also on a Space's page:
+
+- Connections and their keys. `POST /voice/disconnect` takes a `scope` for its answer alone: it removes the key from
+  the account and from every Space. `POST /models/credentials/{credentialId}/remove` does the same for a model provider.
+- `/approvals/spending-limit`, `/approvals/payments` and `/approvals/uses`, and rules for one computer.
+
+The models page of a Space asks `GET /approvals/mode` without a `scope`, as the Space can still follow the account's
+approvals.
+
+## Live calls
+
+A live call is one WebSocket at `/api/voice/live`, beside the App API. `CallApi` opens it in two steps:
+
+1. `POST /api/app/calls/ticket` with `{ botId, spaceId, callId }` answers a ticket. The app chooses the
+   `callId`, 8 to 64 letters, digits, `_` or `-`. A ticket works once and for 60 seconds.
+2. `AppApiTransport.openSocket` sends it as `Authorization: Bearer <ticket>` with the upgrade. The app's
+   own token and `x-nadi2-space-id` do not go along, and no redirect is followed. A test on the JVM and
+   on the iPhone simulator reads that header from a real upgrade (`SignInHeaderTests`).
+
+Coming back after a drop takes a new ticket for the same `callId`, and the return code from the server's
+`ready` as the first message. All that was said meanwhile goes before the first `alive` of the new
+connection, as the server leaves out sound that comes much faster than speech after it. Tickets and return
+codes are never logged, shown or kept.
+
+`GET /voice/settings` says with `realtime` whether the voice in use can hold a live call. The app makes one
+only over the person's own OpenAI, Gemini or xAI voice; without the field a call goes turn by turn. The
+server puts the words of a live call in the chat, so the app sends none of them.
+
+- A third live call of the same person is refused with status 429 at the upgrade. An iPhone's network
+  library does not tell the status, so there the app only knows that no line was given.
+- When the server ends a call it sends `closed` with an English sentence and no code. `LineReason` has the
+  sentences the app knows; any other is shown as it came.
+
+`POST /calls/follow-up` says more to a bot at work, and `POST /calls/end` leaves the card of a call in the
+chat. The pinned description leaves these routes out, so `CallApi` is written by hand.
 
 ## REST API v1 client
 

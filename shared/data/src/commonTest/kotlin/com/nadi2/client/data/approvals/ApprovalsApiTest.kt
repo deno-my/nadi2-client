@@ -24,7 +24,7 @@ import kotlin.test.assertTrue
 class ApprovalsApiTest {
     private val asked = mutableListOf<String>()
 
-    private fun api(answer: String) = AppApiApprovals(
+    private fun api(answer: String, ofSpace: Boolean = false) = AppApiApprovals(
         AppApiTransport(
             Nadi2Config("https://example.test"), { "t" },
             engine = MockEngine { request ->
@@ -33,6 +33,7 @@ class ApprovalsApiTest {
                 respond(answer, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
             },
         ),
+        ofSpace,
     )
 
     private fun use(id: String, chain: String? = null) = RuleUse(id, "r", "Always allow $id", id, "allow", chainId = chain, chainSummary = chain?.let { "a && b" }, createdAt = "2026-12-10T07:12:00Z")
@@ -51,6 +52,28 @@ class ApprovalsApiTest {
             listOf(
                 "GET /rules?scope=account", """POST /rules {"scope":"account","sentence":"Always ask","deviceId":"d1"}""", """POST /rules/r1/remove {"scope":"account","kind":"exact"}""",
                 """POST /spending-limit {"limit":{"amount":1250,"currency":"eur","period":"week"}}""", """POST /spending-limit {"limit":null}""",
+            ),
+            asked,
+        )
+    }
+
+    @Test
+    fun aSpacesOwnRulesAndModeAreReadAndWrittenThere() = runTest {
+        val rule = ApprovalRule("r1", "exact", "Block rm", effect = "deny", createdAt = "2026-12-10T07:12:00Z")
+        api("""{"mode":"ask"}""", ofSpace = true).run {
+            review()
+            setMode(ApprovalMode.AUTO)
+        }
+        api("""{"rules":[]}""", ofSpace = true).rules()
+        api("""{"ok":true}""", ofSpace = true).run {
+            create("Always ask")
+            update("r1", "Never")
+            remove(rule)
+        }
+        assertEquals(
+            listOf(
+                "GET /mode?scope=space", """POST /mode {"scope":"space","mode":"auto"}""", "GET /rules?scope=space", """POST /rules {"scope":"space","sentence":"Always ask"}""",
+                """POST /rules/r1 {"sentence":"Never"}""", """POST /rules/r1/remove {"scope":"space","kind":"exact"}""",
             ),
             asked,
         )

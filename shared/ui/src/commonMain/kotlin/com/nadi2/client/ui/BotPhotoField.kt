@@ -91,7 +91,6 @@ internal fun BotPhotoField(
     photo: String?,
     color: String,
     avatarId: String,
-    logo: Boolean,
     size: Dp,
     onPhoto: (String?) -> Unit,
     onProblem: (BotMessage) -> Unit,
@@ -130,7 +129,7 @@ internal fun BotPhotoField(
 
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.photoDropTarget(receive)) {
-            BotAvatar(photo ?: color, avatarId, size, logo = logo)
+            BotAvatar(photo ?: color, avatarId, size)
             if (canChange) {
                 Box(
                     Modifier

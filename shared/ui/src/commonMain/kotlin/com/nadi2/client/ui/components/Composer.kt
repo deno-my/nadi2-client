@@ -24,6 +24,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.call_button
 import com.nadi2.client.ui.resources.chat_attach
 import com.nadi2.client.ui.resources.chat_dictate
 import com.nadi2.client.ui.resources.chat_send
@@ -51,6 +52,8 @@ fun Composer(
     /** The controls that stand in place of the others while a message is dictated. */
     dictation: (@Composable RowScope.() -> Unit)? = null,
     focus: FocusRequester = remember { FocusRequester() },
+    /** Calls the bot: the send button of an empty box does that instead. Null while nobody can be called. */
+    onCall: (() -> Unit)? = null,
     streaming: Boolean = false,
     onStop: () -> Unit = {},
     hasFiles: Boolean = false,
@@ -108,7 +111,8 @@ fun Composer(
                     beforeSend()
                     // Send stays beside Stop, so a message can go to a bot while it works.
                     if (streaming) SendButton(Nadi2Icons.Square, stringResource(Res.string.chat_stop), onStop, iconSize = 18.dp, filledIcon = true, quiet = true)
-                    SendButton(
+                    if (onCall != null && !streaming && !hasText && !hasFiles && dictation == null) SendButton(Nadi2Icons.AudioLines, stringResource(Res.string.call_button), onCall, iconSize = if (desktop) 17.dp else 18.dp)
+                    else SendButton(
                         Nadi2Icons.ArrowUp, stringResource(Res.string.chat_send), onSend,
                         enabled = hasText || hasFiles || dictation != null,
                         iconSize = if (desktop) 17.dp else 18.dp,

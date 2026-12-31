@@ -15,6 +15,8 @@ import com.nadi2.client.data.thread.AudioClip
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
+import com.nadi2.client.data.voice.MicrophoneTurn
+import com.nadi2.client.data.voice.MicrophoneUser
 import com.nadi2.client.ui.ChatScreen
 import com.nadi2.client.ui.FakeChat
 import com.nadi2.client.ui.cards.LocalRemoteImages
@@ -117,6 +119,26 @@ class ReadAloudTest {
         val aloud = ReadAloud(chat.chatApi(), scope)
         aloud.check("b1")
         assertFalse(aloud.ready)
+    }
+
+    @Test
+    fun aCallHasTheSoundToItself() {
+        val microphone = MicrophoneTurn()
+        val started = CopyOnWriteArrayList<String>()
+        val aloud = ReadAloud(chat.chatApi(), scope, play = { started += "clip"; delay(60_000); ClipEnd.PLAYED }, ended = {}, microphone = microphone)
+        aloud.toggle(message(), "b1")
+        until { started.size == 1 }
+        // A call begins while it reads, and it stops.
+        assertTrue(microphone.take(MicrophoneUser.CALL))
+        until { aloud.messageId == null }
+        assertNull(aloud.problem)
+        aloud.toggle(message(), "b1")
+        assertEquals(null to ReadAloudProblem.InCall, aloud.messageId to aloud.problem)
+        microphone.giveBack(MicrophoneUser.CALL)
+        aloud.toggle(message(), "b1")
+        assertEquals("m1" to null, aloud.messageId to aloud.problem)
+        until { started.size == 2 }
+        aloud.stop()
     }
 
     @Test

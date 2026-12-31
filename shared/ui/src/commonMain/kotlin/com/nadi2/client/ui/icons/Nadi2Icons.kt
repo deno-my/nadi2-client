@@ -183,14 +183,6 @@ object Nadi2Icons {
         )
     }
 
-    val Briefcase: ImageVector by lazy {
-        lucide(
-            "Briefcase",
-            "M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16",
-            "M4 6h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2Z",
-        )
-    }
-
     val Check: ImageVector by lazy {
         lucide(
             "Check",
@@ -822,6 +814,29 @@ object Nadi2Icons {
         )
     }
 
+    val MicOff: ImageVector by lazy {
+        lucide(
+            "MicOff",
+            "M12 19v3",
+            "M15 9.34V5a3 3 0 0 0-5.68-1.33",
+            "M16.95 16.95A7 7 0 0 1 5 12v-2",
+            "M18.89 13.23A7 7 0 0 0 19 12v-2",
+            "m2 2 20 20",
+            "M9 9v3a3 3 0 0 0 5.12 2.12",
+        )
+    }
+
+    val Captions: ImageVector by lazy {
+        lucide(
+            "Captions",
+            "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2Z",
+            "M7 15h4M15 15h2M7 11h2M13 11h4",
+        )
+    }
+
+    /** Two arrows that meet: what is large becomes small. */
+    val MinimizeCall: ImageVector by lazy { lucide("MinimizeCall", "m14 10 7-7", "M20 10h-6V4", "m3 21 7-7", "M4 14h6v6") }
+
     val Minimize: ImageVector by lazy {
         lucide(
             "Minimize",
@@ -1366,6 +1381,15 @@ object Nadi2Icons {
         lucide(
             "Phone",
             "M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384",
+        )
+    }
+
+    val PhoneOff: ImageVector by lazy {
+        lucide(
+            "PhoneOff",
+            "M10.1 13.9a14 14 0 0 0 3.732 2.668 1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2 18 18 0 0 1-12.728-5.272",
+            "M22 2 2 22",
+            "M4.76 13.582A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 .244.473",
         )
     }
 

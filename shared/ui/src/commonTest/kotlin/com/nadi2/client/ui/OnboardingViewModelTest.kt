@@ -1,6 +1,5 @@
 package com.nadi2.client.ui
 
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.ServerRoute
@@ -23,9 +22,6 @@ import com.nadi2.client.data.onboarding.PurchaseOutcome
 import com.nadi2.client.data.onboarding.StoreCredit
 import com.nadi2.client.data.onboarding.StorePlan
 import com.nadi2.client.data.onboarding.StorePurchase
-import com.nadi2.client.data.onboarding.SurveyAnswers
-import com.nadi2.client.data.onboarding.SurveyUse
-import com.nadi2.client.data.onboarding.TeamSize
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.TestScope
@@ -44,13 +40,10 @@ class OnboardingViewModelTest {
 
     internal class FakeApi(var plan: Nadi2Result<PlanStatus>, val afterPlan: PlanStatus) : OnboardingApi {
         val calls = mutableListOf<String>()
-        var survey: SurveyAnswers? = null
-        var surveyAnswer: Nadi2Result<Unit> = Nadi2Result.Success(Unit)
         var refreshed: PlanStatus = afterPlan
         var delivered: Nadi2Result<PlanStatus> = Nadi2Result.Success(afterPlan)
         var firstBot: Nadi2Result<String?> = Nadi2Result.Success("nadi")
 
-        override suspend fun saveSurvey(answers: SurveyAnswers) = surveyAnswer.also { survey = answers; calls += "survey" }
         override suspend fun plan() = plan
         override suspend fun refreshPlan() = Nadi2Result.Success(refreshed).also { calls += "refresh" }
         override suspend fun startFree() = Nadi2Result.Success(afterPlan).also { calls += "free" }
@@ -88,7 +81,7 @@ class OnboardingViewModelTest {
     }
 
     private val api = FakeApi(Nadi2Result.Success(noPlan), paid)
-    private var newcomer: Nadi2Result<Newcomer> = Nadi2Result.Success(Newcomer(needsSurvey = true, needsModel = true, billing = true, credits = true))
+    private var newcomer: Nadi2Result<Newcomer> = Nadi2Result.Success(Newcomer(needsModel = true, billing = true, credits = true))
     private var routes: Set<ServerRoute>? = ServerRoute.entries.toSet()
     private val opened = mutableListOf<String>()
     private var done: OnboardingEnd? = null
@@ -122,21 +115,19 @@ class OnboardingViewModelTest {
     private val OnboardingViewModel.step get() = state.value.step
 
     @Test
-    fun theStepsAreSurveyPlanAiFirstBot() = runTest {
+    fun theStepsArePlanAiFirstBot() = runTest {
         val model = model()
-        assertEquals(OnboardingStep.SURVEY, model.step)
-        model.continueSurvey()
         assertEquals(OnboardingStep.PLAN, model.step)
         model.confirmPlan()
         assertEquals(OnboardingStep.AI, model.step)
         model.decideLater()
-        assertEquals(listOf("survey", "free", "later", "bot"), api.calls)
+        assertEquals(listOf("free", "later", "bot"), api.calls)
         assertEquals(OnboardingEnd("nadi", finished = true), done)
     }
 
     @Test
     fun anAccountThatNeedsNothingGoesStraightIn() = runTest {
-        newcomer = Nadi2Result.Success(Newcomer(needsSurvey = false, needsModel = false, billing = true, credits = true))
+        newcomer = Nadi2Result.Success(Newcomer(needsModel = false, billing = true, credits = true))
         api.plan = Nadi2Result.Success(paid.copy(modelChoicePending = false))
         model()
         assertEquals(OnboardingEnd(null, finished = true), done)
@@ -163,21 +154,8 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun theSurveyGoesOnEvenWhenItCannotBeSaved() = runTest {
-        api.surveyAnswer = Nadi2Result.Failure(Nadi2Error.Network("x"))
-        val model = model()
-        model.chooseUse(SurveyUse.WORK)
-        model.chooseTeam(TeamSize.UP_TO_10)
-        model.source.setTextAndPlaceCursorAtEnd("A friend")
-        model.continueSurvey()
-        assertEquals(SurveyAnswers(SurveyUse.WORK, TeamSize.UP_TO_10, "A friend", ""), api.survey)
-        assertEquals(OnboardingStep.PLAN, model.step)
-    }
-
-    @Test
     fun aComputerPaysInTheBrowserAndGoesOnOnceThePlanStarted() = runTest {
         val model = model()
-        model.continueSurvey()
         val offers = model.state.value.offers
         assertEquals(listOf(PlanChoice.FREE, PlanChoice.MONTHLY, PlanChoice.YEARLY), offers.map { it.choice })
         assertEquals(listOf(null, "$5", "$50"), offers.map { it.price })
@@ -200,7 +178,6 @@ class OnboardingViewModelTest {
     fun aPhoneShowsTheStoresPricesAndBuysThere() = runTest {
         val store = FakeStore(PurchaseOutcome.Bought(StorePurchase("t1", "jws")))
         val model = model(PlanSale.Store(store))
-        model.continueSurvey()
         // No Free on a phone, and a paid plan is chosen already.
         assertEquals(listOf(PlanChoice.MONTHLY to "RM 24.90", PlanChoice.YEARLY to "RM 249.00"), model.state.value.offers.map { it.choice to it.price })
         assertEquals(PlanChoice.MONTHLY, model.state.value.choice)
@@ -217,7 +194,6 @@ class OnboardingViewModelTest {
     fun aPurchaseTheServerCouldNotCheckStaysInTheStoresQueue() = runTest {
         val store = FakeStore(PurchaseOutcome.Bought(StorePurchase("t1", "jws")))
         val model = model(PlanSale.Store(store))
-        model.continueSurvey()
         model.choosePlan(PlanChoice.MONTHLY)
         for ((error, kept) in listOf(Nadi2Error.Network("x") to true, Nadi2Error.Http(400, "x", "STORE_PURCHASE_UNVERIFIED") to true, Nadi2Error.Http(500, "x") to true, Nadi2Error.Http(400, "x", "STORE_PURCHASE_OTHER_WORKSPACE") to false)) {
             store.finished.clear()
@@ -234,8 +210,6 @@ class OnboardingViewModelTest {
         api.accounts = listOf(Nadi2Result.Success("ali's"), Nadi2Result.Success("mei's"))
         val store = FakeStore(PurchaseOutcome.Cancelled)
         val model = model(PlanSale.Store(store))
-        assertEquals(0, api.accountsAsked)
-        model.continueSurvey()
         assertEquals(1, api.accountsAsked)
         val sheet = CompletableDeferred<Unit>().also { store.sheet = it }
         model.confirmPlan()
@@ -253,7 +227,6 @@ class OnboardingViewModelTest {
     fun cancellingSaysNothingAndWaitingForApprovalSaysSo() = runTest {
         val store = FakeStore(PurchaseOutcome.Cancelled)
         val model = model(PlanSale.Store(store))
-        model.continueSurvey()
         model.choosePlan(PlanChoice.MONTHLY)
         model.confirmPlan()
         assertNull(model.state.value.notice)
@@ -268,7 +241,6 @@ class OnboardingViewModelTest {
     fun restoringFindsThePlanOrSaysThereIsNone() = runTest {
         val store = FakeStore()
         val model = model(PlanSale.Store(store))
-        model.continueSurvey()
         model.restorePurchases()
         assertEquals(PlanNotice.NOTHING_TO_RESTORE, model.state.value.notice)
         store.owned = listOf(StorePurchase("t0", "old"))
@@ -280,7 +252,6 @@ class OnboardingViewModelTest {
     fun withNoPricesFromTheStoreThePlansCanBeAskedForAgain() = runTest {
         val store = FakeStore(plans = emptyList())
         val model = model(PlanSale.Store(store))
-        model.continueSurvey()
         assertEquals(emptyList(), model.state.value.offers)
         assertNull(model.state.value.choice)
         assertTrue(model.state.value.plansMissing)
@@ -296,7 +267,6 @@ class OnboardingViewModelTest {
         api.plan = Nadi2Result.Success(paid.copy(freePlan = true, interval = null))
         for (sale in listOf(PlanSale.Store(FakeStore()), PlanSale.None)) {
             val model = model(sale)
-            model.continueSurvey()
             assertEquals(OnboardingStep.AI, model.step)
         }
     }
@@ -304,21 +274,18 @@ class OnboardingViewModelTest {
     @Test
     fun withNothingToChooseThePlanIsLeftOut() = runTest {
         val model = model(PlanSale.None)
-        model.continueSurvey()
         assertEquals(OnboardingStep.AI, model.step)
     }
 
     @Test
     fun creditOrAnOwnProviderSetsUpTheAi() = runTest {
         val model = model()
-        model.continueSurvey()
         model.confirmPlan()
         model.useCredit()
         assertEquals(OnboardingStep.READY, model.step)
         model.leaveReady()
-        assertEquals(listOf("survey", "free", "credit", "bot"), api.calls)
+        assertEquals(listOf("free", "credit", "bot"), api.calls)
         val other = model()
-        other.continueSurvey()
         other.confirmPlan()
         other.providerConnected()
         assertEquals(OnboardingStep.READY, other.step)
@@ -330,11 +297,10 @@ class OnboardingViewModelTest {
     fun onCreditTheMainModelIsChosenThenCreditIsOfferedThenItIsReady() = runTest {
         api.refreshed = paid
         val model = model(withBilling = true)
-        assertEquals(listOf(OnboardingStep.SURVEY, OnboardingStep.AI, OnboardingStep.MODEL, OnboardingStep.CREDIT, OnboardingStep.READY), model.state.value.parts)
-        model.continueSurvey()
         api.plan = Nadi2Result.Success(paid.copy(starterModel = StarterModel("anthropic", "sonnet"), welcomeCreditCents = 100))
         model.choosePlan(PlanChoice.FREE)
         model.confirmPlan()
+        assertEquals(listOf(OnboardingStep.AI, OnboardingStep.MODEL, OnboardingStep.CREDIT, OnboardingStep.READY), model.state.value.parts)
         model.useCredit()
         assertEquals(OnboardingStep.MODEL, model.step)
         model.back()
@@ -355,8 +321,19 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun aStartHalfwayGoesOnFromWhatIsStillToDo() = runTest {
+        // The plan was started earlier, and how the AI runs was not chosen yet.
+        api.plan = Nadi2Result.Success(paid)
+        val model = model(withBilling = true)
+        assertEquals(OnboardingStep.AI, model.step)
+        assertEquals(listOf(OnboardingStep.AI, OnboardingStep.MODEL, OnboardingStep.CREDIT, OnboardingStep.READY), model.state.value.parts)
+        model.decideLater()
+        assertEquals(OnboardingEnd("nadi", finished = true), done)
+    }
+
+    @Test
     fun theModelANewWorkspaceStartsOnComesFirst() = runTest {
-        newcomer = Nadi2Result.Success(Newcomer(needsSurvey = false, needsModel = true, billing = true, credits = true))
+        newcomer = Nadi2Result.Success(Newcomer(needsModel = true, billing = true, credits = true))
         api.plan = Nadi2Result.Success(paid.copy(starterModel = StarterModel("anthropic", "sonnet")))
         val model = model(withBilling = true)
         assertEquals(OnboardingStep.AI, model.step)
@@ -368,7 +345,7 @@ class OnboardingViewModelTest {
 
     @Test
     fun modelsThatCouldNotBeReadCanBeAskedForAgain() = runTest {
-        newcomer = Nadi2Result.Success(Newcomer(needsSurvey = false, needsModel = true, billing = true, credits = true))
+        newcomer = Nadi2Result.Success(Newcomer(needsModel = true, billing = true, credits = true))
         api.plan = Nadi2Result.Success(paid)
         val read = roles.options
         roles.options = Nadi2Result.Failure(Nadi2Error.Network("x"))
@@ -383,7 +360,7 @@ class OnboardingViewModelTest {
 
     @Test
     fun aConnectionThatCannotRunTheMainModelKeepsAsking() = runTest {
-        newcomer = Nadi2Result.Success(Newcomer(needsSurvey = false, needsModel = true, billing = true, credits = true))
+        newcomer = Nadi2Result.Success(Newcomer(needsModel = true, billing = true, credits = true))
         api.plan = Nadi2Result.Success(paid)
         val model = model(withBilling = true)
         model.providerConnected()
@@ -396,7 +373,7 @@ class OnboardingViewModelTest {
 
     @Test
     fun creditIsPaidForInTheBrowserOrInTheStore() = runTest {
-        newcomer = Nadi2Result.Success(Newcomer(needsSurvey = false, needsModel = true, billing = true, credits = true))
+        newcomer = Nadi2Result.Success(Newcomer(needsModel = true, billing = true, credits = true))
         api.plan = Nadi2Result.Success(paid)
         val mac = model(withBilling = true)
         mac.useCredit()
@@ -419,7 +396,7 @@ class OnboardingViewModelTest {
 
     @Test
     fun aPlanThatEndedOrWasNotPaidIsPutRightFirst() = runTest {
-        newcomer = Nadi2Result.Success(Newcomer(needsSurvey = false, needsModel = false, billing = true, credits = true))
+        newcomer = Nadi2Result.Success(Newcomer(needsModel = false, billing = true, credits = true))
         // Unpaid: a new subscription beside it would bill twice, so only its own page is offered.
         api.plan = Nadi2Result.Success(noPlan.copy(state = "unpaid", hasCustomer = true, freePlanOffered = false))
         val unpaid = model(withBilling = true)
@@ -440,7 +417,7 @@ class OnboardingViewModelTest {
 
     @Test
     fun aMemberIsToldTheOwnerChooses() = runTest {
-        newcomer = Nadi2Result.Success(Newcomer(needsSurvey = false, needsModel = false, billing = true, credits = true))
+        newcomer = Nadi2Result.Success(Newcomer(needsModel = false, billing = true, credits = true))
         api.plan = Nadi2Result.Success(noPlan.copy(canManage = false))
         val model = model(withBilling = true)
         assertEquals(OnboardingStep.PLAN, model.step)
@@ -455,7 +432,6 @@ class OnboardingViewModelTest {
     fun aFirstBotThatCouldNotBeMadeCanBeTriedAgainOrLeft() = runTest {
         api.firstBot = Nadi2Result.Failure(Nadi2Error.Http(500, "x"))
         val model = model()
-        model.continueSurvey()
         model.confirmPlan()
         model.decideLater()
         assertEquals(OnboardingStep.FIRST_BOT, model.step)
@@ -474,7 +450,6 @@ class OnboardingViewModelTest {
     fun creditIsPaidForWithThePlan() = runTest {
         api.plan = Nadi2Result.Success(noPlan.copy(freePlanOffered = false, lastInterval = "year"))
         val model = model(withBilling = true)
-        model.continueSurvey()
         // The plan it had before is offered first.
         assertEquals(PlanChoice.YEARLY, model.state.value.choice)
         model.setAddsCredit(true)
@@ -492,7 +467,6 @@ class OnboardingViewModelTest {
     @Test
     fun freeStartsBeforeItsCreditIsPaidFor() = runTest {
         val model = model(withBilling = true)
-        model.continueSurvey()
         model.setAddsCredit(true)
         model.confirmPlan()
         assertTrue("free" in api.calls)
@@ -504,7 +478,6 @@ class OnboardingViewModelTest {
     fun anOlderServerSellsNoCreditWithThePlan() = runTest {
         routes = ServerRoute.entries.toSet() - ServerRoute.END_TRIAL
         val model = model(withBilling = true)
-        model.continueSurvey()
         model.setAddsCredit(true)
         assertFalse(model.state.value.withCredit)
         api.plan = Nadi2Result.Success(noPlan)
@@ -519,7 +492,6 @@ class OnboardingViewModelTest {
             api, { newcomer }, { routes }, PlanSale.Browser, openUrl = { opened += it }, onDone = { done = it },
             loadInvitations = { listOf(invitation) }, join = { joined += it.id; Nadi2Result.Success(Unit) }, scope = TestScope(UnconfinedTestDispatcher(testScheduler)), signedInAs = { signedIn },
         )
-        model.continueSurvey()
         assertEquals(listOf(invitation), model.state.value.invitations)
         model.acceptInvitation(invitation)
         assertEquals(listOf("i1"), joined)

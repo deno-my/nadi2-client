@@ -41,6 +41,8 @@
     <string name="settings_sign_out_confirm_computer">You will need to sign in again to see your chats on this computer.</string>
     <string name="settings_sign_out_confirm_device">You will need to sign in again to see your chats on this device.</string>
     <string name="settings_signing_out">Signing out</string>
+    <string name="settings_licences">Licences</string>
+    <string name="licences_bots">The bots are drawn with a version of Botijo made for this app.</string>
     <string name="settings_version">%1$s %2$s</string>
     <string name="common_back">Back</string>
     <string name="common_cancel">Cancel</string>

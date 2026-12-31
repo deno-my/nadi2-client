@@ -48,18 +48,25 @@ jobs:
           cargo clippy --locked --all-targets --features demo -- -D warnings
           cargo test --locked --features demo
 
-      - name: Build the programs for the Mac's own apps and speech
-        run: ./gradlew :shared:computer:buildMacPrograms :shared:computer:buildMacAppsDemo
+      - name: Build the programs for the Mac's own apps, speech and the sound of a call
+        run: ./gradlew :shared:computer:buildMacPrograms :shared:computer:buildMacAppsDemo :shared:computer:buildCallSoundDemo
 
-      # On the helper's made-up desktop and made-up apps, so no screen, mouse, keyboard or data is touched.
+      # On the helper's made-up desktop, made-up apps and a made-up microphone, so no screen, mouse, keyboard or data is touched.
       - name: Test what bots can do on this computer
         env:
           NADI2_HELPER_DEMO: ${{ github.workspace }}/shared/computer/helper/target/debug/nadi2-computer-helper
           NADI2_MAC_APPS_DEMO: ${{ github.workspace }}/shared/computer/build/mac-demo/nadi2-mac-apps
+          NADI2_CALL_SOUND_DEMO: ${{ github.workspace }}/shared/computer/build/mac-demo/nadi2-call-sound
         run: ./gradlew :shared:computer:test
 
-      - name: Check the window of Point and Ask, which depends on Java
-        run: ./gradlew :shared:ui:jvmTest --tests '*PointWindowTest' --tests '*PressGuardTest'
+      # With CI set, as it is here, these tests fail where they would be skipped on a Mac without a desktop.
+      - name: Check the window of Point and Ask, which depends on Java, and a bot's live screen
+        run: >
+          ./gradlew :shared:ui:jvmTest --tests '*PointWindowTest' --tests '*PressGuardTest'
+          --tests '*ScreenCloseTest' --tests '*ScreenPasteTest'
+
+      - name: Check that no release holds the tools for developers
+        run: ./gradlew :apps:desktop:test
 
       - name: Build the macOS desktop app
         run: ./gradlew :apps:desktop:compileKotlin :apps:desktop:createDistributable
@@ -83,6 +90,15 @@ jobs:
         run: >
           ./gradlew :shared:core:jvmTest :shared:api:jvmTest :shared:data:jvmTest
           :shared:ui:jvmTest :apps:cli:test
+
+      # Upstream's bots beside ours as this machine draws them, to look at by eye. Kept when the tests fail too.
+      - name: Keep the pictures of the bots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bot-pictures
+          path: shared/ui/build/bots/*.png
+          retention-days: 7
 
       - name: Android debug build
         run: ./gradlew :apps:android:assembleDebug

@@ -125,7 +125,7 @@ class BotTemplatesViewModel(
             val existing = template.botId
             if (existing != null) {
                 store.clearProblem()
-                if (!openBot(TemplateBot(existing, template.name, color = null, logoAvatar = false, spaceId = null))) store.openFailed(template.id)
+                if (!openBot(TemplateBot(existing, template.name, color = null, spaceId = null))) store.openFailed(template.id)
             } else {
                 val bot = store.create(template.id) ?: return@launch
                 if (!openBot(bot)) store.openFailed(template.id)

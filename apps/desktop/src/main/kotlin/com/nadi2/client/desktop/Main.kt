@@ -30,6 +30,7 @@ import com.nadi2.client.data.prefs.JavaLocalPreferences
 import com.nadi2.client.ui.Nadi2App
 import com.nadi2.client.ui.Nadi2Environment
 import com.nadi2.client.ui.PlanSale
+import com.nadi2.client.ui.calls.CallHost
 import com.nadi2.client.ui.meetings.MeetingHost
 import com.nadi2.client.ui.pointask.LocalPointAsk
 import com.nadi2.client.ui.signin.DesktopSocialSignIn
@@ -40,7 +41,11 @@ import java.net.URI
 /** The width in pixels of a bot's picture beside its news. */
 private const val NEWS_PICTURE = 128
 
-fun main() {
+/** Where every build that people get starts. */
+fun main() = start(development = false)
+
+/** Starts the app. Only `src/devTools`, which no release holds, starts it for [development], with what is hidden from everybody else. */
+fun start(development: Boolean) {
     // The tray icon is drawn as a shape; macOS then colours it to suit a light or dark menu bar.
     System.setProperty("apple.awt.enableTemplateImages", "true")
     val commands = AppCommands()
@@ -62,22 +67,24 @@ fun main() {
         }
     }
     // A packaged app names its own launcher; `./gradlew run` does not.
-    val development = System.getProperty("jpackage.app-path") == null
+    val unpackaged = System.getProperty("jpackage.app-path") == null
     val browser = LoopbackBrowserAuthLauncher { url -> openInBrowser(url) }
     window.onQuit = { exitProcess(0) }
     val secrets = KeyringSecureStore.createOrNull() ?: InMemorySecureStore().also {
         System.err.println("Nadi Bot: no OS keyring found; your sign-in is kept only until the app quits.")
     }
+    val helper = macHelper()
     var computer: MacBotComputer? = null
     var meetings: MeetingHost? = null
-    val updates = macUpdates(preferences, busy = { shell.busy || computer?.working == true || meetings?.meetings?.recording == true }, quit = window::quit)
+    var calls: CallHost? = null
+    val updates = macUpdates(preferences, busy = { shell.busy || computer?.working == true || meetings?.meetings?.recording == true || calls?.goesOn == true }, quit = window::quit)
     val environment = Nadi2Environment(
         secureStore = secrets,
         // Sign-in returns to a loopback port, so it works the same in the packaged app, in
         // `./gradlew run`, and on every desktop system, with no URL scheme to register.
         browser = browser,
-        browserSignInAvailable = development,
-        canChangeServer = development,
+        browserSignInAvailable = unpackaged,
+        canChangeServer = unpackaged,
         social = DesktopSocialSignIn(browser),
         sale = PlanSale.Browser,
         defaultConfig = serverFromEnvironment(),
@@ -86,10 +93,12 @@ fun main() {
         commands = commands,
         shell = shell,
         updates = updates,
-        computer = { session -> macComputer(session, secrets, preferences, onQuestion = window::attend).also { computer = it } },
+        computer = { session -> macComputer(session, secrets, preferences, helper, onQuestion = window::attend).also { computer = it } },
         meetings = { session -> MeetingHost.create(session).also { meetings = it } },
+        calls = { session -> macCalls(session, development).also { calls = it } },
     )
     window.asksBeforeQuit = { quit -> meetings?.asksBefore(quit) == true }
+    window.endsBeforeQuit = { quit -> calls?.endsBefore(quit) == true }
 
     onLinks { link -> if (commands.openLink(link)) window.show() }
 
@@ -97,7 +106,7 @@ fun main() {
     val icon = menuBarIcon()
     val speech = macSpeech()
     // Not finished, so it is hidden (`POINT_AND_ASK`).
-    val pointAsk = macPointAsk(preferences, environment.settings, shell, commands, window) { computer }
+    val pointAsk = macPointAsk(preferences, environment.settings, shell, commands, window, helper) { computer }
     // Hidden as well (`LIVE_ASSIST`).
     val liveAssist = computer?.let { macLiveAssist(it, environment.settings, shell, window) }
     application {

@@ -5,6 +5,7 @@ import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.auth.AiConsent
+import com.nadi2.client.data.calls.CallApi
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -153,6 +154,28 @@ class AiConsentTest {
         assertNull(uses("/routines/r1/stop"))
         assertNull(uses("/thread/read"))
         assertNull(uses("/voice/prepare"))
+    }
+
+    @Test
+    fun aCallAsksBeforeItsLineOpens() = runTest {
+        recipients = """{"key":"v1","name":"Example Voice","use":"voice","allowed":false}"""
+        consent.shown(true)
+        val door = CallApi(transport()).door("b1", "sp1", "call-0001")
+        val opening = async { door.open(returning = false) }
+        runCurrent()
+        assertEquals(listOf("""/ai-consent {"uses":["voice"]}"""), sent)
+        answer(false)
+        assertEquals("AI_CONSENT_REQUIRED", assertIs<Nadi2Error.Http>(assertIs<Nadi2Result.Failure>(opening.await()).error).code)
+        // Without a yes there is no ticket, and without a ticket no line.
+        assertTrue(sent.none { it.startsWith("/calls") })
+
+        val asked = async { CallApi(transport()).ticket("b1", "sp1", "call-0001") }
+        runCurrent()
+        answer(true)
+        asked.await()
+        assertEquals("/calls/ticket", sent.last().substringBefore(' '))
+        assertEquals(mapOf("botId" to "b1"), AiConsent.needOf("POST", "/calls/follow-up", JsonObject(mapOf("botId" to JsonPrimitive("b1"))))?.target)
+        assertNull(AiConsent.needOf("POST", "/calls/end", JsonObject(emptyMap())))
     }
 
     @Test

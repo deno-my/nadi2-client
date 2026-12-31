@@ -41,6 +41,7 @@ import com.nadi2.client.ui.components.SettingsSection
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.read_cannot_play
+import com.nadi2.client.ui.resources.read_in_call
 import com.nadi2.client.ui.resources.read_no_credit
 import com.nadi2.client.ui.resources.read_stop
 import com.nadi2.client.ui.resources.settings_voice
@@ -92,8 +93,8 @@ import org.jetbrains.compose.resources.stringResource
 private const val MAX_KEY = 4096
 private const val MAX_VOICE_ID = 120
 
-/** Opens Settings' Voice; null where it cannot be shown. */
-val LocalOpenVoiceSettings = staticCompositionLocalOf<(() -> Unit)?> { null }
+/** Opens the settings of the voice that applies in a space; null where they cannot be shown. */
+val LocalOpenVoiceSettings = staticCompositionLocalOf<((spaceId: String?) -> Unit)?> { null }
 
 data class VoiceUiState(
     val settings: VoiceSettings? = null,
@@ -111,7 +112,7 @@ data class VoiceUiState(
     val shown: VoiceProvider? get() = settings?.let { all -> all.providers.firstOrNull { it.id == (picked ?: all.provider) } }
 }
 
-/** Settings' Voice: what speaks and transcribes for the account. */
+/** Settings' Voice: what speaks and transcribes for the account, or for a space with a voice of its own. */
 class VoiceSettingsViewModel(
     private val api: VoiceApi,
     /** Plays the sample. */
@@ -356,6 +357,7 @@ private fun Sample(viewModel: VoiceSettingsViewModel) {
             when (problem) {
                 ReadAloudProblem.NoVoice -> stringResource(Res.string.voice_none_yet)
                 ReadAloudProblem.CannotPlay -> stringResource(Res.string.read_cannot_play)
+                ReadAloudProblem.InCall -> stringResource(Res.string.read_in_call)
                 is ReadAloudProblem.Refused -> problem.error.voiceText()
             },
         )

@@ -10,16 +10,17 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * A bot's chat while a person asks it from other apps. It is the chat itself, with the [store] the app has of it, and
- * only what begins with the first question asked here is shown ([exchange]). For the thread of [store].
+ * only what begins with the first question asked here is shown ([exchange]). Each question says which [computer] it was
+ * asked on, so that the bot acts there. For the thread of [store].
  */
-class PointChat(val store: ThreadStore, private val asks: Flow<Boolean>, private val leave: () -> Unit) {
+class PointChat(val store: ThreadStore, private val asks: Flow<Boolean>, private val computer: () -> PointComputer?, private val leave: () -> Unit) {
     private val asked = HashSet<String>()
 
     /** The place in the chat of the first question asked here, once the server has it. */
     private var since: Long? = null
 
     /** The next question, or an ordinary message when nothing was picked. */
-    fun message() = PointMessage(store, asks) { nonce -> nonce?.let(asked::add) }
+    fun message() = PointMessage(store, asks, computer) { nonce -> nonce?.let(asked::add) }
 
     /** Loads the chat and follows it, so that the answers are seen. */
     fun follow() = store.start()
@@ -39,9 +40,9 @@ class PointChat(val store: ThreadStore, private val asks: Flow<Boolean>, private
 
     companion object {
         /** The chat [key] in [stores], with the store it has there or one from [make]. */
-        fun of(stores: ThreadStores, key: Any, asks: Flow<Boolean>, make: (CoroutineScope) -> ThreadStore): PointChat {
+        fun of(stores: ThreadStores, key: Any, asks: Flow<Boolean>, computer: () -> PointComputer? = { null }, make: (CoroutineScope) -> ThreadStore): PointChat {
             val store = stores.beside(key, make)
-            return PointChat(store, asks) { stores.leaveBeside(store) }
+            return PointChat(store, asks, computer) { stores.leaveBeside(store) }
         }
     }
 }

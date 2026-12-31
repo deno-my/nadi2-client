@@ -27,13 +27,43 @@ struct Rig {
     server: JoinHandle<bool>,
 }
 
+/// Two made-up desktops, for the sessions 1 and 2 of one helper. One that is held up holds up only its own.
+fn apart() -> (Rig, [Demo; 2]) {
+    let demos = [Demo::default(), Demo::default()];
+    let (read, write) = pipe().unwrap();
+    let (send, answers) = channel();
+    let (made, desktops) = (AtomicU64::new(0), demos.clone());
+    let server = thread::spawn(move || {
+        let next = || desktops[made.fetch_add(1, Ordering::SeqCst) as usize].clone();
+        let make = || Ok(Session::new(next()));
+        serve(Together::new(None), make, BufReader::new(read), Lines(send))
+    });
+    let mut rig = Rig {
+        demo: demos[0].clone(),
+        input: Some(write),
+        answers,
+        server,
+    };
+    for session in [1, 2] {
+        let open = json!({"window": TARGET, "pid": APP, "started_ms": STARTED});
+        rig.ask_in(session, session, "open", open);
+        let answer = rig.answer();
+        assert_eq!(answer["ok"]["target"], session);
+        assert_eq!(answer["session"], session);
+    }
+    (rig, demos)
+}
+
 impl Rig {
     fn new() -> Self {
         let demo = Demo::default();
         let (read, write) = pipe().unwrap();
         let (send, answers) = channel();
-        let session = Session::new(demo.clone());
-        let server = thread::spawn(move || serve(session, BufReader::new(read), Lines(send)));
+        let desktop = demo.clone();
+        let server = thread::spawn(move || {
+            let make = || Ok(Session::new(desktop.clone()));
+            serve(Together::new(None), make, BufReader::new(read), Lines(send))
+        });
         let mut rig = Self {
             demo,
             input: Some(write),
@@ -48,6 +78,12 @@ impl Rig {
 
     fn ask(&mut self, id: u64, method: &str, params: Value) {
         let line = json!({"v": 1, "id": id, "method": method, "params": params});
+        writeln!(self.input.as_ref().unwrap(), "{line}").unwrap();
+    }
+
+    fn ask_in(&mut self, session: u64, id: u64, method: &str, params: Value) {
+        let line =
+            json!({"v": 1, "id": id, "session": session, "method": method, "params": params});
         writeln!(self.input.as_ref().unwrap(), "{line}").unwrap();
     }
 
@@ -195,10 +231,118 @@ fn the_app_is_told_at_once_what_the_person_does_while_a_live_window_is_open() {
     drop(go);
     let lines = [rig.answer(), rig.answer()];
     told.join().unwrap();
-    let event = json!({"v": 1, "event": "person", "what": "key"});
+    let event = json!({"v": 1, "session": 0, "event": "person", "what": "key"});
     assert!(lines.contains(&event), "{lines:?}");
     rig.ask(4, "close", json!({}));
     assert_eq!(code(&rig.answer()), (4, "ok"));
     assert!(rig.demo.state().watching.is_none());
+    assert!(rig.end());
+}
+
+#[test]
+fn what_stops_one_session_leaves_the_others_at_work() {
+    let (mut rig, demos) = apart();
+    let (go, begun) = rig.hold_typing();
+    rig.ask_in(1, 3, "type", json!({"target": 1, "text": "one"}));
+    begun.recv().unwrap();
+    rig.ask_in(1, 4, "type", json!({"target": 1, "text": "two"}));
+    // While the first is busy, the second does its own work and stops it in each way there is.
+    let open = json!({"window": TARGET, "pid": APP, "started_ms": STARTED});
+    let stops = [
+        ("cancel", json!({})),
+        ("open", open),
+        ("close", json!({})),
+        ("end", json!({})),
+    ];
+    for (id, (method, params)) in (5..).zip(stops) {
+        rig.ask_in(2, id, method, params);
+        let answer = rig.answer();
+        assert_eq!((code(&answer), &answer["session"]), ((id, "ok"), &json!(2)));
+    }
+    go.send(()).unwrap();
+    assert_eq!(code(&rig.answer()), (3, "ok"));
+    assert_eq!(code(&rig.answer()), (4, "ok"));
+    assert_eq!(demos[0].state().sent, ["type one", "type two"]);
+    let of_second = demos[1].state().sent.clone();
+    assert!(!of_second.is_empty() && of_second.iter().all(|s| s == "release"));
+    assert!(rig.end());
+}
+
+#[test]
+fn a_window_that_is_gone_for_one_session_drops_nothing_of_another() {
+    let (mut rig, demos) = apart();
+    let (go, begun) = rig.hold_typing();
+    rig.ask_in(1, 3, "type", json!({"target": 1, "text": "one"}));
+    begun.recv().unwrap();
+    rig.ask_in(1, 4, "type", json!({"target": 1, "text": "two"}));
+    demos[1].state().windows.clear();
+    rig.ask_in(2, 5, "type", json!({"target": 2, "text": "x"}));
+    assert_eq!(code(&rig.answer()), (5, "window_gone"));
+    go.send(()).unwrap();
+    assert_eq!(code(&rig.answer()), (3, "ok"));
+    assert_eq!(code(&rig.answer()), (4, "ok"));
+    assert!(rig.end());
+}
+
+#[test]
+fn ending_a_session_stops_what_it_does_and_lets_go_before_it_is_answered() {
+    let (mut rig, demos) = apart();
+    let (go, begun) = rig.hold_typing();
+    rig.ask_in(1, 3, "type", json!({"target": 1, "text": "one"}));
+    begun.recv().unwrap();
+    rig.ask_in(1, 4, "type", json!({"target": 1, "text": "two"}));
+    rig.ask_in(1, 5, "end", json!({}));
+    assert_eq!(code(&rig.answer()), (4, "cancelled"));
+    // Its number is refused from then on, also while it still ends.
+    rig.ask_in(1, 6, "cancel", json!({}));
+    assert_eq!(code(&rig.answer()), (6, "not_allowed"));
+    drop(go);
+    assert_eq!(code(&rig.answer()), (3, "cancelled"));
+    assert_eq!(code(&rig.answer()), (5, "ok"));
+    let sent = demos[0].state().sent.clone();
+    assert!(!sent.is_empty() && sent.iter().all(|s| s == "release"));
+    rig.ask_in(2, 7, "type", json!({"target": 2, "text": "x"}));
+    assert_eq!(code(&rig.answer()), (7, "ok"));
+    assert!(rig.end());
+}
+
+#[test]
+fn closing_stdin_lets_go_in_every_session() {
+    let (rig, demos) = apart();
+    assert!(rig.end());
+    for demo in demos {
+        assert_eq!(demo.state().sent, ["release"]);
+    }
+}
+
+#[test]
+fn only_the_live_session_keeps_to_its_window_and_it_is_told_who_else_typed() {
+    let (mut rig, demos) = apart();
+    let open = json!({"window": TARGET, "pid": APP, "started_ms": STARTED, "live": true});
+    rig.ask_in(2, 3, "open", open);
+    assert_eq!(rig.answer()["ok"]["target"], 3);
+    // Only the live session keeps to its window: the other one still opens and looks where it wants.
+    rig.ask_in(1, 4, "point", json!({"x": 130, "y": 130}));
+    assert_eq!(code(&rig.answer()), (4, "ok"));
+    rig.ask_in(2, 5, "point", json!({"x": 130, "y": 130}));
+    assert_eq!(code(&rig.answer()), (5, "not_allowed"));
+
+    rig.ask_in(1, 6, "type", json!({"target": 1, "text": "one"}));
+    let by = std::process::id();
+    let key = json!({"v": 1, "session": 2, "event": "person", "what": "key"});
+    let press = json!({"v": 1, "session": 2, "event": "person", "what": "press", "by": by});
+    assert_eq!([rig.answer(), rig.answer()], [key, press]);
+    assert_eq!(code(&rig.answer()), (6, "ok"));
+    assert_eq!(demos[0].state().sent, ["describe", "type one"]);
+
+    // One that could not begin is told nothing.
+    rig.ask_in(2, 7, "close", json!({}));
+    assert_eq!(code(&rig.answer()), (7, "ok"));
+    demos[1].state().can_watch = false;
+    let open = json!({"window": TARGET, "pid": APP, "started_ms": STARTED, "live": true});
+    rig.ask_in(2, 8, "open", open);
+    assert_eq!(code(&rig.answer()), (8, "no_permission"));
+    rig.ask_in(1, 9, "type", json!({"target": 1, "text": "two"}));
+    assert_eq!(code(&rig.answer()), (9, "ok"));
     assert!(rig.end());
 }

@@ -67,9 +67,14 @@ interface ProviderRepository {
  * hand: `credentialId: null` adds one, while leaving it out changes the newest, which the generated
  * request classes cannot tell apart.
  *
+ * A connection is always the account's, for every space.
+ *
  * @param surface Where the app runs (`desktop`, `ios`, `android` or `web`), for the server's records.
+ * @param ofSpace Whose main model a new connection can become: that of the space [transport] acts in, or with false
+ * the account's. Null leaves it to the server, which takes the one that applies in the space.
  */
-class AppApiProviderRepository(private val transport: AppApiTransport, private val surface: String?) : ProviderRepository {
+class AppApiProviderRepository(private val transport: AppApiTransport, private val surface: String?, ofSpace: Boolean? = null) : ProviderRepository {
+    private val whose = ofSpace?.let { if (it) "space" else "account" }
     private val api = Nadi2AppApi(transport)
 
     override suspend fun load(): Nadi2Result<ProviderCatalog> = coroutineScope {
@@ -101,7 +106,7 @@ class AppApiProviderRepository(private val transport: AppApiTransport, private v
     }
 
     override suspend fun connect(request: ConnectRequest): Nadi2Result<String> =
-        transport.send("POST", "/models/credentials", emptyList(), connectBody(request, surface), JsonObject.serializer(), JsonObject.serializer())
+        transport.send("POST", "/models/credentials", emptyList(), connectBody(request, surface, whose), JsonObject.serializer(), JsonObject.serializer())
             .without(request.secrets).id()
 
     override suspend fun probe(baseUrl: String, connectionId: String?, apiKey: String?, headers: List<ServerHeader>?, protocol: ServerProtocol): Nadi2Result<List<String>> =
@@ -116,6 +121,7 @@ class AppApiProviderRepository(private val transport: AppApiTransport, private v
             label?.let { put("label", it) }
             modelId?.let { put("modelId", it) }
             put("makeDefault", makeDefault)
+            whose?.let { put("scope", it) }
             surface?.let { put("surface", it) }
         }
         return when (val result = transport.send("POST", "/models/sign-in", emptyList(), body, JsonObject.serializer(), JsonObject.serializer())) {
@@ -175,8 +181,8 @@ class AppApiProviderRepository(private val transport: AppApiTransport, private v
     companion object {
         private const val DEFAULT_SIGN_IN_SECONDS = 900L
 
-        /** The `models.connect` input for [request]. */
-        fun connectBody(request: ConnectRequest, surface: String? = null): JsonObject = buildJsonObject {
+        /** The `models.connect` input for [request]. [scope] is whose main model it can become. */
+        fun connectBody(request: ConnectRequest, surface: String? = null, scope: String? = null): JsonObject = buildJsonObject {
             put("provider", request.provider)
             put("credentialId", request.connectionId)
             request.label?.let { put("label", it) }
@@ -190,6 +196,7 @@ class AppApiProviderRepository(private val transport: AppApiTransport, private v
             request.enabledModels?.let { ids -> putJsonArray("enabledModelIds") { ids.forEach { add(JsonPrimitive(it)) } } }
             // Always said, as a server may otherwise move the person's main model to the new connection.
             put("makeDefault", request.makeDefault)
+            scope?.let { put("scope", it) }
             surface?.let { put("surface", it) }
         }
 

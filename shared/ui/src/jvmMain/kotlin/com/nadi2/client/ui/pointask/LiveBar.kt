@@ -358,7 +358,7 @@ private fun words(question: LiveQuestion): String = when (val step = question.st
 @Composable
 fun LiveHandLayer(view: LiveBarView, screen: ScreenBox) {
     val hand = view.hand
-    val color = botLook(view.bot.color, view.bot.id, view.bot.logo).color
+    val color = botLook(view.bot.color, view.bot.id).color
     fun ScreenPlace.here() = takeIf { it in screen }?.let { DpOffset((it.x - screen.x).dp, (it.y - screen.y).dp) }
     Box(Modifier.fillMaxSize()) {
         val asked = view.now.question?.box

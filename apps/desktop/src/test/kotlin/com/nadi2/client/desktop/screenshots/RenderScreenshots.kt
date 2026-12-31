@@ -81,8 +81,6 @@ import com.nadi2.client.data.onboarding.PurchaseOutcome
 import com.nadi2.client.data.onboarding.StoreCredit
 import com.nadi2.client.data.onboarding.StorePlan
 import com.nadi2.client.data.onboarding.StorePurchase
-import com.nadi2.client.data.onboarding.SurveyUse
-import com.nadi2.client.data.onboarding.TeamSize
 import com.nadi2.client.data.offline.OfflineDisk
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.settings.AppSettingsStore
@@ -111,9 +109,9 @@ import com.nadi2.client.ui.BotForm
 import com.nadi2.client.ui.BotFormActions
 import com.nadi2.client.ui.BotFormCard
 import com.nadi2.client.ui.BotFormSheetContent
+import com.nadi2.client.ui.NEW_BOT_LOOK
 import com.nadi2.client.ui.ChatHeader
 import com.nadi2.client.ui.CreditOffer
-import com.nadi2.client.ui.DEFAULT_LOOK
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.HomeScreen
 import com.nadi2.client.ui.HomeStart
@@ -143,7 +141,6 @@ import com.nadi2.client.ui.speech.LocalVoiceRecorder
 import com.nadi2.client.ui.speech.SpeechProblem
 import com.nadi2.client.ui.speech.SystemSpeech
 import com.nadi2.client.ui.pointask.LocalPointAsk
-import com.nadi2.client.ui.theme.Nadi2Brand
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.vault.VaultArea
@@ -181,6 +178,7 @@ import java.util.Locale
  * boards-mac-1-first-visit to boards-mac-15-malay-item and boards-phone-1-menu to
  * boards-phone-16-malay (Boards, dark, and a Kanban of each in light); boards-mac-list-1-shown to
  * boards-mac-list-4-item-list-brought-back (the list of boards hides, and comes back beside an item);
+ * group-6-everyone to group-8-search-opened (a group's "@" list, its bots at work, and a search that finds it);
  * r1-hover-own to r9-viewer-large (what a message that is a picture offers, and small pictures at their own size);
  * chat, chatting, composer, newbot (specimens built from the components, until those screens
  * exist); components (every component on one sheet).
@@ -202,6 +200,10 @@ fun main(args: Array<String>) {
             fun shot(screen: String, ready: () -> Boolean = { true }, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}, edgeToEdge: Boolean = false, content: @Composable () -> Unit) =
                 add(Shot(screen, device, dark, ready, setup, interact, edgeToEdge = edgeToEdge, content = content))
             val phone = device == Device.IPHONE
+
+            callShots(phone, dark) { one -> add(Shot(one.name, device, dark, one.ready, one.setup, one.interact, edgeToEdge = true, window = one.window, content = one.content)) }
+
+            runningCallShots(phone) { one -> add(Shot(one.name, device, dark, one.ready, one.setup, one.interact, edgeToEdge = true, content = one.content)) }
 
             // Getting in, each named as its mockup.
             val signInPage: @Composable () -> Unit = {
@@ -270,7 +272,7 @@ fun main(args: Array<String>) {
             homeNotice("c8-timezone", { FakeAccount(timeZone = if (TimeZone.currentSystemDefault().id == "Asia/Tokyo") "Europe/London" else "Asia/Tokyo") })
             fun startShot(screen: String, state: OnboardingUiState) = shot(screen) { OnboardingContent(state, remember { OnboardingActions() }, soldInStore = phone) }
             val offers = listOf(PlanOffer(PlanChoice.FREE), PlanOffer(PlanChoice.MONTHLY, "$5"), PlanOffer(PlanChoice.YEARLY, "$50", monthsFree = 2))
-            val steps = listOf(OnboardingStep.SURVEY, OnboardingStep.AI, OnboardingStep.MODEL, OnboardingStep.CREDIT, OnboardingStep.READY)
+            val steps = listOf(OnboardingStep.AI, OnboardingStep.MODEL, OnboardingStep.CREDIT, OnboardingStep.READY)
             val creditModels = listOf("anthropic" to "Claude Sonnet 5.5", "anthropic" to "Claude Opus 5.5", "openai" to "GPT-6 Luna", "google" to "Gemini 3 Pro", "deepseek" to "DeepSeek V4", "xai" to "Grok 5")
                 .map { (provider, name) -> ModelChoice(provider, name, name, recommended = false, credit = true, creditOfferingId = name) }
             val begins = PlanStatus(false, "none", canManage = true, processingFeeBps = 500, freeDays = 7)
@@ -283,7 +285,6 @@ fun main(args: Array<String>) {
             startShot("1g-add-credit", OnboardingUiState(OnboardingStep.CREDIT, parts = steps, credit = CreditOffer(1.0, 500, listOf(StoreCredit(10, "$12.99"), StoreCredit(20, "$24.99"), StoreCredit(50, "$59.99")))))
             startShot("1h-ready", OnboardingUiState(OnboardingStep.READY, parts = steps, welcomeCreditCents = 100))
             shot("1i-get-started", ready = loaded, setup = { server.account = FakeAccount(firstSteps = true) }) { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.TRAVEL)) }
-            startShot("c5-survey", OnboardingUiState(OnboardingStep.SURVEY, use = SurveyUse.WORK, teamSize = TeamSize.UP_TO_10))
             startShot("c6-setup-ai", OnboardingUiState(OnboardingStep.AI, creditOffered = true))
             startShot("c6-first-bot-failed", OnboardingUiState(OnboardingStep.FIRST_BOT, error = Nadi2Error.Http(503, "Not now")))
             // A phone sells no Free.
@@ -357,6 +358,11 @@ fun main(args: Array<String>) {
             shot("3a-preferences-end", ready = inSettings, setup = { server.account = FakeAccount(unifiedInbox = true) }, interact = { scene ->
                 if (phone) scene.press("General")
                 scene.reveal("Notifications")
+            }) { Home(Destination.SETTINGS) }
+            shot("settings-licences", ready = inSettings, setup = { server.account = FakeAccount() }, interact = { scene ->
+                if (phone) scene.press("General")
+                scene.reveal("Licences")
+                scene.press("Licences")
             }) { Home(Destination.SETTINGS) }
             shot("3d-access-and-data", ready = inSettings, setup = { server.account = FakeAccount() }, interact = { scene ->
                 if (phone) scene.press("Aina Rahman")
@@ -562,6 +568,9 @@ fun main(args: Array<String>) {
             linkShot("9-link-connect", "nadi2://connect")
             linkShot("9-link-unknown-bot", "nadi2://app/someone-elses", HomeStart(chatWithBot = FakeBots.TRAVEL))
             chatFilesShots(server, phone, dark, home = { start, destination -> Home(destination, start = start) }) { one ->
+                shot(one.name, ready = loaded, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
+            }
+            groupShots(server, phone, home = { start -> Home(start = start) }) { one ->
                 shot(one.name, ready = loaded, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
             }
             pictureShots(server, phone, home = { start, destination -> Home(destination, start = start) }) { one ->
@@ -893,6 +902,9 @@ fun main(args: Array<String>) {
                     if (open != null) scene.press(open)
                 }) { Home(opsChat()) }
             }
+            for (one in callCardShots { scene, label -> scene.press(label) }) {
+                shot(one.name, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = one.thread }, interact = one.interact) { if (one.malay) InMalay { Home(opsChat()) } else Home(opsChat()) }
+            }
             // An approval that waits although the person has the rule for it.
             shot("6i-approval-rule", ready = { loaded() && server.threadsServed.get() > 0 }, setup = {
                 server.thread = Showcase.opsThread(routineOnly = false).replace("\"status\":\"pending\"", "\"status\":\"pending\",\"existingRule\":\"ask_mode\"")
@@ -1120,7 +1132,6 @@ fun main(args: Array<String>) {
                 scene.pressNamed("Model: ")
                 scene.pressNamed("Add a provider")
             }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
-            if (!phone) shot("models-newbot", ready = loaded, interact = { it.press("Model") }) { Home(HomeStart(newBot = true)) }
             for ((screen, messages) in MESSAGE_SCREENS) {
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = {
                     server.thread = messages.json()
@@ -1159,8 +1170,13 @@ fun main(args: Array<String>) {
                 chatShot("message-reply-button", note) { it.pointAt("Thank you for all") }
                 chatShot("message-quote-button", note) { it.selectIn("Thank you for all", points = 260f) }
             }
-            shot("newbot", ready = loaded) {
-                val form = remember { BotForm(name = "Meal planner", color = Nadi2Brand.DEFAULT_BOT_COLOR, look = DEFAULT_LOOK) }
+            for ((screen, open) in listOf("newbot" to false, "newbot-colour" to true)) shot(screen, ready = loaded, interact = { scene ->
+                if (open) {
+                    scene.pressNamed("Custom colour")
+                    scene.settle(millis = 800)
+                }
+            }) {
+                val form = remember { BotForm(name = "Meal planner", color = NEW_BOT_LOOK) }
                 Box(Modifier.fillMaxSize()) {
                     if (phone) {
                         Home()
@@ -1216,9 +1232,31 @@ fun main(args: Array<String>) {
                 scene.press("Tools")
             }
             botShot("5d-bot-edit") { it.press("Edit") }
+            val toInstructions = { scene: ImageComposeScene -> scene.press("Write in a warm, plain voice. Keep emails under 150 words. Sign off with my first name, Aina.") }
+            botShot("5d-bot-instructions", interact = toInstructions)
             botShot("5d-bot-history") { scene ->
-                scene.press("Edit")
+                toInstructions(scene)
                 scene.press("Instruction history")
+            }
+            botShot("5d-bot-instructions-changed-elsewhere") { scene ->
+                toInstructions(scene)
+                server.bots.computeIfPresent(FakeBots.WRITER) { _, bot -> bot.copy(instructions = "Write in a warm voice.") }
+                scene.typeInto("Instructions", "Write in a warm, plain voice. Keep emails under 100 words.")
+                scene.press("Save")
+            }
+            botShot("5d-bot-instructions-discard") { scene ->
+                toInstructions(scene)
+                scene.typeInto("Instructions", "Write in a warm, plain voice. Keep emails under 100 words.")
+                scene.pressNamed("Back")
+            }
+            botShot("5d-bot-instructions-reading", setup = {
+                server.bots.computeIfPresent(FakeBots.WRITER) { _, bot -> bot.copy(settings = bot.settings + ("canEdit" to "false")) }
+            }, interact = toInstructions)
+            for (malay in listOf(false, true)) {
+                shot(if (malay) "5d-bot-instructions-none-malay" else "5d-bot-instructions-none", ready = { loaded() && server.botsServed.get() > 0 }) {
+                    val profile: @Composable () -> Unit = { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.TRAVEL, profileOfBot = FakeBots.TRAVEL)) }
+                    if (malay) InMalay(profile) else profile()
+                }
             }
             /** A section of Settings, and what is pressed in it. */
             fun sectionShot(screen: String, section: String, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
@@ -1423,7 +1461,7 @@ fun main(args: Array<String>) {
             shot("botedit", ready = { loaded() && server.botsServed.get() > 0 }) {
                 val form = remember {
                     val writer = server.bots.getValue(FakeBots.WRITER)
-                    BotForm(writer.name, writer.instructions, writer.color, look = null, description = writer.description)
+                    BotForm(writer.name, writer.color)
                 }
                 Box(Modifier.fillMaxSize()) {
                     Home(HomeStart(chatWithBot = if (phone) null else FakeBots.WRITER, profileOfBot = FakeBots.WRITER))
@@ -1457,6 +1495,7 @@ fun main(args: Array<String>) {
             compare(reference, png, File(out, "compare/${shot.fileName}"))
         }
     }
+    callOverviews(out)
     println("Wrote screenshots to ${out.absolutePath}")
     check(failed.isEmpty()) { "Not drawn: $failed" }
 }
@@ -1527,6 +1566,22 @@ private val phoneInsets = object : PlatformWindowInsets {
     override val ime = PlatformInsets(getBottom = { if (keyboardOpen) (KEYBOARD * DENSITY).toInt() else 0 })
 }
 
+/** An iPad's clock and home bar, in points. */
+private val padInsets = object : PlatformWindowInsets {
+    override val statusBars = PlatformInsets(getTop = { (PAD_STATUS_BAR * DENSITY).toInt() })
+    override val systemBars = PlatformInsets(getTop = { (PAD_STATUS_BAR * DENSITY).toInt() }, getBottom = { (PAD_HOME * DENSITY).toInt() })
+    override val navigationBars = PlatformInsets(getBottom = { (PAD_HOME * DENSITY).toInt() })
+}
+
+internal const val PAD_STATUS_BAR = 32
+private const val PAD_HOME = 20
+
+@Composable
+private fun PadStatusBar() = Row(Modifier.fillMaxWidth().height(PAD_STATUS_BAR.dp).padding(horizontal = 25.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text("9:41 AM", Modifier.weight(1f), color = Nadi2Theme.colors.foreground, fontSize = 13.6.sp, fontWeight = FontWeight.Medium)
+    Box(Modifier.size(25.dp, 12.dp).clip(RoundedCornerShape(4.dp)).background(Nadi2Theme.colors.foreground.copy(alpha = 0.85f)))
+}
+
 /** An app store with made-up prices, where nothing can be bought. */
 private object MadeUpStore : PlanStore {
     override suspend fun plans() = listOf(StorePlan(PlanInterval.MONTH, "RM 24.90", 24.9), StorePlan(PlanInterval.YEAR, "RM 249.90", 249.9))
@@ -1539,7 +1594,7 @@ private object MadeUpStore : PlanStore {
 }
 
 /** The fake server of the run. Each shot resets it before it renders. */
-private val server = FakeNadi2Server()
+internal val server = FakeNadi2Server()
 
 private enum class Bot(val id: String, val title: String, val color: String) {
     NADI(FakeBots.NADI, "Nadi", FakeBots.NADI_COLOR),
@@ -1548,7 +1603,7 @@ private enum class Bot(val id: String, val title: String, val color: String) {
 }
 
 @Composable
-private fun Home(start: HomeStart, commands: AppCommands = AppCommands()) = Home(Destination.CHATS, start = start, commands = commands)
+internal fun Home(start: HomeStart, commands: AppCommands = AppCommands()) = Home(Destination.CHATS, start = start, commands = commands)
 
 private val linkCommands = AppCommands()
 
@@ -1560,14 +1615,14 @@ private object RefusedSpeech : SystemSpeech {
 }
 
 @Composable
-private fun InMalay(content: @Composable () -> Unit) {
+internal fun InMalay(content: @Composable () -> Unit) {
     val before = remember { Locale.getDefault() }
     DisposableEffect(Unit) { onDispose { Locale.setDefault(before) } }
     ProvideAppLanguage("ms", content)
 }
 
 @Composable
-private fun Home(
+internal fun Home(
     destination: Destination = Destination.CHATS,
     density: ListDensity = ListDensity.COMFORTABLE,
     listOpen: Boolean = true,
@@ -1627,11 +1682,11 @@ private fun ChatScreen(
 
 /** The iPhone frame: status bar on top, home indicator at the bottom, as in the mockups. */
 @Composable
-private fun PhoneFrame(edgeToEdge: Boolean, content: @Composable () -> Unit) {
+private fun PhoneFrame(edgeToEdge: Boolean, pad: Boolean, content: @Composable () -> Unit) {
     val colors = Nadi2Theme.colors
     Box(Modifier.fillMaxSize().background(colors.background)) {
         if (edgeToEdge) {
-            CompositionLocalProvider(LocalPlatformWindowInsets provides phoneInsets, content = content)
+            CompositionLocalProvider(LocalPlatformWindowInsets provides (if (pad) padInsets else phoneInsets), content = content)
             if (keyboardOpen) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(KEYBOARD.dp).background(if (colors.background.luminance() > 0.5f) Color(0xFFD5D7DC) else Color(0xFF303032)))
         } else {
             Column(Modifier.fillMaxSize()) {
@@ -1640,17 +1695,25 @@ private fun PhoneFrame(edgeToEdge: Boolean, content: @Composable () -> Unit) {
                 Box(Modifier.fillMaxWidth().height(HOME_INDICATOR.dp))
             }
         }
-        Row(
-            Modifier.fillMaxWidth().height(STATUS_BAR.dp).padding(start = 38.dp, end = 30.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Text("9:41", Modifier.weight(1f), color = colors.foreground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Box(Modifier.size(27.dp, 13.dp).clip(RoundedCornerShape(3.5.dp)).background(colors.foreground.copy(alpha = 0.85f)))
-        }
-        Box(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(134.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(colors.foreground),
-        )
+        PhoneMarks(pad)
     }
+}
+
+/** The clock and the home bar, which the system draws over every app. */
+@Composable
+internal fun PhoneMarks(pad: Boolean = false) = Box(Modifier.fillMaxSize()) {
+    val colors = Nadi2Theme.colors
+    if (pad) PadStatusBar()
+    else Row(
+        Modifier.fillMaxWidth().height(STATUS_BAR.dp).padding(start = 38.dp, end = 30.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Text("9:41", Modifier.weight(1f), color = colors.foreground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Box(Modifier.size(27.dp, 13.dp).clip(RoundedCornerShape(3.5.dp)).background(colors.foreground.copy(alpha = 0.85f)))
+    }
+    Box(
+        Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(134.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(colors.foreground),
+    )
 }
 
 /** The Mac frame: the app under a transparent title bar, with the traffic lights drawn where macOS puts them. */
@@ -1688,7 +1751,7 @@ private fun render(out: File, shot: Shot): File? {
                 Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
                     when {
                         shot.heightOverride != null -> shot.content()
-                        shot.device == Device.IPHONE -> PhoneFrame(shot.edgeToEdge, shot.content)
+                        shot.device == Device.IPHONE -> PhoneFrame(shot.edgeToEdge, pad = width > 700, shot.content)
                         else -> MacFrame(shot.content)
                     }
                 }
@@ -1878,10 +1941,10 @@ internal fun ImageComposeScene.row(name: String) =
     nodes().first { n -> SemanticsActions.CustomActions in n.config && n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == name } }.boundsInRoot
 
 /** Right-clicks a chat in the list, or with [touch] presses and holds it. */
-private fun ImageComposeScene.openRowMenu(name: String, touch: Boolean) = openMenuAt(row(name).center, touch)
+internal fun ImageComposeScene.openRowMenu(name: String, touch: Boolean) = openMenuAt(row(name).center, touch)
 
 /** Moves a finger [points] to the side over a chat in the list, and lifts it with [release]. */
-private fun ImageComposeScene.drag(name: String, points: Float, release: Boolean = false) {
+internal fun ImageComposeScene.drag(name: String, points: Float, release: Boolean = false) {
     val from = row(name).center + Offset(if (points < 0) 150 * DENSITY else 0f, 0f)
     sendPointerEvent(PointerEventType.Press, from, type = PointerType.Touch)
     render(clock)

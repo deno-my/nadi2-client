@@ -188,7 +188,7 @@ fun ArchivedPane(
                                 modifier = Modifier.weight(1f),
                                 selected = wide && selected == bot.id,
                                 onClick = { if (wide) onOpen(bot) },
-                            ) { BotAvatar(bot.color, bot.id, Nadi2Theme.dimens.chatAvatar, logo = bot.logoAvatar) }
+                            ) { BotAvatar(bot.color, bot.id, Nadi2Theme.dimens.chatAvatar) }
                             if (!wide) {
                                 RestorePill(bot.name, busy = bot.id in state.restoring, onClick = { viewModel.restore(bot) }, Modifier.padding(end = Nadi2Spacing.lg))
                             }

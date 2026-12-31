@@ -81,7 +81,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.pages.citingMessage
-import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.ComposerFilesState
@@ -92,7 +91,6 @@ import com.nadi2.client.data.thread.OutgoingText
 import com.nadi2.client.data.thread.PeerExchange
 import com.nadi2.client.data.thread.PinsStore
 import com.nadi2.client.data.thread.ReplyQuote
-import com.nadi2.client.data.thread.SecretKind
 import com.nadi2.client.data.thread.SlashAction
 import com.nadi2.client.data.thread.ThreadState
 import com.nadi2.client.data.thread.ThreadStore
@@ -101,26 +99,26 @@ import com.nadi2.client.data.thread.sideChatQuestion
 import com.nadi2.client.data.thread.sideChatStart
 import com.nadi2.client.data.thread.transcriptView
 import com.nadi2.client.data.thread.unreadDividerId
-import com.nadi2.client.data.thread.waitsForPerson
-import com.nadi2.client.data.thread.workingLine
+import com.nadi2.client.data.thread.botsAtWork
 import com.nadi2.client.data.vault.VaultItem
+import com.nadi2.client.data.voice.MicrophoneTurn
+import com.nadi2.client.data.voice.MicrophoneUser
 import com.nadi2.client.data.voice.VoiceApi
 import com.nadi2.client.ui.attach.AttachSource
 import com.nadi2.client.ui.attach.PasteMenuAttaches
 import com.nadi2.client.ui.attach.attachmentDropTarget
 import com.nadi2.client.ui.attach.rememberAttachmentPicker
+import com.nadi2.client.ui.calls.CallCard
+import com.nadi2.client.ui.calls.callBar
 import com.nadi2.client.ui.cards.CardHost
 import com.nadi2.client.ui.cards.CardRuleHost
+import com.nadi2.client.ui.cards.chatCardHost
 import com.nadi2.client.ui.cards.ChatCards
-import com.nadi2.client.ui.cards.DraftFormState
 import com.nadi2.client.ui.cards.LocalCardHost
 import com.nadi2.client.ui.cards.LocalChatCards
 import com.nadi2.client.ui.cards.LocalRichCardHost
-import com.nadi2.client.ui.cards.LoginFormHost
 import com.nadi2.client.ui.cards.OpenHelper
 import com.nadi2.client.ui.cards.RichCardHost
-import com.nadi2.client.ui.cards.SecretFormHost
-import com.nadi2.client.ui.cards.ToolFormState
 import com.nadi2.client.ui.chat.LocalMessagePicking
 import com.nadi2.client.ui.chat.MessagePicking
 import com.nadi2.client.ui.chat.PickBar
@@ -144,9 +142,7 @@ import com.nadi2.client.ui.components.OfflineBanner
 import com.nadi2.client.ui.components.PaneHeader
 import com.nadi2.client.ui.components.TopBar
 import com.nadi2.client.ui.components.UnreadDivider
-import com.nadi2.client.ui.components.WorkingRow
 import com.nadi2.client.ui.components.workingRowHeight
-import com.nadi2.client.ui.components.workingWords
 import com.nadi2.client.ui.components.TextSelecting
 import com.nadi2.client.ui.components.cannotReach
 import com.nadi2.client.ui.components.endsTextSelection
@@ -182,6 +178,7 @@ import com.nadi2.client.ui.needsyou.NeedsYouNotice
 import com.nadi2.client.ui.needsyou.NoticePlace
 import com.nadi2.client.ui.needsyou.neededCards
 import com.nadi2.client.ui.needsyou.subject
+import com.nadi2.client.ui.resources.group_settings
 import com.nadi2.client.ui.resources.needs_you_back
 import com.nadi2.client.ui.resources.needs_you_back_unread
 import com.nadi2.client.ui.resources.needs_you_gone
@@ -207,11 +204,13 @@ import com.nadi2.client.ui.resources.dictate_open_settings
 import com.nadi2.client.ui.resources.dictate_open_voice
 import com.nadi2.client.ui.resources.dictate_speech_refused
 import com.nadi2.client.ui.resources.dictate_timed_out
+import com.nadi2.client.ui.resources.meeting_in_use
 import com.nadi2.client.ui.resources.home_back_unread
 import com.nadi2.client.ui.resources.pins_gone
 import com.nadi2.client.ui.resources.quote_too_long
 import com.nadi2.client.ui.resources.quote_too_many
 import com.nadi2.client.ui.resources.read_cannot_play
+import com.nadi2.client.ui.resources.read_in_call
 import com.nadi2.client.ui.resources.read_no_credit
 import com.nadi2.client.ui.resources.read_no_voice
 import com.nadi2.client.ui.resources.read_offline
@@ -258,8 +257,6 @@ data class ChatHeader(
     val group: Boolean,
     /** Members the chat list knows, used until the chat itself names them. */
     val members: List<ChatMember> = emptyList(),
-    /** The bot is in the logo avatar set. */
-    val logoAvatar: Boolean = false,
     val avatar: @Composable (Dp) -> Unit,
 )
 
@@ -365,6 +362,10 @@ fun ChatScreen(
     sidePane: SidePane? = null,
     /** Reads the saved contacts that a payment card typed here can bill to. */
     billingContacts: suspend () -> List<VaultItem> = { emptyList() },
+    /** Calls the chat's bot; null where nobody can be called. */
+    onCall: (() -> Unit)? = null,
+    /** Why the last press of the call button started no call. */
+    callProblem: String? = null,
 ) {
     val colors = Nadi2Theme.colors
     // On a phone an open page lies over the messages.
@@ -437,7 +438,10 @@ fun ChatScreen(
     peerChat?.let { open -> LaunchedEffect(open) { open.chat.follow(store.state) } }
     val members = remember(state.members, header.members, knownBots) { (knownBots + header.members + state.members).associateBy { it.botId } }
     val listState = rememberLazyListState()
-    val room = rememberChatBottomRoom(listState, wideGap = if (!wide) null else if (narrow) 12.dp else 18.dp)
+    // From all of what the bots do, also what Settings leaves out of the reply, as on the web. None for a bot whose reply is written in sight.
+    val atWork = remember(state.writing, header.group, choices.streamReplies) { botsAtWork(state.writing, header.group, streamed = choices.streamReplies) }
+    val workingRoom = workingRoom(atWork.size)
+    val room = rememberChatBottomRoom(listState, wideGap = if (!wide) null else if (narrow) 12.dp else 18.dp, workingRoom)
     val swipe = rememberChatSwipe()
     val trackpad = if (Nadi2Theme.isDesktop) rememberTrackpadReplies(swipe) else null
     val find = remember(store) { FindInChatState() }
@@ -497,8 +501,8 @@ fun ChatScreen(
     val compacts = !header.group && readOnlyBanner == null && !state.working
     val allOffers = remember(offers, compacts, sideChats, knownBots, header.group, header.members, state.members) {
         offers.copy(
-            bots = knownBots,
-            memberIds = if (header.group) state.members.ifEmpty { header.members }.mapTo(HashSet()) { it.botId } else emptySet(),
+            bots = if (header.group) state.members.ifEmpty { header.members } else knownBots,
+            group = header.group,
             actions = listOfNotNull(SlashAction.COMPACT.takeIf { compacts }) + offers.actions + listOfNotNull(SlashAction.SIDE_CHAT.takeIf { sideChats != null }),
             onAction = {
                 when (it) {
@@ -626,57 +630,19 @@ fun ChatScreen(
     var dragging by remember { mutableStateOf(false) }
     // A reply that waits for an answer shows as its card, not as being written.
     val writing = remember(state.writing, choices) { state.writing.map { it.shown(choices) } }
-    // From all of what the bots do, also what Settings leaves out of the reply, as on the web. Null while a reply is written in sight.
-    val workingLine = remember(state.writing, choices.streamReplies) { workingLine(state.writing, streamed = choices.streamReplies) }
     // A plan that ended is told over the message box, once, and not as a failed reply.
     val fixes = RunErrorFixes(onChooseModel, onConnectModel, onAddCredit, onResubscribe)
     val botsPaused = readOnlyBanner == null && state.failures.any { it.message.trim() == PLAN_ENDED }
     val failures = if (botsPaused) state.failures.filter { it.message.trim() != PLAN_ENDED } else state.failures
-    val toolForms = remember(store) { HashMap<String, ToolFormState>() }
-    val draftForms = remember(store) { HashMap<String, DraftFormState>() }
     val openSteps = remember(store) { OpenSteps() }
-    // The card whose form is open. The form is drawn here, not in the list, so a row leaving the screen does not close it.
-    var formFor by remember(store) { mutableStateOf<String?>(null) }
-    val cardHost = if (readOnlyBanner != null) null else CardHost(
-        access = state::cardAccess,
-        sent = state.answers::get,
-        onAnswer = { id, answer -> scope.launch { store.answer(id, answer) } },
-        onDismiss = { id -> scope.launch { store.dismiss(id) } },
-        onChoose = { id, option -> scope.launch { store.choose(id, option) } },
-        onDismissChoice = { id -> scope.launch { store.dismissChoice(id) } },
-        onConnectApp = onConnectApp,
-        onToolAnswer = { id, values -> scope.launch { store.answerToolQuestion(id, values) } },
-        onSecret = { id, value -> scope.launch { store.answerSecret(id, value) } },
-        onOpenForm = { formFor = it },
-        forms = toolForms, drafts = draftForms, savedRule = state.savedRules::get,
-    )
+    val cardHost = if (readOnlyBanner != null) null else chatCardHost(store, state, onConnectApp, billingContacts)
     val cardRules = cards?.rules
     cardRules?.open?.let { rule ->
         // Answered elsewhere, the card takes no rule any more. What became of an answer from here still shows.
         val waits = cardHost != null && (rule.messageId in state.answers || cardRules.waits(rule.messageId))
         if (waits) CardRuleHost(cardRules, rule, state.answers[rule.messageId]) else LaunchedEffect(rule) { cardRules.close() }
     }
-    val formMessage = formFor?.let { id -> state.messages.firstOrNull { it.id == id } }
-    // The one an answer goes to: another ask of its message can come before it.
-    val formCard = formMessage?.parts?.firstNotNullOfOrNull { part -> (part as? MessagePart.Secret)?.takeIf { it.waitsForPerson } }
-    if (cardHost != null && formMessage != null && formCard != null && state.cardAccess(formMessage, formCard) == CardAccess.OPEN) {
-        val id = formMessage.id
-        val close = { if (formFor == id) formFor = null }
-        if (formCard.kind == SecretKind.LOGIN) LoginFormHost(
-            formCard, state.answers[id],
-            onSend = { values, remember -> scope.launch { if (store.answerLogin(id, values, remember)) close() } },
-            onDismissRequest = { scope.launch { if (store.dismiss(id)) close() } },
-            onClose = close,
-        ) else androidx.compose.runtime.key(id) {
-            SecretFormHost(
-                formCard, state.answers[id], billingContacts,
-                onSend = { value, failed -> scope.launch { if (store.answerSecret(id, value)) close() else failed() } },
-                onDismissRequest = { failed -> scope.launch { if (store.dismiss(id)) close() else failed() } },
-                onClose = close,
-            )
-        }
-    }
-    val rows = remember(items, failures, writing, workingLine != null) { chatRows(items, failures, writing, atWork = workingLine != null) }
+    val rows = remember(items, failures, writing, atWork) { chatRows(items, failures, writing, atWork) }
     val latestRows by rememberUpdatedState(rows)
     // What waits for the person here, also in messages that are not loaded, where the server lists it.
     val needsYou = LocalNeedsYou.current
@@ -703,7 +669,7 @@ fun ChatScreen(
     // Read here and not in its row, which is first drawn in the middle of a scroll.
     val olderOffline = stringResource(Res.string.chat_older_offline)
     val jumpIndex by rememberUpdatedState(jumpTo?.let { (id) ->
-        rows.asReversed().indexOfFirst { row -> ((row as? ChatRowItem.Item)?.item as? ChatItem.Message)?.message?.id == id }.takeIf { it >= 0 }
+        rows.asReversed().indexOfFirst { row -> (row as? ChatRowItem.Item)?.item?.holds(id) == true }.takeIf { it >= 0 }
     })
     LaunchedEffect(jumpTo) {
         val jump = jumpTo ?: return@LaunchedEffect
@@ -803,13 +769,14 @@ fun ChatScreen(
                 .focusProperties { onEnter = { if (under) cancelFocusChange() } }
                 .focusGroup(),
         ) {
-            val notice = state.notice?.text() ?: sideNotice?.let { said(it) } ?: quoteNotice ?: pinsState?.notice?.text() ?: pinNotice ?: modelNotice
+            val notice = state.notice?.text() ?: sideNotice?.let { said(it) } ?: quoteNotice ?: pinsState?.notice?.text() ?: pinNotice ?: modelNotice ?: callProblem
             val place = LocalChatPlace.current
             val onBox = if (place == null || readOnlyBanner != null) emptyList() else place.features.mapNotNull { it.onComposer(place) }
             // In every chat, also one that is only read. Beside the chat, a side chat leaves it to the chat.
             val meetingBar = if (sidePane == null || !wide || !narrow) meetingBar() else null
+            val callBar = if (sidePane == null || !wide || !narrow) callBar() else null
             // Something stands on the message box.
-            val crowded = notice != null || onBox.isNotEmpty() || meetingBar != null || botsPaused || draft.skills.isNotEmpty() || draft.quote != null || draft.pages.isNotEmpty() || draft.largePaste != null || filesState.files.isNotEmpty() || filesState.skipped.isNotEmpty()
+            val crowded = notice != null || onBox.isNotEmpty() || meetingBar != null || callBar != null || botsPaused || draft.skills.isNotEmpty() || draft.quote != null || draft.pages.isNotEmpty() || draft.largePaste != null || filesState.files.isNotEmpty() || filesState.skipped.isNotEmpty()
             val reading: @Composable ColumnScope.() -> Unit = {
                 if (sidePane != null) {
                     val name = @Composable { Text(stringResource(Res.string.composer_side_chat), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.cardTitle, maxLines = 1) }
@@ -825,7 +792,7 @@ fun ChatScreen(
                         actions = {
                             if (pins != null) PinnedMessagesButton(pins, pinDetail)
                             if (onOpenProfile != null) {
-                                Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(Res.string.chat_bot_profile), onOpenProfile, tint = colors.mutedForeground, square = true)
+                                Nadi2IconButton(Nadi2Icons.PanelRight, stringResource(if (header.group) Res.string.group_settings else Res.string.chat_bot_profile), onOpenProfile, tint = colors.mutedForeground, square = true)
                             }
                         },
                     ) {
@@ -859,7 +826,7 @@ fun ChatScreen(
                     val side by remember(listState, needed) {
                         derivedStateOf {
                             val id = needed.singleOrNull()?.takeIf { it.sideChatId == null }?.messageId
-                            val index = if (id == null) -1 else latestRows.asReversed().indexOfFirst { row -> ((row as? ChatRowItem.Item)?.item as? ChatItem.Message)?.message?.id == id }
+                            val index = if (id == null) -1 else latestRows.asReversed().indexOfFirst { row -> (row as? ChatRowItem.Item)?.item?.holds(id) == true }
                             val shown = listState.layoutInfo.visibleItemsInfo
                             when {
                                 // One that is not loaded is further up.
@@ -917,15 +884,20 @@ fun ChatScreen(
                                 Box(width) {
                                     when (row) {
                                         // As high without a bot at work, so that nothing moves as one begins or ends.
-                                        is ChatRowItem.Working -> Box(Modifier.pulledUp(Nadi2Theme.dimens.messageGap - WorkingGap).heightIn(min = workingRowHeight()), contentAlignment = Alignment.CenterStart) { if (workingLine != null && row.runs.isNotEmpty()) {
-                                            val names = if (header.group) row.runs.mapNotNull { run -> run.botId?.let { members[it] }?.name }.distinct().joinToString().ifEmpty { null } else null
-                                            WorkingRow(workingBots(row.runs, header, members), workingWords(workingLine), names = names)
-                                        } }
+                                        is ChatRowItem.Working -> Box(Modifier.pulledUp(Nadi2Theme.dimens.messageGap - WorkingGap).heightIn(min = workingRowHeight()), contentAlignment = Alignment.CenterStart) {
+                                            WorkingRows(row.bots, header, members)
+                                        }
                                         is ChatRowItem.Live -> SwipedRow(swipe, row.key, time = { null }) { LiveReply(row.run, header, members, showAuthor = startsRun(rows, row)) }
-                                        is ChatRowItem.Failed -> FailedReply(row.failure, if (readOnlyBanner == null) fixes else RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } })
+                                        is ChatRowItem.Failed -> FailedReply(row.failure, if (readOnlyBanner == null) fixes else RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } }, botName = row.failure.botId?.let { members[it]?.name } ?: header.title)
                                         is ChatRowItem.Item -> when (val item = row.item) {
                                             is ChatItem.Separator -> DateSeparator(item.text)
                                             is ChatItem.Unread -> UnreadDivider()
+                                            is ChatItem.Call -> {
+                                                val at = currentMatch?.takeIf { it.itemKey == item.key }?.occurrence ?: -1
+                                                CompositionLocalProvider(LocalFindMarks provides if (find.open && matches.isNotEmpty()) FindMarks(findQuery, at) else null) {
+                                                    CallCard(item.call, botName = item.call.messages.firstNotNullOfOrNull { it.botId }?.let { members[it]?.name } ?: header.title, wide, ringed = ringed?.first?.let(item::holds) == true)
+                                                }
+                                            }
                                             is ChatItem.Message -> {
                                                 val marks = if (find.open && matches.isNotEmpty()) {
                                                     FindMarks(findQuery, if (currentMatch?.itemKey == item.key) currentMatch.occurrence else -1)
@@ -957,7 +929,7 @@ fun ChatScreen(
                         FindBar(find, matches.size, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 12.dp))
                     }
                     JumpToNewest(
-                        rememberAwayFromNewest(listState, room = workingRoom()),
+                        rememberAwayFromNewest(listState, room = workingRoom),
                         onClick = { scope.launch { listState.animateScrollToItem(0) } },
                         modifier = Modifier.align(Alignment.BottomCenter).roomBelow(room::covered).padding(bottom = 12.dp),
                     )
@@ -987,7 +959,7 @@ fun ChatScreen(
                     Text(it, Modifier.padding(bottom = 6.dp), color = colors.destructive, style = Nadi2Theme.type.caption)
                 }
                 if (botsPaused) BotsPausedCard(onResubscribe, Modifier.keepsTouches().widthIn(max = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified))
-                for (content in onBox + listOfNotNull(meetingBar)) Box(Modifier.keepsTouches().widthIn(max = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified).padding(bottom = 8.dp)) { content() }
+                for (content in onBox + listOfNotNull(meetingBar, callBar)) Box(Modifier.keepsTouches().widthIn(max = if (wide) Nadi2Theme.dimens.threadMaxWidth else Dp.Unspecified).padding(bottom = 8.dp)) { content() }
                 val composer = @Composable {
                     ChatComposer(
                         store, state, header, draft, wide, enterSends,
@@ -997,6 +969,7 @@ fun ChatScreen(
                         focus = composerFocus,
                         onSend = send,
                         onDictate = dictate,
+                        onCall = onCall,
                         dictation = dictation,
                         model = modelButton,
                         modelMenu = modelMenu,
@@ -1018,7 +991,7 @@ fun ChatScreen(
             val selfId = open.chat.botId.orEmpty()
             val host = PeerChatHost(
                 open,
-                self = if (header.group) members[selfId] ?: ChatMember(selfId, "", "") else ChatMember(selfId, header.title, header.botColor.orEmpty(), header.logoAvatar),
+                self = if (header.group) members[selfId] ?: ChatMember(selfId, "", "") else ChatMember(selfId, header.title, header.botColor.orEmpty()),
                 peer = members[peerId] ?: ChatMember(peerId, "", ""),
                 onClose = { peerChat = null },
                 onRetry = { scope.launch { open.chat.retry() } },
@@ -1059,13 +1032,13 @@ internal fun FileNoticeToast(text: String, modifier: Modifier) {
     )
 }
 
-/** The chat's avatar and name, with [sub] under it; for a bot it opens the bot's profile. */
+/** The chat's avatar and name, with [sub] under it; it opens the bot's profile or the group's settings. */
 @Composable
 internal fun ChatTitle(header: ChatHeader, avatarSize: Dp, onOpenProfile: (() -> Unit)?, sub: String? = null) {
     Row(
         Modifier
             .clip(RoundedCornerShape(Nadi2Radius.control))
-            .then(if (onOpenProfile != null) Modifier.clickable(onClickLabel = stringResource(Res.string.chat_open_bot_profile), role = Role.Button, onClick = onOpenProfile) else Modifier)
+            .then(if (onOpenProfile != null) Modifier.clickable(onClickLabel = stringResource(if (header.group) Res.string.group_settings else Res.string.chat_open_bot_profile), role = Role.Button, onClick = onOpenProfile) else Modifier)
             .padding(horizontal = Nadi2Spacing.xs, vertical = Nadi2Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
@@ -1161,7 +1134,7 @@ private fun DictationProblems(dictation: Dictation, onVoiceSettings: (() -> Unit
         else -> {
             val why = when (problem) {
                 DictationProblem.NoVoice -> stringResource(Res.string.dictate_no_voice)
-                DictationProblem.InUse -> stringResource(Res.string.dictate_in_use)
+                DictationProblem.InUse -> stringResource(if (MicrophoneTurn.device.user.value == MicrophoneUser.CALL) Res.string.meeting_in_use else Res.string.dictate_in_use)
                 DictationProblem.NotAllowed -> stringResource(Res.string.dictate_not_allowed)
                 DictationProblem.SpeechNotAllowed -> stringResource(Res.string.dictate_speech_refused)
                 DictationProblem.NoMicrophone -> stringResource(Res.string.dictate_no_microphone)
@@ -1195,6 +1168,7 @@ private fun DictationProblems(dictation: Dictation, onVoiceSettings: (() -> Unit
 private fun readAloudProblem(problem: ReadAloudProblem): String = when (problem) {
     ReadAloudProblem.NoVoice -> stringResource(Res.string.read_no_voice)
     ReadAloudProblem.CannotPlay -> stringResource(Res.string.read_cannot_play)
+    ReadAloudProblem.InCall -> stringResource(Res.string.read_in_call)
     is ReadAloudProblem.Refused -> when (val error = problem.error) {
         is Nadi2Error.Network -> stringResource(Res.string.read_offline)
         else -> if ((error as? Nadi2Error.Http)?.code == "VOICE_OUT_OF_CREDIT") stringResource(Res.string.read_no_credit) else error.userText()

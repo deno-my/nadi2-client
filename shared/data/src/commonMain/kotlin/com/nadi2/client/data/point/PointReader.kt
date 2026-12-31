@@ -101,4 +101,7 @@ interface PointReader {
 
     /** Goes back to the app that was in front, unless it still is or the person went to another. */
     suspend fun restore()
+
+    /** Pointing is over and its answer closed. It keeps nothing until the next [begin], and the app in front is forgotten. */
+    suspend fun end()
 }

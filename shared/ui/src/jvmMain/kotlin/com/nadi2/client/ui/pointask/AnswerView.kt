@@ -59,7 +59,7 @@ import com.nadi2.client.data.thread.ServerCardStatus
 import com.nadi2.client.data.thread.ThreadState
 import com.nadi2.client.data.thread.transcriptView
 import com.nadi2.client.data.thread.waitsForPerson
-import com.nadi2.client.data.thread.workingLine
+import com.nadi2.client.data.thread.botsAtWork
 import com.nadi2.client.ui.BotsPausedCard
 import com.nadi2.client.ui.ChatHeader
 import com.nadi2.client.ui.ChatItem
@@ -75,6 +75,7 @@ import com.nadi2.client.ui.PLAN_ENDED
 import com.nadi2.client.ui.RetryLine
 import com.nadi2.client.ui.RunErrorFixes
 import com.nadi2.client.ui.WorkingGap
+import com.nadi2.client.ui.calls.CallCard
 import com.nadi2.client.ui.cards.CardHost
 import com.nadi2.client.ui.cards.DraftFormState
 import com.nadi2.client.ui.cards.LocalCardHost
@@ -82,6 +83,9 @@ import com.nadi2.client.ui.cards.ToolFormState
 import com.nadi2.client.ui.chatItems
 import com.nadi2.client.ui.chatRows
 import com.nadi2.client.ui.chatTimeLabels
+import com.nadi2.client.ui.bots.BotStates
+import com.nadi2.client.ui.bots.FollowBots
+import com.nadi2.client.ui.bots.LocalBotStates
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
@@ -92,11 +96,9 @@ import com.nadi2.client.ui.components.Nadi2Dropdown
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.OfflineBanner
-import com.nadi2.client.ui.components.WorkingRow
 import com.nadi2.client.ui.components.cannotReach
 import com.nadi2.client.ui.components.rememberAwayFromNewest
 import com.nadi2.client.ui.components.workingRowHeight
-import com.nadi2.client.ui.components.workingWords
 import com.nadi2.client.ui.files.ChatFileHost
 import com.nadi2.client.ui.files.LocalChatFileHost
 import com.nadi2.client.ui.icons.Nadi2Icons
@@ -118,7 +120,7 @@ import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.menuShadow
 import com.nadi2.client.ui.userText
-import com.nadi2.client.ui.workingBots
+import com.nadi2.client.ui.WorkingRows
 import com.nadi2.client.ui.workingRoom
 import kotlin.time.Clock
 import kotlinx.coroutines.delay
@@ -132,10 +134,15 @@ fun AnswerView(panel: AnswerPanel, modifier: Modifier = Modifier, bar: Modifier 
     val talk by panel.talk.collectAsState()
     val colors = Nadi2Theme.colors
     val shape = RoundedCornerShape(20.dp)
-    Column(modifier.size(PanelPlace.WIDTH.dp, PanelPlace.HEIGHT.dp).menuShadow(shape).clip(shape).background(colors.background).border(Nadi2Layout.hairline, colors.glassStroke, shape)) {
-        TopStrip(panel, talk.bot, bar)
-        key(talk) { Exchange(panel, talk, Modifier.weight(1f)) }
-        AskMore(panel)
+    val scope = rememberCoroutineScope()
+    val states = remember { BotStates(scope) }
+    CompositionLocalProvider(LocalBotStates provides states) {
+        FollowBots(talk.chat.store, talk.bot.id)
+        Column(modifier.size(PanelPlace.WIDTH.dp, PanelPlace.HEIGHT.dp).menuShadow(shape).clip(shape).background(colors.background).border(Nadi2Layout.hairline, colors.glassStroke, shape)) {
+            TopStrip(panel, talk.bot, bar)
+            key(talk) { Exchange(panel, talk, Modifier.weight(1f)) }
+            AskMore(panel)
+        }
     }
 }
 
@@ -174,20 +181,20 @@ private fun Exchange(panel: AnswerPanel, talk: AnswerPanel.Talk, modifier: Modif
     val chat by store.state.collectAsState()
     val state = remember(chat) { talk.chat.exchange(chat) }
     val bot = talk.bot
-    val header = remember(bot) { ChatHeader(bot.name, bot.color, group = false, logoAvatar = bot.logo) { size -> BotAvatar(bot.color, bot.id, size, logo = bot.logo) } }
+    val header = remember(bot) { ChatHeader(bot.name, bot.color, group = false) { size -> BotAvatar(bot.color, bot.id, size) } }
     val choices = LocalChatChoices.current
     val scope = rememberCoroutineScope()
     val writing = remember(state.writing, choices) { state.writing.map { it.shown(choices) } }
-    val line = remember(state.writing, choices.streamReplies) { workingLine(state.writing, streamed = choices.streamReplies) }
+    val atWork = remember(state.writing, choices.streamReplies) { botsAtWork(state.writing, group = false, streamed = choices.streamReplies) }
     val labels = chatTimeLabels()
     val items = remember(state.messages, state.helpers, state.runTriggers, state.userId, choices.toolActivity, labels) {
         val shown = transcriptView(state.shown, state.runTriggers, state.userId).messages.filter { choices.toolActivity || !it.isStepsOnly }
-        chatItems(shown, Clock.System.now(), TimeZone.currentSystemDefault(), group = false, labels).filterIsInstance<ChatItem.Message>()
+        chatItems(shown, Clock.System.now(), TimeZone.currentSystemDefault(), group = false, labels).filter { it is ChatItem.Message || it is ChatItem.Call }
     }
     val paused = state.failures.any { it.message.trim() == PLAN_ENDED }
     val waiting = rememberWaitingElsewhere(chat, state)
-    val rows = remember(items, state.failures, writing, line != null, waiting) {
-        chatRows(items, state.failures.filter { it.message.trim() != PLAN_ENDED }, writing, atWork = line != null).filterNot { waiting.isNotEmpty() && it is ChatRowItem.Working && it.runs.isEmpty() }
+    val rows = remember(items, state.failures, writing, atWork, waiting) {
+        chatRows(items, state.failures.filter { it.message.trim() != PLAN_ENDED }, writing, atWork).filterNot { waiting.isNotEmpty() && it is ChatRowItem.Working && it.bots.isEmpty() }
     }
     val forms = remember { HashMap<String, ToolFormState>() }
     val drafts = remember { HashMap<String, DraftFormState>() }
@@ -209,7 +216,7 @@ private fun Exchange(panel: AnswerPanel, talk: AnswerPanel.Talk, modifier: Modif
     val files = remember(store) { ChatFileHost(store.target, onOpenImage = { panel.openChat() }, onNotice = { notice = it }) }
     val list = rememberLazyListState()
     LaunchedEffect(items.lastOrNull()?.key) {
-        if (items.lastOrNull()?.message?.clientNonce != null || list.firstVisibleItemIndex <= 2) list.animateScrollToItem(0)
+        if ((items.lastOrNull() as? ChatItem.Message)?.message?.clientNonce != null || list.firstVisibleItemIndex <= 2) list.animateScrollToItem(0)
     }
     LaunchedEffect(notice) {
         if (notice == null) return@LaunchedEffect
@@ -226,11 +233,11 @@ private fun Exchange(panel: AnswerPanel, talk: AnswerPanel.Talk, modifier: Modif
                     items(rows.asReversed(), key = { it.key }) { row ->
                         when (row) {
                             is ChatRowItem.Working -> Box(Modifier.fillMaxWidth().pulledUp(Nadi2Theme.dimens.messageGap - WorkingGap).heightIn(min = workingRowHeight()), Alignment.CenterStart) {
-                                if (line != null && row.runs.isNotEmpty()) WorkingRow(workingBots(row.runs, header, emptyMap()), workingWords(line))
+                                WorkingRows(row.bots, header, emptyMap())
                             }
                             is ChatRowItem.Live -> LiveReply(row.run, header, emptyMap())
-                            is ChatRowItem.Failed -> FailedReply(row.failure, RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } })
-                            is ChatRowItem.Item -> (row.item as? ChatItem.Message)?.let { item ->
+                            is ChatRowItem.Failed -> FailedReply(row.failure, RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } }, botName = bot.name)
+                            is ChatRowItem.Item -> (row.item as? ChatItem.Call)?.let { CallCard(it.call, bot.name, wide = false) } ?: (row.item as? ChatItem.Message)?.let { item ->
                                 val there = item.message.parts.filter { it.needsChat }
                                 val rest = item.message.parts - there
                                 Column(verticalArrangement = Arrangement.spacedBy(Nadi2Theme.dimens.messageGap)) {

@@ -21,9 +21,14 @@ import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.offline.OfflineDisk
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
+import com.nadi2.client.ui.calls.CallHost
+import com.nadi2.client.ui.calls.FakeLines
+import com.nadi2.client.ui.spaces.FakeOwnSettings
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
+import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.ContentType
@@ -36,6 +41,8 @@ import io.ktor.utils.io.writeStringUtf8
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -43,7 +50,7 @@ import kotlinx.coroutines.runBlocking
  * [without]. A test says what a path answers, and reads what was [posted].
  */
 @OptIn(ExperimentalTestApi::class)
-internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
+internal class FakeHome(private val without: Set<ServerRoute> = emptySet(), answersOn: CoroutineDispatcher = Dispatchers.IO) {
     /** What a path answers: a status and a body, from the body it was sent. One asked in a space can have its own answer there, at `space:path`. */
     val answers = ConcurrentHashMap<String, (String) -> Pair<Int, String>>()
 
@@ -64,6 +71,17 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         answers[path] = { status to body }
     }
 
+    /** What speaks, by the space it is asked in and for. */
+    val voices = FakeVoices()
+
+    /** The settings the account and its spaces have apart, for tests of their pages. */
+    var ownSettings: FakeOwnSettings? = null
+
+    /** The spaces a path was asked in, in order. */
+    fun askedIn(path: String): List<String?> = askedInSpaces.filter { it.first == path }.map { it.second }
+
+    private val askedInSpaces = CopyOnWriteArrayList<Pair<String, String?>>()
+
     fun sentTo(path: String): List<String> = posted.filter { it.first == path }.map { it.second }
 
     init {
@@ -74,6 +92,9 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
     /** Whether the server can be reached. */
     @Volatile
     var up = true
+
+    /** The live calls of the server. */
+    val lines = FakeLines()
 
     /** Holds back what the server says it can do, until this is completed. */
     @Volatile
@@ -99,14 +120,26 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
     /** Whether the open chat is followed, so that [reply] reaches it. */
     val followed: Boolean get() = chatNews != null
 
+    /** The live events of each bot's chat, by the bot, on the connection opened last. */
+    private val chats = ConcurrentHashMap<String, ByteChannel>()
+
     /** Tells the open chat of a new message of the bot's. */
-    fun reply(id: String, seq: Int, text: String) = runBlocking {
-        chatNews!!.writeStringUtf8("event: message\ndata: {\"id\":\"e$id\",\"spaceId\":\"home\",\"threadId\":\"t\",\"botId\":\"a\",\"seq\":$seq,\"type\":\"thread.message.created\",\"runId\":\"r$id\",\"createdAt\":\"2026-12-24T01:20:00.000Z\",\"payload\":{\"messageId\":\"$id\",\"seq\":$seq,\"role\":\"bot\",\"blocks\":[{\"kind\":\"text\",\"text\":\"$text\"}]}}\n\n")
-        chatNews!!.flush()
+    fun reply(id: String, seq: Int, text: String) = happened(chatNews!!, "a", "thread.message.created", seq, "r$id", said(id, seq, "bot", """{"kind":"text","text":"$text"}"""))
+
+    /** Tells those who follow the chat of [bot] that something of [type] happened. */
+    fun happens(bot: String, type: String, seq: Int, runId: String?, payload: String) = happened(chats.getValue(bot), bot, type, seq, runId, payload)
+
+    private fun happened(news: ByteChannel, bot: String, type: String, seq: Int, runId: String?, payload: String) = runBlocking {
+        news.writeStringUtf8("event: message\ndata: {\"id\":\"e$seq\",\"spaceId\":\"home\",\"threadId\":\"t\",\"botId\":\"$bot\",\"seq\":$seq,\"type\":\"$type\",\"runId\":${runId?.let { "\"$it\"" }},\"createdAt\":\"2026-12-24T01:20:00.000Z\",\"payload\":$payload}\n\n")
+        news.flush()
     }
 
-    private val engine = MockEngine { request ->
+    private val handler: MockRequestHandler = handler@{ request ->
         check(up) { "connection refused" }
+        if (request.url.encodedPath == "/api/voice/live") {
+            asked += "/api/voice/live"
+            return@handler with(lines) { connect(request) }
+        }
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         val path = request.url.encodedPath.removePrefix("/api/app")
         val body = when (val sent = request.body) {
@@ -118,7 +151,9 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
         if (path == "/spaces" && request.url.parameters["inbox"] == "true") listAsked++
         askedAs += path to request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")
         if (request.method.value == "POST") posted += path to body
-        val answer = request.headers["x-nadi2-space-id"]?.let { answers["$it:$path"] } ?: answers[path]
+        val space = request.headers["x-nadi2-space-id"]
+        askedInSpaces += path to space
+        val answer = space?.let { answers["$it:$path"] } ?: answers[path] ?: ownSettings?.answer(request.method.value, path, request.url.parameters::get, body, space)?.let { said -> { _: String -> 200 to said } }
         when {
             path == "/openapi.json" -> routesHeld?.await().let { respond(
                 (ServerRoute.entries - without).groupBy({ it.path }, { it.method.lowercase() }).entries.joinToString(",", """{"openapi":"3.1.0","paths":{""", "}}") { (route, methods) -> methods.distinct().joinToString(",", "\"$route\":{", "}") { "\"$it\":${described(route, it, without)}" } },
@@ -126,12 +161,27 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
             ) }
             "/files/" in path -> respond(files[path.substringAfterLast('/')] ?: ByteArray(0), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
             answer != null -> answer(body).let { (status, said) -> respond(said, HttpStatusCode.fromValue(status), json) }
+            path == "/voice/settings" -> respond(voices.settings(space, request.url.parameters["scope"]), HttpStatusCode.OK, json)
+            path == "/space-settings" && request.method.value == "GET" -> respond(voices.ownSettings(space), HttpStatusCode.OK, json)
             path == "/notifications/events" -> respond(ByteChannel().also { news = it }, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
-            path == "/thread/events" -> respond(ByteChannel().also { chatNews = it }, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            path == "/thread/events" -> respond(
+                ByteChannel().also { news ->
+                    chatNews = news
+                    request.url.parameters["botId"]?.let { chats[it] = news }
+                },
+                HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"),
+            )
             path.endsWith("/events") -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             else -> respond("""{"code":"NOT_FOUND","status":404,"message":"Not found"}""", HttpStatusCode.NotFound, json)
         }
     }
+
+    private val engine = MockEngine(
+        MockEngineConfig().apply {
+            dispatcher = answersOn
+            addHandler(handler)
+        },
+    )
 
     /** Opens the app, and the chat of [chat] in it. [shown] is a text to wait for, [offlineDisk] is what the device keeps, [size] is a computer's window and [touchSize] the screen of anything else, [still] leaves out the motion, and [around] goes around the home. */
     fun open(form: Nadi2FormFactor, chat: String? = "a", shown: String = if (chat == null) "Writer" else "Here is the plan", destination: Destination = Destination.CHATS, start: HomeStart = HomeStart(chatWithBot = chat), offlineDisk: OfflineDisk? = null, size: DpSize = DpSize(1000.dp, 700.dp), touchSize: DpSize = DpSize(390.dp, 700.dp), preferences: LocalPreferences = InMemoryLocalPreferences(), commands: AppCommands = AppCommands(), notifications: AppNotifications = AppNotifications.None, still: Boolean = true, around: @Composable (@Composable () -> Unit) -> Unit = { it() }, test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(maxOf(1024, size.width.value.toInt()), maxOf(768, size.height.value.toInt())) {
@@ -155,7 +205,7 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
     }
 
     /** Opens the whole app with the token `t`, past its first steps. */
-    fun openApp(preferences: LocalPreferences = InMemoryLocalPreferences(mapOf(ONBOARDED to true)), test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(1024, 768) {
+    fun openApp(preferences: LocalPreferences = InMemoryLocalPreferences(mapOf(ONBOARDED to true)), calls: (SessionManager) -> CallHost? = { null }, test: ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(1024, 768) {
         val config = Nadi2Config("https://example.test")
         val tokens = SessionTokenStore(InMemorySecureStore())
         session = SessionManager(tokens, browser = { null }, defaultConfig = config, engine = engine)
@@ -163,17 +213,26 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet()) {
             tokens.saveToken(config, "t")
             tokens.saveLastServer(config)
         }
-        setContent { Nadi2App(session, browserSignInAvailable = false, preferences = preferences) }
+        val host = calls(session)
+        setContent { Nadi2App(session, browserSignInAvailable = false, preferences = preferences, calls = host) }
         waitFor("Writer")
         test()
     }
 
     companion object {
+        /** What the server says of a new message; one said in a call has its id. */
+        fun said(id: String, seq: Int, role: String, block: String, callId: String? = null) =
+            """{"messageId":"$id","seq":$seq,"role":"$role",${callId?.let { "\"callId\":\"$it\"," }.orEmpty()}"blocks":[$block]}"""
+
         fun bot(id: String, name: String, section: String? = null, extra: String = "") =
             """{"id":"$id","spaceId":"home","name":"$name","title":"","color":"#2A92FE","notifyOnFinish":true,"pinned":false,"sectionId":${section?.let { "\"$it\"" }},"unread":false,"parentBotId":null,"preview":"hi $name","status":"idle","updatedAt":"2026-12-24T01:00:00Z"$extra}"""
 
-        fun spaces(bots: List<String>, sections: String = "", chats: String = "", currentBots: String = "", guests: Boolean = false) =
-            """{"current":{"id":"home","name":"Home","bots":[$currentBots],"groups":[],"externalConversations":[$chats],"botSections":[$sections]},"spaces":[{"id":"home","name":"Home","isDefault":true,"hasContent":true,"hasGuests":$guests,"groups":[],"externalConversations":[],"botSections":[$sections],"bots":[${bots.joinToString(",")}]}]}"""
+        /** A group of [bots], each an id and a name. */
+        fun group(id: String, name: String, vararg bots: Pair<String, String>, section: String? = null, extra: String = ",\"canDelete\":true") =
+            """{"id":"$id","spaceId":"home","name":"$name","pinned":false,"sectionId":${section?.let { "\"$it\"" }},"members":[${bots.joinToString(",") { (bot, called) -> """{"botId":"$bot","name":"$called","color":"#2A92FE"}""" }}],"preview":"hi $name","unread":false,"updatedAt":"2026-12-24T01:00:00Z"$extra}"""
+
+        fun spaces(bots: List<String>, sections: String = "", chats: String = "", currentBots: String = "", guests: Boolean = false, groups: List<String> = emptyList(), extra: String = "") =
+            """{"current":{"id":"home","name":"Home","bots":[$currentBots],"groups":[],"externalConversations":[$chats],"botSections":[$sections]},"spaces":[{"id":"home","name":"Home","isDefault":true,"hasContent":true,"hasGuests":$guests$extra,"groups":[${groups.joinToString(",")}],"externalConversations":[],"botSections":[$sections],"bots":[${bots.joinToString(",")}]}]}"""
 
         /** A chat of one message of the bot's, and [more] after it. */
         fun thread(blocks: String, vararg more: String) =

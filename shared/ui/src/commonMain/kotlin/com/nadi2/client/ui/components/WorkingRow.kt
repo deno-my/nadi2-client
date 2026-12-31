@@ -2,6 +2,7 @@ package com.nadi2.client.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,7 +20,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +42,7 @@ import com.nadi2.client.ui.resources.chat_working_thinking
 import com.nadi2.client.ui.resources.chat_working_web_page
 import com.nadi2.client.ui.resources.chat_working_web_search
 import com.nadi2.client.ui.theme.LocalReduceMotion
+import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.tokenColor
 import kotlin.math.ceil
@@ -61,16 +62,32 @@ internal fun workingRowHeight(): Dp = maxOf(workingAvatar(), with(LocalDensity.c
 /**
  * The [bots] at work in a chat, under what they have done so far: their moving avatars with the
  * green dot, and what they are doing ([words]). Several, such as a bot and its helper, share one
- * avatar and one row, as on the web. [names] says who they are to screen readers, where the chat
- * itself does not. The words are read out like any others, and not again each time they change.
+ * avatar and one row, as on the web. In a group each bot has a row of its own with its [name],
+ * which screen readers say with the words. They are read out like any others, and not again each
+ * time they change.
  */
 @Composable
-fun WorkingRow(bots: List<AvatarMember>, words: String, modifier: Modifier = Modifier, names: String? = null) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        GroupAvatar(bots, workingAvatar(), if (names == null) Modifier else Modifier.semantics { contentDescription = names }, working = true)
+fun WorkingRow(bots: List<AvatarMember>, words: String, modifier: Modifier = Modifier, name: String? = null) {
+    Row(if (name == null) modifier else modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (name == null) 10.dp else Nadi2Spacing.sm)) {
+        // With a name it stands under the names over the replies, so it is as large as the avatars there.
+        GroupAvatar(bots, if (name == null) workingAvatar() else AuthorAvatar, working = true)
+        if (name != null) BotName(name, Modifier.widthIn(max = 160.dp))
         WorkingWord(words, Modifier.weight(1f, fill = false))
     }
 }
+
+/** How large the avatar beside a [BotName] is. */
+internal val AuthorAvatar = 24.dp
+
+/** Whose words these are in a group: over a reply, and beside what a bot at work does. */
+@Composable
+internal fun BotName(name: String, modifier: Modifier = Modifier) = Text(
+    name, modifier,
+    color = Nadi2Theme.colors.mutedForeground,
+    style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold),
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
+)
 
 /** [line] in the app's language. */
 @Composable
@@ -93,7 +110,7 @@ internal fun workingWords(line: WorkingLine): String = when (line) {
             StepKind.WEB_SEARCH -> Res.string.chat_working_web_search
             StepKind.WEB_PAGE -> Res.string.chat_working_web_page
             StepKind.BROWSER -> Res.string.chat_working_browser
-            StepKind.FILES -> Res.string.chat_working_files
+            StepKind.FILE_READ, StepKind.FILE_WRITE -> Res.string.chat_working_files
             StepKind.COMMAND -> Res.string.chat_working_command
             StepKind.OTHER -> Res.string.chat_working_other
         },

@@ -153,6 +153,9 @@
     <string name="composer_settings_general">Settings: General</string>
     <string name="composer_settings_usage">Settings: Usage</string>
     <string name="composer_side_chat">Side chat</string>
+    <!-- The row over the bots of a group in the "@" list, and what it stands for: always two bots or more -->
+    <string name="composer_everyone">Everyone</string>
+    <string name="composer_everyone_detail">All %1$d bots</string>
     <string name="composer_compact">Compact</string>
     <string name="composer_compact_detail">Sums up the chat so far</string>
     <string name="composer_remove_skill">Remove skill %1$s</string>

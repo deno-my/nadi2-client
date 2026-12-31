@@ -24,7 +24,7 @@ pub enum Person {
     Press(i64),
 }
 
-/// Takes what the person does to the app, from a thread of the desktop's own.
+/// Takes what the person does to the app, from a thread of the desktop's own or of another session.
 pub type Tell = Arc<dyn Fn(Person) + Send + Sync>;
 
 /// What was noticed lately, to tell a small shake from a movement and not to tell the same thing all the time.

@@ -9,16 +9,16 @@ It talks over its own stdin and stdout and nothing else: no port, no socket, no 
 One JSON object per line, at most 1 MiB. `v` is the version, 1. Answers can come in another order than the requests.
 
 ```
-{"v":1,"id":7,"method":"type","params":{"target":1,"text":"hello"}}
-{"v":1,"id":7,"ok":{}}
-{"v":1,"id":7,"error":{"code":"not_in_front","message":"…"}}
+{"v":1,"id":7,"session":2,"method":"type","params":{"target":1,"text":"hello"}}
+{"v":1,"id":7,"session":2,"ok":{}}
+{"v":1,"id":7,"session":2,"error":{"code":"not_in_front","message":"…"}}
 ```
 
 While a live window is open, a line without an `id` says that the person did something (see A live window):
 
 ```
-{"v":1,"event":"person","what":"key"}
-{"v":1,"event":"person","what":"press","by":0}
+{"v":1,"session":2,"event":"person","what":"key"}
+{"v":1,"session":2,"event":"person","what":"press","by":0}
 ```
 
 A request with a field that is not known is refused. Bounds are `[x, y, width, height]` in screen points. Those of the target, and of the listed windows that belong to it, are without a clear margin (see the window rule).
@@ -50,12 +50,29 @@ A request with a field that is not known is refused. Bounds are `[x, y, width, h
 | `restore` | | `restored` |
 | `cancel` | | Once nothing runs and nothing is held |
 | `close` | | The same, and the target is forgotten |
+| `end` | | The same, once the session is gone |
 
 `control` is `id`, `role`, `name` and `bounds` as `controls` gave them. With `image` (`[width, height]`), `x` and `y` are pixels of a picture of that size; without it, screen points.
 
-Codes: `bad_request`, `unsupported_version`, `no_permission`, `no_recording`, `wrong_target`, `window_gone`, `window_changed`, `not_in_front`, `covered`, `outside_window`, `stale`, `not_found`, `ambiguous`, `user_took_over`, `cancelled`, `dropped`, `own_window`, `protected`, `private`, `secret`, `locked`, `blocked`, `not_allowed`, `failed`.
+Codes: `bad_request`, `unsupported_version`, `no_permission`, `no_recording`, `wrong_target`, `window_gone`, `window_changed`, `not_in_front`, `covered`, `outside_window`, `stale`, `not_found`, `ambiguous`, `user_took_over`, `cancelled`, `dropped`, `own_window`, `protected`, `private`, `secret`, `locked`, `blocked`, `not_allowed`, `busy`, `failed`.
 
 Started with `--explain`, the helper also answers `explain` with a `target`: for each window of the target's process its layer, order, bounds, its frame without a clear margin, what Accessibility lists it as, and why it was counted or not. It gives no titles. Only the pilot does this, with its own test windows.
+
+## Sessions
+
+Several parts of the app use one helper, each in a session with a number of its own. A session begins with its first request. Without a `session` it is number 0.
+
+- Each has its own window, trees, pictures, live rules, queue and thread. What waits, stops or is refused in one does not hold up or stop another: `cancel`, `open` and `close` are for their own session only.
+- The numbers of targets and pictures are never given twice, so one that gets into the wrong session is refused there.
+- `end` ends a session for good. Its number is refused with `not_allowed` from then on.
+- One picture is taken at a time. When one hangs, the other sessions are refused theirs with `busy` after two seconds and do the rest.
+- A live session is told of the clicks, scrolling and keys of the other sessions as of those of another program, with the helper itself in `by`. `src/together.rs` has all that sessions share.
+
+## One helper takes the pictures
+
+macOS knows a program that takes pictures by its file. Two processes of one file that have both taken one push each other out for as long as both live, and a capture then never ends. So a helper locks its own program file before its first capture and keeps the lock until it ends. The system lets go of it also when the helper is killed.
+
+While another helper holds the lock, `screenshot` and `area` wait up to a second for it to end and are then refused with `busy`. No permission is missing, and everything else works, `status` too. A helper that has captured nothing holds no lock. `src/alone.rs` has the lock.
 
 ## The window rule
 
@@ -168,6 +185,7 @@ The picture is made from the list of the windows that were checked, over the wal
 
 - A control is read again right before it is used. Its id, role, name and bounds must be what the app saw.
 - A window that moved since the check before the input is refused.
+- The scale of a picture of a window is worked out from its own size, as the library gives that of the first screen the window touches. One that is more than two points off the size of the window is refused with `failed`, so no click goes by it.
 - A click names the screenshot it was chosen on. The window is captured again, and the area around the place must look the same.
 - `cancel`, `open`, `close`, a changed window and a person's hand on the mouse drop the actions that wait.
 
@@ -189,6 +207,6 @@ cargo test --features demo
 cargo build --release --locked
 ```
 
-The tests use a made-up desktop (`src/demo.rs`) and touch no screen, mouse or keyboard. `--features demo` also adds `--demo` to the program, which runs it on that desktop; never ship a build with it. The Kotlin side is tested against it with `NADI2_HELPER_DEMO=<that program> ./gradlew :shared:computer:test`.
+The tests use a made-up desktop (`src/demo.rs`) and touch no screen, mouse or keyboard. `--features demo` also adds `--demo` to the program, which runs it on that desktop, and `--alone`, which has it lock its file there too; never ship a build with it. The Kotlin side is tested against it with `NADI2_HELPER_DEMO=<that program> ./gradlew :shared:computer:test`.
 
 `src/session.rs` has the rules and knows no system. `src/live_tests.rs` tests those of a live window. For another system, implement `Desktop` (`src/desktop.rs`) beside `src/macos.rs`.

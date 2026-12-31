@@ -44,7 +44,6 @@ data class TemplateBot(
     val name: String,
     /** The bot's stored avatar value; null when only its id is known. */
     val color: String?,
-    val logoAvatar: Boolean,
     val spaceId: String?,
 )
 
@@ -78,7 +77,7 @@ class BotTemplatesApi(
         return when (val result = api.botsCreateFromTemplate(BotsCreateFromTemplateRequest(template.version, template.name), template.id)) {
             is Nadi2Result.Success -> result.value.let { answer ->
                 val bot = answer.bot
-                CreateOutcome.Made(TemplateBot(bot.id, bot.name, bot.color, isLogoAvatarSet(bot.avatarSet), bot.spaceId), answer.created)
+                CreateOutcome.Made(TemplateBot(bot.id, bot.name, bot.color, bot.spaceId), answer.created)
             }
             is Nadi2Result.Failure -> {
                 val error = result.error

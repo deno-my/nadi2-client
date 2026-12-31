@@ -75,6 +75,7 @@ internal class PointAskHomeUiTest : BotComputerTest() {
             waitUntil(timeoutMillis = 10_000) { runBlocking { message.state.first() } == PointSending.Sent }
             val body = server.posted.single { it.first == "/thread/send" }.second
             assertTrue(""""pointSources":[{"app":"Numbers","role":"row","label":"Electricity"""" in body && """"botId":"a"""" in body, body)
+            assertTrue(""""pointComputer":{"id":"this-mac"}""" in body, body)
             runOnIdle { assertNull(shell.pointChat!!(PointBot("gone", "Gone", null)), "a bot that was deleted meanwhile") }
         }
         assertNull(shell.pointChat)

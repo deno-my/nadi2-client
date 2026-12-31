@@ -11,7 +11,7 @@ All commands run from the repository root unless a step says otherwise. Use the 
 | JDK | 21 (Temurin recommended) | Everything |
 | Xcode | 27 or newer, with the iOS simulator runtime | iOS (macOS only) |
 | Android SDK | Platform 37.2 and build tools 36 or newer | Android, and any full `./gradlew build` |
-| [Rust](https://rustup.rs) | 1.95 or newer, with `rustfmt` and `clippy` | Packaging the Mac app, which holds the program in `shared/computer/helper`. The two in `shared/computer/mac` need Swift, which comes with Xcode |
+| [Rust](https://rustup.rs) | 1.95 or newer, with `rustfmt` and `clippy` | Packaging the Mac app, which holds the program in `shared/computer/helper`. The three in `shared/computer/mac` need Swift, which comes with Xcode |
 | Android Studio or IntelliJ IDEA | Current stable | Optional, for editing Kotlin |
 
 Gradle, Kotlin, the Kotlin/Native toolchain and Node.js for the web build are downloaded automatically on first use. The first build takes several minutes.
@@ -149,6 +149,24 @@ These builds use the bundle id `com.nadi2.desktop.dev`, so they sit beside an in
 
 These builds are not signed or notarized, so macOS may warn when you open them. Official signed builds are described in [releasing.md](releasing.md).
 
+### Trying a call
+
+Calls are hidden in every release (`CALLS` in `shared/ui`, `ui/calls/CallsShown.kt`). A development build has them: a chat with one bot shows the call button in the empty message box, when the server has the call routes.
+
+- Mac: build the app with `createDistributable` and open it from `apps/desktop/build/compose/binaries/main/app`. From Gradle there is no button, as the sound of a call is in a helper of the packaged app.
+- iPhone: run a Debug build from Xcode on a phone.
+
+A call is live when an OpenAI, Gemini or xAI voice of your own is chosen in Settings, Voice. With Nadi Bot Credit it goes turn by turn. The tests make up the server's end of a live call (`FakeLines` in `shared/ui`), so none of them needs an account.
+
+### Trying the sound of a call
+
+A development build also has a sound check, which records and plays through the sound of a call alone, with no server and no account. It plays a test voice, and you can hear what the microphone heard, which shows whether echo cancelling works. It also shows when a call that goes turn by turn would think that you began and finished speaking. The numbers for that are in `SpeechNumbers` (`shared/data`, `calls/EndOfSpeech.kt`). What it hears stays in memory.
+
+- Mac: build the app with `createDistributable`, quit it if it is open, and start it with `open "apps/desktop/build/compose/binaries/main/app/Nadi Bot.app" --args sound-check`. From Gradle there is no sound, as macOS would ask for the microphone in the name of the terminal.
+- iPhone: run a Debug build from Xcode and open the link `nadi2dev://sound-check`, for example by typing it in Safari's address field.
+
+The Mac's is in `apps/desktop/src/devTools`, which `devTools` in `build.gradle.kts` adds only to development builds. The iPhone's is in `Calls/SoundCheck.swift`, between `#if DEBUG` and `#endif`. `DevToolsTest` checks both.
+
 ## CLI
 
 The `nadi2` command-line app lives in `apps/cli` and runs on any JVM.
@@ -234,13 +252,14 @@ Shared code is tested in `commonTest`. The quickest check runs those tests on th
 ./gradlew :shared:core:jvmTest :shared:api:jvmTest :shared:data:jvmTest :shared:ui:jvmTest :apps:cli:test
 ```
 
-What bots can do on a Mac is tested on one, with real commands in a temporary folder and the helper's made-up desktop. No screen, mouse or keyboard is touched. The Mac's own apps are made up too: `buildMacAppsDemo` builds a program that knows only the tests' Messages and sends nothing, and the scripts for Notes and Mail run on apps made of JavaScript. Never try the real program on your own data in a test. Without `NADI2_HELPER_DEMO` and `NADI2_MAC_APPS_DEMO` the tests that need them are skipped:
+What bots can do on a Mac is tested on one, with real commands in a temporary folder and the helper's made-up desktop. No screen, mouse or keyboard is touched. The Mac's own apps are made up too: `buildMacAppsDemo` builds a program that knows only the tests' Messages and sends nothing, and the scripts for Notes and Mail run on apps made of JavaScript. Never try the real program on your own data in a test. `buildCallSoundDemo` builds the sound of a call with a made-up microphone that hears what is played, so macOS asks nothing. Without `NADI2_HELPER_DEMO`, `NADI2_MAC_APPS_DEMO` and `NADI2_CALL_SOUND_DEMO` the tests that need them are skipped:
 
 ```sh
 (cd shared/computer/helper && cargo test --features demo)
-./gradlew :shared:computer:buildMacAppsDemo
+./gradlew :shared:computer:buildMacAppsDemo :shared:computer:buildCallSoundDemo
 NADI2_HELPER_DEMO=$PWD/shared/computer/helper/target/debug/nadi2-computer-helper \
-  NADI2_MAC_APPS_DEMO=$PWD/shared/computer/build/mac-demo/nadi2-mac-apps ./gradlew :shared:computer:test
+  NADI2_MAC_APPS_DEMO=$PWD/shared/computer/build/mac-demo/nadi2-mac-apps \
+  NADI2_CALL_SOUND_DEMO=$PWD/shared/computer/build/mac-demo/nadi2-call-sound ./gradlew :shared:computer:test
 ```
 
 `RealServerTest` runs the same code against a real server on this computer: pairing, bots' commands and files, a restart, removal and signing out. It is skipped unless both of these are set, takes only addresses at `127.0.0.1`, and makes its own test accounts, so give it a scratch database:
@@ -252,6 +271,8 @@ NADI2_TEST_SERVER=http://127.0.0.1:3390 NADI2_TEST_SERVER_CONTROL=http://127.0.0
 The control address is a small program of your own beside the server. It takes `POST` with JSON: `/start`, `/stop` and `/crash` (which answer once that is done), `/verify {email}` (answers the account's `id`), `/list {userId}` and `/rows {userId}` (its computers as the server lists them, and all it ever had with `revokedBy`), `/run {userId, request}` (sends a request to the computer as a bot's work is sent, and answers `values` and `error`), and `/runOwn`, the same with only the server's own time limit, which also answers `millis`. The server needs `NADI2_APP_API_ENABLED=true`. `howLongTheServerWaits` measures that limit for a request that waits for the person; it takes over ten minutes and runs only with `NADI2_TEST_SERVER_WAIT` set.
 
 `RealNeedsYouTest` does the same for "Needs you": it answers a question, an approval, a secret and a takeover, and a second signed-in client must see each one go. It also checks the chat list with two Spaces and a pinned bot. Set the same two addresses and run `./gradlew :shared:ui:jvmTest --tests '*RealNeedsYouTest'`. With `NADI2_TEST_SHOTS=<folder>` it also saves pictures. Its control address takes `/signup {name, email, password}` (answers `userId` and `spaceId`), `/token {email, password}` (answers an app `token`), `/space {userId, spaceId, name}` (another Space beside that one, answers `spaceId`), `/bot {userId, spaceId, name, color, pinned}` (answers `botId` and `threadId`) and `/run {userId, spaceId, botId, threadId, status, messages, agoMinutes}`, which saves a run in that state with those messages, each a list of blocks, and answers `messageIds`.
+
+`RealGroupsTest` does the same for group chats, with other devices and people signed in beside the app: making, changing and deleting a group, two changes at once, a shared Space, which bots a message wakes, search, and the chat menu. It needs only the first address, as it makes all it needs through the App API, and a server with the scripted runtime (`AGENT_RUNTIME=scripted`), whose bots answer without a model: `NADI2_TEST_SERVER=http://127.0.0.1:3390 ./gradlew :shared:ui:jvmTest --tests '*RealGroupsTest'`. With `NADI2_TEST_OLD_SERVER` set to a server without the routes that change groups, on the same database and with the same secrets, it also checks that a group can only be read there. `NADI2_TEST_SHOTS` works here too.
 
 To see the Mac app itself on such a server, give the demo its address and an app token of a test account: `NADI2_DEMO_SERVER=http://127.0.0.1:3390 NADI2_DEMO_TOKEN=<token> ./gradlew :apps:desktop:runDemo`.
 
@@ -277,7 +298,7 @@ Run every test on every target available on your machine:
 
 | Job | Runner | What it checks |
 | --- | --- | --- |
-| `apple` | macOS | iOS simulator framework link, the Xcode shell built for the simulator without signing, the computer helper (format, Clippy, tests), the programs for the Mac's own apps and speech, `:shared:computer:test`, and the macOS desktop app (compile and `createDistributable`) |
+| `apple` | macOS | iOS simulator framework link, the Xcode shell built for the simulator without signing, the computer helper (format, Clippy, tests), the programs for the Mac's own apps, speech and the sound of a call, `:shared:computer:test`, that no release holds the tools for developers, and the macOS desktop app (compile and `createDistributable`) |
 | `jvm-android-web` | Ubuntu | Shared and CLI tests, Android debug build, desktop compile, Wasm compile |
 
 `.github/workflows/dco.yml` runs the `dco` job, which checks that every commit in a pull request is signed off.

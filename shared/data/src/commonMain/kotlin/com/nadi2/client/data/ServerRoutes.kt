@@ -28,11 +28,15 @@ enum class ServerRoute(
     REMOVE_SECTION("POST", "/bot-sections/{sectionId}/remove"),
     DUPLICATE_BOT("POST", "/bots/{botId}/duplicate"),
     BOT_TEMPLATES("GET", "/bot-templates"),
+    CREATE_GROUP("POST", "/groups"),
+
+    /** A group's name, its bots and whether it is pinned. */
+    CHANGE_GROUP("POST", "/groups/{groupId}"),
+    REMOVE_GROUP("POST", "/groups/{groupId}/remove"),
     REMOVE_BOT("POST", "/bots/{botId}/remove"),
     CLEAR_CHAT("POST", "/thread/clear"),
     EXPORT_CHAT("GET", "/thread/export"),
     READ_PAGE("GET", "/pages/{pageId}"),
-    SURVEY("POST", "/onboarding/survey"),
     FIRST_BOT("POST", "/onboarding/first-bot"),
     USE_CREDIT("POST", "/onboarding/use-credit"),
     DECIDE_LATER("POST", "/onboarding/skip-ai"),
@@ -195,11 +199,14 @@ enum class ServerRoute(
     START_WORK_CARDS("POST", "/notifications/work-activity/starts"),
 
     // Calls
-    /** The one-time ticket for the live voice line. A server with it also ends a call and follows it up. */
-    CALL_BOT("POST", "/voice/live/ticket"),
+    /**
+     * The one-time ticket for the line of a call. A server with it also ends a call and follows it up.
+     * The ticket at `/voice/live/ticket` is for showing a bot the screen, and says nothing about calls.
+     */
+    CALL_BOT("POST", "/calls/ticket"),
 
-    /** A server with it also takes the answer to a bot's call, or that it is declined. */
-    CALL_PUSH("POST", "/notifications/calls"),
+    /** This device's address for the calls of bots. A server with it also takes the answer to one, or that it is declined. */
+    CALL_PUSH("POST", "/calls/devices"),
 
     // Boards
     /** A server with it also gives a board's items and what they are linked with. */

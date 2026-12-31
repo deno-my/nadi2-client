@@ -17,6 +17,8 @@ import com.nadi2.client.data.computer.ComputerPermission
 import com.nadi2.client.data.point.PointBot
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.ui.AppShell
+import com.nadi2.client.ui.BACK_MILLIS
+import com.nadi2.client.ui.FakeFocus
 import com.nadi2.client.ui.LocalAppShell
 import com.nadi2.client.ui.ProvideAppLanguage
 import com.nadi2.client.ui.computers.LocalBotComputer
@@ -39,6 +41,7 @@ import kotlinx.coroutines.test.setMain
 class PointAskSetupUiTest {
     private val preferences = InMemoryLocalPreferences()
     private val keys = FakeKeys()
+    private val focus = FakeFocus()
     private var started = 0
     private val pointAsk = make()
     private val offer = "Point at something in any app and ask a bot about it."
@@ -58,7 +61,7 @@ class PointAskSetupUiTest {
         setContent {
             ProvideAppLanguage("en") {
                 Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.DESKTOP) {
-                    CompositionLocalProvider(LocalAppShell provides shell, LocalPointAsk provides pointAsk, LocalBotComputer provides computer) { Column { PointAskOffer() } }
+                    CompositionLocalProvider(LocalAppShell provides shell, LocalPointAsk provides pointAsk, LocalBotComputer provides computer) { focus.Window { Column { PointAskOffer() } } }
                 }
             }
         }
@@ -107,37 +110,112 @@ class PointAskSetupUiTest {
         assertFalse(used.state.value.offered)
     }
 
-    @Test
-    fun onlyAccessibilityIsNeededToGoOn() = sidebar(allowed = null) { computer ->
-        press("Set up")
-        sees("$offer When you send, the bot gets its text, window title and page address. It gets a picture only of an area you drag over, or of something with no text to read.")
-        sees("It refuses password fields, password managers and private windows in browsers it knows.")
-        assertEquals(1, computer.watching)
-        missing("Open")
-        onNodeWithText("Continue").assertIsNotEnabled()
+    private val about = "$offer When you send, the bot gets its text, window title and page address. It gets a picture only of an area you drag over, or of something with no text to read."
+    private val sends = "When you send a question, the bot gets the text you pointed at, the window title and the page address. It gets a picture only of an area you drag over, or of something with no text to read. Point and Ask refuses password fields, password managers and private windows in browsers it knows."
+    private val hint = "Is Nadi Bot in the list twice? Turn both on. If it is on already, quit Nadi Bot and open it again."
+    private val accessibility = BotComputerState(on = false, allowed = setOf(ComputerPermission.ACCESSIBILITY))
 
-        computer.state.value = BotComputerState(on = false, allowed = setOf(ComputerPermission.SCREEN_RECORDING))
-        waitForIdle()
+    @Test
+    fun onlyTheMissingAccessibilityIsAskedFor() = sidebar(allowed = setOf(ComputerPermission.SCREEN_RECORDING)) { computer ->
+        press("Set up")
+        sees(about)
+        sees("It refuses password fields, password managers and private windows in browsers it knows.")
+        sees("Accessibility")
+        sees("Needed. Finds the text and buttons under the pointer.")
+        missing("Screen & System Audio Recording")
+        assertEquals(1, computer.watching)
+        assertEquals(false, computer.watchesScreen)
         onNodeWithText("Continue").assertIsNotEnabled()
         press("Open")
         assertEquals(listOf(ComputerPermission.ACCESSIBILITY), computer.opened)
 
-        computer.state.value = BotComputerState(on = false, allowed = setOf(ComputerPermission.ACCESSIBILITY))
+        // What the person went to allow is said to be allowed before anything else happens.
+        computer.state.value = accessibility
         waitForIdle()
         sees("Allowed")
-        press("Open")
-        assertEquals(ComputerPermission.SCREEN_RECORDING, computer.opened.last())
         assertFalse(pointAsk.state.value.on, "it was on before the person went on")
         onNodeWithText("Continue").assertIsEnabled()
         press("Continue")
+        sees("Try your shortcut")
+        missing(sends)
         assertTrue(pointAsk.state.value.on)
         assertEquals(KeyChord.DEFAULT, keys.registered)
         assertEquals(0, computer.watching)
     }
 
+    @Test
+    fun allowedAlreadyItStartsWithTheShortcutAndSaysWhatIsSent() = sidebar(allowed = null) { computer ->
+        press("Set up")
+        missing("Set up Point and Ask")
+        missing("Try your shortcut")
+        assertFalse(pointAsk.state.value.on)
+        computer.state.value = accessibility
+        waitForIdle()
+        missing("Set up Point and Ask")
+        sees("Try your shortcut")
+        sees(sends)
+        assertTrue(pointAsk.state.value.on)
+        assertEquals(KeyChord.DEFAULT, keys.registered)
+        press("Done")
+        missing("Try your shortcut")
+        missing(offer)
+        assertTrue(pointAsk.state.value.on)
+    }
+
+    @Test
+    fun allowedWithoutPressingOpenTheStepStaysUntilThePersonGoesOn() = sidebar { computer ->
+        press("Set up")
+        computer.state.value = accessibility
+        waitForIdle()
+        sees("Set up Point and Ask")
+        sees("Allowed")
+        assertFalse(pointAsk.state.value.on)
+        press("Continue")
+        sees("Try your shortcut")
+        missing(sends)
+    }
+
+    @Test
+    fun theHintWaitsUntilThePersonIsBackAndTheSystemHadTimeToAnswer() = sidebar { computer ->
+        press("Set up")
+        focus.leave(this)
+        focus.comeBack(this)
+        missing(hint)
+        press("Open")
+        mainClock.advanceTimeBy(BACK_MILLIS)
+        waitForIdle()
+        missing(hint)
+        focus.leave(this)
+        mainClock.advanceTimeBy(BACK_MILLIS)
+        waitForIdle()
+        missing(hint)
+        focus.comeBack(this, millis = 500)
+        missing(hint)
+        mainClock.advanceTimeBy(BACK_MILLIS)
+        waitForIdle()
+        sees(hint)
+        computer.state.value = accessibility
+        waitForIdle()
+        missing(hint)
+        sees("Allowed")
+    }
+
+    @Test
+    fun whatWasAllowedMeanwhileHasNoHint() = sidebar { computer ->
+        press("Set up")
+        press("Open")
+        focus.leave(this)
+        focus.comeBack(this, millis = 500)
+        computer.state.value = accessibility
+        waitForIdle()
+        mainClock.advanceTimeBy(BACK_MILLIS)
+        waitForIdle()
+        missing(hint)
+        onNodeWithText("Continue").assertIsEnabled()
+    }
+
     private fun ComposeUiTest.toTheShortcut() {
         press("Set up")
-        press("Continue")
         sees("Try your shortcut")
     }
 

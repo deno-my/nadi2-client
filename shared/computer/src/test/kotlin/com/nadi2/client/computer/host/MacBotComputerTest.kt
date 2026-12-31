@@ -87,6 +87,7 @@ class MacBotComputerTest {
     private val liveLog: Path = Files.createFile(base.resolve("live.log"))
     private val permissions = Permissions()
     private val helpers = CopyOnWriteArrayList<HelperBackend>()
+    private val checks = CopyOnWriteArrayList<HelperBackend>()
     private val toldApps = CopyOnWriteArrayList<String>()
     private var botAccess = """[{"botId":"allowed","mode":"allow"},{"botId":"never","mode":"never"}]"""
     private val opened = CopyOnWriteArrayList<String>()
@@ -160,6 +161,7 @@ class MacBotComputerTest {
         return MacBotComputer(
             session, store, preferences, scope, MacBotComputerFiles(base.resolve("computers"), Path.of("/none"), home), permissions,
             startHelper = { HelperBackend.start(fakeHelper(helper)).also { helpers += it } },
+            startCheck = { HelperBackend.start(fakeHelper(helper)).also { checks += it } },
             openPage = { opened += it },
             ThisMac { command -> if ("ioreg" in command.first()) "\"IOPlatformUUID\" = \"ABC\"" else "Aminah's Mac\n" },
             times,
@@ -212,7 +214,7 @@ class MacBotComputerTest {
         delay(200)
         assertEquals(0, pairs)
         assertTrue(server.lines.isEmpty())
-        assertTrue(helpers.isEmpty())
+        assertTrue(helpers.isEmpty() && checks.isEmpty())
     }
 
     @Test
@@ -233,7 +235,7 @@ class MacBotComputerTest {
             server.answers("b").map { it.toString() },
         )
         // The terminal needs neither the permissions nor the helper.
-        assertTrue(helpers.isEmpty())
+        assertTrue(helpers.isEmpty() && checks.isEmpty())
         assertNull(computer.state.value.problem)
     }
 
@@ -456,6 +458,30 @@ class MacBotComputerTest {
     }
 
     @Test
+    fun theServersNameForItStaysWhileItIsOffAndGoesWithThePairing() = runBlocking<Unit> {
+        val computer = turnedOn()
+        assertEquals("d1", computer.serverId)
+        computer.turnOff()
+        assertEquals("d1", computer.serverId)
+        // Also when the app opens again with it off, but only for the account it was paired for.
+        computer.quit()
+        val next = computer()
+        eventually("the account is known") { next.state.value.on == false }
+        assertEquals("d1", next.serverId)
+        session.signOut()
+        eventually("nobody is signed in") { next.state.value.on == null }
+        eventually("it is forgotten") { next.serverId == null }
+    }
+
+    @Test
+    fun removedOnTheWebItHasNoNameOnTheServer() = runBlocking<Unit> {
+        val computer = turnedOn()
+        server.send("""{"type":"revoked"}""")
+        eventually("it is off") { computer.state.value.on == false }
+        assertNull(computer.serverId)
+    }
+
+    @Test
     fun aPairingThatEndedWithAnEarlierSignInIsMadeAgain() = runBlocking<Unit> {
         val computer = turnedOn()
         server.refused["computer-1"] = "session-ended"
@@ -623,15 +649,42 @@ class MacBotComputerTest {
         permissions.screen = false
         permissions.accessibility = false
         val computer = signedIn()
-        val watching = scope.launch { computer.watchPermissions() }
+        val watching = scope.launch { computer.watchPermissions(screen = false) }
         eventually("it is known") { computer.state.value.allowed == emptySet<ComputerPermission>() }
-        // No helper while it is off, not even to ask.
-        assertTrue(helpers.isEmpty())
         permissions.accessibility = true
         eventually("one is allowed") { computer.state.value.allowed == setOf(ComputerPermission.ACCESSIBILITY) }
         permissions.screen = true
         eventually("both are") { computer.state.value.allowed == setOf(ComputerPermission.SCREEN_RECORDING, ComputerPermission.ACCESSIBILITY) }
+        assertTrue(helpers.isEmpty() && checks.isEmpty(), "a helper was asked about the screen, which nobody wanted to know")
         watching.cancel()
+    }
+
+    @Test
+    fun aFreshHelperTellsOfTheScreenAlsoWhileItIsOff() = runBlocking<Unit> {
+        // As in an app that runs since before the person allowed it.
+        permissions.screen = false
+        permissions.accessibility = false
+        val computer = signedIn()
+        val watching = scope.launch { computer.watchPermissions() }
+        eventually("the helper told") { computer.state.value.allowed == setOf(ComputerPermission.SCREEN_RECORDING) }
+        eventually("the helper is gone again") { checks.isNotEmpty() && checks.none { it.running } }
+        assertTrue(helpers.isEmpty(), "the one that also takes pictures is not started for it")
+        assertEquals(false, computer.state.value.on)
+        assertFalse(server.isOpen)
+        watching.cancel()
+    }
+
+    /** The one the bots use may have started before, and is not ended for a question. */
+    @Test
+    fun aPermissionIsAskedOfAHelperThatDoesNothingElse() = runBlocking<Unit> {
+        permissions.screen = false
+        val computer = turnedOn()
+        val watching = scope.launch { computer.watchPermissions() }
+        eventually("a new helper knows it") { ComputerPermission.SCREEN_RECORDING in computer.state.value.allowed.orEmpty() }
+        watching.cancel()
+        assertTrue(checks.isNotEmpty())
+        eventually("none stays") { checks.none { it.running } }
+        assertTrue(helpers.isEmpty())
     }
 
     @Test
@@ -711,7 +764,7 @@ class MacBotComputerTest {
         assertNull(computer.state.value.problem)
         assertNull(computer.state.value.question)
         assertNull(choice())
-        assertTrue(helpers.isEmpty())
+        assertTrue(helpers.isEmpty() && checks.isEmpty())
         assertTrue(permissions.asked.isEmpty())
         assertFalse(made)
     }
@@ -742,7 +795,7 @@ class MacBotComputerTest {
         assertEquals(question, computer.state.value.question)
         for (id in listOf("a", "b", "c")) assertFalse(server.ended(id), id)
         assertFalse(made)
-        assertTrue(helpers.isEmpty())
+        assertTrue(helpers.isEmpty() && checks.isEmpty())
     }
 
     @Test

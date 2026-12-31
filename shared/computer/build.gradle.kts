@@ -39,9 +39,9 @@ val buildHelper = tasks.register<Exec>("buildHelper") {
     outputs.file(helperProgram)
 }
 
-// The two programs in mac/, which reach the Mac's own apps and its speech recognition. Swift, so they need the
-// Command Line Tools or Xcode, and nothing but macOS is in them. macOS asks the person with the words in Info.plist.
-val macPrograms = mapOf("apps" to "nadi2-mac-apps", "speech" to "nadi2-speech")
+// The programs in mac/, which reach the Mac's own apps and its speech recognition, and do the sound of a call.
+// Swift, so they need the Command Line Tools or Xcode, and nothing but macOS is in them. macOS asks the person with the words in Info.plist.
+val macPrograms = mapOf("apps" to "nadi2-mac-apps", "speech" to "nadi2-speech", "call-sound" to "nadi2-call-sound")
 val swiftTarget = (if (macTarget.startsWith("aarch64")) "arm64" else "x86_64") + "-apple-macos13.0"
 
 fun swiftProgram(task: String, folder: String, program: String, vararg more: String) = tasks.register<Exec>(task) {
@@ -59,16 +59,19 @@ fun swiftProgram(task: String, folder: String, program: String, vararg more: Str
 }
 
 val macProgramTasks = macPrograms.map { (folder, program) ->
-    swiftProgram("buildMac${folder.replaceFirstChar(Char::uppercase)}", folder, "mac/$program").also { it.configure { description = "Builds $program for this kind of Mac (unsigned). Needs Swift." } }
+    swiftProgram("buildMac${folder.split('-').joinToString("") { it.replaceFirstChar(Char::uppercase) }}", folder, "mac/$program").also { it.configure { description = "Builds $program for this kind of Mac (unsigned). Needs Swift." } }
 }
 tasks.register("buildMacPrograms") {
     group = "build"
-    description = "Builds the programs that reach the Mac's own apps and speech recognition (unsigned). Needs Swift."
+    description = "Builds the programs for the Mac's own apps, its speech recognition and the sound of a call (unsigned). Needs Swift."
     dependsOn(macProgramTasks)
 }
 
 // For the tests alone: it reads the made-up Messages that NADI2_DEMO_MESSAGES names and no others, and sends nothing.
 swiftProgram("buildMacAppsDemo", "apps", "mac-demo/nadi2-mac-apps", "-D", "DEMO").configure { description = "Builds nadi2-mac-apps for the tests, on made-up Messages (dev only)." }
+
+// For the tests alone as well: its microphone and speaker are made up, so macOS asks nothing and nothing is heard.
+swiftProgram("buildCallSoundDemo", "call-sound", "mac-demo/nadi2-call-sound", "-D", "DEMO").configure { description = "Builds nadi2-call-sound for the tests, on a made-up device (dev only)." }
 
 // The licences of every crate the helper is built from, which go with it.
 val helperNotices = tasks.register("helperNotices") {

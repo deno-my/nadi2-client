@@ -34,7 +34,7 @@ import kotlinx.serialization.json.putJsonObject
 
 /** [ComputerUseBackend] over our own helper program. The rules about the window are kept there, next to the input. */
 class HelperBackend internal constructor(
-    private val helper: HelperProcess,
+    private val helper: HelperSession,
     private val callTimeoutMillis: Long = 20_000,
 ) : ComputerUseBackend {
     private val acting = Mutex()
@@ -44,13 +44,15 @@ class HelperBackend internal constructor(
     /** The process, for the pilot to look at from outside. */
     internal val processId: Long get() = helper.pid
 
-    /** See [HelperProcess.noticed]. */
+    /** See [HelperSession.noticed]. */
     internal val noticed: Channel<String> get() = helper.noticed
 
-    /** See [HelperProcess.presses]. */
+    /** See [HelperSession.presses]. */
     internal val presses: Channel<Long> get() = helper.presses
 
     override val limits = ComputerUseLimits(canLimitToOneApp = true)
+
+    override val running: Boolean get() = !closed.get() && helper.isAlive
 
     override suspend fun permissions(): ComputerUsePermissions {
         val status = ask<WireStatus>("status")
@@ -216,38 +218,54 @@ class HelperBackend internal constructor(
         }
         if (answer == null) {
             stopCall()
-            throw ComputerUseException.Failed("$method took too long and was stopped")
+            throw ComputerUseException.TimedOut("$method took too long and was stopped")
         }
         answer.error?.let { throw refusal(it) }
         return answer.ok ?: throw ComputerUseException.Failed("The driver gave no answer to $method")
     }
 
-    /** The helper answers a cancel after the call it stopped. One that does not is ended, so that nothing goes on unseen. */
+    /** The helper answers a cancel after the call it stopped. One that does not is ended for all who use it, so that nothing goes on unseen. */
     private suspend fun stopCall() = withContext(NonCancellable) {
         ignoringFailure {
             val stopped = helper.send("cancel", JsonObject(emptyMap()))
-            withTimeoutOrNull(CANCEL_MILLIS) { stopped.await() } ?: close()
+            val answer = withTimeoutOrNull(CANCEL_MILLIS) { stopped.await() }
+            if (answer == null && closed.compareAndSet(false, true)) helper.giveUp()
         }
     }
 
     companion object {
         private const val CANCEL_MILLIS = 5_000L
 
-        /** Starts the helper at [binary]. Only for work on the screen that the person allowed. */
+        /** Starts a helper of its own at [binary], which is only for asking what the system allows. Two that take pictures block each other. */
         suspend fun start(binary: Path): HelperBackend = start(listOf(binary.toString()))
 
-        internal suspend fun start(command: List<String>, callTimeoutMillis: Long = 20_000): HelperBackend {
-            val backend = HelperBackend(HelperProcess.start(command), callTimeoutMillis)
+        internal suspend fun start(command: List<String>, callTimeoutMillis: Long = 20_000): HelperBackend =
+            start(SharedHelper { HelperProcess.start(command) }, callTimeoutMillis)
+
+        /** A session of [helper]. Only for work on the screen that the person allowed. */
+        internal suspend fun start(helper: SharedHelper, callTimeoutMillis: Long = 20_000): HelperBackend {
+            val (joined, isAllowed) = join(helper, callTimeoutMillis, renew = false)
+            if (isAllowed || joined.helper.isNew) return joined
+            // macOS tells a program that already runs the answer from when it started, so a new one can know more.
+            joined.close()
+            return join(helper, callTimeoutMillis, renew = true).first
+        }
+
+        /** With whether the system allows it all that it needs. */
+        private suspend fun join(helper: SharedHelper, callTimeoutMillis: Long, renew: Boolean): Pair<HelperBackend, Boolean> {
+            var backend: HelperBackend? = null
             try {
-                val spoken = backend.ask<WireStatus>("status").protocol
-                if (spoken != HELPER_PROTOCOL) {
-                    throw ComputerUseException.NotRunning("The driver speaks version $spoken, not $HELPER_PROTOCOL")
+                // Kept before anything can be cancelled, as a session that nobody knows would hold the helper for good.
+                withContext(NonCancellable) { backend = HelperBackend(helper.session(renew), callTimeoutMillis) }
+                val status = checkNotNull(backend).ask<WireStatus>("status")
+                if (status.protocol != HELPER_PROTOCOL) {
+                    throw ComputerUseException.NotRunning("The driver speaks version ${status.protocol}, not $HELPER_PROTOCOL")
                 }
+                return checkNotNull(backend) to (status.screenRecording && status.accessibility)
             } catch (e: Throwable) {
-                backend.close()
+                backend?.close()
                 throw e
             }
-            return backend
         }
     }
 }

@@ -18,9 +18,6 @@
     <string name="pointask_clash_macos">macOS mungkin menggunakan pintasan ini sendiri. Tekan di sini untuk mengujinya, atau pilih yang lain.</string>
     <string name="pointask_clash_menus">Aplikasi menggunakan pintasan seperti ini dalam menunya sendiri. Pintasan itu tidak akan berfungsi lagi di sana. Tambah Control atau Option untuk mengelakkannya.</string>
     <string name="pointask_menu_bar">Tunjukkan dalam bar menu</string>
-    <string name="pointask_screen_detail">Tidak wajib. Mengambil gambar kawasan.</string>
-    <string name="pointask_screen_detail_reopen">Tidak wajib. Mengambil gambar kawasan. Anda mungkin perlu membuka semula Nadi Bot selepas membenarkannya.</string>
-    <string name="pointask_accessibility_detail">Mencari teks dan butang di bawah penuding.</string>
     <string name="pointask_needs_accessibility">Untuk menunjuk sesuatu, benarkan Nadi Bot di bawah %1$s.</string>
     <string name="pointask_needs_bot">Tunjuk dan Tanya memerlukan bot yang chatnya hanya boleh dibaca oleh anda. Jadikan chat satu bot peribadi, atau gunakan bot dalam Ruang anda sendiri.</string>
     <string name="pointask_needs_server">Tunjuk dan Tanya belum berfungsi dengan pelayan ini.</string>
@@ -74,5 +71,6 @@
     <string name="pointask_setup_refuses">Ia menolak medan kata laluan, pengurus kata laluan dan tetingkap peribadi dalam pelayar yang dikenalinya.</string>
     <string name="pointask_try_title">Cuba pintasan anda</string>
     <string name="pointask_try">Tekan sekarang. Pintasan ini berfungsi dalam semua aplikasi.</string>
+    <string name="pointask_try_sends">Apabila anda menghantar soalan, bot menerima teks yang anda tunjuk, tajuk tetingkap dan alamat halaman. Bot menerima gambar hanya bagi kawasan yang anda seret, atau sesuatu yang tiada teks untuk dibaca. Tunjuk dan Tanya menolak medan kata laluan, pengurus kata laluan dan tetingkap peribadi dalam pelayar yang dikenalinya.</string>
     <string name="pointask_try_worked">Gunakannya dalam mana-mana aplikasi. Anda boleh menukarnya dalam Tetapan, Komputer.</string>
 </resources>

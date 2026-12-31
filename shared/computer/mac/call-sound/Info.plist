@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Linked into the program: macOS gives nothing of the person's to one without these. The app's own are in apps/desktop. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>com.nadi2.desktop.call-sound</string>
+	<key>CFBundleName</key>
+	<string>Nadi Bot</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Hear what you say when you call a bot.</string>
+</dict>
+</plist>

@@ -24,12 +24,13 @@ internal object LiveFakeHelperMain {
             log.appendText(line + "\n")
             val request = helperJson.parseToJsonElement(line).jsonObject
             val id = request.getValue("id").jsonPrimitive.content
-            fun ok(result: String) = println("""{"v":1,"id":$id,"ok":$result}""")
+            val session = request.getValue("session").jsonPrimitive.content
+            fun ok(result: String) = println("""{"v":1,"id":$id,"session":$session,"ok":$result}""")
             val method = request.getValue("method").jsonPrimitive.content
             while (Path.of("${args[1]}.$method.waits").exists()) Thread.sleep(5)
             val told = Path.of("${args[1]}.$method")
             if (told.exists()) {
-                println("""{"v":1,"id":$id,${told.readText()}}""")
+                println("""{"v":1,"id":$id,"session":$session,${told.readText()}}""")
                 continue
             }
             when (method) {
@@ -49,14 +50,14 @@ internal object LiveFakeHelperMain {
                 "others" -> ok("""{"windows":[{"window":21,"pid":300,"started_ms":9,"app":"Mail","title":"Inbox","bounds":[0,0,500,400]},{"window":22,"pid":300,"started_ms":9,"app":"Mail","title":"Draft","bounds":[0,0,500,400]},{"window":23,"pid":${ProcessHandle.current().parent().get().pid()},"started_ms":9,"app":"Nadi Bot","title":"Nadi Bot","bounds":[0,0,500,400]}]}""")
                 "switch" -> ok("""{"target":8}""")
                 "windows" -> ok("""{"windows":[${args[0]}]}""")
-                "forward" if args[0].isEmpty() -> println("""{"v":1,"id":$id,"error":{"code":"not_in_front","message":"why"}}""")
+                "forward" if args[0].isEmpty() -> println("""{"v":1,"id":$id,"session":$session,"error":{"code":"not_in_front","message":"why"}}""")
                 "forward" -> {
-                    for (what in listOf("move", "click", "scroll", "key", "something_new")) println("""{"v":1,"event":"person","what":"$what"}""")
+                    for (what in listOf("move", "click", "scroll", "key", "something_new")) println("""{"v":1,"session":$session,"event":"person","what":"$what"}""")
                     ok("{}")
                 }
                 "controls" -> ok("""{"revision":1,"full":true,"controls":[{"id":"99/1","role":"AXButton","name":"Pay","bounds":[0,0,9,9]}]}""")
                 "screenshot" -> ok("""{"frame":3,"unchanged":false,"width":200,"height":150,"jpeg":"AQID"}""")
-                "press" -> println("""{"v":1,"id":$id,"error":{"code":"${request.getValue("params").jsonObject.getValue("control").jsonObject.getValue("name").jsonPrimitive.content}","message":"why"}}""")
+                "press" -> println("""{"v":1,"id":$id,"session":$session,"error":{"code":"${request.getValue("params").jsonObject.getValue("control").jsonObject.getValue("name").jsonPrimitive.content}","message":"why"}}""")
                 else -> ok("""{"at":[5,6],"bounds":[1,2,3,4]}""")
             }
         }

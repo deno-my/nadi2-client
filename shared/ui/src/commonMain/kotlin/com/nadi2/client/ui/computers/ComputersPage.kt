@@ -51,16 +51,23 @@ import com.nadi2.client.ui.resources.computers_allowed
 import com.nadi2.client.ui.resources.computers_asks
 import com.nadi2.client.ui.resources.computers_asks_off
 import com.nadi2.client.ui.resources.computers_asks_unknown
+import com.nadi2.client.ui.resources.computers_control_uses
 import com.nadi2.client.ui.resources.computers_device_control
 import com.nadi2.client.ui.resources.computers_needs_permissions
 import com.nadi2.client.ui.resources.computers_offline
 import com.nadi2.client.ui.resources.computers_open
 import com.nadi2.client.ui.resources.computers_permissions
+import com.nadi2.client.ui.resources.computers_point_needs
+import com.nadi2.client.ui.resources.computers_point_needs_off
+import com.nadi2.client.ui.resources.computers_point_ready
+import com.nadi2.client.ui.resources.computers_point_ready_off
 import com.nadi2.client.ui.resources.computers_ready
 import com.nadi2.client.ui.resources.computers_screen_audio_recording
 import com.nadi2.client.ui.resources.computers_screen_detail
 import com.nadi2.client.ui.resources.computers_screen_detail_reopen
 import com.nadi2.client.ui.resources.computers_screen_recording
+import com.nadi2.client.ui.resources.computers_screen_uses
+import com.nadi2.client.ui.resources.computers_screen_uses_reopen
 import com.nadi2.client.ui.resources.computers_this
 import com.nadi2.client.ui.resources.computers_title
 import com.nadi2.client.ui.resources.computers_too_many
@@ -114,28 +121,31 @@ class ComputersArea internal constructor(
 
     private val pointAsk = pointAsk?.takeIf { computer != null }
 
+    /** Point and Ask can be used, which needs the permissions also while bots may not use this computer. */
+    private val points = this.pointAsk != null && pointAskServed
+
     private var warns by mutableStateOf(false)
 
     /** The page of Point and Ask is over the list. */
-    private var points by mutableStateOf(false)
+    private var pointAskOpen by mutableStateOf(false)
 
     override fun open() {
         devices?.open()
     }
 
     internal fun openPointAsk() {
-        points = true
+        pointAskOpen = true
     }
 
     override fun leave() {
         warns = false
-        points = false
+        pointAskOpen = false
         devices?.leave()
     }
 
     override fun back(): Boolean {
-        if (!points) return devices?.back() == true
-        points = false
+        if (!pointAskOpen) return devices?.back() == true
+        pointAskOpen = false
         return true
     }
 
@@ -143,12 +153,12 @@ class ComputersArea internal constructor(
     override fun pages(): List<SettingsAreaPage> = listOfNotNull(
         SettingsAreaPage(this, stringResource(Res.string.computers_title)) {
             Column(verticalArrangement = Arrangement.spacedBy(if (Nadi2Theme.isDesktop) 28.dp else 20.dp)) {
-                if (computer != null && pairs) ThisComputer(computer)
-                if (pointAsk != null && pointAskServed) PointAskRow { points = true }
+                if (computer != null && (pairs || points)) ThisComputer(computer)
+                if (points) PointAskRow { pointAskOpen = true }
                 devices?.Lists()
             }
         },
-        if (points && pointAsk != null && computer != null) SettingsAreaPage("point-ask", stringResource(Res.string.pointask_title)) { PointAskPage(pointAsk, computer) } else devices?.page(),
+        if (pointAskOpen && pointAsk != null && computer != null) SettingsAreaPage("point-ask", stringResource(Res.string.pointask_title)) { PointAskPage(pointAsk, computer) } else devices?.page(),
     )
 
     @Composable
@@ -161,8 +171,8 @@ class ComputersArea internal constructor(
     @Composable
     private fun ThisComputer(computer: BotComputer) {
         val state by computer.state.collectAsStateWithLifecycle()
-        if (state.on == true) LaunchedEffect(computer) { computer.watchPermissions() }
-        ComputersPage(state, computer.systemVersion, onChange = { if (it) warns = true else computer.turnOff() }, onOpen = computer::openSettings, apps = apps, onMessages = computer::letMessages)
+        if (state.on == true || points) LaunchedEffect(computer) { computer.watchPermissions() }
+        ComputersPage(state, computer.systemVersion, onChange = { if (it) warns = true else computer.turnOff() }, onOpen = computer::openSettings, apps = apps, onMessages = computer::letMessages, pairs = pairs, pointAsk = points)
     }
 
     @Composable
@@ -211,33 +221,48 @@ fun ComputersPage(
     /** Bots can ask for the computer's own apps; Messages has a switch of its own. */
     apps: Boolean = false,
     onMessages: (Boolean) -> Unit = {},
+    /** Bots can be let use this computer. Without that only the permissions show. */
+    pairs: Boolean = true,
+    /** Point and Ask is there, which uses the same permissions and works also while bots may not use this computer. */
+    pointAsk: Boolean = false,
 ) {
-    val on = state.on == true
+    val on = pairs && state.on == true
     val allow = stringResource(Res.string.computers_allow)
     val allowDetail = stringResource(if (apps) Res.string.mac_apps_allow_detail else Res.string.computers_allow_detail)
     val messages = stringResource(Res.string.mac_apps_messages)
     val messagesDetail = stringResource(Res.string.mac_apps_messages_detail)
     Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
-        SettingsSection(stringResource(Res.string.computers_this), footer = stringResource(Res.string.devices_only_this_account)) {
+        if (pairs) SettingsSection(stringResource(Res.string.computers_this), footer = stringResource(Res.string.devices_only_this_account)) {
             row(allow, subtitle = allowDetail, trailing = SettingsTrailing.Switch(on, state.on != null, onChange))
             if (apps && on) row(messages, subtitle = messagesDetail, trailing = SettingsTrailing.Switch(state.messages, enabled = true, onMessages))
         }
         // Nothing is said before the system has answered, or an allowed one would flash as missing.
         val allowed = state.allowed
-        if (on && allowed != null) {
+        val help = rememberPermissionHelp(missing = (on || pointAsk) && allowed != null && ComputerPermission.ACCESSIBILITY !in allowed)
+        if ((on || pointAsk) && allowed != null) {
             val sees = ComputerPermission.SCREEN_RECORDING in allowed
             val screen = permissionName(ComputerPermission.SCREEN_RECORDING, systemVersion)
-            val screenDetail = stringResource(if (sees) Res.string.computers_screen_detail else Res.string.computers_screen_detail_reopen)
+            val screenDetail = stringResource(
+                when {
+                    pointAsk -> if (sees) Res.string.computers_screen_uses else Res.string.computers_screen_uses_reopen
+                    else -> if (sees) Res.string.computers_screen_detail else Res.string.computers_screen_detail_reopen
+                },
+            )
             val control = permissionName(ComputerPermission.ACCESSIBILITY, systemVersion)
-            val controlDetail = stringResource(Res.string.computers_accessibility_detail)
+            val controlDetail = stringResource(if (pointAsk) Res.string.computers_control_uses else Res.string.computers_accessibility_detail)
             val fullDisk = permissionName(ComputerPermission.FULL_DISK_ACCESS, systemVersion)
             val fullDiskDetail = stringResource(Res.string.mac_apps_full_disk_detail)
             val open = stringResource(Res.string.computers_open)
-            fun trailing(permission: ComputerPermission) = permissionTrailing(permission, allowed, open, onOpen)
-            SettingsSection(stringResource(Res.string.computers_permissions), footer = stringResource(state.footer(allowed)), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+            val footer = if (on) stringResource(state.footer(allowed)) else pointAskFooter(control, ComputerPermission.ACCESSIBILITY in allowed, pairs)
+            fun trailing(permission: ComputerPermission) = permissionTrailing(permission, allowed, open) {
+                if (it == ComputerPermission.ACCESSIBILITY) help.opened = true
+                onOpen(it)
+            }
+            SettingsSection(stringResource(Res.string.computers_permissions), footer = footer, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                 row(screen, subtitle = screenDetail, trailing = trailing(ComputerPermission.SCREEN_RECORDING))
                 row(control, subtitle = controlDetail, trailing = trailing(ComputerPermission.ACCESSIBILITY))
-                if (apps && state.messages) row(fullDisk, subtitle = fullDiskDetail, trailing = trailing(ComputerPermission.FULL_DISK_ACCESS))
+                if (help.shown) permissionHint()
+                if (apps && on && state.messages) row(fullDisk, subtitle = fullDiskDetail, trailing = trailing(ComputerPermission.FULL_DISK_ACCESS))
             }
         }
     }
@@ -268,6 +293,13 @@ private fun BotComputerState.footer(allowed: Set<ComputerPermission>): StringRes
     !connected -> Res.string.server_connecting
     allowed.containsAll(SCREEN_NEEDS) -> Res.string.computers_ready
     else -> Res.string.computers_needs_permissions
+}
+
+/** What Point and Ask can do now, for a person whose bots may not use this computer. [control] is the name of what it needs. */
+@Composable
+private fun pointAskFooter(control: String, allowed: Boolean, pairs: Boolean): String = when {
+    allowed -> stringResource(if (pairs) Res.string.computers_point_ready_off else Res.string.computers_point_ready)
+    else -> stringResource(if (pairs) Res.string.computers_point_needs_off else Res.string.computers_point_needs, control)
 }
 
 @Composable

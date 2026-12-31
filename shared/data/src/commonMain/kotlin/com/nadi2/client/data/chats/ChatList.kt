@@ -2,7 +2,6 @@ package com.nadi2.client.data.chats
 
 import com.nadi2.client.api.app.SpacesListResponse
 import com.nadi2.client.data.bots.BotSettings
-import com.nadi2.client.data.bots.isLogoAvatarSet
 import kotlin.time.Instant
 
 /** One row of the chat list: a bot's chat or a group chat. */
@@ -23,22 +22,24 @@ data class ChatRow(
     val memberNames: List<String> = emptyList(),
     val pinned: Boolean,
     val unread: Boolean,
-    /** The bot is busy with a reply or about to start one. Always false for groups, which have no status. */
+    /** A bot is busy with a reply here or about to start one. False for a group of a server that does not say. */
     val working: Boolean = false,
     /** The space the chat is in; a change to the chat names it. Null is the space the session opened. */
     val spaceId: String? = null,
-    /** The person put this bot's chat away until then. Once it has passed, the chat is back in the list. */
+    /** The person put this chat away until then. Once it has passed, the chat is back in the list. */
     val snoozedUntil: Instant? = null,
-    /** The bot is in the logo avatar set (see [isLogoAvatarSet]). */
-    val logoAvatar: Boolean = false,
-    /** For groups: the same for each member, in the order of [memberColors]. */
-    val memberLogos: List<Boolean> = emptyList(),
     /** The section of its space the person put the chat in; null when in none. */
     val sectionId: String? = null,
-    /** The bot waits for the person: it asked something, or for a computer to be taken over. Always false for groups. */
+    /** A bot waits for the person here: it asked something, or for a computer to be taken over. */
     val waiting: Boolean = false,
     /** Each person has a chat of their own with this bot, which nobody else reads. */
     val privateChat: Boolean = false,
+    /** Only some people of its space can use this bot, so it cannot be in a group. */
+    val restricted: Boolean = false,
+    /** For bots: what it does, in a few words; empty when nobody wrote it. */
+    val about: String = "",
+    /** For groups: the person may delete it, and clear its messages. */
+    val canDelete: Boolean = false,
 ) {
     enum class Kind { BOT, GROUP }
 
@@ -115,6 +116,13 @@ data class ChatList(val spaces: List<ChatSpace>) {
         },
     )
 
+    /** This list with [row] in its space, in place of the chat it was. */
+    internal fun with(row: ChatRow): ChatList = copy(
+        spaces = spaces.map { s ->
+            if (s.spaceId != row.spaceId) s else s.copy(rows = (s.rows.filterNot { it.kind == row.kind && it.id == row.id } + row).sortedWith(ROW_ORDER))
+        },
+    )
+
     companion object {
         val EMPTY = ChatList(emptyList())
 
@@ -142,35 +150,18 @@ data class ChatList(val spaces: List<ChatSpace>) {
                         working = bot.status in WORKING_STATUSES,
                         spaceId = space.id,
                         snoozedUntil = bot.snoozedUntil?.let(::parseInstant),
-                        logoAvatar = isLogoAvatarSet(bot.avatarSet),
                         sectionId = bot.sectionId,
                         waiting = bot.status in WAITING_STATUSES,
                         privateChat = bot.conversationMode == BotSettings.PRIVATE,
-                    )
-                }
-                val groups = space.groups.map { group ->
-                    ChatRow(
-                        id = group.id,
-                        kind = ChatRow.Kind.GROUP,
-                        name = group.name,
-                        preview = group.preview.oneLine(),
-                        updatedAt = parseInstant(group.updatedAt),
-                        color = null,
-                        memberColors = group.members.map { it.color },
-                        memberIds = group.members.map { it.botId },
-                        memberNames = group.members.map { it.name },
-                        memberLogos = group.members.map { isLogoAvatarSet(it.avatarSet) },
-                        pinned = group.pinned,
-                        unread = group.unread,
-                        spaceId = space.id,
-                        sectionId = group.sectionId,
+                        restricted = bot.access == SELECTED_PEOPLE,
+                        about = bot.title.oneLine(),
                     )
                 }
                 ChatSpace(
                     spaceId = space.id,
                     title = space.name,
                     isCurrent = space.id == currentId,
-                    rows = (bots + groups).sortedWith(ROW_ORDER),
+                    rows = (bots + space.groups.map { it.toChatRow().copy(spaceId = space.id) }).sortedWith(ROW_ORDER),
                     sections = space.botSections.sortedBy { it.position }.map { ChatSection(it.id, it.name) },
                     isDefault = space.isDefault,
                     organization = space.inboxOrganization?.let { SpaceOrganization(it.id, it.name) },
@@ -189,6 +180,30 @@ data class ChatList(val spaces: List<ChatSpace>) {
          */
         private val WORKING_STATUSES = setOf("queued", "leased", "running")
         private val WAITING_STATUSES = setOf("waiting_input", "waiting_takeover")
+
+        /** The access of a bot that only some people can use. */
+        internal const val SELECTED_PEOPLE = "selected"
+
+        /** A group as the list shows it. Its own status says what goes on in it: a member's is about all of that bot's chats. */
+        internal fun SpacesListResponse.SpacesItem.GroupsItem.toChatRow() = ChatRow(
+            id = id,
+            kind = ChatRow.Kind.GROUP,
+            name = name,
+            preview = preview.oneLine(),
+            updatedAt = parseInstant(updatedAt),
+            color = null,
+            memberColors = members.map { it.color },
+            memberIds = members.map { it.botId },
+            memberNames = members.map { it.name },
+            pinned = pinned,
+            unread = unread,
+            working = threadStatus in WORKING_STATUSES,
+            spaceId = spaceId,
+            snoozedUntil = snoozedUntil?.let(::parseInstant),
+            sectionId = sectionId,
+            waiting = threadStatus in WAITING_STATUSES,
+            canDelete = canDelete == true,
+        )
 
         private val ROW_ORDER = compareByDescending<ChatRow> { it.pinned }
             .thenByDescending { it.updatedAt ?: Instant.DISTANT_PAST }

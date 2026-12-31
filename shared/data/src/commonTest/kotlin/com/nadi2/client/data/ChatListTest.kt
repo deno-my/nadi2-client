@@ -22,6 +22,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 class ChatListTest {
     private fun bot(id: String, name: String, updatedAt: String, pinned: Boolean = false, parent: String? = null, preview: String = "") = """
@@ -59,13 +60,12 @@ class ChatListTest {
     """.trimIndent()
 
     @Test
-    fun aBotInTheLogoAvatarSetIsMarked() {
+    fun theAvatarSetTheServerNamesChangesNothing() {
         val json = spacesJson
             .replaceFirst("\"name\":\"Customer Care\"", "\"name\":\"Customer Care\",\"avatarSet\":\"nadi2\"")
             .replaceFirst("\"name\":\"A\"", "\"name\":\"A\",\"avatarSet\":\"nadi2\"")
-        val rows = ChatList.from(Nadi2Json.decodeFromString(SpacesListResponse.serializer(), json)).spaces[0].rows
-        assertEquals(listOf("Customer Care"), rows.filter { it.logoAvatar }.map { it.name })
-        assertEquals(listOf(true), rows.first { it.kind == ChatRow.Kind.GROUP }.memberLogos)
+        fun read(answer: String) = ChatList.from(Nadi2Json.decodeFromString(SpacesListResponse.serializer(), answer)).spaces
+        assertEquals(read(spacesJson), read(json))
     }
 
     @Test
@@ -81,6 +81,28 @@ class ChatListTest {
         assertEquals(listOf("b1"), rows[3].memberIds)
         assertEquals("daily plan sent, Oakridge brief", rows[4].preview)
         // A bot another bot created (it has a parentBotId) is listed like any other bot, by pin and recency.
+    }
+
+    /** A member's own status is about all of its chats, so only the group's says that somebody works there. */
+    @Test
+    fun aGroupWorksOnlyWhenItsOwnStatusSaysSo() {
+        fun row(more: String) = ChatList.from(
+            Nadi2Json.decodeFromString(
+                SpacesListResponse.serializer(),
+                spacesJson.replaceFirst("\"color\":\"#F5A03C\"}", "\"color\":\"#F5A03C\",\"status\":\"running\"}").replaceFirst("\"preview\":\"hi\"", "\"preview\":\"hi\"$more"),
+            ),
+        ).row(ChatRow.Kind.GROUP, "g1")!!
+        assertEquals(false to false, row("").run { working to waiting })
+        assertEquals(false to false, row(""","threadStatus":"idle"""").run { working to waiting })
+        for (status in listOf("queued", "leased", "running")) assertEquals(true to false, row(""","threadStatus":"$status"""").run { working to waiting })
+        for (status in listOf("waiting_input", "waiting_takeover")) assertEquals(false to true, row(""","threadStatus":"$status"""").run { working to waiting })
+    }
+
+    @Test
+    fun aGroupSaysHowLongItIsSnoozed() {
+        val json = spacesJson.replaceFirst("\"preview\":\"hi\"", "\"preview\":\"hi\",\"snoozedUntil\":\"2026-12-13T01:00:00Z\"")
+        val row = ChatList.from(Nadi2Json.decodeFromString(SpacesListResponse.serializer(), json)).row(ChatRow.Kind.GROUP, "g1")!!
+        assertEquals(Instant.parse("2026-12-13T01:00:00Z"), row.snoozedUntil)
     }
 
     @Test

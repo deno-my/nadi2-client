@@ -67,8 +67,8 @@ class ChatSearchTest {
         val state = search.state.value
         assertEquals(false, state.loading)
         assertEquals(setOf("home", "work"), state.hits.keys)
-        // The same message once, and nothing of a group.
-        assertEquals(2, state.hits.getValue("home").size)
+        // The same message once, and what is in a group with it.
+        assertEquals(listOf(null to null, null to "m1", "g1" to "m2", "g1" to null), state.hits.getValue("home").map { it.groupId to it.messageId })
         search.search("invoices", listOf(home))
         pause()
         assertEquals(1, elsewhereReads)
@@ -127,10 +127,33 @@ class ChatSearchTest {
     }
 
     @Test
-    fun aGroupIsLeftOut() {
+    fun aGroupIsFoundByItsNameAndOnce() {
         val group = chat("team", "Invoice team", "home").copy(kind = ChatRow.Kind.GROUP)
-        val found = foundIn(listOf(home.copy(rows = home.rows + group)), SearchState("invoice"), "invoice", null)
-        assertEquals(listOf("writer"), found.single().chats.map { it.id })
+        val hits = listOf(
+            SearchHit(SearchHit.CHAT, "Invoice team", groupId = "team", groupName = "Invoice team"),
+            SearchHit(SearchHit.CHAT, "Invoices", groupId = "new", groupName = "Invoices"),
+            // A bot with the same id is another chat.
+            SearchHit(SearchHit.CHAT, "Invoice bot", botId = "team", botName = "Invoice bot"),
+        )
+        val found = foundIn(listOf(home.copy(rows = home.rows + group)), SearchState("invoice", hits = mapOf("home" to hits)), "invoice", null).single()
+        assertEquals(listOf("writer", "team"), found.chats.map { it.id })
+        assertEquals(hits.drop(1), found.hits)
+    }
+
+    @Test
+    fun hitsThatDifferOnlyByTheirGroupAreTwo() {
+        val one = SearchHit(SearchHit.MESSAGE, "Team", "an invoice", groupId = "g1", groupName = "Team", messageId = "m1")
+        assertEquals(2, listOf(one, one.copy(groupId = "g2"), one).distinctBy { it.key }.size)
+    }
+
+    @Test
+    fun whatIsFoundInAGroupOpensTheGroup() {
+        val message = SearchHit(SearchHit.MESSAGE, "Team", "an invoice", groupId = "g1", groupName = "Team", messageId = "m1")
+        assertEquals(SearchTarget("home", "", messageId = "m1", groupId = "g1"), SearchTarget.of(message, "home"))
+        assertEquals(SearchTarget("home", "", groupId = "g1"), SearchTarget.of(message.copy(kind = SearchHit.CHAT), "home"))
+        assertEquals(SearchTarget("home", "", groupId = "team"), SearchTarget.of(chat("team", "Team", "home").copy(kind = ChatRow.Kind.GROUP), "home"))
+        assertEquals("an invoice", message.preview)
+        assertEquals("Team: application/pdf", message.copy(kind = SearchHit.FILE, title = "fares.pdf", snippet = "application/pdf").preview)
     }
 
     @Test

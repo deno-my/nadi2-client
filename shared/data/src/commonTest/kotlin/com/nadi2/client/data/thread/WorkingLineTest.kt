@@ -58,7 +58,8 @@ class WorkingLineTest {
             StepKind.WEB_SEARCH to listOf("web_search", "Web search", " Web  search "),
             StepKind.WEB_PAGE to listOf("web_fetch", "Web fetch"),
             StepKind.BROWSER to listOf("Browser navigate", "Browser snapshot", "Browser act"),
-            StepKind.FILES to listOf("Read file", "Write file", "List files"),
+            StepKind.FILE_READ to listOf("Read file", "List files"),
+            StepKind.FILE_WRITE to listOf("Write file"),
             StepKind.COMMAND to listOf("Shell", "User computer shell"),
             StepKind.OTHER to listOf("Gmail send email", "Save page", "Web"),
         )
@@ -98,7 +99,7 @@ class WorkingLineTest {
         store.tool(4, "read_file")
         store.activity(5, "Retrying the model request…", more = ""","modelRetry":true""")
         store.on(6, "thread.progress", """{"reset":true}""")
-        assertEquals(step(StepKind.FILES), store.line)
+        assertEquals(step(StepKind.FILE_READ), store.line)
         store.on(7, "thread.progress", """{"reset":true,"text":"Checking","activity":true}""")
         assertEquals(WorkingLine.Activity("Checking"), store.line)
     }
@@ -157,7 +158,7 @@ class WorkingLineTest {
         assertEquals(WorkingLine.Activity("Searching the web: ferries"), store.line)
         // It has no words of its own, so its step is told, not the other's words.
         store.tool(5, "write_file", runId = "r3")
-        assertEquals(step(StepKind.FILES), store.line)
+        assertEquals(step(StepKind.FILE_WRITE), store.line)
         store.on(6, "thread.progress", """{"thinkingDelta":"Hmm"}""", runId = "r4")
         assertEquals(WorkingLine.Thinking, store.line)
         for ((seq, id) in listOf(7L to "r4", 8L to "r3", 9L to "r1")) store.on(seq, "run.completed", runId = id)
@@ -429,5 +430,28 @@ class WorkingLineTest {
         store.tool(3, "web_search")
         assertEquals(step(StepKind.WEB_SEARCH), store.line)
         assertEquals(1, store.state.value.runs.single().steps.single().count)
+    }
+
+    private suspend fun ThreadStore.of(bot: String, seq: Long, type: String, payload: String = "{}") =
+        apply(FakeThreadServer.decode(FakeThreadServer.event(seq, type, payload, "run-$bot").replace("\"botId\":\"b1\"", "\"botId\":\"$bot\"")))
+
+    private fun ThreadStore.lines(group: Boolean = true) = botsAtWork(state.value.writing, group).map { bot -> bot.runs.map { it.botId } to bot.line }
+
+    /** In a group each bot has its own words; in a bot's own chat it shares them with its helper. */
+    @Test
+    fun eachBotOfAGroupHasItsOwnLine() = runTest {
+        val store = ThreadStore(FakeThreadServer(this).api, ChatTarget(groupId = "g1"), backgroundScope)
+        assertEquals(emptyList(), store.lines())
+        store.of("writer", 1, "run.started")
+        store.of("planner", 2, "run.started")
+        store.of("writer", 3, "agent.tool.called", """{"name":"web_search","executionId":"x3"}""")
+        assertEquals(listOf(listOf("writer") to step(StepKind.WEB_SEARCH), listOf("planner") to WorkingLine.Thinking), store.lines())
+        assertEquals(listOf(listOf("writer", "planner") to step(StepKind.WEB_SEARCH)), store.lines(group = false))
+        // The reply one of them writes stands in the chat, and the other is still at work.
+        store.of("planner", 4, "thread.progress", """{"delta":"The ferry leaves","streaming":true}""")
+        assertEquals(listOf(listOf("writer") to step(StepKind.WEB_SEARCH)), store.lines())
+        assertEquals(emptyList(), store.lines(group = false))
+        store.of("writer", 5, "run.completed")
+        assertEquals(emptyList(), store.lines())
     }
 }

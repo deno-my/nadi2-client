@@ -233,13 +233,12 @@ class AppApiBotRepositoryTest {
     @Test
     fun createSendsTheFormAndReadsTheNewBot() = runTest {
         routes["POST /api/app/bots"] = HttpStatusCode.OK to bot("b9", "Meal planner")
-        val created = repository.create(NewBot("  Meal planner ", "#3EC5A8", avatarFamily = 3, instructions = " Plan meals for the week "))
+        val created = repository.create(NewBot("  Meal planner ", "#3EC5A8::shape_810", instructions = " Plan meals for the week "))
         assertEquals("b9", (created as Nadi2Result.Success).value.id)
         val body = bodies.single()
         assertEquals("Meal planner", body["name"]!!.jsonPrimitive.content)
         assertEquals("Plan meals for the week", body["instructions"]!!.jsonPrimitive.content)
-        assertEquals("#3EC5A8", body["color"]!!.jsonPrimitive.content)
-        assertEquals(3, body["avatarFamily"]!!.jsonPrimitive.content.toInt())
+        assertEquals("#3EC5A8::shape_810", body["color"]!!.jsonPrimitive.content)
         assertFalse("description" in body)
         assertEquals(HttpMethod.Post, requests.single().method)
         assertEquals("Bearer t", requests.single().headers[HttpHeaders.Authorization])
@@ -249,7 +248,7 @@ class AppApiBotRepositoryTest {
     fun createWithAModelSetsItAfterwards() = runTest {
         routes["POST /api/app/bots"] = HttpStatusCode.OK to bot("b9", "Meal planner")
         routes["POST /api/app/bots/b9"] = HttpStatusCode.OK to bot("b9", "Meal planner", modelProvider = "openai", modelId = "gpt-6")
-        val created = repository.create(NewBot("Meal planner", "#3EC5A8", null, model = ModelChange.To("openai", "gpt-6"), thinkingLevel = "low"))
+        val created = repository.create(NewBot("Meal planner", "#3EC5A8", model = ModelChange.To("openai", "gpt-6"), thinkingLevel = "low"))
         assertEquals("gpt-6", (created as Nadi2Result.Success).value.modelId)
         assertEquals(listOf("/api/app/bots", "/api/app/bots/b9"), requests.map { it.url.encodedPath })
         assertEquals("low", bodies[1]["thinkingLevel"]!!.jsonPrimitive.content)
@@ -259,7 +258,7 @@ class AppApiBotRepositoryTest {
     fun aRefusedModelStillGivesTheCreatedBot() = runTest {
         routes["POST /api/app/bots"] = HttpStatusCode.OK to bot("b9", "Meal planner")
         routes["POST /api/app/bots/b9"] = HttpStatusCode.BadRequest to """{"code":"BAD_REQUEST","status":400,"message":"Unknown model"}"""
-        val created = repository.create(NewBot("Meal planner", "#3EC5A8", null, model = ModelChange.To("x", "y")))
+        val created = repository.create(NewBot("Meal planner", "#3EC5A8", model = ModelChange.To("x", "y")))
         val bot = (created as Nadi2Result.Success).value
         assertEquals("b9", bot.id)
         assertTrue(bot.followsDefaultModel)

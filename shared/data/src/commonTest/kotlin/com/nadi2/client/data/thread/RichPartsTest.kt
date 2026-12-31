@@ -65,7 +65,9 @@ class RichPartsTest {
               {"kind":"import_setup","items":[{"kind":"model","title":"DeepSeek V4","provider":"deepseek"},{"kind":"routine","routineId":"r","name":"Daily digest"}]},
               {"kind":"import_setup","items":[],"undone":true},
               {"kind":"mcp_approval","name":"Linear","serverId":"s","transport":"http","endpoint":null,"needsOAuth":true,"status":"pending"},
-              {"kind":"voice_call","callId":"c"}
+              {"kind":"voice_call","callId":"c","title":" Trip check ","farewell":"Bye","durationSeconds":252},
+              {"kind":"voice_call","title":"","farewell":""},
+              {"kind":"call_request","callId":"c","reason":"r","opening":"o","status":"missed","expiresAt":"2026-12-30T08:00:00Z"}
             ]""",
         )
         assertEquals(
@@ -82,7 +84,9 @@ class RichPartsTest {
                 ),
                 null,
                 MessagePart.ServerApproval("s", "Linear", "stdio (http)", signIn = true, ServerCardStatus.PENDING),
-                MessagePart.WebOnly("voice_call"),
+                MessagePart.VoiceCall("c", "Trip check", 252, farewell = "Bye"),
+                MessagePart.VoiceCall(null, "", null),
+                MessagePart.WebOnly("call_request"),
             ),
             got,
         )

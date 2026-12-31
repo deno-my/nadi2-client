@@ -207,7 +207,7 @@ private fun Table(rows: List<ConnectedRow>, header: Boolean) {
                     if (row.faces.isEmpty()) {
                         Nadi2Icon(Nadi2Icons.Users, 15.dp, colors.mutedForeground)
                     } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { row.faces.take(3).forEach { BotAvatar(it.color, it.id, 18.dp, logo = it.logoAvatar) } }
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { row.faces.take(3).forEach { BotAvatar(it.color, it.id, 18.dp) } }
                     }
                     Text(row.bots, color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

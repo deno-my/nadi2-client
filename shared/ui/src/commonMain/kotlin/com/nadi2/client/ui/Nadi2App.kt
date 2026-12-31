@@ -44,6 +44,8 @@ import com.nadi2.client.ui.components.BrandMark
 import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.LocalServerHost
 import com.nadi2.client.ui.components.Nadi2Dialog
+import com.nadi2.client.ui.calls.CallHost
+import com.nadi2.client.ui.calls.LocalCalls
 import com.nadi2.client.ui.computers.LocalBotComputer
 import com.nadi2.client.ui.files.isDeviceInDarkTheme
 import com.nadi2.client.ui.haptics.LocalHaptics
@@ -95,6 +97,7 @@ class Nadi2Environment(
     /** This computer for the bots of who is signed in; null where the app cannot offer one. */
     computer: (SessionManager) -> BotComputer? = { null },
     meetings: (SessionManager) -> MeetingHost? = { null },
+    calls: (SessionManager) -> CallHost? = { null },
 ) {
     val session: SessionManager = SessionManager(SessionTokenStore(secureStore), browser, defaultConfig)
 
@@ -102,6 +105,9 @@ class Nadi2Environment(
 
     /** Records in-person meetings for as long as the app runs, whatever is open; null where they are not recorded. */
     val meetings: MeetingHost? = meetings(session)
+
+    /** The calls of the app, which go on whatever is open; null where it has none (see `callsOf`). */
+    val calls: CallHost? = calls(session)
 
     /** The theme and language chosen in Settings, kept in [preferences]. */
     val settings: AppSettingsStore = AppSettingsStore(preferences, systemLanguageTag())
@@ -138,6 +144,7 @@ fun Nadi2App(
         environment.updates,
         environment.computer,
         environment.meetings,
+        environment.calls,
         menu,
     )
 }
@@ -158,6 +165,7 @@ fun Nadi2App(
     updates: UpdateMenuCheck? = null,
     computer: BotComputer? = null,
     meetings: MeetingHost? = null,
+    calls: CallHost? = null,
     menu: @Composable () -> Unit = {},
 ) {
     val keeper = remember(session) { DraftsKeeper() }
@@ -191,6 +199,7 @@ fun Nadi2App(
                                     LocalAppUpdates provides updates?.updates,
                                     LocalBotComputer provides computer,
                                     LocalMeetings provides meetings,
+                                    LocalCalls provides calls,
                                     LocalServerHost provides s.config.host.takeIf { s.config.baseUrl.trimEnd('/') != Nadi2Config.DEFAULT_BASE_URL },
                                 ) {
                                     AfterDrafts(keeper, session, s) {

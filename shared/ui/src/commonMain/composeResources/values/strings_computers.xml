@@ -27,6 +27,14 @@
     <string name="computers_allowed">Allowed</string>
     <string name="computers_needs_permissions">Bots can use the terminal and files now. To use the screen, they need both permissions.</string>
     <string name="computers_ready">Ready. Bots can use the terminal, files and screen on this computer.</string>
+    <string name="computers_screen_uses">Bots use it to see the screen. Point and Ask uses it to send a picture of an area.</string>
+    <string name="computers_screen_uses_reopen">Bots use it to see the screen. Point and Ask uses it to send a picture of an area. You may need to reopen Nadi Bot after you allow it.</string>
+    <string name="computers_control_uses">Bots use it to control the mouse and keyboard. Point and Ask uses it to find the text under the pointer.</string>
+    <string name="computers_point_ready">Ready for Point and Ask.</string>
+    <string name="computers_point_ready_off">Ready for Point and Ask. Bots can’t use this computer while the switch above is off.</string>
+    <string name="computers_point_needs">Point and Ask needs %1$s.</string>
+    <string name="computers_point_needs_off">Point and Ask needs %1$s. Bots can’t use this computer while the switch above is off.</string>
+    <string name="computers_permission_hint">Is Nadi Bot in the list twice? Turn both on. If it is on already, quit Nadi Bot and open it again.</string>
     <string name="computers_offline">Can’t connect this computer right now. Trying again…</string>
     <string name="computers_verify_email">Verify your email to connect more computers.</string>
     <string name="computers_too_many">Remove a computer before adding another.</string>
