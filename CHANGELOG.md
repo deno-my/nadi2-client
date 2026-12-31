@@ -305,6 +305,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A page a bot or you link to by its title in a message opens in the app when pressed, on every device: in a bot's chat, a group, what bots say to each other, and the Point and Ask answer. It has the page's icon, as in the web app, and never goes to the browser. Short lines, such as a quote, a pin or a search result, show the title.
 - On a Mac, Point and Ask opens the question box under an area as soon as you mark it, over any part of the screen. It used to wait up to five seconds for the picture with nothing to see, and did not open when there was none. The picture now comes into the open box, and when it cannot be taken the box says why and your question can go without it.
 - On a Mac, a bot whose click is refused because something lies over the place now says that, and no longer that the window is not in front.
 - Asking a bot to revise a page asks whether the page and the comment may go to the service that gets them, which can be one of the page's owner. The app asked about your own AI models instead, and the request was then refused with no way to allow it. After "Not now", the page no longer says that the bot could not be asked.

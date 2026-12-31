@@ -63,7 +63,7 @@ import kotlin.math.floor
 import org.jetbrains.compose.resources.stringResource
 
 /** The tag `appendInlineContent` gives its text, which [formulaContent] looks for. */
-private const val INLINE_CONTENT_TAG = "androidx.compose.foundation.text.inlineContent"
+internal const val INLINE_CONTENT_TAG = "androidx.compose.foundation.text.inlineContent"
 private const val INLINE_FORMULA = "formula:"
 private const val DISPLAY_FORMULA = "display-formula:"
 

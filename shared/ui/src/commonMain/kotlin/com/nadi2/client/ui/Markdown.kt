@@ -29,6 +29,7 @@ import com.nadi2.client.ui.components.BubbleText
 import com.nadi2.client.ui.components.CodeBlock
 import com.nadi2.client.ui.components.NestedList
 import com.nadi2.client.ui.components.inlineMarkdown
+import com.nadi2.client.ui.components.pageLinks
 import com.nadi2.client.ui.components.parseInlineMarkdown
 import com.nadi2.client.ui.components.quotable
 import com.nadi2.client.ui.components.rememberQuotable
@@ -446,7 +447,11 @@ fun MarkdownContent(source: String, findFrom: Int = 0) {
                 val style = (if (block.level <= 2) type.cardTitle else type.body).copy(fontWeight = FontWeight.SemiBold)
                 val text = marked(listOf(block.text)).single()
                 val spot = rememberQuotable(text)
-                Text(text, Modifier.quotable(spot), color = colors.foreground, style = style, inlineContent = formulaContent(text, style, colors.foreground), onTextLayout = { spot?.layout = it })
+                val pages = pageLinks(text, style, colors.foreground)
+                Text(text, Modifier.quotable(spot).then(pages.modifier), color = colors.foreground, style = style, inlineContent = formulaContent(text, style, colors.foreground) + pages.content, onTextLayout = {
+                    spot?.layout = it
+                    pages.layout(it)
+                })
             }
             is MdBlock.Bullets -> BubbleList(marked(block.items))
             is MdBlock.Numbered -> BubbleList(marked(block.items), ordered = true, start = block.start)
@@ -465,7 +470,11 @@ fun MarkdownContent(source: String, findFrom: Int = 0) {
                 Column(Modifier.fillMaxWidth()) {
                     val text = marked(listOf(block.text)).single()
                     val spot = rememberQuotable(text)
-                    Text(text, Modifier.quotable(spot), color = colors.mutedForeground, style = type.body, inlineContent = formulaContent(text, type.body, colors.mutedForeground), onTextLayout = { spot?.layout = it })
+                    val pages = pageLinks(text, type.body, colors.mutedForeground)
+                    Text(text, Modifier.quotable(spot).then(pages.modifier), color = colors.mutedForeground, style = type.body, inlineContent = formulaContent(text, type.body, colors.mutedForeground) + pages.content, onTextLayout = {
+                        spot?.layout = it
+                        pages.layout(it)
+                    })
                 }
             }
             is MdBlock.Table -> MessageTable(block, marked(block.header + block.rows.flatten()))

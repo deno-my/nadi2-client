@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,7 @@ import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.rememberFileActions
 import com.nadi2.client.ui.files.saveNotice
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.pages.LocalOpenPage
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_copied
 import com.nadi2.client.ui.resources.chat_table
@@ -104,9 +106,16 @@ internal fun MessageTable(table: MdBlock.Table, cells: List<AnnotatedString>) {
 }
 
 /** A table large: a dialog on a computer, a sheet on a phone, with its rows to copy or download as CSV. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TableViewer(table: MdBlock.Table, onClose: () -> Unit) {
+    // A page shows in the chat, which the table lies over.
+    val openAndClose: ((String, String) -> Unit)? = LocalOpenPage.current?.let { open -> { id, title -> onClose(); open(id, title) } }
+    CompositionLocalProvider(LocalOpenPage provides openAndClose) { TableLayer(table, onClose) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TableLayer(table: MdBlock.Table, onClose: () -> Unit) {
     if (Nadi2Theme.isDesktop) {
         val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.let { it.width.toDp() to it.height.toDp() } }
         val width = (TABLE_COLUMN * table.header.size).coerceIn(480.dp, 1_040.dp).coerceAtMost(window.first - 72.dp)

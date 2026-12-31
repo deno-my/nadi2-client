@@ -52,6 +52,7 @@ import com.nadi2.client.ui.resources.find_in_chat
 import com.nadi2.client.ui.resources.find_next
 import com.nadi2.client.ui.resources.find_no_matches
 import com.nadi2.client.ui.resources.find_previous
+import com.nadi2.client.ui.components.pageLinksAsTitles
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
@@ -105,10 +106,11 @@ fun findRanges(text: String, query: String): List<IntRange> {
 
 /**
  * The words a message's bubble shows, in the order it draws them, one string for each piece of
- * text: a person's message as it is, a bot's Markdown block by block, and its notices.
+ * text: a person's message as it is, but for the titles of pages, a bot's Markdown block by block, and its notices.
  */
 fun findSegments(message: ChatMessage): List<String> = when (message.role) {
-    MessageRole.USER, MessageRole.SYSTEM -> listOf(message.plainText)
+    MessageRole.USER -> listOf(pageLinksAsTitles(message.plainText))
+    MessageRole.SYSTEM -> listOf(message.plainText)
     MessageRole.BOT -> message.parts.flatMap { part ->
         when (part) {
             is MessagePart.Text -> markdownFindSegments(part.text)

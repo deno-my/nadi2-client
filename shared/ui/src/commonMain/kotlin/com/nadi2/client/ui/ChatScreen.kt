@@ -149,6 +149,7 @@ import com.nadi2.client.ui.components.TextSelecting
 import com.nadi2.client.ui.components.cannotReach
 import com.nadi2.client.ui.components.endsTextSelection
 import com.nadi2.client.ui.components.hairline
+import com.nadi2.client.ui.components.pageLinksAsTitles
 import com.nadi2.client.ui.components.rememberAwayFromNewest
 import com.nadi2.client.ui.files.ChatFileHost
 import com.nadi2.client.ui.files.ImageViewerHost
@@ -390,7 +391,7 @@ fun ChatScreen(
     val pinsState = pins?.state?.collectAsState()?.value
     val pinnedIds = remember(pinsState?.pins) { pinsState?.pins?.mapTo(HashSet()) { it.messageId }.orEmpty() }
     val onPin: ((ChatMessage) -> Unit)? = if (pins != null && readOnlyBanner == null) ({ message ->
-        scope.launch { pins.setPinned(message.id, message.id !in pinnedIds, message.plainText.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(140), image = message.parts.any { it is MessagePart.Image }) }
+        scope.launch { pins.setPinned(message.id, message.id !in pinnedIds, pageLinksAsTitles(message.plainText.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()).take(140), image = message.parts.any { it is MessagePart.Image }) }
     }) else null
     val pinDetail = chatPinDetail(state.messages, header, now, zone, timeLabels)
     // A pin picked from the list or a card that waits: the message, loaded if need be, ringed for a moment.

@@ -183,7 +183,8 @@ fun foundIn(here: List<ChatSpace>, search: SearchState, query: String, organizat
 
 private val DATA_IMAGE = Regex("""!\[[^\]]*]\(\s*data:[^)]*$""", RegexOption.IGNORE_CASE)
 private val DATA_URI = Regex("""\bdata:[^)\s,]*,[^\s)]*""", RegexOption.IGNORE_CASE)
-private val LINK = Regex("""!?\[([^\]]*)]\([^)]*\)""")
+private val LINK = Regex("""!?\[((?:\\[\\\[\]]|[^\]])*)]\([^)]*\)""")
+private val ESCAPED_BRACKET = Regex("""\\([\\\[\]])""")
 private val FENCE = Regex("""```[A-Za-z0-9_+-]*""")
 private val LINE_START = Regex("""^\s*(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]]\s+)?|\d+[.)]\s+)""", RegexOption.MULTILINE)
 private val STRONG = Regex("""(\*\*|~~)(?=\S)(.*?\S)\1""")
@@ -192,8 +193,11 @@ private val TABLE_LINE = Regex("""^\s*\|?(?:\s*:?-{3,}:?\s*\|?)+\s*$""", RegexOp
 private val TABLE_EDGE = Regex("""^\s*\|\s*|\s*\|\s*$""", RegexOption.MULTILINE)
 private val SPACES = Regex("""\s+""")
 
+/** [this] with each Markdown link, to a page too, as its words. */
+fun String.linksAsLabels(): String = replace(LINK) { it.groupValues[1].replace(ESCAPED_BRACKET, "$1") }
+
 /** [snippet] of a Markdown message as one plain line, without its marks and without embedded data. */
 internal fun plainSnippet(snippet: String): String = snippet
-    .replace(DATA_IMAGE, " ").replace(DATA_URI, " ").replace(LINK, "$1").replace(FENCE, " ")
+    .replace(DATA_IMAGE, " ").replace(DATA_URI, " ").linksAsLabels().replace(FENCE, " ")
     .replace(TABLE_LINE, " ").replace(TABLE_EDGE, " ").replace(LINE_START, "").replace(STRONG, "$2").replace(EMPHASIS, "$2")
     .replace("`", "").replace(" | ", ", ").replace(SPACES, " ").trim()
