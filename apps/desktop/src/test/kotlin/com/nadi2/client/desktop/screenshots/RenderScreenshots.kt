@@ -169,7 +169,7 @@ import java.util.Locale
  * Screens: c1-signin to c8-timezone (signing in, and a new account's first steps), chatlist, working (bots at work in the chat list), working-reduced (the same with
  * Reduce Motion on), hover (the pointer over a resting bot's row, Mac), settings, settings-billing,
  * settings-plans, settings-account, settings-general, settings-model, settings-models,
- * settings-soon and back-swipe (iPhone), signout, settings-menu (every section of Settings),
+ * back-swipe (iPhone), signout, settings-menu (every section of Settings),
  * sidebar-collapsed and comingsoon (Mac), empty, offline (the real screens);
  * list-menu, list-snooze, list-shelf, list-shelf-open, list-archive, archived, archived-restored,
  * archived-empty, archived-chat, and on iPhone list-swipe-read and list-swipe (a chat's actions,
@@ -335,17 +335,15 @@ fun main(args: Array<String>) {
             // Round 2, group 1: the shots are named as their mockups.
             val withCredit = { more: String -> { server.account = FakeAccount(planWithCredit = FakeCredit.plan(more)) } }
             shot("2e-credit-usage", ready = inSettings, setup = withCredit(""), interact = { scene ->
-                if (phone) scene.press("Usage")
                 scene.settle(millis = 500)
                 scene.press("Credit usage")
-            }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
+            }) { Home(Destination.USAGE) }
             shot("2e-credit-usage-calls", ready = inSettings, setup = withCredit(""), interact = { scene ->
-                if (phone) scene.press("Usage")
                 scene.settle(millis = 500)
                 scene.press("Credit usage")
                 scene.settle(millis = 500)
                 scene.press("Models, Claude Sonnet 5.5, 14 calls")
-            }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
+            }) { Home(Destination.USAGE) }
             shot("account-photo", ready = inSettings, setup = { server.account = FakeAccount(image = madeUpPhoto) }) { Home(Destination.SETTINGS) }
             val inTokyo = { server.account = FakeAccount(timeZone = "Asia/Tokyo") }
             shot("3a-preferences", ready = inSettings, setup = inTokyo, interact = { scene ->
@@ -404,13 +402,12 @@ fun main(args: Array<String>) {
             shot("3a-unified-inbox", ready = loaded, setup = { server.account = FakeAccount(unifiedInbox = true) }) { Home() }
             if (!phone) shot("3a-compact", ready = loaded, setup = botsAtWork) { Home(density = ListDensity.COMPACT) }
             val used = { interact: (ImageComposeScene) -> Unit -> { scene: ImageComposeScene ->
-                if (phone) scene.press("Usage")
                 scene.settle(millis = 800)
                 interact(scene)
             } }
-            shot("2f-usage-chart", ready = inSettings, setup = withCredit(""), interact = used { it.pressNamed("tokens") }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
-            shot("2f-usage-runs", ready = inSettings, setup = withCredit(""), interact = used { it.press("Runs") }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
-            shot("2f-usage-cost", ready = inSettings, setup = withCredit(""), interact = used { it.press("Cost") }) { Home(if (phone) Destination.SETTINGS else Destination.USAGE) }
+            shot("2f-usage-chart", ready = inSettings, setup = withCredit(""), interact = used { it.pressNamed("tokens") }) { Home(Destination.USAGE) }
+            shot("2f-usage-runs", ready = inSettings, setup = withCredit(""), interact = used { it.press("Runs") }) { Home(Destination.USAGE) }
+            shot("2f-usage-cost", ready = inSettings, setup = withCredit(""), interact = used { it.press("Cost") }) { Home(Destination.USAGE) }
             shot("2g-account-limits", ready = inSettings, setup = withCredit(""), interact = { if (!phone) it.press("Aina Rahman") }) { Home(if (phone) Destination.SETTINGS else Destination.CHATS) }
             shot("2g-invite", ready = inSettings, setup = withCredit(""), interact = { scene ->
                 if (!phone) scene.press("Aina Rahman") else scene.reveal("Sign out")
@@ -725,7 +722,6 @@ fun main(args: Array<String>) {
                 shot("settings-account", ready = inSettings, interact = { it.press("Aina Rahman") }) { Home(Destination.SETTINGS) }
                 shot("settings-general", ready = inSettings, interact = { it.press("General") }) { Home(Destination.SETTINGS) }
                 shot("settings-model", ready = inSettings, setup = { server.providers = FakeProviders() }, interact = { it.press("Models") }) { Home(Destination.SETTINGS) }
-                shot("settings-soon", ready = inSettings, interact = { it.press("Voice") }) { Home(Destination.SETTINGS) }
                 // A chat part of the way back to the list, under a finger that came in from the left edge.
                 shot("back-swipe", ready = { loaded() && server.threadsServed.get() > 0 }, interact = { it.dragFromEdge(170f) }) { Home(HomeStart(chatWithBot = FakeBots.NADI)) }
             }
@@ -1292,51 +1288,46 @@ fun main(args: Array<String>) {
             searchShot("7f-search-organizations", "Penang", organizations = true)
             searchShot("7f-search-nothing", "zebra")
             if (phone) searchShot("7f-search-links", "Penang") { it.press("Links") }
-            sectionShot("7a-spaces", "Spaces")
-            sectionShot("7a-space", "Spaces") { it.press("Work") }
-            sectionShot("7h-space-vault", "Spaces") { scene ->
-                scene.press("Work")
-                scene.pressNthCustomize(0)
-            }
-            sectionShot("7h-space-vault-drop", "Spaces") { scene ->
-                scene.press("Work")
-                scene.pressNthCustomize(0)
+            // The settings of the Space Work, on the section [section] or, without one, as they open.
+            fun spaceShot(screen: String, section: String? = null, interact: (ImageComposeScene) -> Unit = {}) =
+                shot(screen, ready = loaded, setup = {
+                    server.memory.connected = null
+                    server.approvals.reset()
+                    server.vault.reset()
+                }, interact = { scene ->
+                    scene.settle(millis = 600)
+                    scene.pressNamed("Work, 4 unread")
+                    section?.let(scene::press)
+                    scene.settle(millis = 600)
+                    interact(scene)
+                }) { Home(Destination.SPACE_SETTINGS) }
+            spaceShot("7a-space")
+            spaceShot("7h-space-vault", "Vault") { it.press("Customize") }
+            spaceShot("7h-space-vault-drop", "Vault") { scene ->
+                scene.press("Customize")
                 scene.press("Use account settings")
             }
-            sectionShot("7h-space-memory", "Spaces") { scene ->
-                scene.press("Work")
-                scene.pressNthCustomize(1)
-            }
-            sectionShot("7a-space-rename", "Spaces") { scene ->
-                scene.press("Work")
-                scene.press(if (phone) "Name" else "Rename")
-            }
-            sectionShot("7a-space-delete", "Spaces") { scene ->
-                scene.press("Work")
-                scene.press("Delete Space")
-            }
-            sectionShot("7c-invite", "Spaces") { scene ->
-                scene.press("Work")
-                scene.press("Invite")
-            }
-            sectionShot("7c-invite-email", "Spaces") { scene ->
-                scene.press("Work")
-                scene.press("Invite")
+            spaceShot("7h-space-memory", "Memory")
+            spaceShot("7a-space-rename", "General") { it.press(if (phone) "Name" else "Rename") }
+            spaceShot("7a-space-delete", "General") { it.press("Delete Space") }
+            spaceShot("7c-invite", "Members") { it.press("Invite someone") }
+            spaceShot("7c-invite-email", "Members") { scene ->
+                scene.press("Invite someone")
                 scene.press("Invite by email")
                 scene.typeInto("Email", "sara@example.org")
             }
-            sectionShot("7c-invite-sent", "Spaces") { scene ->
-                scene.press("Work")
-                scene.press("Invite")
+            spaceShot("7c-invite-sent", "Members") { scene ->
+                scene.press("Invite someone")
                 scene.press(if (phone) "Hakim Osman" else "Copy invite link")
                 scene.settle(millis = 600)
             }
-            sectionShot("7a-space-uses", "Spaces") { scene ->
+            shot("7a-space-uses", ready = loaded, interact = { scene ->
+                scene.press("New")
                 scene.press("New Space")
                 scene.typeInto("Space name", "Shop")
                 scene.press("Create")
                 scene.settle(millis = 600)
-            }
+            }) { Home() }
             sectionShot("6e-voice", "Voice")
             sectionShot("6e-voice-credit", "Voice", setup = { server.voice.provider = null }) { server.voice.reset() }
             sectionShot("6e-voice-connect", "Voice") { scene ->
@@ -1815,13 +1806,6 @@ internal fun ImageComposeScene.press(text: String) {
     val node = nodes().last { n -> SemanticsActions.OnClick in n.config && (text in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() || n.children.any { text in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() } || (n.config.getOrNull(SemanticsProperties.Text).orEmpty() + n.children.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }).any { it.text == text }) }
     node.config[SemanticsActions.OnClick].action?.invoke()
     settle(millis = 700)
-}
-
-/** Presses the "Customize" of the first or second setting a space can have of its own. */
-private fun ImageComposeScene.pressNthCustomize(index: Int) {
-    val buttons = nodes().filter { n -> SemanticsActions.OnClick in n.config && (n.config.getOrNull(SemanticsProperties.Text).orEmpty() + n.children.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }).any { it.text == "Customize" } }
-    buttons[index].config[SemanticsActions.OnClick].action?.invoke()
-    settle(millis = 900)
 }
 
 /** Presses the link [words] in the text that starts with [text]. */

@@ -120,7 +120,7 @@ private fun phonePictures(server: FakeNadi2Server, picture: Picture) {
     fun phone(name: String, light: Boolean = false, malay: Boolean = false, destination: Destination = Destination.BOARDS, boards: () -> FakeBoards = { FakeBoards(malay) }, interact: (ImageComposeScene) -> Unit = {}) =
         picture(name, light, malay, destination, boards, interact)
 
-    phone("1-menu", destination = Destination.SETTINGS)
+    phone("1-menu", destination = Destination.CHATS)
     phone("2-boards")
     phone("3-first-visit", boards = { FakeBoards(empty = true) })
     phone("4-board", light = true) { it.tap("Customers") }
