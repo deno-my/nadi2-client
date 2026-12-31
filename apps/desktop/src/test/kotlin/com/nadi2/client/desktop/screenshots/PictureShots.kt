@@ -123,6 +123,17 @@ private val REACTED = chat(
     by("user", said("❤️"), answers = "p2"),
 )
 
+/** An answer to a picture, whose line over it has the small picture. */
+internal val ANSWERED_PICTURE = chat(
+    by("user", said("Make a poster for the weekend.")),
+    by("bot", image(FakeChatFiles.POSTER, POSTER)),
+    by("user", said("Make the title larger, please."), answers = "p2"),
+    by("bot", said("I will. The date stays as it is.")),
+).replace(
+    """"replyToMessageId":"p2",""",
+    """"replyToMessageId":"p2","replyPreview":{"role":"bot","text":"","attachment":{"kind":"image","artifactId":"${FakeChatFiles.POSTER}","mimeType":"image/png","name":"$POSTER"}},""",
+)
+
 private val SMALL = chat(
     by("user", image(FakeChatFiles.ICON, "Icon.png")),
     by("bot", image(FakeChatFiles.BANNER, "Banner.png")),

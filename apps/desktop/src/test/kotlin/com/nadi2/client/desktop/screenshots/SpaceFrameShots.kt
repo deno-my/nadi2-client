@@ -62,6 +62,10 @@ internal fun spaceFrameShots(server: FakeNadi2Server, phone: Boolean, dark: Bool
     picture("a19-empty-work-bots", three, start = chat, interact = { it.pressNamed("School") })
     picture("frame-boards", three, Destination.BOARDS)
     picture("frame-usage", three, Destination.USAGE, setup = { server.account = FakeAccount(planWithCredit = FakeCredit.plan("")) })
+    for ((name, spaces) in listOf("frame-reply-to-picture" to three, "one-space-reply-to-picture" to one)) picture(name, spaces, start = HomeStart(chatWithBot = FakeBots.TRAVEL), setup = {
+        server.chatFiles.shown = true
+        server.thread = ANSWERED_PICTURE
+    })
     val long = listOf(FakeSpace("personal", "Personal"), FakeSpace("work", "The shop in the old town, wholesale and catering", 4), FakeSpace("school", "School of baking, evening classes for beginners"))
     picture("frame-long-names", long, start = chat)
     if (!dark) {
