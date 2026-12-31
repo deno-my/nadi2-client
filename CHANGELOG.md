@@ -305,6 +305,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On a Mac, a second Nadi Bot icon no longer appears in the menu bar when macOS refuses the app's notifications. News is then not shown as a notification at all, and the unread count stays on the Dock icon and in the menu bar.
 - On a Mac, Point and Ask opens the question box under an area as soon as you mark it, over any part of the screen. It used to wait up to five seconds for the picture with nothing to see, and did not open when there was none. The picture now comes into the open box, and when it cannot be taken the box says why and your question can go without it.
 - On a Mac, a bot whose click is refused because something lies over the place now says that, and no longer that the window is not in front.
 - Asking a bot to revise a page asks whether the page and the comment may go to the service that gets them, which can be one of the page's owner. The app asked about your own AI models instead, and the request was then refused with no way to allow it. After "Not now", the page no longer says that the bot could not be asked.

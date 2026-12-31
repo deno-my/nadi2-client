@@ -25,45 +25,69 @@ import javax.imageio.ImageIO
 import javax.swing.SwingUtilities
 
 /**
- * Shows chat alerts as system notifications through the desktop's tray: the notification area on
- * Windows and Linux, and Notification Center for a Mac app that runs outside a bundle (a packaged
- * one has `MacNotifications`).
+ * Shows chat alerts as system notifications through the desktop's tray, the notification area on
+ * Windows and Linux, and the unread count on the app's icon.
  * The tray icon is added with the first notification and stays while the app runs. Clicking the
  * notification calls [onOpen] for the alert it showed last, which brings the app forward.
+ *
+ * On a Mac it only writes the count. A tray icon there is a second one beside the app's own in the
+ * menu bar (`MacMenuBarIcon`), and news is for `MacNotifications` alone: where macOS does not show
+ * it, nothing does.
  */
-class TrayNotifier(private val onOpen: (ChatAlert) -> Unit) : SystemNotifier {
-    private var icon: TrayIcon? = null
+class TrayNotifier internal constructor(private val mac: Boolean, private val tray: Tray, private val onOpen: (ChatAlert) -> Unit) : SystemNotifier {
+    constructor(onOpen: (ChatAlert) -> Unit) : this(System.getProperty("os.name").startsWith("Mac"), AwtTray, onOpen)
+
+    private var post: ((ChatAlert, Boolean) -> Unit)? = null
 
     @Volatile
     private var last: ChatAlert? = null
 
     override fun show(alert: ChatAlert, sound: Boolean) {
-        if (!SystemTray.isSupported()) return
+        if (mac) return
         SwingUtilities.invokeLater {
-            val tray = icon ?: runCatching { createIcon().also { SystemTray.getSystemTray().add(it) } }.getOrNull()?.also { icon = it } ?: return@invokeLater
+            val fromIcon = post ?: tray.addIcon { last?.let(onOpen) }?.also { post = it } ?: return@invokeLater
             last = alert
-            tray.displayMessage(alert.title, alert.body, TrayIcon.MessageType.NONE)
+            fromIcon(alert, sound)
+        }
+    }
+
+    /** The count on the Dock icon, or on the taskbar's where the desktop can write one. */
+    override fun badge(unread: Int) = SwingUtilities.invokeLater { tray.badge(unread) }
+}
+
+/** What [TrayNotifier] needs of the desktop. Called on the AWT event thread. */
+internal interface Tray {
+    /** Adds the app's icon, which calls [onClick], and gives what posts news from it, with a sound or without; null where there is no tray. */
+    fun addIcon(onClick: () -> Unit): ((ChatAlert, Boolean) -> Unit)?
+
+    fun badge(unread: Int)
+}
+
+private object AwtTray : Tray {
+    override fun addIcon(onClick: () -> Unit): ((ChatAlert, Boolean) -> Unit)? {
+        if (!SystemTray.isSupported()) return null
+        val icon = runCatching {
+            TrayIcon(trayImage(), AppInfo.NAME).apply {
+                isImageAutoSize = true
+                addActionListener { onClick() }
+                SystemTray.getSystemTray().add(this)
+            }
+        }.getOrNull() ?: return null
+        return { alert, sound ->
+            icon.displayMessage(alert.title, alert.body, TrayIcon.MessageType.NONE)
             // The tray posts it without one. This is the alert sound chosen in the system's settings.
             if (sound) Toolkit.getDefaultToolkit().beep()
         }
     }
 
-    /** The count on the Dock icon, or on the taskbar's where the desktop can write one. */
     override fun badge(unread: Int) {
-        SwingUtilities.invokeLater {
-            runCatching {
-                val taskbar = Taskbar.getTaskbar()
-                when {
-                    taskbar.isSupported(Taskbar.Feature.ICON_BADGE_TEXT) -> taskbar.setIconBadge(if (unread > 0) unread.toString() else null)
-                    taskbar.isSupported(Taskbar.Feature.ICON_BADGE_NUMBER) -> taskbar.setIconBadge(unread.toString())
-                }
+        runCatching {
+            val taskbar = Taskbar.getTaskbar()
+            when {
+                taskbar.isSupported(Taskbar.Feature.ICON_BADGE_TEXT) -> taskbar.setIconBadge(if (unread > 0) unread.toString() else null)
+                taskbar.isSupported(Taskbar.Feature.ICON_BADGE_NUMBER) -> taskbar.setIconBadge(unread.toString())
             }
         }
-    }
-
-    private fun createIcon(): TrayIcon = TrayIcon(trayImage(mac = System.getProperty("os.name").startsWith("Mac")), AppInfo.NAME).apply {
-        isImageAutoSize = true
-        addActionListener { last?.let(onOpen) }
     }
 }
 
@@ -129,7 +153,7 @@ internal val TRAY_COLOR = Color(Nadi2Brand.accent.toArgb())
 internal fun menuBarIcon(): List<ByteArray> = MAC_PIXELS.map { pixels -> ByteArrayOutputStream().also { ImageIO.write(drawIcon(pixels), "png", it) }.toByteArray() }
 
 /**
- * The icon for the system's tray. Windows and Linux show its colours as they are, on a taskbar that
- * may be light or dark, so there it has the brand's violet, which stands out from both.
+ * The icon for the tray of Windows and Linux. They show its colours as they are, on a taskbar that
+ * may be light or dark, so it has the brand's violet, which stands out from both.
  */
-internal fun trayImage(mac: Boolean): Image = BaseMultiResolutionImage(*(if (mac) MAC_PIXELS.map { drawIcon(it) } else TRAY_PIXELS.map { drawIcon(it, TRAY_COLOR) }).toTypedArray())
+internal fun trayImage(): Image = BaseMultiResolutionImage(*TRAY_PIXELS.map { drawIcon(it, TRAY_COLOR) }.toTypedArray())

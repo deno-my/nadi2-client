@@ -76,7 +76,6 @@ import kotlinx.coroutines.runBlocking
  * package built from it. Run: `./gradlew :apps:desktop:runDemo`
  */
 fun main() {
-    System.setProperty("apple.awt.enableTemplateImages", "true")
     val server = FakeNadi2Server(showcase = true)
     server.heartbeats = true
     // `new` starts signed out, and whoever signs in has a new account; `signin` signs in to the usual one.
