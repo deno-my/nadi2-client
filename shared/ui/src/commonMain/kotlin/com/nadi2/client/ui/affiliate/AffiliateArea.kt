@@ -2,7 +2,6 @@ package com.nadi2.client.ui.affiliate
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nadi2.client.ui.SettingsArea
 import com.nadi2.client.ui.SettingsAreaPage
@@ -51,8 +50,8 @@ class AffiliateArea(private val model: AffiliateViewModel) : SettingsArea {
             when (val place = state.place) {
                 null -> null
                 is AffiliatePlace.Of -> SettingsAreaPage(place, stringResource(place.list.title), wide = true) { AffiliateListPage(model, place.list) }
-                is AffiliatePlace.Payout -> if (desktop) null else SettingsAreaPage(place, stringResource(place.kind.title), fills = true) {
-                    PayoutPage(model, remember(place) { model.form(place.kind) }, state)
+                is AffiliatePlace.Payout -> if (desktop) null else SettingsAreaPage(place, stringResource(place.form.kind.title), fills = true) {
+                    PayoutPage(model, place.form, state)
                 }
             },
         )
@@ -62,7 +61,7 @@ class AffiliateArea(private val model: AffiliateViewModel) : SettingsArea {
     override fun Questions() {
         val state by model.state.collectAsStateWithLifecycle()
         val place = state.place
-        if (Nadi2Theme.isDesktop && place is AffiliatePlace.Payout) Nadi2Dialog({ model.back() }) { PayoutDialog(model, remember(place) { model.form(place.kind) }, state) }
+        if (Nadi2Theme.isDesktop && place is AffiliatePlace.Payout) Nadi2Dialog({ model.back() }) { PayoutDialog(model, place.form, state) }
         if (state.customizing) Nadi2Dialog(model::closeCustomize) { CustomizeCode(model, state) }
     }
 }

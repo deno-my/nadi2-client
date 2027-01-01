@@ -35,6 +35,7 @@ import com.nadi2.client.data.vault.VaultBot
 import com.nadi2.client.data.voice.VoiceApi
 import com.nadi2.client.ui.affiliate.AffiliateArea
 import com.nadi2.client.ui.affiliate.AffiliateViewModel
+import com.nadi2.client.ui.affiliate.Payouts
 import com.nadi2.client.ui.approvals.ApprovalsArea
 import com.nadi2.client.ui.approvals.ApprovalsViewModel
 import com.nadi2.client.ui.audit.ActivityLogArea
@@ -84,6 +85,7 @@ internal fun rememberSettingsAreas(
     /** The sections features bring. */
     more: Map<SettingsPage, SettingsArea>,
     organizations: Organizations,
+    payouts: Payouts,
     /** Where a model can be shared from. */
     providers: ProviderRepository,
     onArtifacts: () -> Unit,
@@ -123,7 +125,8 @@ internal fun rememberSettingsAreas(
     val affiliate = if (ServerRoute.AFFILIATE !in routes || unknown) null else organization.active.let { of ->
         viewModel(key = "affiliate-${of?.id}") {
             val transport = session.appTransport { of?.home }
-            AffiliateViewModel(AppApiAffiliate(transport), AppApiOnboarding(transport)::plan, onCreditAdded = { creditAdded() })
+            val api = AppApiAffiliate(transport)
+            AffiliateViewModel(api, AppApiOnboarding(transport)::plan, onCreditAdded = { creditAdded() }, forms = payouts.of(of?.id) { api })
         }
     }
     if (affiliate != null) LaunchedEffect(affiliate, open) { affiliate.check() }

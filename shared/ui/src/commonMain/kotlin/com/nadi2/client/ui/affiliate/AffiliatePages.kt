@@ -57,6 +57,8 @@ import com.nadi2.client.ui.resources.affiliate_below_zero
 import com.nadi2.client.ui.resources.affiliate_bonus_hint
 import com.nadi2.client.ui.resources.affiliate_cash_out
 import com.nadi2.client.ui.resources.affiliate_cash_requested
+import com.nadi2.client.ui.resources.affiliate_cash_unsettled
+import com.nadi2.client.ui.resources.affiliate_convert_unsettled
 import com.nadi2.client.ui.resources.affiliate_closed
 import com.nadi2.client.ui.resources.affiliate_code_hint
 import com.nadi2.client.ui.resources.affiliate_convert
@@ -104,7 +106,7 @@ internal fun AffiliatePageContent(model: AffiliateViewModel, state: AffiliateUiS
     if (!desktop && overview.open) overview.terms.line()?.let { Note(it, Modifier.padding(horizontal = Nadi2Spacing.xs)) }
     Column(verticalArrangement = Arrangement.spacedBy(if (desktop) Nadi2Spacing.md else 20.dp)) {
         if (overview.open) LinkCard(overview, model::customize) else SettingsSection(null) { custom { Text(stringResource(Res.string.affiliate_closed), Modifier.padding(Nadi2Spacing.lg), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.control) } }
-        BalanceCard(overview, state.notice, model::openPayout)
+        BalanceCard(overview, state.notice, state.unsettled, model::openPayout)
     }
     if (state.notice == AffiliateNotice.CODE_ADDED) Done(stringResource(Res.string.affiliate_added))
     else if (overview.addCodeUntil != null) AddCode(model, state, overview.addCodeUntil?.day().orEmpty())
@@ -222,11 +224,17 @@ private fun AddCode(model: AffiliateViewModel, state: AffiliateUiState, until: S
 // ---------- The balance ----------
 
 @Composable
-private fun BalanceCard(overview: AffiliateOverview, notice: AffiliateNotice?, onUse: (PayoutKind) -> Unit) {
+private fun BalanceCard(overview: AffiliateOverview, notice: AffiliateNotice?, unsettled: Set<PayoutKind>, onUse: (PayoutKind) -> Unit) {
     val desktop = Nadi2Theme.isDesktop
     val cashOut = stringResource(Res.string.affiliate_cash_out)
     val convert = stringResource(Res.string.affiliate_convert)
-    val hint = balanceHint(overview)
+    val canCashOut = overview.canCashOut || PayoutKind.BANK in unsettled
+    val canConvert = overview.canConvert || PayoutKind.CREDIT in unsettled
+    val hint = when {
+        PayoutKind.BANK in unsettled -> stringResource(Res.string.affiliate_cash_unsettled)
+        PayoutKind.CREDIT in unsettled -> stringResource(Res.string.affiliate_convert_unsettled)
+        else -> balanceHint(overview)
+    }
     val done = when (notice) {
         AffiliateNotice.CONVERTED -> stringResource(Res.string.affiliate_converted)
         AffiliateNotice.CASH_OUT_REQUESTED -> stringResource(Res.string.affiliate_cash_requested)
@@ -241,8 +249,8 @@ private fun BalanceCard(overview: AffiliateOverview, notice: AffiliateNotice?, o
                         OnHold(overview, Modifier.weight(1f))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (overview.cashOut != null) PhoneButton(cashOut, { onUse(PayoutKind.BANK) }, Modifier.weight(1f), enabled = overview.canCashOut)
-                        PhoneButton(convert, { onUse(PayoutKind.CREDIT) }, Modifier.weight(1f), enabled = overview.canConvert)
+                        if (overview.cashOut != null) PhoneButton(cashOut, { onUse(PayoutKind.BANK) }, Modifier.weight(1f), enabled = canCashOut)
+                        PhoneButton(convert, { onUse(PayoutKind.CREDIT) }, Modifier.weight(1f), enabled = canConvert)
                     }
                 }
             }
@@ -264,8 +272,8 @@ private fun BalanceCard(overview: AffiliateOverview, notice: AffiliateNotice?, o
                 val actions: @Composable () -> Unit = {
                     Column(horizontalAlignment = if (beside) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (overview.cashOut != null) Nadi2Button(cashOut, { onUse(PayoutKind.BANK) }, enabled = overview.canCashOut)
-                            Nadi2Button(convert, { onUse(PayoutKind.CREDIT) }, enabled = overview.canConvert)
+                            if (overview.cashOut != null) Nadi2Button(cashOut, { onUse(PayoutKind.BANK) }, enabled = canCashOut)
+                            Nadi2Button(convert, { onUse(PayoutKind.CREDIT) }, enabled = canConvert)
                         }
                         if (done != null) Done(done)
                         if (hint != null) Hint(AnnotatedString(hint), Modifier.widthIn(max = 340.dp), if (beside) TextAlign.End else TextAlign.Start)

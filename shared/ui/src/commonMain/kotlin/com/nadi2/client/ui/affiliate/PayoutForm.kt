@@ -6,7 +6,6 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.affiliate.AffiliateApi
 import com.nadi2.client.data.affiliate.AffiliateOverview
-import com.nadi2.client.data.affiliate.AffiliatePayout
 import com.nadi2.client.data.affiliate.BankAccount
 import com.nadi2.client.data.affiliate.DUITNOW
 import com.nadi2.client.data.affiliate.accountNumber
@@ -46,14 +45,15 @@ class PayoutForm(
     val kind: PayoutKind,
     private val api: AffiliateApi,
     private val scope: CoroutineScope,
+    amount: String,
     private val newRequestId: () -> String = ::randomRequestId,
-    /** The server gave its final word: the payout it made, or null when it refused. */
-    private val onSettled: (AffiliatePayout?) -> Unit,
+    /** The server gave its final word: it made the payout, or refused. */
+    private val onSettled: (PayoutForm, made: Boolean) -> Unit,
 ) {
     private val mutableState = MutableStateFlow(PayoutFormState())
     val state: StateFlow<PayoutFormState> = mutableState.asStateFlow()
 
-    val amount = TextFieldState()
+    val amount = TextFieldState(amount)
     val accountName = TextFieldState()
     val accountNumber = TextFieldState()
 
@@ -99,7 +99,7 @@ class PayoutForm(
                     mutableState.value = PayoutFormState()
                     accountName.clearText()
                     accountNumber.clearText()
-                    onSettled(answer.value)
+                    onSettled(this@PayoutForm, true)
                 }
                 answer is Nadi2Result.Failure && answer.error.leavesOpen(again) -> {
                     unconfirmed = request
@@ -108,7 +108,7 @@ class PayoutForm(
                 answer is Nadi2Result.Failure -> {
                     unconfirmed = null
                     mutableState.update { it.copy(sending = false, unconfirmedCents = null, refused = answer.error) }
-                    onSettled(null)
+                    onSettled(this@PayoutForm, false)
                 }
             }
         }
@@ -148,10 +148,13 @@ internal fun checkAmount(typed: String, availableCents: Long, minimumCents: Long
     return if (cents < minimumCents) AmountCheck.TooLittle else if (cents > availableCents) AmountCheck.TooMuch else AmountCheck.Takes(cents)
 }
 
-private val AMOUNT = Regex("""(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d{1,2}))?""")
+private val AMOUNT = Regex("""(\d+|[1-9]\d{0,2}(?:,\d{3})+)(?:\.(\d{1,2}))?|(\d+),(\d{1,2})""")
 
-/** Whole cents, or null when [typed] is not clearly an amount. A comma counts only between thousands, so "25,50" is not read as 2550. */
+/**
+ * Whole cents, or null when [typed] is not clearly an amount. A comma with three digits after it is between
+ * thousands. With one or two it is before the cents, as the number pad of some regions has no point.
+ */
 internal fun typedCents(typed: String): Long? {
-    val (dollars, cents) = AMOUNT.matchEntire(typed.trim().removePrefix("$").trim())?.destructured ?: return null
-    return dollars.replace(",", "").toLongOrNull()?.takeIf { it < 1_000_000_000 }?.let { it * 100 + cents.padEnd(2, '0').toLong() }
+    val (dollars, cents, dollarsToo, centsToo) = AMOUNT.matchEntire(typed.trim().removePrefix("$").trim())?.destructured ?: return null
+    return (dollars + dollarsToo).replace(",", "").toLongOrNull()?.takeIf { it < 1_000_000_000 }?.let { it * 100 + (cents + centsToo).padEnd(2, '0').toLong() }
 }

@@ -5,11 +5,12 @@ import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.thread.FileUploader
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.ui.affiliate.Payouts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Holds the [ChatDrafts] of a session that ended without the person signing out, until the same account is
+ * Holds the [ChatDrafts] and [Payouts] of a session that ended without the person signing out, until the same account is
  * back: a new password ends every session, this one gets another token and other devices have to sign in again.
  *
  * Whose they are is the server's word: the token took the place of the one they were written under, or the
@@ -17,12 +18,13 @@ import kotlinx.coroutines.withTimeoutOrNull
  * when the person signs out or the account is deleted. They are in memory only and nothing is sent meanwhile.
  */
 class DraftsKeeper {
-    private class Held(val drafts: ChatDrafts, val server: String, val token: String)
+    private class Held(val drafts: ChatDrafts, val payouts: Payouts, val server: String, val token: String)
 
     private var held: Held? = null
 
     /** What [settle] found to be of the account that is signed in now. */
     private var theirs: ChatDrafts? = null
+    private var theirPayouts: Payouts? = null
 
     /** The homes on screen. The one of the token before is still there while the next is first composed. */
     private var homes = 0
@@ -39,6 +41,7 @@ class DraftsKeeper {
             if (user != held.drafts.owner) return drop()
         }
         theirs = held.drafts
+        theirPayouts = held.payouts
         this.held = null
     }
 
@@ -50,25 +53,30 @@ class DraftsKeeper {
         return kept
     }
 
+    /** As [drafts]. What was sent goes on meanwhile, as its answer is what is waited for. */
+    internal fun payouts(): Payouts = (theirPayouts ?: Payouts()).also { theirPayouts = null }
+
     internal fun opened() {
         homes++
     }
 
     /** The home of [signedIn] closed, and the session is [now] in this state. */
-    internal fun closed(drafts: ChatDrafts, signedIn: SessionState.SignedIn, now: SessionState) {
+    internal fun closed(drafts: ChatDrafts, payouts: Payouts, signedIn: SessionState.SignedIn, now: SessionState) {
         homes--
         drafts.end()
         drop()
         held = when {
-            now is SessionState.SignedIn && now.replaces == signedIn.token -> Held(drafts, now.config.baseUrl, signedIn.token)
-            now is SessionState.SignedOut && now.refused && drafts.owner != null -> Held(drafts, now.config.baseUrl, signedIn.token)
+            now is SessionState.SignedIn && now.replaces == signedIn.token -> Held(drafts, payouts, now.config.baseUrl, signedIn.token)
+            now is SessionState.SignedOut && now.refused && drafts.owner != null -> Held(drafts, payouts, now.config.baseUrl, signedIn.token)
             else -> null
         }
+        if (held == null) payouts.clear()
     }
 
     /** The person signed out. */
     internal fun drop() {
         held?.drafts?.clear()
+        held?.payouts?.clear()
         held = null
     }
 

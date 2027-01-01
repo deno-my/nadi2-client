@@ -1,5 +1,8 @@
 package com.nadi2.client.ui.affiliate
 
+import kotlinx.coroutines.runBlocking
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
@@ -145,6 +148,78 @@ class AffiliateUiTest {
             assertEquals(1, sent.distinct().size)
             assertTrue(""""bank":{"bankId":"maybank","accountName":"Aina Rahman","accountNumber":"0012345678"}""" in sent[0], sent[0])
         }
+    }
+
+    /** Fills in a cash out whose answer gets lost, and closes it. */
+    private fun ComposeUiTest.loseACashOut() {
+        press("Affiliate")
+        waitFor("$42.50")
+        press("Cash out")
+        press("Choose your bank")
+        press("Maybank", last = true)
+        type("Account name", "Aina Rahman")
+        type("Account number", "0012345678")
+        press("Cash out", last = true)
+        waitFor("We couldn’t confirm this went through. Try again: it is never sent twice.")
+        press("Cancel")
+        waitFor("Your last cash out isn’t confirmed yet. Open Cash out to try again: it is never sent twice.")
+    }
+
+    private fun ComposeUiTest.tryAgain() {
+        waitFor("Affiliate")
+        press("Affiliate")
+        waitFor("Your last cash out isn’t confirmed yet. Open Cash out to try again: it is never sent twice.")
+        press("Cash out")
+        press("Try again", last = true)
+        waitFor("Cash out requested.")
+    }
+
+    private fun lossy() = server().apply {
+        answer("/me", """{"ticketBoardEnabled":false,"userId":"u","email":"aina@example.com","name":"Aina Rahman","spaceId":"home","needsModel":false,"canChooseHostComputer":false,"sandboxProvider":"","avatarStyle":"robot","billingEnabled":true}""")
+        answers["/affiliate/cash-out"] = {
+            if (sentTo("/affiliate/cash-out").size < 2) 502 to "" else 200 to """{"id":"p2","number":"P-1002","createdAt":"2026-12-30T04:00:00.000Z","type":"bank","amountCents":4250,"bonusCents":0,"totalCents":4250,"status":"processing"}"""
+        }
+    }
+
+    private fun FakeHome.sentOnce() {
+        assertEquals(2, sentTo("/affiliate/cash-out").size)
+        assertEquals(1, sentTo("/affiliate/cash-out").distinct().size)
+        assertEquals(setOf("home"), askedIn("/affiliate/cash-out").toSet())
+    }
+
+    @Test
+    fun aLookIntoAnotherOrganizationDoesNotSendACashOutTwice() {
+        val fake = lossy()
+        fun organization(id: String, name: String, space: String) = """{"id":"$id","name":"$name","defaultSpaceId":"$space","spaceIds":["$space"],"canManage":true,"role":"owner","memberCount":1}"""
+        fake.answer("/organizations", """{"activeOrganizationId":"o1","organizations":[${organization("o1", "Kopi Utara", "home")},${organization("o2", "Bakery", "other")}]}""")
+        fake.open(Nadi2FormFactor.DESKTOP, chat = null, shown = "Affiliate", destination = Destination.SETTINGS) {
+            loseACashOut()
+            for (name in listOf("Bakery", "Kopi Utara")) {
+                onNodeWithContentDescription("Aina Rahman").performClick()
+                waitFor(name)
+                press(name, last = true)
+                waitGone("Sign out")
+                waitFor("Writer")
+            }
+            onNodeWithContentDescription("Settings").performClick()
+            tryAgain()
+        }
+        fake.sentOnce()
+    }
+
+    @Test
+    fun aNewTokenDoesNotSendACashOutTwice() {
+        val fake = lossy()
+        fake.openApp {
+            onNodeWithContentDescription("Settings").performClick()
+            waitFor("Affiliate")
+            loseACashOut()
+            runBlocking { fake.session.onPasswordChanged("t2") }
+            // Settings opens again by itself, on its first page.
+            waitGone("Cashouts")
+            tryAgain()
+        }
+        fake.sentOnce()
     }
 
     @Test

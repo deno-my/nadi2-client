@@ -120,6 +120,8 @@
     <string name="affiliate_cash_note">Kami menyemak setiap tunaian sebelum menghantarnya. Anda boleh mengikutinya di bawah Tunaian.</string>
     <string name="affiliate_sending">Menghantar…</string>
     <string name="affiliate_cash_requested">Tunaian telah diminta.</string>
+    <string name="affiliate_cash_unsettled">Tunaian terakhir anda belum disahkan. Buka Tunaikan untuk cuba lagi: ia tidak akan dihantar dua kali.</string>
+    <string name="affiliate_convert_unsettled">Penukaran terakhir anda belum disahkan. Buka Tukar ke kredit untuk cuba lagi: ia tidak akan dihantar dua kali.</string>
     <string name="affiliate_unconfirmed">Kami tidak dapat mengesahkan ini berjaya. Cuba lagi: ia tidak akan dihantar dua kali.</string>
     <string name="affiliate_code_title">Ubah suai kod anda</string>
     <string name="affiliate_code">Kod</string>

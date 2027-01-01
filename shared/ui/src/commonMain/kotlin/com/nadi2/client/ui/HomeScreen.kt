@@ -151,6 +151,7 @@ import com.nadi2.client.data.thread.SlashAction
 import com.nadi2.client.data.thread.SpaceFiles
 import com.nadi2.client.data.thread.appApiFileUploader
 import com.nadi2.client.data.voice.VoiceApi
+import com.nadi2.client.ui.affiliate.Payouts
 import com.nadi2.client.ui.apps.AppCards
 import com.nadi2.client.ui.apps.AppConnectPage
 import com.nadi2.client.ui.apps.AppLogoPainters
@@ -441,10 +442,11 @@ fun HomeScreen(
     }
     // What waits in the composers outlives a look into another organization.
     val drafts = remember(signedIn) { keeper.drafts(scope) { row -> appApiFileUploader(session.appTransport { row.spaceId }) } }
+    val payouts = remember(signedIn) { keeper.payouts() }
     // Signed out, nothing more is sent.
     DisposableEffect(drafts) {
         keeper.opened()
-        onDispose { keeper.closed(drafts, signedIn, session.state.value) }
+        onDispose { keeper.closed(drafts, payouts, signedIn, session.state.value) }
     }
     LaunchedEffect(drafts) {
         drafts.sendWaiting { row, sideChatId, draft, life -> chatStore(session, signedIn, row, sideChatId, life, draft.files, offline) }
@@ -455,7 +457,7 @@ fun HomeScreen(
     key(organization.turn) {
         CompositionLocalProvider(LocalOfflineStore provides offline) {
             OrganizationHome(
-                session, signedIn, organizations, drafts, settings, if (switched) Destination.CHATS else initialDestination, chatPane, chatPaneHeader, preferences,
+                session, signedIn, organizations, drafts, payouts, settings, if (switched) Destination.CHATS else initialDestination, chatPane, chatPaneHeader, preferences,
                 if (switched) HomeStart(found = organization.target) else start, notifications, commands, sale, purchases, social,
             )
         }
@@ -470,6 +472,7 @@ private fun OrganizationHome(
     signedIn: SessionState.SignedIn,
     organizations: Organizations,
     drafts: ChatDrafts,
+    payouts: Payouts,
     settings: AppSettingsStore,
     initialDestination: Destination,
     chatPane: (@Composable () -> Unit)?,
@@ -588,7 +591,7 @@ private fun OrganizationHome(
             // While the viewer or a menu is open, a screen reader reads only that.
             val covered = viewer.request != null || marking.request != null || videos.request != null || menus.request != null
             Box(if (covered) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
-                HomeContent(session, signedIn, organizations, drafts, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands, sale, purchases, social)
+                HomeContent(session, signedIn, organizations, drafts, payouts, connect, settings, initialDestination, chatPane, chatPaneHeader, preferences, start, notifications, commands, sale, purchases, social)
             }
             if (pages.fullSize) FullSizePage(pages)
             computers.open?.takeIf { computers.full }?.let { FullComputer(computers, it) }
@@ -609,6 +612,7 @@ private fun HomeContent(
     signedIn: SessionState.SignedIn,
     organizations: Organizations,
     drafts: ChatDrafts,
+    payouts: Payouts,
     connect: ProviderConnect,
     settings: AppSettingsStore,
     initialDestination: Destination,
@@ -1845,6 +1849,7 @@ private fun HomeContent(
     val settingsAreas = rememberSettingsAreas(
         session, store, preferences, routes, accountModel, computers, features.settings,
         organizations = organizations,
+        payouts = payouts,
         providers = connect.repository,
         onArtifacts = { destination = Destination.ARTIFACTS },
         onCreditAdded = {

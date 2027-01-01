@@ -125,6 +125,8 @@
     <string name="affiliate_cash_note">We check each cash out before sending it. You can follow it under Cashouts.</string>
     <string name="affiliate_sending">Sending…</string>
     <string name="affiliate_cash_requested">Cash out requested.</string>
+    <string name="affiliate_cash_unsettled">Your last cash out isn’t confirmed yet. Open Cash out to try again: it is never sent twice.</string>
+    <string name="affiliate_convert_unsettled">Your last conversion isn’t confirmed yet. Open Convert to credit to try again: it is never sent twice.</string>
     <string name="affiliate_unconfirmed">We couldn’t confirm this went through. Try again: it is never sent twice.</string>
     <string name="affiliate_code_title">Customize your code</string>
     <string name="affiliate_code">Code</string>

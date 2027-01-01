@@ -30,7 +30,9 @@ enum class AffiliateList { REFERRALS, EARNINGS, PAYOUTS }
 /** What is open over the affiliate page. */
 sealed interface AffiliatePlace {
     data class Of(val list: AffiliateList) : AffiliatePlace
-    data class Payout(val kind: PayoutKind) : AffiliatePlace
+
+    /** Has the form itself, so that a page sliding out never shows or sends the one opened after it. */
+    data class Payout(val form: PayoutForm) : AffiliatePlace
 }
 
 /** What was just done, said once on the page. */
@@ -57,6 +59,8 @@ data class AffiliateUiState(
     val addingCode: Boolean = false,
     val addProblem: CodeProblem? = null,
     val notice: AffiliateNotice? = null,
+    /** What was sent and may have gone through. It can be opened again whatever the balance is. */
+    val unsettled: Set<PayoutKind> = emptySet(),
 )
 
 /** Settings, Affiliate: an owner's link, what it earned, and using that. */
@@ -68,8 +72,10 @@ class AffiliateViewModel(
     private val onCreditAdded: () -> Unit = {},
     /** Where the work runs; closed with the view model. Tests pass their own. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** Outlives the view model, see [Payouts]. */
+    private val forms: PayoutForms = PayoutForms(api, scope),
 ) : ViewModel(scope) {
-    private val mutableState = MutableStateFlow(AffiliateUiState())
+    private val mutableState = MutableStateFlow(AffiliateUiState(unsettled = forms.unsettled))
     val state: StateFlow<AffiliateUiState> = mutableState.asStateFlow()
 
     val referrals = PagedList(scope, { it.id }, api::referrals)
@@ -80,8 +86,19 @@ class AffiliateViewModel(
     val code = TextFieldState()
     val theirCode = TextFieldState()
 
-    private val forms = mutableMapOf<PayoutKind, PayoutForm>()
+    private val onSettled = ::settled
     private var reading: Job? = null
+
+    init {
+        forms.onSettled = onSettled
+    }
+
+    override fun onCleared() {
+        // The next one of the same organization may be there already.
+        if (forms.onSettled !== onSettled) return
+        forms.onSettled = null
+        forms.closeAll()
+    }
 
     /** Asks whether there is a page. Without an answer it stays as it was. */
     fun check() {
@@ -115,26 +132,23 @@ class AffiliateViewModel(
         payouts.load()
     }
 
-    /** The form for [kind]. One whose last request may have gone through is kept until that is known. */
-    fun form(kind: PayoutKind): PayoutForm = forms.getOrPut(kind) { PayoutForm(kind, api, scope) { made -> settled(kind, succeeded = made != null) } }
-
     fun openPayout(kind: PayoutKind) {
         val overview = state.value.overview ?: return
-        if (forms[kind]?.state?.value?.locked != true) {
-            forms.remove(kind)
-            form(kind).amount.setTextAndPlaceCursorAtEnd(money(overview.availableCents.coerceAtLeast(0)))
-        }
-        mutableState.update { it.copy(place = AffiliatePlace.Payout(kind), notice = null) }
+        val form = forms.open(kind, money(overview.availableCents.coerceAtLeast(0)))
+        mutableState.update { it.copy(place = AffiliatePlace.Payout(form), notice = null) }
     }
 
     fun openList(list: AffiliateList) = mutableState.update { it.copy(place = AffiliatePlace.Of(list), notice = null) }
 
-    private fun settled(kind: PayoutKind, succeeded: Boolean) {
-        if (succeeded) {
-            forms.remove(kind)
+    private fun settled(form: PayoutForm, made: Boolean) {
+        val kind = form.kind
+        val shown = (state.value.place as? AffiliatePlace.Payout)?.form === form
+        if (!made && !shown) forms.close(form)
+        mutableState.update { it.copy(unsettled = forms.unsettled) }
+        if (made) {
             mutableState.update {
                 it.copy(
-                    place = it.place.takeIf { place -> place != AffiliatePlace.Payout(kind) },
+                    place = it.place.takeUnless { shown },
                     notice = if (kind == PayoutKind.CREDIT) AffiliateNotice.CONVERTED else AffiliateNotice.CASH_OUT_REQUESTED,
                 )
             }
@@ -147,20 +161,26 @@ class AffiliateViewModel(
     fun back(): Boolean {
         val place = state.value.place ?: return false
         if (place is AffiliatePlace.Payout) {
-            val form = forms[place.kind]
-            if (form?.state?.value?.sending == true) return true
-            // What may have been sent changes the balance, and a form let go takes the bank account with it.
-            if (form?.state?.value?.unconfirmedCents != null) load() else forms.remove(place.kind)
+            if (place.form.state.value.sending) return true
+            closed(place.form)
         }
-        mutableState.update { it.copy(place = null) }
+        mutableState.update { it.copy(place = null, unsettled = forms.unsettled) }
         return true
+    }
+
+    /** What may have been sent changes the balance and the credit. Any other form takes the bank account with it. */
+    private fun closed(form: PayoutForm) {
+        forms.close(form)
+        if (form.state.value.unconfirmedCents == null) return
+        load()
+        if (form.kind == PayoutKind.CREDIT) onCreditAdded()
     }
 
     /** Settings went out of sight. */
     fun leave() {
-        forms.entries.removeAll { !it.value.state.value.locked }
+        (state.value.place as? AffiliatePlace.Payout)?.let { closed(it.form) }
         theirCode.clearText()
-        mutableState.update { it.copy(place = null, customizing = false, codeProblem = null, addProblem = null, notice = null) }
+        mutableState.update { it.copy(place = null, unsettled = forms.unsettled, customizing = false, codeProblem = null, addProblem = null, notice = null) }
     }
 
     fun customize() {

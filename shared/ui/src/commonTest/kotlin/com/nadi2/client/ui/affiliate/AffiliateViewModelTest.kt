@@ -1,5 +1,9 @@
 package com.nadi2.client.ui.affiliate
 
+import kotlin.test.assertNotSame
+import kotlin.test.assertSame
+import com.nadi2.client.data.affiliate.BankAccount
+import androidx.lifecycle.ViewModelStore
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
@@ -26,7 +30,12 @@ class AffiliateViewModelTest {
     private var creditAdded = 0
     private var plan: Nadi2Result<PlanStatus> = Nadi2Result.Success(PlanStatus(true, "active", affiliate = true))
 
-    private fun TestScope.model() = AffiliateViewModel(server, { plan }, { creditAdded++ }, TestScope(UnconfinedTestDispatcher(testScheduler)))
+    private fun TestScope.scope() = TestScope(UnconfinedTestDispatcher(testScheduler))
+
+    private fun TestScope.model(api: AffiliateApi = server, forms: PayoutForms = PayoutForms(api, scope())) = AffiliateViewModel(api, { plan }, { creditAdded++ }, scope(), forms)
+
+    /** The form that shows, which has to be for [kind]. */
+    private fun AffiliateViewModel.form(kind: PayoutKind) = assertIs<AffiliatePlace.Payout>(state.value.place).form.also { assertEquals(kind, it.kind) }
 
     /** The form for [kind], filled in, as the page opens it. */
     private fun AffiliateViewModel.opened(kind: PayoutKind, amount: String? = null): PayoutForm {
@@ -134,7 +143,7 @@ class AffiliateViewModelTest {
         model.send(PayoutKind.BANK)
         assertEquals(AffiliateRefusal.ACCOUNT_INVALID, (form.state.value.refused as Nadi2Error.Http).code)
         assertFalse(form.state.value.locked)
-        assertEquals(AffiliatePlace.Payout(PayoutKind.BANK), model.state.value.place)
+        assertEquals(form, model.form(PayoutKind.BANK))
         form.accountNumber.setTextAndPlaceCursorAtEnd("0012345679")
         model.send(PayoutKind.BANK)
         assertNotEquals(server.moves[0].first, server.moves[1].first)
@@ -148,16 +157,115 @@ class AffiliateViewModelTest {
         val slow = object : AffiliateApi by server {
             override suspend fun convert(amountCents: Long, requestId: String) = gate.await().let { server.convert(amountCents, requestId) }
         }
-        val model = AffiliateViewModel(slow, { plan }, scope = TestScope(UnconfinedTestDispatcher(testScheduler)))
+        val model = model(slow)
         val form = model.opened(PayoutKind.CREDIT, "10")
         model.send(PayoutKind.CREDIT)
         assertTrue(form.state.value.sending)
         model.send(PayoutKind.CREDIT)
         // It cannot be closed while it is sent, and Settings closing does not lose it.
         assertTrue(model.back())
-        assertEquals(AffiliatePlace.Payout(PayoutKind.CREDIT), model.state.value.place)
+        assertEquals(form, model.form(PayoutKind.CREDIT))
         gate.complete(Unit)
         assertEquals(1, server.moves.size)
+    }
+
+    @Test
+    fun anotherPageOfTheSameOrganizationGoesOnWithWhatWasSent() = runTest {
+        val forms = PayoutForms(server, scope())
+        val first = model(forms = forms)
+        first.opened(PayoutKind.BANK, "25")
+        server.failures += Nadi2Error.Network("gone")
+        first.send(PayoutKind.BANK)
+        // The home starts over in another organization and comes back, and the next page is there before the first ends.
+        val next = model(forms = forms)
+        ViewModelStore().apply { put("affiliate", first) }.clear()
+        assertEquals(setOf(PayoutKind.BANK), next.state.value.unsettled)
+        next.load()
+        next.openPayout(PayoutKind.BANK)
+        next.send(PayoutKind.BANK)
+        assertEquals(2, server.moves.size)
+        assertEquals(1, server.moves.distinct().size)
+        assertEquals(AffiliateNotice.CASH_OUT_REQUESTED, next.state.value.notice)
+        assertEquals(emptySet(), next.state.value.unsettled)
+    }
+
+    @Test
+    fun whatIsSentWhileNoPageShowsIsSettledAllTheSame() = runTest {
+        for (refuses in listOf(false, true)) {
+            server.overview = someOverview
+            val gate = CompletableDeferred<Unit>()
+            val slow = object : AffiliateApi by server {
+                override suspend fun cashOut(amountCents: Long, requestId: String, to: BankAccount) = gate.await().let { server.cashOut(amountCents, requestId, to) }
+            }
+            val forms = PayoutForms(slow, scope())
+            val model = model(slow, forms)
+            model.opened(PayoutKind.BANK, "25")
+            model.send(PayoutKind.BANK)
+            ViewModelStore().apply { put("affiliate", model) }.clear()
+            assertEquals(setOf(PayoutKind.BANK), forms.unsettled)
+            if (refuses) server.failures += Nadi2Error.Http(400, "No", AffiliateRefusal.ACCOUNT_INVALID)
+            val before = server.taken.size
+            gate.complete(Unit)
+            assertEquals(if (refuses) before else before + 1, server.taken.size)
+            // Nothing of the account is left for the next page.
+            assertEquals(emptySet(), forms.unsettled)
+            assertEquals("", forms.open(PayoutKind.BANK, "$1.00").accountNumber.text.toString())
+        }
+    }
+
+    @Test
+    fun aRefusalAfterSettingsClosedLeavesNothingOfTheAccount() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val slow = object : AffiliateApi by server {
+            override suspend fun cashOut(amountCents: Long, requestId: String, to: BankAccount) = gate.await().let { server.cashOut(amountCents, requestId, to) }
+        }
+        val model = model(slow)
+        val form = model.opened(PayoutKind.BANK, "25")
+        server.failures += Nadi2Error.Http(400, "No", AffiliateRefusal.ACCOUNT_INVALID)
+        model.send(PayoutKind.BANK)
+        model.leave()
+        gate.complete(Unit)
+        model.openPayout(PayoutKind.BANK)
+        assertNotSame(form, model.form(PayoutKind.BANK))
+        assertEquals("", model.form(PayoutKind.BANK).accountNumber.text.toString())
+    }
+
+    @Test
+    fun eachOpeningIsAPlaceOfItsOwn() = runTest {
+        val model = model()
+        model.opened(PayoutKind.BANK)
+        val first = model.state.value.place
+        model.back()
+        model.openPayout(PayoutKind.BANK)
+        // The page that slides out keeps its own form, and the one that comes in is the one that is kept track of.
+        assertNotEquals(first, model.state.value.place)
+        val form = model.form(PayoutKind.BANK)
+        server.failures += Nadi2Error.Network("gone")
+        form.amount.setTextAndPlaceCursorAtEnd("25")
+        form.chooseBank("maybank")
+        form.accountName.setTextAndPlaceCursorAtEnd("Aina Rahman")
+        form.accountNumber.setTextAndPlaceCursorAtEnd("0012345678")
+        model.send(PayoutKind.BANK)
+        model.back()
+        model.openPayout(PayoutKind.BANK)
+        assertSame(form, model.form(PayoutKind.BANK))
+    }
+
+    @Test
+    fun allOfTheBalanceInDoubtCanStillBeOpenedAndTheCreditIsReadAgain() = runTest {
+        val model = model()
+        model.opened(PayoutKind.CREDIT)
+        server.lost = true
+        server.failures += Nadi2Error.Network("gone")
+        model.send(PayoutKind.CREDIT)
+        model.back()
+        assertEquals(0, model.state.value.overview?.availableCents)
+        assertEquals(1, creditAdded)
+        assertEquals(setOf(PayoutKind.CREDIT), model.state.value.unsettled)
+        model.openPayout(PayoutKind.CREDIT)
+        model.send(PayoutKind.CREDIT)
+        assertEquals(emptySet(), model.state.value.unsettled)
+        assertEquals(mapOf(server.moves[0].first to 4_250L), server.taken)
     }
 
     @Test
@@ -175,7 +283,7 @@ class AffiliateViewModelTest {
         val model = model()
         val form = model.opened(PayoutKind.CREDIT)
         val overview = model.state.value.overview!!
-        for ((typed, cents) in listOf("" to null, "4.99" to null, "5" to 500L, "42.50" to 4_250L, "42.51" to null, "25,50" to null, "5.005" to null, "-5" to null, "1e2" to null, "$ 10.5" to 1_050L)) {
+        for ((typed, cents) in listOf("" to null, "4.99" to null, "5" to 500L, "42.50" to 4_250L, "42.51" to null, "25,50" to 2_550L, "25,5" to 2_550L, "25,505" to null, "0,042" to null, "1,0,42" to null, "5.005" to null, "-5" to null, "1e2" to null, "$ 10.5" to 1_050L)) {
             form.amount.setTextAndPlaceCursorAtEnd(typed)
             assertEquals(cents, form.cents(overview), typed)
             assertEquals(cents != null, form.ready(overview), typed)
