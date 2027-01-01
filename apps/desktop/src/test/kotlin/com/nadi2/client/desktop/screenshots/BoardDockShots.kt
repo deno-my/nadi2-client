@@ -50,7 +50,8 @@ internal fun boardDockShots(server: FakeNadi2Server, phone: Boolean, dark: Boole
                     scene.settle(millis = 2_200)
                     interact(scene)
                     scene.settle(millis = 1_200)
-                    web?.turn()
+                    // The page is laid out again once the chat list has made room, which takes a busy computer a while.
+                    web?.turn(millis = 1_500)
                     scene.settle(millis = 500)
                 },
                 window = window,
