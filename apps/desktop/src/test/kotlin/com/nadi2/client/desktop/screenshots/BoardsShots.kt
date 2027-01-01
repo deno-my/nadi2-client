@@ -196,7 +196,7 @@ private fun <T : Any> ImageComposeScene.await(there: () -> T?): T {
 
 private fun ImageComposeScene.awaited(text: String): SemanticsNode = await { runCatching { saying(text) }.getOrNull() }
 
-private fun ImageComposeScene.tap(text: String) = await { runCatching { press(text) }.getOrNull() }
+internal fun ImageComposeScene.tap(text: String) = await { runCatching { press(text) }.getOrNull() }
 
 private fun ImageComposeScene.tapNamed(name: String) = await { runCatching { pressNamed(name) }.getOrNull() }
 
