@@ -188,10 +188,11 @@ class BoardsStore(private val api: BoardsApi, private val kept: ((name: String) 
      * call changes one board only, so one that fits several is left out. Null when a board could not be read.
      */
     suspend fun changesOf(calls: List<BoardCall>): List<BoardChange>? {
-        if (!state.value.loaded) load()
+        // The bot may have just made the board.
+        load()
         val now = state.value
         if (now.unavailable) return emptyList()
-        if (!now.loaded) return null
+        if (!now.loaded || now.error != null) return null
         val newest = coroutineScope {
             now.boards.chunked(READS_AT_ONCE).flatMap { some -> some.map { board -> async { board.id to api.items(board.id, BoardCall.MOST_ITEMS) } }.awaitAll() }
         }.map { (id, read) -> id to ((read as? Nadi2Result.Success)?.value ?: return null) }
