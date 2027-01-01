@@ -39,6 +39,7 @@ import com.nadi2.client.data.voice.MicrophoneUser
 import com.nadi2.client.ui.FakeChat
 import com.nadi2.client.ui.ProvideAppLanguage
 import com.nadi2.client.ui.speech.FakeVoiceTyping
+import com.nadi2.client.ui.speech.microphoneSettings
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import java.util.Locale
@@ -190,15 +191,21 @@ class VoiceAskUiTest {
         voice.allowed = false
         both {
             press("Dictate")
-            waitFor("Could not dictate")
-            waitFor("Allow microphone access to dictate.")
-            assertTrue(writing.asks)
-            onNodeWithText("Settings").performClick()
-            waitGone("Could not dictate")
+            if (microphoneSettings != null) {
+                waitFor("Could not dictate")
+                waitFor("Allow microphone access to dictate.")
+                assertTrue(writing.asks)
+                onNodeWithText("Settings").performClick()
+                waitGone("Could not dictate")
+            } else {
+                // Without settings to open there is nothing to ask, so it is said under the words.
+                waitFor("Allow microphone access to dictate.")
+                onNodeWithText("Could not dictate").assertDoesNotExist()
+            }
             assertEquals("And", words)
             assertFalse(writing.asks)
         }
-        assertEquals(2, visited.size)
+        assertEquals(if (microphoneSettings != null) 2 else 0, visited.size)
         assertTrue(visited.all { it.endsWith("Privacy_Microphone") }, "$visited")
     }
 
