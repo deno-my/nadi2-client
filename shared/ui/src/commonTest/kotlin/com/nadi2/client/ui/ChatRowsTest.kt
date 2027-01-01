@@ -56,6 +56,20 @@ class ChatRowsTest {
         assertEquals(listOf("m1", "fail-r1", "working"), rows(listOf(mine("m1", 1)), failures = failed))
     }
 
+    /** What a bot changed on a board stands under what its run said, and over the bots at work while it said nothing. */
+    @Test
+    fun aChangedBoardStandsUnderItsRun() {
+        fun reply(id: String, run: String, minute: Int) = ChatMessage(id, minute.toLong(), MessageRole.BOT, listOf(MessagePart.Text(id)), Instant.parse("2026-12-10T09:0$minute:00Z"), runId = run)
+        fun boards(vararg runs: String) = runs.map { ChatRowItem.Changed(it, "posts", 1) }
+        val items = chatItems(listOf(mine("m1", 1), reply("b1", "r1", 2), mine("m2", 3)), Instant.parse("2026-12-10T10:00:00Z"), TimeZone.UTC, group = false)
+        fun keys(live: List<LiveRun>, atWork: Set<String>, vararg changed: String) =
+            chatRows(items, emptyList(), live).withBoards(boards(*changed), atWork).map { it.key }.filterNot { it.startsWith("sep-") }
+        assertEquals(listOf("msg-m1", "msg-b1", "board-r1-posts", "msg-m2", "working"), keys(emptyList(), emptySet(), "r1"))
+        assertEquals(listOf("msg-m1", "msg-b1", "msg-m2", "run-r2", "board-r2-posts", "working"), keys(listOf(LiveRun("r2", text = "so far")), setOf("r2"), "r2"))
+        assertEquals(listOf("msg-m1", "msg-b1", "msg-m2", "board-r2-posts", "working"), keys(listOf(LiveRun("r2")), setOf("r2"), "r2"))
+        assertEquals(listOf("msg-m1", "msg-b1", "msg-m2", "working"), keys(emptyList(), emptySet(), "older"), "its messages are not loaded")
+    }
+
     @Test
     fun theNewLineGoesUnderTheDay() {
         val reply = ChatMessage("b1", 3, MessageRole.BOT, listOf(MessagePart.Text("b1")), Instant.parse("2026-12-11T00:10:00Z"))
