@@ -265,7 +265,7 @@
     <string name="place_add_title">Add %1$s to %2$s?</string>
     <string name="place_add_said">Add %1$s to %2$s</string>
     <string name="place_add_all_bots">All your bots in %1$s can use it.</string>
-    <string name="place_add_choose_bots">Choose its bots in %1$s after you add it.</string>
+    <string name="place_add_choose_bots">After you add it, check which bots in %1$s can use it.</string>
     <string name="place_add_keeps">It keeps working in %1$s.</string>
     <string name="place_added">%1$s works in %2$s now.</string>
     <string name="place_name_taken">Another plugin there is already called %1$s.</string>

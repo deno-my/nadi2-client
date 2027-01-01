@@ -42,12 +42,12 @@ class PluginListTest {
         val first = list(listOf(account("m3", "notion")), items = items)
         assertEquals(listOf("Notion"), first.here.map { it.name })
         assertEquals(listOf("GitHub" to null, "Stock" to null, "quote-writer" to PluginKind.SKILL), first.elsewhere.map { it.name to it.kind })
-        assertNull(first.elsewhere[0].chosenBots, "not known yet")
+        assertEquals(listOf(true, true, false), first.elsewhere.map { it.botsPerSpace })
         assertEquals(mapOf("home" to false), items.spacesToAsk("work"))
 
         val then = list(listOf(account("m3", "notion")), items = items, asked = mapOf("home" to SpacePlugins(listOf(account("m1", "github", all = false, bots = listOf("h1")), account("m2", null, "Stock")))))
         assertEquals(listOf("GitHub" to PluginKind.APP, "quote-writer" to PluginKind.SKILL, "Stock" to PluginKind.SERVER), then.elsewhere.map { it.name to it.kind })
-        assertEquals(listOf(true, false, false), then.elsewhere.map { it.chosenBots })
+        assertEquals(listOf(true, false, true), then.elsewhere.map { it.botsPerSpace })
         assertEquals("github", then.elsewhere[0].appId)
     }
 
@@ -111,7 +111,7 @@ class PluginListTest {
         // With a server of its own it is more than its skills, and the server is no line of its own.
         val both = list(listOf(account("m9", null, "office-pack: Stock", all = false, bots = listOf("b2"), status = AccountStatus.NOT_WORKING)), skills, listOf(pack)).here.single()
         assertEquals(PluginKind.PLUGIN to AccountStatus.NOT_WORKING, both.kind to both.needs)
-        assertEquals(true, both.chosenBots)
+        assertEquals(listOf(false, true), listOf(row.botsPerSpace, both.botsPerSpace))
     }
 
     @Test
@@ -128,9 +128,11 @@ class PluginListTest {
     fun aPluginElsewhereIsToldByTheSkillsOfItsSpace() {
         val items = listOf(item(SpaceItem.PLUGIN, "p1", "pdf", "home"))
         assertEquals(mapOf("home" to true), items.spacesToAsk("work"))
-        assertNull(list(items = items).elsewhere.single().kind)
+        val unasked = list(items = items).elsewhere.single()
+        assertNull(unasked.kind)
+        assertNull(unasked.botsPerSpace, "not known yet")
         val row = list(items = items, asked = mapOf("home" to SpacePlugins(emptyList(), listOf(skill("k7", "pdf", LibrarySkill.READY_MADE))))).elsewhere.single()
-        assertEquals(PluginKind.SKILL to false, row.kind to row.chosenBots)
+        assertEquals(PluginKind.SKILL to false, row.kind to row.botsPerSpace)
     }
 
     @Test

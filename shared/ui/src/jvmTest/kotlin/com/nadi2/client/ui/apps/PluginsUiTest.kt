@@ -285,7 +285,7 @@ class PluginsUiTest {
             waitUntilExactlyOneExists(hasText("GitHub") and hasText("App"), wait)
             onNodeWithText("Add to Work").performClick()
             waitUntilExactlyOneExists(hasText("Add GitHub to Work?"))
-            onNodeWithText("All your bots in Work can use it. It keeps working in Personal.").assertExists()
+            onNodeWithText("After you add it, check which bots in Work can use it. It keeps working in Personal.").assertExists()
             onNodeWithText("Cancel").performClick()
             waitForIdle()
             assertEquals(0, server.count("work: POST"))
@@ -309,9 +309,46 @@ class PluginsUiTest {
         show(server, Nadi2FormFactor.TOUCH)
         waitUntilExactlyOneExists(hasText("GitHub") and hasText("App"), wait)
         onNodeWithText("Add to Work").performClick()
-        waitUntilExactlyOneExists(hasText("Choose its bots in Work after you add it. It keeps working in Personal."))
+        waitUntilExactlyOneExists(hasText("After you add it, check which bots in Work can use it. It keeps working in Personal."))
         confirm()
         waitUntilExactlyOneExists(hasText("GitHub") and hasText("App, no bots"), wait)
+    }
+
+    @Test
+    fun theQuestionSaysToCheckTheBotsOfAnAppOrAServerButNotOfASkill() {
+        for (form in both) runComposeUiTest {
+            val server = Server(items = listOf(Item("mcpServer", "m3", "GitHub", "personal"), Item("skill", "k2", "recipe-box", "personal"), Item("mcpServer", "m5", "Stock", "personal"), Item("install", "p1", "desk", "personal")))
+            server.accounts["personal"] = listOf(account("m3", "github", "GitHub"), account("m5", null, "Stock"), account("m6", null, "desk: tools")).joinToString(",")
+            // Nothing in Work, so that every row is in the window.
+            server.accounts["work"] = ""
+            show(server, form)
+            waitUntilExactlyOneExists(hasText("desk") and hasText("MCP server"), wait)
+            val check = "After you add it, check which bots in Work can use it."
+            for ((name, who) in listOf("GitHub" to check, "Stock" to check, "desk" to check, "recipe-box" to "All your bots in Work can use it.")) {
+                onNodeWithContentDescription("Add $name to Work").performClick()
+                waitUntilExactlyOneExists(hasText("Add $name to Work?"))
+                onNodeWithText("$who It keeps working in Personal.").assertExists()
+                onNodeWithText("Cancel").performClick()
+                waitForIdle()
+            }
+        }
+    }
+
+    @Test
+    fun theNoteUnderAllBotsNamesTheSpaceOnlyWithSeveral() {
+        for (form in both) for (several in listOf(true, false)) runComposeUiTest {
+            val model = show(Server(), form, if (several) named() else null)
+            waitUntilExactlyOneExists(hasText("quote-writer"), wait)
+            val note = if (several) "With All bots on, bots you make later in Work can use it too." else "With All bots on, bots you make later can use it too."
+            runOnIdle { model.openPlugin("skill:k1") }
+            waitUntilExactlyOneExists(hasText(note), wait)
+            // A computer's menu of an account's bots has no note.
+            if (form == Nadi2FormFactor.DESKTOP) return@runComposeUiTest
+            runOnIdle { model.openPlugin("account:m2") }
+            waitUntilExactlyOneExists(hasText("Bots that can use it"), wait)
+            onNodeWithText("Bots that can use it").performClick()
+            waitUntilExactlyOneExists(hasText(note), wait)
+        }
     }
 
     @Test

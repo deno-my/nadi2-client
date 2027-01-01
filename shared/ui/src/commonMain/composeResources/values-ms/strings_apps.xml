@@ -265,7 +265,7 @@
     <string name="place_add_title">Tambah %1$s ke %2$s?</string>
     <string name="place_add_said">Tambah %1$s ke %2$s</string>
     <string name="place_add_all_bots">Semua bot anda dalam %1$s boleh menggunakannya.</string>
-    <string name="place_add_choose_bots">Pilih botnya dalam %1$s selepas anda menambahnya.</string>
+    <string name="place_add_choose_bots">Selepas menambahnya, semak bot dalam %1$s yang boleh menggunakannya.</string>
     <string name="place_add_keeps">Ia terus berfungsi dalam %1$s.</string>
     <string name="place_added">%1$s kini berfungsi dalam %2$s.</string>
     <string name="place_name_taken">Plugin lain di situ sudah bernama %1$s.</string>

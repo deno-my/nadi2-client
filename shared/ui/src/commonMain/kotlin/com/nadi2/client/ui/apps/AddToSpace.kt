@@ -105,7 +105,7 @@ internal fun AddToSpaceDialog(model: AppsViewModel) {
     }
     val row = state.adding ?: return
     val name = spaces.shown.name
-    val who = when (row.chosenBots) {
+    val who = when (row.botsPerSpace) {
         false -> stringResource(Res.string.place_add_all_bots, name)
         true -> stringResource(Res.string.place_add_choose_bots, name)
         null -> null

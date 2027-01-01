@@ -56,8 +56,8 @@ data class PluginRow(
     val item: SpaceItem? = null,
     /** The page it opens, an app's id, or `account:`, `skill:`, `more:` or `channel:` and an id. */
     val opens: String? = null,
-    /** Only chosen bots use it, so that none has it in a Space it is added to. Null while that is not known. */
-    val chosenBots: Boolean? = null,
+    /** It has an app or a server, whose bots each Space may have chosen for itself; a skill has none. Null while that is not known. */
+    val botsPerSpace: Boolean? = null,
     /** The ids of the skills and accounts it is, which all follow it. */
     val parts: List<String> = emptyList(),
     /** What its accounts are called, which a search finds too. */
@@ -184,7 +184,7 @@ private class PluginJoin(
                 all.all { it.kind == AccountKind.MICROSOFT || it.organization } -> PluginPlace.ThisSpace
                 else -> null
             },
-            item = item, opens = opens, chosenBots = item?.let { all.none { it.allBots } }, parts = all.map { it.id }, accounts = all.map { it.name },
+            item = item, opens = opens, botsPerSpace = item?.let { true }, parts = all.map { it.id }, accounts = all.map { it.name },
         )
     }
 
@@ -192,7 +192,7 @@ private class PluginJoin(
 
     private fun skill(skill: LibrarySkill, item: SpaceItem?) = PluginRow(
         item?.id ?: skill.id, PluginKind.SKILL, skill.name, mark = skill.mark, bots = botsOfSkills(listOf(skill)),
-        place = if (!known) null else if (skill.organization) PluginPlace.Organization else item?.let(::place), item = item, opens = "skill:${skill.id}", chosenBots = item?.let { false }, parts = listOf(skill.id),
+        place = if (!known) null else if (skill.organization) PluginPlace.Organization else item?.let(::place), item = item, opens = "skill:${skill.id}", botsPerSpace = item?.let { false }, parts = listOf(skill.id),
     )
 
     private fun botsOfSkills(all: List<LibrarySkill>): PluginBots {
@@ -208,7 +208,7 @@ private class PluginJoin(
         if (single != null) return skill(single, item)
         if (parts.skills.isEmpty() && parts.accounts.size == 1) return account(parts.accounts, item).let { row ->
             // Its server is called "Plugin: server", which is not its name in the Spaces it is not in.
-            row.copy(name = if (row.kind == PluginKind.SERVER) item.name else row.name, chosenBots = parts.accounts.none { it.allBots })
+            row.copy(name = if (row.kind == PluginKind.SERVER) item.name else row.name)
         }
         val bots = listOfNotNull(botsOfSkills(parts.skills).takeIf { parts.skills.isNotEmpty() }, botsOf(parts.accounts).takeIf { parts.accounts.isNotEmpty() })
         return PluginRow(
@@ -216,7 +216,7 @@ private class PluginJoin(
             bots = if (bots.isEmpty()) null else PluginBots(bots.any { it.every }, bots.flatMap { it.ids }.distinct()), needs = parts.accounts.firstOrNull { it.needsYou }?.status,
             place = place(item), item = item,
             opens = parts.skills.firstOrNull()?.let { "skill:${it.id}" } ?: parts.accounts.firstOrNull()?.let { account -> apps.app(account.appId)?.id ?: "account:${account.id}" },
-            chosenBots = if (parts.accounts.isEmpty()) false.takeIf { parts.skills.isNotEmpty() } else parts.accounts.none { it.allBots }, parts = parts.ids, accounts = parts.accounts.map { it.name },
+            botsPerSpace = parts.accounts.isNotEmpty(), parts = parts.ids, accounts = parts.accounts.map { it.name },
         )
     }
 
@@ -225,18 +225,18 @@ private class PluginJoin(
         val from = asked[item.availability.spaceIds.firstOrNull()]
         val row = PluginRow(item.id, null, item.name, place = place(item), item = item)
         return when (item.kind) {
-            SpaceItem.SKILL -> row.copy(kind = PluginKind.SKILL, chosenBots = false)
+            SpaceItem.SKILL -> row.copy(kind = PluginKind.SKILL, botsPerSpace = false)
             SpaceItem.MCP_SERVER -> {
-                val account = askedAccount(item.id) ?: apps.accounts.firstOrNull { it.id == item.id } ?: return row.takeIf { from == null }
+                val account = askedAccount(item.id) ?: apps.accounts.firstOrNull { it.id == item.id } ?: return row.copy(botsPerSpace = true).takeIf { from == null }
                 val app = apps.app(account.appId)
-                row.copy(kind = if (account.appId == null) PluginKind.SERVER else PluginKind.APP, logo = app?.logo, appId = app?.id, chosenBots = !account.allBots)
+                row.copy(kind = if (account.appId == null) PluginKind.SERVER else PluginKind.APP, logo = app?.logo, appId = app?.id, botsPerSpace = true)
             }
             else -> {
                 val parts = partsOf(item, (from?.skills ?: return row) + skills, from.accounts + apps.accounts)
                 val only = parts.skills.isNotEmpty() && parts.accounts.isEmpty()
                 row.copy(
                     kind = if (only) PluginKind.SKILL else if (parts.skills.isEmpty() && parts.accounts.size == 1) PluginKind.SERVER else PluginKind.PLUGIN,
-                    mark = parts.skills.singleOrNull()?.mark, skills = parts.skills.size, chosenBots = if (parts.accounts.isEmpty()) false.takeIf { only } else parts.accounts.none { it.allBots },
+                    mark = parts.skills.singleOrNull()?.mark, skills = parts.skills.size, botsPerSpace = if (parts.accounts.isEmpty()) false.takeIf { only } else true,
                 )
             }
         }
