@@ -45,6 +45,21 @@ final class WatchHomeTests: XCTestCase {
         XCTAssertEqual(watch.home.spaceName, "Personal")
     }
 
+    func testTheSpaceThatWasChosenIsReadAlsoWhenTheOneWhoAskedFirstIsGone() async {
+        let watch = Watch()
+        watch.phone.spaces = [WatchSpace(id: "s1", name: "Work"), WatchSpace(id: "s2", name: "Personal")]
+        await watch.home.load()
+        watch.phone.delays[.chats] = .milliseconds(80)
+        let first = Task { await watch.home.load() }
+        _ = await soon { watch.home.loading }
+        await watch.home.choose(watch.home.spaces[1])
+        watch.phone.delays[.chats] = nil
+        first.cancel()
+        await first.value
+        XCTAssertEqual(watch.phone.asked.last { $0.action == .chats }?.space, "s2")
+        XCTAssertEqual(watch.home.rows.count, 2)
+    }
+
     func testSigningOutEmptiesTheWatchAndItsFace() async {
         let watch = Watch()
         await watch.home.heard(news("a"), active: true)

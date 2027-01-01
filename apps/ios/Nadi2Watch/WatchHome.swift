@@ -76,7 +76,7 @@ final class WatchHome {
         repeat {
             again = false
             await read()
-        } while again && !Task.isCancelled
+        } while again  // Also when the screen that asked first is gone: another may wait for this.
     }
 
     private func read() async {

@@ -19,7 +19,7 @@ struct ChatsScreen: View {
         }
         .sheet(isPresented: $choosing) { SpacesScreen(home: home) }
         // Here, since a chat's own screen counts as gone while a request stands on top of it. Anew when the iPhone is found again.
-        .task(id: "\(home.open?.key ?? "") \(phase == .active) \(home.phone.reachable)") { if phase == .active { await home.talk?.follow() } }
+        .task(id: "\(home.talk.map { "\(ObjectIdentifier($0))" } ?? "") \(phase == .active) \(home.phone.reachable)") { if phase == .active { await home.talk?.follow() } }
         .task {
             try? await Task.sleep(for: .seconds(1))
             starting = false
