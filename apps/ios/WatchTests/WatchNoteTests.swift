@@ -68,3 +68,13 @@ final class WatchNoteTests: XCTestCase {
         XCTAssertEqual(WatchNews.latest(out, back).signedIn, true)
     }
 }
+
+final class WatchRecordingsTests: XCTestCase {
+    func testARecordingThatWasLeftGoesAtTheStart() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "recordings-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for name in [WatchRecordings.name(3), "other.txt"] { try Data([1]).write(to: folder.appending(path: name)) }
+        WatchRecordings.clear(in: folder)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path()), ["other.txt"])
+    }
+}

@@ -19,7 +19,7 @@ final class WatchRecorder: WatchEar {
         seconds = 0
         guard await AVAudioApplication.requestRecordPermission() else { return .refused }
         guard turn == self.turn, !stopped, !Task.isCancelled else { return .nothing }
-        let file = FileManager.default.temporaryDirectory.appending(path: "voice-\(turn).m4a")
+        let file = WatchRecordings.folder.appending(path: WatchRecordings.name(turn))
         defer { try? FileManager.default.removeItem(at: file) }
         let session = AVAudioSession.sharedInstance()
         let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 24_000]

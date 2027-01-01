@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchConnectivity
 import WatchKit
 import WidgetKit
 
@@ -62,6 +63,7 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
 
     func applicationDidFinishLaunching() {
         OldCallKey.forget()
+        WatchRecordings.clear()
         guard let connection else { return }
         follow(connection)
     }
@@ -95,7 +97,8 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
         }
         Task {
             await home.heard(news, active: active)
-            finish()
+            // More may be on its way, such as a sign-out. `handle` ends the wait for it.
+            if !WCSession.default.hasContentPending { finish() }
             if reachable, active, home.scope == nil || home.failure != nil { await home.load() }
         }
     }

@@ -45,6 +45,19 @@ struct WatchListening {
     }
 }
 
+/// The files of recordings. Each goes as soon as it was heard, unless watchOS ended the app before that.
+enum WatchRecordings {
+    static let folder = FileManager.default.temporaryDirectory
+    static func name(_ number: Int) -> String { "voice-\(number).m4a" }
+
+    /// Call at the start, when nothing records yet.
+    static func clear(in folder: URL = folder) {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path())) ?? [] where name.hasPrefix("voice-") && name.hasSuffix(".m4a") {
+            try? FileManager.default.removeItem(at: folder.appending(path: name))
+        }
+    }
+}
+
 /// What the recording screen does with what was heard.
 @MainActor @Observable
 final class WatchVoice {
