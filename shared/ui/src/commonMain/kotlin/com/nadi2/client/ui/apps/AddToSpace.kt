@@ -57,18 +57,22 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** "Add to Work" at the end of a row, or "Add" where the Space's name is too long for it. */
+/** "Add to Work" at the end of a row, or "Add" where that is too long for the [room] there is. */
 @Composable
-internal fun AddToSpace(model: AppsViewModel, row: PluginRow, spaces: NamedSpaces) {
+internal fun AddToSpace(model: AppsViewModel, row: PluginRow, spaces: NamedSpaces, room: Dp) {
     if (row.item == null) return
     val busy = row.key in model.places.state.collectAsState().value.changing
     val name = spaces.shown.name
-    val words = if (name.fitsRow) stringResource(Res.string.place_add_to, name) else stringResource(Res.string.place_add)
+    val desktop = Nadi2Theme.isDesktop
+    val style = (if (desktop) Nadi2Theme.type.control else Nadi2Theme.type.secondary).copy(fontWeight = FontWeight.Medium)
+    // Less what is at the sides of the words in either button.
+    val whole = stringResource(Res.string.place_add_to, name).takeIf { fits(it, name, style, room - 26.dp) }
+    val words = whole ?: stringResource(Res.string.place_add)
     val said = stringResource(Res.string.place_add_said, row.name, name)
     val ask = { model.places.ask(row) }
-    if (Nadi2Theme.isDesktop) Nadi2Button(words, ask, Modifier.semantics { contentDescription = said }, variant = ButtonVariant.OUTLINE, size = ButtonSize.SMALL, enabled = !busy)
+    if (desktop) Nadi2Button(words, ask, Modifier.semantics { contentDescription = said }, variant = ButtonVariant.OUTLINE, size = ButtonSize.SMALL, enabled = !busy)
     else RowPill(ask, said, height = 32.dp, largeHeight = 40.dp, inset = 13.dp, enabled = !busy) {
-        Text(words, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.secondary.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(words, color = Nadi2Theme.colors.foreground, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

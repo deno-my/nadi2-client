@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,7 +65,23 @@ private const val LONGEST_NAME = 12
 /** The most letters two names take together on the computer's row. */
 private const val LONGEST_TWO = 24
 
-internal val String.fitsRow: Boolean get() = length <= LONGEST_NAME
+/** Whether [words] about a Space by its [name] can stand in [room]: a short name, and all of it seen. */
+@Composable
+internal fun fits(words: String, name: String, style: TextStyle, room: Dp): Boolean {
+    if (name.length > LONGEST_NAME) return false
+    return fits(words, style, room)
+}
+
+@Composable
+private fun fits(words: String, style: TextStyle, room: Dp): Boolean {
+    val measurer = rememberTextMeasurer()
+    val most = with(LocalDensity.current) { room.toPx() }
+    return remember(measurer, words, style, most) { measurer.measure(words, style, maxLines = 1, softWrap = false).size.width <= most }
+}
+
+/** The room a phone's row has for what is at its end, which goes under the words once these are large. */
+@Composable
+internal fun phoneEndRoom(): Dp = if (LocalDensity.current.fontScale > LARGE_ROW_TEXT) 250.dp else 150.dp
 
 /** The picture of a plugin: a letter for one whose Space has not said what it is. */
 @Composable
@@ -123,13 +142,13 @@ internal fun NeedsLine(status: AccountStatus, style: TextStyle, modifier: Modifi
     }
 }
 
-/** Where a plugin works, as short as its row has room for. */
+/** Where a plugin works, as short as the [room] there is asks for. */
 @Composable
-internal fun placeWords(place: PluginPlace, spaces: NamedSpaces): String {
+internal fun placeWords(place: PluginPlace, spaces: NamedSpaces, style: TextStyle, room: Dp): String {
     val desktop = Nadi2Theme.isDesktop
     return when (place) {
         PluginPlace.AllSpaces -> stringResource(Res.string.place_all)
-        PluginPlace.ThisSpace -> onlyWords(spaces.shown.name)
+        PluginPlace.ThisSpace -> onlyWords(spaces.shown.name, style, room)
         PluginPlace.Organization -> {
             val name = spaces.organization
             if (name == null) stringResource(Res.string.place_organization) else if (desktop) stringResource(Res.string.place_from, name) else name
@@ -138,26 +157,31 @@ internal fun placeWords(place: PluginPlace, spaces: NamedSpaces): String {
             val names = spaces.all.filter { it.id in place.ids }.map { it.name }
             val count = place.ids.distinct().size
             when {
-                count == 1 -> onlyWords(names.singleOrNull())
-                desktop && count == 2 && names.size == 2 && names.sumOf { it.length } <= LONGEST_TWO -> stringResource(Res.string.place_two, names[0], names[1])
-                else -> pluralStringResource(Res.plurals.place_count, count, count)
+                count == 1 -> onlyWords(names.singleOrNull(), style, room)
+                else -> {
+                    val two = if (desktop && count == 2 && names.size == 2 && names.sumOf { it.length } <= LONGEST_TWO) stringResource(Res.string.place_two, names[0], names[1]) else null
+                    two?.takeIf { fits(it, style, room) } ?: pluralStringResource(Res.plurals.place_count, count, count)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun onlyWords(name: String?) = if (name != null && name.fitsRow) stringResource(Res.string.place_only, name) else pluralStringResource(Res.plurals.place_count, 1, 1)
+private fun onlyWords(name: String?, style: TextStyle, room: Dp): String {
+    val words = name?.let { stringResource(Res.string.place_only, it) }
+    return if (words != null && fits(words, name, style, room)) words else pluralStringResource(Res.plurals.place_count, 1, 1)
+}
 
 /** Where a plugin works, when the person cannot change it. */
 @Composable
-internal fun PlaceText(place: PluginPlace, spaces: NamedSpaces, modifier: Modifier = Modifier) {
+internal fun PlaceText(place: PluginPlace, spaces: NamedSpaces, room: Dp, modifier: Modifier = Modifier) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val style = if (desktop) Nadi2Theme.type.control else Nadi2Theme.type.caption.copy(fontWeight = FontWeight.Medium)
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (place == PluginPlace.Organization) Nadi2Icon(Nadi2Icons.Building2, 13.dp, colors.mutedForeground)
-        Text(placeWords(place, spaces), color = colors.mutedForeground, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(placeWords(place, spaces, style, room), color = colors.mutedForeground, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

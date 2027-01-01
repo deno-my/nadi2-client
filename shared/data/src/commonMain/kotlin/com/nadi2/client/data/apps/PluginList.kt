@@ -60,7 +60,12 @@ data class PluginRow(
     val chosenBots: Boolean? = null,
     /** The ids of the skills and accounts it is, which all follow it. */
     val parts: List<String> = emptyList(),
+    /** What its accounts are called, which a search finds too. */
+    val accounts: List<String> = emptyList(),
 ) {
+    /** Whether a search for [words] finds it. */
+    fun matches(words: String): Boolean = name.contains(words, ignoreCase = true) || accounts.any { it.contains(words, ignoreCase = true) }
+
     /** Whether the skill or account [id] is this, or came with it. */
     fun has(id: String): Boolean = item?.id == id || id in parts
 }
@@ -115,17 +120,20 @@ private fun place(item: SpaceItem) = if (item.availability.allSpaces) PluginPlac
 /** An app beyond the catalog, which every bot has and which stays in the Space it was connected in. */
 private fun beyond(app: MoreApp, accounts: List<MoreAppAccount>, known: Boolean) = PluginRow(
     "more:${app.id}", PluginKind.APP, app.name, app.logo, bots = PluginBots(every = true), needs = accounts.firstOrNull { !it.connected }?.status,
-    place = if (!known) null else if (accounts.all { it.organization }) PluginPlace.Organization else PluginPlace.ThisSpace, opens = "more:${app.id}",
+    place = if (!known) null else if (accounts.all { it.organization }) PluginPlace.Organization else PluginPlace.ThisSpace, opens = "more:${app.id}", accounts = accounts.map { it.name },
 )
 
-/** A chat app that is linked, which is there for the bot it was linked to. */
+/**
+ * A chat app that is linked, which is there for the bot it was linked to. The server answers those of
+ * every Space, so where the list speaks of one only what is linked to a bot of it counts.
+ */
 private fun chat(channel: ChatChannel, all: ChatChannels, bots: Set<String>, known: Boolean): PluginRow? {
-    val linked = (all.workspacesOf(channel.provider).map { it.botId to it.botName } + all.linksOf(channel.provider).map { it.botId to it.botName }).distinctBy { it.first }
+    val linked = (all.workspacesOf(channel.provider).map { it.botId to it.botName } + all.linksOf(channel.provider).map { it.botId to it.botName }).distinctBy { it.first }.filter { (id) -> !known || id in bots }
     if (linked.isEmpty()) return null
     return PluginRow(
         "channel:${channel.provider}", PluginKind.CHANNEL, channel.name, channel.logo,
         bots = PluginBots(every = false, linked.map { it.first }, linked.singleOrNull()?.second?.takeIf { it.isNotEmpty() }),
-        place = PluginPlace.ThisSpace.takeIf { known && linked.all { (id) -> id in bots } }, opens = "channel:${channel.provider}",
+        place = PluginPlace.ThisSpace.takeIf { known }, opens = "channel:${channel.provider}",
     )
 }
 
@@ -176,7 +184,7 @@ private class PluginJoin(
                 all.all { it.kind == AccountKind.MICROSOFT || it.organization } -> PluginPlace.ThisSpace
                 else -> null
             },
-            item = item, opens = opens, chosenBots = item?.let { all.none { it.allBots } }, parts = all.map { it.id },
+            item = item, opens = opens, chosenBots = item?.let { all.none { it.allBots } }, parts = all.map { it.id }, accounts = all.map { it.name },
         )
     }
 
@@ -205,7 +213,7 @@ private class PluginJoin(
             bots = if (bots.isEmpty()) null else PluginBots(bots.any { it.every }, bots.flatMap { it.ids }.distinct()), needs = parts.accounts.firstOrNull { it.needsYou }?.status,
             place = place(item), item = item,
             opens = parts.skills.firstOrNull()?.let { "skill:${it.id}" } ?: parts.accounts.firstOrNull()?.let { account -> apps.app(account.appId)?.id ?: "account:${account.id}" },
-            chosenBots = if (parts.accounts.isEmpty()) false.takeIf { parts.skills.isNotEmpty() } else parts.accounts.none { it.allBots }, parts = parts.ids,
+            chosenBots = if (parts.accounts.isEmpty()) false.takeIf { parts.skills.isNotEmpty() } else parts.accounts.none { it.allBots }, parts = parts.ids, accounts = parts.accounts.map { it.name },
         )
     }
 

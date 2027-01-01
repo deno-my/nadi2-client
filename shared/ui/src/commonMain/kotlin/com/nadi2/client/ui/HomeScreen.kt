@@ -780,6 +780,7 @@ private fun HomeContent(
                 open(null)
                 showCategory(null)
                 forBot(null)
+                places.ask(null)
             }
             shownSpace = id
             preferences.setString(SPACE_KEY, id)

@@ -134,6 +134,7 @@ class PluginListTest {
         val channels = ChatChannels(listOf(ChatChannel("telegram", "Telegram", linked = true), ChatChannel("slack", "Slack")), links = listOf(ChannelLink("i1", "telegram", "@aina", "b2", "Writer")))
         val row = list(channels = channels).here.single()
         assertEquals(Triple(PluginKind.CHANNEL, PluginPlace.ThisSpace, "Writer"), Triple(row.kind, row.place, row.bots?.name))
-        assertNull(list(channels = channels, bots = setOf("other")).here.single().place, "its bot is in another Space")
+        assertEquals(emptyList(), list(channels = channels, bots = setOf("other")).here, "its bot is in another Space")
+        assertNull(list(channels = channels, bots = setOf("other"), items = null).here.single().place, "a server that does not say where")
     }
 }

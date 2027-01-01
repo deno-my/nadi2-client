@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.waitUntilExactlyOneExists
 import androidx.compose.ui.unit.Density
@@ -36,6 +37,8 @@ import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.apps.AppSignInMode
 import com.nadi2.client.data.apps.AppsApi
 import com.nadi2.client.data.apps.AppsStore
+import com.nadi2.client.data.apps.PluginKind
+import com.nadi2.client.data.apps.PluginRow
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.spaces.AppApiSpaces
 import com.nadi2.client.ui.components.DROPDOWN_TAG
@@ -95,6 +98,9 @@ class PluginsUiTest {
         /** Holds a change back until the test lets it go. */
         @Volatile var held: CompletableDeferred<Unit>? = null
 
+        /** The Space whose accounts cannot be read. */
+        @Volatile var silent: String? = null
+
         /** Holds the next answer of where things work back, as it was when it was asked for. */
         @Volatile var heldRead: CompletableDeferred<Unit>? = null
 
@@ -125,7 +131,7 @@ class PluginsUiTest {
                 }
                 val answer = when {
                     path == "/apps/catalog" -> CATALOG
-                    path == "/apps/accounts" -> """{"accounts":[${accounts[space].orEmpty()}],"redirectUri":"https://nadi.example/cb"}"""
+                    path == "/apps/accounts" -> if (space == silent) null else """{"accounts":[${accounts[space].orEmpty()}],"redirectUri":"https://nadi.example/cb"}"""
                     path == "/skills/library" -> """{"skills":[${if (space == "work") """{"id":"k1","name":"quote-writer","kind":"yours","botIds":["b2"]}""" else ""}],"ready":[],"taught":[]}"""
                     path == "/space-items" -> items?.joinToString(",", "[", "]") { it.json() }
                     else -> null
@@ -239,6 +245,14 @@ class PluginsUiTest {
     }
 
     @Test
+    fun aNameThatIsShortButWideIsNotCutOnAPhone() = runComposeUiTest {
+        show(Server(), Nadi2FormFactor.TOUCH, named("Home office"))
+        waitUntilExactlyOneExists(hasText("GitHub") and hasText("App"), wait)
+        onNode(hasText("Add") and hasClickAction()).assertExists()
+        onNodeWithText("Add to Home office").assertDoesNotExist()
+    }
+
+    @Test
     fun theLargestWordsHaveWhereItWorksUnderTheName() = runComposeUiTest {
         show(Server(), Nadi2FormFactor.TOUCH, fontScale = 2f)
         waitUntilExactlyOneExists(hasText("All Spaces"), wait)
@@ -255,6 +269,8 @@ class PluginsUiTest {
         waitUntil(timeoutMillis = wait) { onAllNodes(hasText("Linear")).fetchSemanticsNodes().isEmpty() }
         onNodeWithText("GitHub").assertExists()
         onNodeWithText("In Work").assertDoesNotExist()
+        onNode(hasSetTextAction()).performTextReplacement("aina@")
+        waitUntilExactlyOneExists(hasText("Outlook"), wait)
     }
 
     /** The dialog's own button, not the row's. */
@@ -295,6 +311,41 @@ class PluginsUiTest {
         waitUntilExactlyOneExists(hasText("Choose its bots in Work after you add it. It keeps working in Personal."))
         confirm()
         waitUntilExactlyOneExists(hasText("GitHub") and hasText("App, no bots"), wait)
+    }
+
+    @Test
+    fun twoAddedAtOnceBothStay() = runComposeUiTest {
+        val server = Server().apply {
+            items = items!! + Item("skill", "k2", "recipe-box", "personal")
+            held = CompletableDeferred()
+        }
+        val model = show(server, Nadi2FormFactor.DESKTOP)
+        waitUntilExactlyOneExists(hasText("GitHub") and hasText("App"), wait)
+        for (name in listOf("GitHub", "recipe-box")) {
+            onNodeWithContentDescription("Add $name to Work").performClick()
+            waitUntilExactlyOneExists(hasText("Add $name to Work?"))
+            confirm()
+        }
+        waitUntil(timeoutMillis = wait) { model.places.state.value.changing.size == 2 && server.count("work: POST /space-items") == 1 }
+        server.held!!.complete(Unit)
+        waitUntil(timeoutMillis = wait) { model.places.state.value.changing.isEmpty() }
+        val sent = server.requests.filter { it.startsWith("work: POST /space-items") }
+        assertEquals(2, sent.size)
+        assertTrue("\"id\":\"m3\"" in sent.last(), "the first is sent along with the second")
+        assertTrue(server.items!!.filter { it.id == "m3" || it.id == "k2" }.all { "work" in it.spaces })
+    }
+
+    @Test
+    fun whatMovedStaysListedWhenItsNewSpaceDoesNotAnswer() = runComposeUiTest {
+        val server = Server()
+        val model = show(server, Nadi2FormFactor.DESKTOP, named(chooses = true))
+        waitUntilExactlyOneExists(hasText("GitHub") and hasText("App"), wait)
+        server.silent = "personal"
+        model.places.place(model.places.state.value.items!!.single { it.id == "m2" }.let { PluginRow(it.id, PluginKind.SERVER, it.name, item = it) }, listOf("personal"))
+        server.accounts["work"] = account("m1", "linear", "Linear")
+        waitUntil(timeoutMillis = wait) { onAllNodes(hasContentDescription("Add Price list to Work")).fetchSemanticsNodes().isNotEmpty() && model.places.state.value.changing.isEmpty() }
+        waitForIdle()
+        onNodeWithContentDescription("Add Price list to Work").assertExists()
     }
 
     @Test

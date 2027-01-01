@@ -275,5 +275,6 @@
     <string name="place_choose_later">It will not work in Spaces you make later. Choose All Spaces for that.</string>
     <string name="place_choose_none">To remove it everywhere, disconnect it.</string>
     <string name="place_choose_none_skill">To remove it everywhere, remove the skill.</string>
+    <string name="place_choose_none_plugin">To remove it everywhere, remove the plugin.</string>
     <string name="place_together">Works in the same Spaces: %1$s.</string>
 </resources>

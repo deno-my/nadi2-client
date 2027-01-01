@@ -349,8 +349,8 @@ private fun PhonePlugins(model: AppsViewModel, bots: List<ChatRow>, query: Strin
     // Nothing is said of Spaces to a person with one, nor by a server that does not say.
     val spaces = LocalNamedSpaces.current?.takeIf { model.knowsPlaces() }
     val words = query.trim()
-    val here = plugins.here.filter { it.name.contains(words, ignoreCase = true) }
-    val elsewhere = if (spaces == null) emptyList() else plugins.elsewhere.filter { it.name.contains(words, ignoreCase = true) }
+    val here = plugins.here.filter { it.matches(words) }
+    val elsewhere = if (spaces == null) emptyList() else plugins.elsewhere.filter { it.matches(words) }
     if (here.isEmpty() && elsewhere.isEmpty()) {
         if (words.isEmpty()) NoPlugins(onBrowse) else Box(Modifier.fillMaxSize()) { NoMatch(words, Modifier.align(Alignment.TopCenter).padding(top = 60.dp, start = 24.dp, end = 24.dp)) }
         return
@@ -367,13 +367,13 @@ private fun PhonePlugins(model: AppsViewModel, bots: List<ChatRow>, query: Strin
         itemsIndexed(here, key = { _, row -> "in ${row.key}" }) { index, row ->
             GroupedRow(index, here.lastIndex) {
                 PhonePluginRow(row, pluginLine(row, bots), fill = lit(model, row).fill, onClick = row.opens?.let { key -> { model.openPlugin(key) } }) {
-                    if (spaces == null) Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, Nadi2Theme.colors.faintForeground) else WorksIn(model, row, spaces)
+                    if (spaces == null) Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, Nadi2Theme.colors.faintForeground) else WorksIn(model, row, spaces, phoneEndRoom())
                 }
             }
         }
         if (elsewhere.isNotEmpty()) item(key = "not in") { SmallLabel(stringResource(Res.string.plugins_not_in, spaces!!.shown.name), top = 20.dp) }
         itemsIndexed(elsewhere, key = { _, row -> "not in ${row.key}" }) { index, row ->
-            GroupedRow(index, elsewhere.lastIndex) { PhonePluginRow(row, kindWords(row), onClick = null) { AddToSpace(model, row, spaces!!) } }
+            GroupedRow(index, elsewhere.lastIndex) { PhonePluginRow(row, kindWords(row), onClick = null) { AddToSpace(model, row, spaces!!, phoneEndRoom()) } }
         }
     }
 }
@@ -396,9 +396,9 @@ private fun PhonePluginRow(row: PluginRow, line: String?, onClick: (() -> Unit)?
             val needs = row.needs
             if (needs != null) NeedsLine(needs, type.secondary)
             else if (line != null) Text(line, color = colors.mutedForeground, style = type.secondary, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis)
-            if (large) Box(Modifier.padding(top = Nadi2Spacing.sm).widthIn(max = 250.dp)) { end() }
+            if (large) Box(Modifier.padding(top = Nadi2Spacing.sm).widthIn(max = phoneEndRoom())) { end() }
         }
-        if (!large) Box(Modifier.widthIn(max = 150.dp)) { end() }
+        if (!large) Box(Modifier.widthIn(max = phoneEndRoom())) { end() }
     }
 }
 

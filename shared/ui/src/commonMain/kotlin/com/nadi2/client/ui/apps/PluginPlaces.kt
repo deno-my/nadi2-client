@@ -34,6 +34,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** What App Connect needs to say in which Spaces a plugin works: the Space it is open in, and the way to ask in others. */
 class PluginSpaces(val spaceId: String, val api: SpacesApi, val appsIn: (spaceId: String) -> AppsApi)
@@ -93,6 +95,8 @@ class PluginPlaces internal constructor(
     /** How many changes were begun, so that an answer from before one is told apart. */
     private var changes = 0
 
+    private val oneByOne = Mutex()
+
     fun reload() {
         work.launch { load() }
     }
@@ -121,8 +125,10 @@ class PluginPlaces internal constructor(
         ask(null)
         val item = row.item ?: return
         change(row) {
-            spaces!!.api.addTo(spaces.spaceId, item, alone).map { now ->
-                mutableState.update { it.copy(items = now, added = row) }
+            // One at a time: each sends the whole choice it read, so a second would take the first out again.
+            oneByOne.withLock { spaces!!.api.addTo(spaces.spaceId, item, alone) }.map { all ->
+                all.firstOrNull { it.same(item) }?.let { keep(item, it.availability) }
+                mutableState.update { it.copy(added = row) }
                 light(row)
             }
         }
@@ -150,7 +156,7 @@ class PluginPlaces internal constructor(
                     if (!item.copy(availability = answer.value).worksIn(here)) {
                         onLeft(row)
                         // Its kind and picture are now read from where it still works.
-                        state.value.items?.let { ask(it) }
+                        state.value.items?.let { ask(it, moved = true) }
                     }
                     Nadi2Result.Success(Unit)
                 }
@@ -192,11 +198,16 @@ class PluginPlaces internal constructor(
         if (error is Nadi2Error.Http && (error.status == 409 || error.code == "CONFLICT")) PlaceProblem.NameTaken(row.name) else PlaceProblem.Said(error.said)
 
     /** Asks each other Space what its plugins are, after the list shows, as only the picture and the kind wait for it. */
-    private suspend fun ask(items: List<SpaceItem>) = coroutineScope {
+    private suspend fun ask(items: List<SpaceItem>, moved: Boolean = false) = coroutineScope {
         items.spacesToAsk(spaces!!.spaceId).map { (space, withSkills) ->
             async {
                 val api = spaces.appsIn(space)
-                val accounts = (api.accounts() as? Nadi2Result.Success)?.value?.accounts ?: return@async
+                val accounts = (api.accounts() as? Nadi2Result.Success)?.value?.accounts
+                if (accounts == null) {
+                    // What it said before is without the one that moved, which would then not be listed at all.
+                    if (moved) mutableState.update { it.copy(asked = it.asked - space) }
+                    return@async
+                }
                 val skills = if (withSkills) api.skills.library().getOrNull()?.skills else null
                 mutableState.update { it.copy(asked = it.asked + (space to SpacePlugins(accounts, skills))) }
             }

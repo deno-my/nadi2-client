@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.apps.AppAccount
 import com.nadi2.client.data.apps.LibrarySkill
@@ -57,6 +58,7 @@ import com.nadi2.client.ui.resources.place_all
 import com.nadi2.client.ui.resources.place_choose
 import com.nadi2.client.ui.resources.place_choose_later
 import com.nadi2.client.ui.resources.place_choose_none
+import com.nadi2.client.ui.resources.place_choose_none_plugin
 import com.nadi2.client.ui.resources.place_choose_none_skill
 import com.nadi2.client.ui.resources.place_choose_title
 import com.nadi2.client.ui.resources.place_only
@@ -70,22 +72,25 @@ import org.jetbrains.compose.resources.stringResource
 
 /** Where a plugin works, at the end of its row: a button that changes it, or words where the person cannot. */
 @Composable
-internal fun WorksIn(model: AppsViewModel, row: PluginRow, spaces: NamedSpaces) {
+internal fun WorksIn(model: AppsViewModel, row: PluginRow, spaces: NamedSpaces, room: Dp) {
     val place = row.place ?: return
-    if (row.item == null || !spaces.chooses) return PlaceText(place, spaces)
-    val words = placeWords(place, spaces)
+    if (row.item == null || !spaces.chooses) return PlaceText(place, spaces, room)
+    val desktop = Nadi2Theme.isDesktop
+    val style = (if (desktop) Nadi2Theme.type.control else Nadi2Theme.type.caption).copy(fontWeight = FontWeight.Medium)
+    // Less the arrow and the sides of the button.
+    val words = placeWords(place, spaces, style, room - 36.dp)
     val said = stringResource(Res.string.plugin_line, row.name, stringResource(Res.string.plugin_line, stringResource(Res.string.plugins_works_in), words))
     PlaceMenu(model, row, spaces) { enabled, open ->
         val colors = Nadi2Theme.colors
-        if (Nadi2Theme.isDesktop) Row(
+        if (desktop) Row(
             Modifier.clip(RoundedCornerShape(7.dp)).clickable(enabled = enabled, role = Role.DropdownList, onClick = open).semantics { contentDescription = said }
                 .background(colors.secondary).heightIn(min = 26.dp).padding(horizontal = 9.dp).alpha(if (enabled) 1f else 0.5f),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(words, Modifier.weight(1f, fill = false), color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(words, Modifier.weight(1f, fill = false), color = colors.foreground, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Nadi2Icon(Nadi2Icons.ChevronDown, 12.dp, colors.mutedForeground)
         } else RowPill(open, said, height = 30.dp, largeHeight = 38.dp, inset = 10.dp, enabled = enabled, role = Role.DropdownList) {
-            Text(words, Modifier.weight(1f, fill = false), color = colors.foreground, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(words, Modifier.weight(1f, fill = false), color = colors.foreground, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Nadi2Icon(Nadi2Icons.ChevronDown, 12.dp, colors.mutedForeground)
         }
     }
@@ -141,7 +146,8 @@ private fun ChooseSpaces(row: PluginRow, spaces: NamedSpaces, onDismiss: () -> U
         when {
             ticked.isNotEmpty() -> Res.string.place_choose_later
             row.kind == PluginKind.APP || row.kind == PluginKind.SERVER -> Res.string.place_choose_none
-            else -> Res.string.place_choose_none_skill
+            row.kind == PluginKind.SKILL -> Res.string.place_choose_none_skill
+            else -> Res.string.place_choose_none_plugin
         },
     )
     val colors = Nadi2Theme.colors
@@ -212,7 +218,7 @@ private fun WorksInRow(model: AppsViewModel, row: PluginRow, spaces: NamedSpaces
     val label = stringResource(Res.string.plugins_works_in)
     if (Nadi2Theme.isDesktop) Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
         Text(label, Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.body)
-        WorksIn(model, row, spaces)
+        WorksIn(model, row, spaces, room = 300.dp)
     } else {
         val line = @Composable { enabled: Boolean, open: (() -> Unit)? ->
             Row(
@@ -221,7 +227,7 @@ private fun WorksInRow(model: AppsViewModel, row: PluginRow, spaces: NamedSpaces
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(label, Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.body)
-                Text(placeWords(row.place!!, spaces), color = colors.mutedForeground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(placeWords(row.place!!, spaces, Nadi2Theme.type.body, room = 190.dp), color = colors.mutedForeground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (open != null) Nadi2Icon(Nadi2Icons.ChevronDown, 16.dp, colors.faintForeground)
             }
         }

@@ -76,8 +76,8 @@ internal fun PluginTables(model: AppsViewModel, bots: List<ChatRow>, query: Stri
     // Nothing is said of Spaces to a person with one, nor by a server that does not say.
     val spaces = LocalNamedSpaces.current?.takeIf { model.knowsPlaces() }
     val words = query.trim()
-    val here = list.here.filter { it.name.contains(words, ignoreCase = true) }
-    val elsewhere = if (spaces == null) emptyList() else list.elsewhere.filter { it.name.contains(words, ignoreCase = true) }
+    val here = list.here.filter { it.matches(words) }
+    val elsewhere = if (spaces == null) emptyList() else list.elsewhere.filter { it.matches(words) }
     if (here.isEmpty() && elsewhere.isEmpty()) {
         if (words.isEmpty()) NoPlugins(onBrowse) else Box(Modifier.fillMaxSize()) { NoMatch(words, Modifier.align(Alignment.Center)) }
         return
@@ -91,7 +91,7 @@ internal fun PluginTables(model: AppsViewModel, bots: List<ChatRow>, query: Stri
                 Box(Modifier.width(columns.bots).padding(end = Nadi2Spacing.sm)) {
                     if (row.needs != null) NeedsLine(row.needs!!, Nadi2Theme.type.control) else CellText(botsWords(row, bots).orEmpty(), Nadi2Theme.colors.foreground)
                 }
-                if (spaces != null) Box(Modifier.width(columns.where).padding(end = Nadi2Spacing.sm)) { WorksIn(model, row, spaces) }
+                if (spaces != null) Box(Modifier.width(columns.where).padding(end = Nadi2Spacing.sm)) { WorksIn(model, row, spaces, columns.where - Nadi2Spacing.sm) }
                 Row(Modifier.width(columns.end), Arrangement.End) { Nadi2Icon(Nadi2Icons.ChevronRight, 14.dp, Nadi2Theme.colors.faintForeground) }
             } else if (words.isEmpty()) Text(stringResource(Res.string.plugins_empty_in, spaces!!.shown.name), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.control)
             if (elsewhere.isNotEmpty()) {
@@ -99,8 +99,8 @@ internal fun PluginTables(model: AppsViewModel, bots: List<ChatRow>, query: Stri
                 Table(model, columns, spaces, elsewhere, header = false) { row ->
                     Cell(columns.kind, kindWords(row))
                     Box(Modifier.width(columns.bots))
-                    Box(Modifier.width(columns.where).padding(end = Nadi2Spacing.sm)) { row.place?.let { PlaceText(it, spaces) } }
-                    Row(Modifier.width(columns.end), Arrangement.End) { AddToSpace(model, row, spaces) }
+                    Box(Modifier.width(columns.where).padding(end = Nadi2Spacing.sm)) { row.place?.let { PlaceText(it, spaces, columns.where - Nadi2Spacing.sm) } }
+                    Row(Modifier.width(columns.end), Arrangement.End) { AddToSpace(model, row, spaces, columns.end) }
                 }
             }
         }

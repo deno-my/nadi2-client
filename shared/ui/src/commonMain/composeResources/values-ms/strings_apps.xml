@@ -275,5 +275,6 @@
     <string name="place_choose_later">Ia tidak akan berfungsi dalam Ruang yang anda buat kemudian. Pilih Semua Ruang untuk itu.</string>
     <string name="place_choose_none">Untuk membuangnya di semua tempat, putuskan sambungannya.</string>
     <string name="place_choose_none_skill">Untuk membuangnya di semua tempat, buang skill ini.</string>
+    <string name="place_choose_none_plugin">Untuk membuangnya di semua tempat, buang plugin ini.</string>
     <string name="place_together">Berfungsi dalam Ruang yang sama: %1$s.</string>
 </resources>
