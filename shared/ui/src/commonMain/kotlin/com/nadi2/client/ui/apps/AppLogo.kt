@@ -81,9 +81,10 @@ val LocalAppLogos = staticCompositionLocalOf<AppLogoPainters?> { null }
 /**
  * An app's logo at [size], from the catalog's [path]; the drawn mark the app has built in, or its
  * first letter on a tile, until it has loaded or when there is none. Custom servers show a plug.
+ * The tile of a letter is quiet, or dark when it stands as a [mark] of its own.
  */
 @Composable
-fun AppLogo(name: String, path: String?, size: Dp, modifier: Modifier = Modifier, appId: String? = null, custom: Boolean = false) {
+fun AppLogo(name: String, path: String?, size: Dp, modifier: Modifier = Modifier, appId: String? = null, custom: Boolean = false, mark: Boolean = false) {
     val colors = Nadi2Theme.colors
     val logos = LocalAppLogos.current
     val density = LocalDensity.current
@@ -97,13 +98,13 @@ fun AppLogo(name: String, path: String?, size: Dp, modifier: Modifier = Modifier
         AppMarks.of(appId) != null -> Nadi2Icon(AppMarks.of(appId)!!, size, Color.Unspecified, modifier)
         else -> Box(
             // The name beside it says the same.
-            modifier.size(size).clip(shape).background(colors.muted).clearAndSetSemantics { },
+            modifier.size(size).clip(shape).background(if (mark) colors.foreground else colors.muted).clearAndSetSemantics { },
             contentAlignment = Alignment.Center,
         ) {
             if (custom) {
                 Nadi2Icon(Nadi2Icons.Plug, size * 0.5f, colors.mutedForeground)
             } else {
-                Text(name.take(1).uppercase(), color = colors.foreground, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.SemiBold))
+                Text(name.take(1).uppercase(), color = if (mark) colors.background else colors.foreground, style = (if (mark) Nadi2Theme.type.caption else Nadi2Theme.type.body).copy(fontWeight = FontWeight.SemiBold))
             }
         }
     }

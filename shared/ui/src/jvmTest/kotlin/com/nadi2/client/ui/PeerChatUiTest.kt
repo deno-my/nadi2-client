@@ -32,6 +32,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToIndex
@@ -502,6 +503,19 @@ class PeerChatUiTest {
             wait(inside and hasText("Kettle notes"))
             val all = listOf(hasText("kettles.csv"), hasContentDescription("shelf.png"), hasText("RM 90"), hasText("Prices"), hasText("Small kettle"), hasText("Kettle notes"))
             if (!phone) for (part in all) onAllNodes(inside and part).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty(), part.description) }
+        }
+    }
+
+    @Test
+    fun aPageNamedInTheWordsOpensAndMakesRoom() {
+        for (phone in listOf(false, true)) runComposeUiTest {
+            openedPages.clear()
+            show(chat(listOf(message("bot", sent("Otto", "Read [Kettle notes](page:p1) first."), runId = "k1"))), phone)
+            open("Messaged Otto")
+            wait(inside and hasText("Kettle notes", substring = true))
+            onNode(inside and hasText("Kettle notes", substring = true)).performFirstLinkClick()
+            assertEquals(listOf("p1"), openedPages.toList())
+            closed()
         }
     }
 

@@ -158,18 +158,21 @@ fun UserBubble(
             ) {
                 above?.invoke()
                 if (above == null || text.isNotBlank()) {
-                    val words = remember(text, colors, tags) { withWebAddresses(text, colors.foreground, tags).placed(OWN_WORDS) }.findMarked(0)
+                    val openPage = rememberOpenPage()
+                    val words = remember(text, colors, tags, openPage) { withWebAddresses(text, colors.foreground, tags, openPage).placed(OWN_WORDS) }.findMarked(0)
+                    val pages = pageLinks(words, Nadi2Theme.type.body, colors.foreground)
                     val spot = rememberQuotable(words)
                     // A long one folds, such as a meeting's transcript. What is searched for in the chat must be seen.
                     var all by rememberSaveable(text) { mutableStateOf(false) }
                     var folds by remember(text) { mutableStateOf(false) }
                     val open = all || LocalFindMarks.current != null
                     Text(
-                        words, Modifier.quotable(spot), color = colors.foreground, style = Nadi2Theme.type.body,
+                        words, Modifier.quotable(spot).then(pages.modifier), color = colors.foreground, style = Nadi2Theme.type.body,
                         maxLines = if (open) Int.MAX_VALUE else FOLDED_LINES, overflow = TextOverflow.Ellipsis,
-                        inlineContent = namedBots(words, tags, colors.foreground, onOpenBot),
+                        inlineContent = namedBots(words, tags, colors.foreground, onOpenBot) + pages.content,
                         onTextLayout = {
                             spot?.layout = it
+                            pages.layout(it)
                             if (!open) folds = it.hasVisualOverflow
                         },
                     )
@@ -247,7 +250,11 @@ fun BubbleText(text: AnnotatedString, modifier: Modifier = Modifier) {
     val color = Nadi2Theme.colors.foreground
     val style = Nadi2Theme.type.body
     val spot = rememberQuotable(text)
-    Text(text, modifier.quotable(spot), color = color, style = style, inlineContent = formulaContent(text, style, color), onTextLayout = { spot?.layout = it })
+    val pages = pageLinks(text, style, color)
+    Text(text, modifier.quotable(spot).then(pages.modifier), color = color, style = style, inlineContent = formulaContent(text, style, color) + pages.content, onTextLayout = {
+        spot?.layout = it
+        pages.layout(it)
+    })
 }
 
 /** A bulleted or numbered list inside a message: faint markers in an 18-point gutter. */
@@ -300,7 +307,8 @@ fun inlineMarkdown(source: String): AnnotatedString = inlineMarkdown(source, emp
 internal fun inlineMarkdown(source: String, lineMarks: List<IntRange>): AnnotatedString {
     val colors = Nadi2Theme.colors
     val mono = Nadi2Theme.type.mono
-    return remember(source, colors, lineMarks) { parseInlineMarkdown(source, colors, mono.fontFamily ?: FontFamily.Monospace, lineMarks) }
+    val openPage = rememberOpenPage()
+    return remember(source, colors, lineMarks, openPage) { parseInlineMarkdown(source, colors, mono.fontFamily ?: FontFamily.Monospace, lineMarks, openPage) }
 }
 
 /**
@@ -308,16 +316,17 @@ internal fun inlineMarkdown(source: String, lineMarks: List<IntRange>): Annotate
  * pads its grey background), `[label](url)`, a web address written out and maths ([mathAt]), which
  * keeps its source as its text. A mark without its closing half stays as text. Where the server
  * shows other text than is drawn, such as no `*` around words in italics, the text is annotated
- * with that ([SHOWN_AS]), so that it can be quoted. [lineMarks] are marks of the line itself.
+ * with that ([SHOWN_AS]), so that it can be quoted. [lineMarks] are marks of the line itself. The title of a
+ * page is a link to it with [openPage], and only words without.
  */
-internal fun parseInlineMarkdown(source: String, colors: Nadi2Colors, mono: FontFamily, lineMarks: List<IntRange> = emptyList()): AnnotatedString =
-    InlineParser(colors, mono).parse(source, emphasisMarks(source), lineMarks)
+internal fun parseInlineMarkdown(source: String, colors: Nadi2Colors, mono: FontFamily, lineMarks: List<IntRange> = emptyList(), openPage: ((pageId: String, title: String) -> Unit)? = null): AnnotatedString =
+    InlineParser(colors, mono, openPage = openPage).parse(source, emphasisMarks(source), lineMarks)
 
 /** The text the server shows for [source], where nothing is maths. */
 internal fun serverText(source: String, lineMarks: List<IntRange> = emptyList()): String =
     InlineParser(LightColors, FontFamily.Monospace, maths = false).parse(source, emphasisMarks(source), lineMarks).asServerShows()
 
-private class InlineParser(private val colors: Nadi2Colors, private val mono: FontFamily, private val maths: Boolean = true) {
+private class InlineParser(private val colors: Nadi2Colors, private val mono: FontFamily, private val maths: Boolean = true, private val openPage: ((pageId: String, title: String) -> Unit)? = null) {
     /** [marks] says which characters of [source] the server takes for emphasis. */
     fun parse(source: String, marks: BooleanArray, lineMarks: List<IntRange> = emptyList(), links: Boolean = true): AnnotatedString = buildAnnotatedString {
         fun inner(from: Int, to: Int, links: Boolean) = parse(source.substring(from, to), marks.copyOfRange(from, to), links = links)
@@ -371,13 +380,19 @@ private class InlineParser(private val colors: Nadi2Colors, private val mono: Fo
                     val at = length
                     append('!')
                     val label = source.substring(i + 2, image.labelEnd)
-                    if (links) withLink(LinkAnnotation.Url(image.address, linkStyles(colors.link))) { append(label) } else append(label)
+                    if (links && !isPageAddress(image.address)) withLink(LinkAnnotation.Url(image.address, linkStyles(colors.link))) { append(label) } else append(label)
                     addStringAnnotation(SHOWN_AS, "", at, length)
                     i = image.end
                 }
                 link != null -> {
                     val at = length
-                    withLink(LinkAnnotation.Url(link.address, linkStyles(colors.link))) { append(inner(i + 1, link.labelEnd, links = false)) }
+                    val label = inner(i + 1, link.labelEnd, links = false)
+                    val page = if (link.valid) pageIdOf(link.address) else null
+                    when {
+                        !isPageAddress(link.address) -> withLink(LinkAnnotation.Url(link.address, linkStyles(colors.link))) { append(label) }
+                        page != null && openPage != null && label.isNotBlank() -> appendPageLink(page, label, colors.ring, open = openPage)
+                        else -> append(label)
+                    }
                     if (!link.valid && length > at) {
                         addStringAnnotation(SHOWN_BEFORE, "[", at, at + 1)
                         addStringAnnotation(SHOWN_AFTER, source.substring(link.labelEnd, link.end), length - 1, length)

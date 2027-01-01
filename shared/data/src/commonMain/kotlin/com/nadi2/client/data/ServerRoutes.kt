@@ -86,6 +86,9 @@ enum class ServerRoute(
     /** A transcript goes to one chat only. An older server drops the field that names it, and refuses every transcript. */
     SEND_TRANSCRIPT("POST", "/thread/send", field = "expectedThreadId"),
 
+    /** A connected app's card runs a reading tool of its own app through it. */
+    CALL_CARD_TOOL("POST", "/thread/app-card/call-tool"),
+
     /** A server with it takes things picked on the screen with a message. */
     POINT_AND_ASK("POST", "/thread/send", field = "pointSources"),
     VOICE_SETTINGS("GET", "/voice/settings"),

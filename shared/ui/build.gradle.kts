@@ -45,6 +45,7 @@ kotlin {
         // Compose UI tests (the split panel's divider) run on the JVM, which draws with Skia here.
         jvmTest.dependencies {
             implementation(libs.compose.ui.test)
+            implementation(libs.androidx.navigationevent.compose)
             implementation(compose.desktop.currentOs)
             implementation(project(":shared:api"))
             implementation(libs.ktor.client.mock)

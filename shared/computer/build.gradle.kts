@@ -1,4 +1,5 @@
 import groovy.json.JsonSlurper
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 
 // Letting bots use this computer, for the Mac app: the terminal, files, and one window of the desktop at a time.
 plugins {
@@ -20,6 +21,8 @@ dependencies {
 // Most tests wait for a program of their own, so they run side by side.
 tasks.test {
     maxParallelForks = 3
+    // The build server keeps only the log, which by default has the line of a failure but not its message.
+    testLogging { exceptionFormat = TestExceptionFormat.FULL }
 }
 
 // The helper program in helper/, for the kind of Mac this JDK is for, as the app around it is too. The Mac app

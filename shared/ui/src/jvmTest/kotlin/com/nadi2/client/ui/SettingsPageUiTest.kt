@@ -20,15 +20,15 @@ import kotlin.test.Test
 @OptIn(ExperimentalTestApi::class)
 class SettingsPageUiTest {
     @Test
-    fun aWidePaneKeepsThePageAt990InItsMiddle() = runDesktopComposeUiTest(width = 1700, height = 700) {
+    fun aWidePaneKeepsThePageAt680InItsMiddle() = runDesktopComposeUiTest(width = 1700, height = 700) {
         setContent { Page(1600.dp) }
-        onNodeWithTag(SettingsPageContentTag).assertWidthIsEqualTo(990.dp).assertLeftPositionInRootIsEqualTo(305.dp)
+        onNodeWithTag(SettingsPageContentTag).assertWidthIsEqualTo(680.dp).assertLeftPositionInRootIsEqualTo(460.dp)
     }
 
     @Test
     fun aMiddlePaneShrinksThePage() = runComposeUiTest {
-        setContent { Page(800.dp) }
-        onNodeWithTag(SettingsPageContentTag).assertWidthIsEqualTo(736.dp).assertLeftPositionInRootIsEqualTo(32.dp)
+        setContent { Page(640.dp) }
+        onNodeWithTag(SettingsPageContentTag).assertWidthIsEqualTo(576.dp).assertLeftPositionInRootIsEqualTo(32.dp)
     }
 
     @Test

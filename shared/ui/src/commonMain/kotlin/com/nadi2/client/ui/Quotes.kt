@@ -27,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -37,6 +39,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.data.chats.linksAsLabels
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
@@ -45,6 +48,8 @@ import com.nadi2.client.data.thread.ReplyQuote
 import com.nadi2.client.data.thread.copyText
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
+import com.nadi2.client.ui.components.onLongPress
+import com.nadi2.client.ui.components.pageLinksAsTitles
 import com.nadi2.client.ui.components.quotable
 import com.nadi2.client.ui.components.rememberQuotable
 import com.nadi2.client.ui.files.LocalChatFileHost
@@ -67,7 +72,6 @@ import org.jetbrains.compose.resources.stringResource
 
 internal const val QUOTE_TAG = "quote"
 
-private val LINK = Regex("""\[([^\]]+)]\([^)]*\)""")
 private val MARKS = Regex("""\*\*|__|[*`]""")
 
 /**
@@ -88,7 +92,7 @@ internal fun ChatMessage.quote(): ReplyQuote? {
         .ifBlank { parts.firstNotNullOfOrNull { it as? MessagePart.Helper }?.name.orEmpty() }
     val line = said.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
         ?: return parts.firstNotNullOfOrNull { it as? MessagePart.Image }?.let { ReplyQuote(id, "", whole = true, picture = it) }
-    val shown = if (role == MessageRole.BOT) line.trimStart('#', '>', ' ').replace(LINK, "$1").replace(MARKS, "") else line
+    val shown = if (role == MessageRole.BOT) line.trimStart('#', '>', ' ').linksAsLabels().replace(MARKS, "") else pageLinksAsTitles(line)
     return ReplyQuote(id, shown, whole = true)
 }
 
@@ -104,9 +108,9 @@ private fun QuotedPicture(picture: MessagePart.Image, size: Dp) {
     }
 }
 
-/** What the quote says: its text, or that it is a picture, as the pinned messages say it. */
+/** What the quote says: its text, with a page by its title, or that it is a picture, as the pinned messages say it. */
 @Composable
-internal fun ReplyQuote.line(): String = if (picture == null) text else stringResource(Res.string.pins_picture)
+internal fun ReplyQuote.line(): String = if (picture == null) pageLinksAsTitles(text) else stringResource(Res.string.pins_picture)
 
 /** The passage or the picture the next message answers, over the composer, with a button that takes it off. */
 @Composable
@@ -132,7 +136,8 @@ internal fun QuotedPassages(quotes: List<QuotedPassage>, ink: Color, onShowInCha
         for ((index, quote) in quotes.withIndex()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             var open by remember(quote) { mutableStateOf(false) }
             val state = stringResource(if (open) Res.string.quote_open else Res.string.quote_closed)
-            val said = stringResource(Res.string.quote_chip, quote.text)
+            val words = remember(quote) { pageLinksAsTitles(quote.text) }
+            val said = stringResource(Res.string.quote_chip, words)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     Modifier.weight(1f, fill = false).clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button) { open = !open }.semantics {
@@ -143,7 +148,7 @@ internal fun QuotedPassages(quotes: List<QuotedPassage>, ink: Color, onShowInCha
                 ) {
                     Nadi2Icon(Nadi2Icons.Quote, 13.dp, ink.copy(alpha = 0.85f), Modifier.padding(top = 3.dp))
                     Text(
-                        if (open) quote.text else quote.text.replace(SPACES, " "), Modifier.weight(1f, fill = false).testTag(QUOTE_TAG),
+                        if (open) words else words.replace(SPACES, " "), Modifier.weight(1f, fill = false).testTag(QUOTE_TAG),
                         color = ink, style = type.secondary, maxLines = if (open) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
                     )
                     Nadi2Icon(if (open) Nadi2Icons.ChevronUp else Nadi2Icons.ChevronDown, 13.dp, ink.copy(alpha = 0.85f), Modifier.padding(top = 3.dp))
@@ -163,13 +168,28 @@ internal fun QuotedPassages(quotes: List<QuotedPassage>, ink: Color, onShowInCha
 
 private val SPACES = Regex("""\s+""")
 
-/** Over a sent message: the passage or the picture it answers. */
+/**
+ * Over a sent message: the passage or the picture it answers. All of it is one button that shows
+ * that message with [onShow]; without it the line is only read.
+ */
 @Composable
-internal fun AnsweredQuote(quote: ReplyQuote, modifier: Modifier = Modifier) {
+internal fun AnsweredQuote(quote: ReplyQuote, modifier: Modifier = Modifier, onShow: (() -> Unit)? = null) {
     val colors = Nadi2Theme.colors
-    Row(modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = if (quote.picture == null) Alignment.Top else Alignment.CenterVertically) {
+    val line = quote.line()
+    Row(modifier.then(if (onShow == null) Modifier else Modifier.showsAnswered(line, onShow)).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = if (quote.picture == null) Alignment.Top else Alignment.CenterVertically) {
         Nadi2Icon(Nadi2Icons.Reply, 14.dp, colors.faintForeground, if (quote.picture == null) Modifier.padding(top = 2.dp) else Modifier)
         quote.picture?.let { QuotedPicture(it, 28.dp) }
-        Text(quote.line(), color = colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(line, color = colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
+}
+
+@Composable
+private fun Modifier.showsAnswered(line: String, onShow: () -> Unit): Modifier {
+    val name = "$line, ${stringResource(Res.string.quote_show_in_chat)}"
+    return clip(RoundedCornerShape(4.dp))
+        .pointerHoverIcon(PointerIcon.Hand)
+        // A finger that rests on the line, as on a message for its menu, does not jump when it lets go.
+        .then(if (Nadi2Theme.isDesktop) Modifier else Modifier.onLongPress {})
+        .clickable(role = Role.Button, onClick = onShow)
+        .semantics { contentDescription = name }
 }

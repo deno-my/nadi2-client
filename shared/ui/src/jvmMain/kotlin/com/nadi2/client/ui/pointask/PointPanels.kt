@@ -66,6 +66,13 @@ internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEv
     private var panels = emptyList<Panel>()
     private var keyboard: Panel? = null
 
+    /** The screen with the keyboard, also while the pointer is on none: what the person writes in has to be there. */
+    var at: ScreenBox? by mutableStateOf(null)
+        private set
+
+    /** Changes each time they are shown or closed, so that [makeWay] brings back only what is still wanted. */
+    private var turn = 0
+
     fun prepare() {
         if (!changed()) return
         panels.forEach { it.window.dispose() }
@@ -75,8 +82,13 @@ internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEv
     /** Shows them, with the keyboard on the one at [pointer], and answers their window numbers. */
     suspend fun open(pointer: ScreenPlace?): List<Long> {
         prepare()
+        turn++
         keys.keep { it.keptFromApp }
-        val first = pointer?.let(::panelAt) ?: panels.first()
+        return show(pointer?.let(::panelAt) ?: panels.first())
+    }
+
+    private suspend fun show(first: Panel): List<Long> {
+        at = first.screen
         for (panel in panels) {
             panel.window.isAutoRequestFocus = panel === first
             panel.window.isVisible = true
@@ -94,9 +106,23 @@ internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEv
         if (panel !== keyboard) takeKeyboard(panel)
     }
 
+    /** [place], or the nearest to it on [screen] when it is on none, as at the end of a drag over the edge. */
+    fun inSight(place: ScreenPlace, screen: ScreenBox): ScreenPlace = if (panelAt(place) != null) place else {
+        ScreenPlace(place.x.coerceIn(screen.x.toDouble(), screen.x + screen.width - 1.0), place.y.coerceIn(screen.y.toDouble(), screen.y + screen.height - 1.0))
+    }
+
     fun changed() = panels.map { it.screen } != screens().map { it.bounds.toScreenBox() }
 
+    /** Leaves the screen, as they are over all of it, until [Way.back]. */
+    fun makeWay(): Way? {
+        val first = keyboard ?: return null
+        val now = ++turn
+        panels.forEach { it.window.leaveScreen() }
+        return Way(hadKeyboard = true) { if (turn == now) show(first) }
+    }
+
     fun close() {
+        turn++
         keys.keep(null)
         keyboard = null
         panels.forEach { it.window.leaveScreen() }
@@ -112,9 +138,13 @@ internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEv
     private fun takeKeyboard(panel: Panel) {
         keyboard?.window?.loseKeyboard()
         keyboard = panel
+        at = panel.screen
         panel.window.takeKeyboard()
     }
 }
+
+/** A panel that made way for a bot. [back] puts it where it was, with the keyboard if it had that, unless it was closed or shown again since. */
+internal class Way(val hadKeyboard: Boolean, val back: suspend () -> Unit)
 
 /** The icons of the apps that are pointed at, each read once. */
 internal class AppIcons {
@@ -145,6 +175,8 @@ internal class PointPanels(private val settings: AppSettingsStore, keys: KeyGuar
 
     override fun changed() = panels.changed()
 
+    override suspend fun makeWay(): Way? = panels.makeWay()
+
     override fun close() {
         view = null
         icons.clear()
@@ -155,12 +187,12 @@ internal class PointPanels(private val settings: AppSettingsStore, keys: KeyGuar
     private fun Layer(view: PointView, screen: ScreenBox) {
         val chosen by settings.settings.collectAsState()
         val state by view.pointing.state.collectAsState()
-        val here by remember(view) { derivedStateOf { view.pointer?.let { it in screen } == true } }
+        val here by remember(view) { derivedStateOf { panels.at == screen } }
         val density = LocalDensity.current
         val mouse = remember(view, density) {
-            fun placeOf(at: Offset) = ScreenPlace(screen.x + (at.x / density.density).toDouble(), screen.y + (at.y / density.density).toDouble())
+            fun placeOf(at: Offset) = panels.inSight(ScreenPlace(screen.x + (at.x / density.density).toDouble(), screen.y + (at.y / density.density).toDouble()), screen)
             val pointing = view.pointing
-            PointMouse({ at, more -> pointing.click(placeOf(at), more) }, { from, to -> pointing.drag(placeOf(from), placeOf(to)) }, { at, more -> pointing.drop(placeOf(at), more) }, pointing::stopMarking)
+            PointMouse({ at, more -> pointing.click(placeOf(at), more) }, { from, to -> pointing.drag(placeOf(from), placeOf(to)) }, { at, more -> pointing.drop(placeOf(at), more) }, pointing::letGo)
         }
         val need = remember(view) { PictureNeed(systemVersion, view.openSettings, view.pointing::leaveNote) }
         ProvideAppLanguage(chosen.language.tag) {
@@ -220,6 +252,12 @@ internal fun ComposeWindow.takeKeyboard() {
     // Java refuses any other cause here.
     content?.requestFocus(FocusEvent.Cause.MOUSE_EVENT)
 }
+
+/** Whether macOS sends the keys to it. */
+internal suspend fun ComposeWindow.hasKeyboard(): Boolean = isVisible && onMain { native.isKey() } == true
+
+/** AppKit's thread. */
+internal fun Pointer.isKey(): Boolean = number(send(this, "isKeyWindow")) and 0xFF != 0L
 
 private fun ComposeWindow.loseKeyboard() {
     if (isFocused) dispatchEvent(WindowEvent(this, WindowEvent.WINDOW_LOST_FOCUS))

@@ -79,7 +79,7 @@ internal fun phoneLimitRingShots(server: FakeNadi2Server, shot: (screen: String,
     one("ring-sheet", claude, weekOnly, sheet = true)
     one("ring-sheet-three", claude, weekOnly, third, sheet = true)
     one("ring-settings", claude, weekOnly) { it.pressNamed("Aina") }
-    one("ring-usage", claude, weekOnly) { it.pressNamed("Aina"); it.settle(millis = 900); it.press("Usage") }
+    one("ring-usage", claude, weekOnly) { it.press("Settings"); it.settle(millis = 900); it.press("Usage") }
     one("ring-sheet-large-text", claude, weekOnly, size = small, text = 2f, sheet = true)
 }
 

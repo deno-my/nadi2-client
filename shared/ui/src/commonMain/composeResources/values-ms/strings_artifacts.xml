@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The Space's files: the Artifacts page, its viewer and the bot profile's row. No em dashes or middle dots in copy. -->
 <resources>
-    <string name="artifacts_search">Cari artifak</string>
+    <string name="artifacts_search">Cari fail</string>
+    <string name="artifacts_search_in">Cari fail dalam %1$s</string>
+    <string name="artifacts_empty_in">Belum ada fail dalam %1$s</string>
     <string name="artifacts_all_bots">Semua bot</string>
     <string name="artifacts_all_time">Sepanjang masa</string>
     <string name="artifacts_today">Hari ini</string>

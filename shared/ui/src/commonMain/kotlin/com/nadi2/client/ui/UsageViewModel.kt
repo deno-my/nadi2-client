@@ -68,6 +68,8 @@ enum class CreditRange(private val monthsBack: Int, private val toNow: Boolean =
 @Immutable
 data class UsageUiState(
     val page: UsagePage = UsagePage.ACTIVITY,
+    /** The Space the activity is of: [catalog], [filter] and [usage]. The rest is the person's or the organization's. */
+    val spaceId: String? = null,
     /** Null until it is loaded. */
     val catalog: ModelCatalog? = null,
     val filter: UsageFilter = UsageFilter(),
@@ -96,6 +98,10 @@ data class UsageUiState(
 ) {
     /** The server is older than the usage page. */
     val unavailable: Boolean get() = (usageError as? Nadi2Error.Http)?.status == 404
+
+    /** This with the activity of [space]: nothing yet where it is of another one. */
+    fun inSpace(space: String?): UsageUiState =
+        if (space == spaceId) this else copy(spaceId = space, catalog = null, filter = filter.copy(botId = null, model = null), usage = null, usageStale = false, usageError = null)
 }
 
 /** While the app is in front, the limits are read this often. */
@@ -115,12 +121,14 @@ class UsageViewModel(
     private val api: BillingApi,
     /** Null where the person may not see the credit. */
     private val loadBalance: suspend () -> Double?,
-    /** The models, for their names. */
-    private val loadCatalog: suspend () -> ModelCatalog?,
+    /** The models of a Space, for their names. */
+    private val loadCatalog: suspend (spaceId: String?) -> ModelCatalog?,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     /** The space the limits are asked in. What was read in one never shows in another. */
     private val home: StateFlow<String?> = MutableStateFlow(null),
     private val clock: Clock = Clock.System,
+    /** Where the activity of a Space is asked for. */
+    private val activityIn: (spaceId: String?) -> BillingApi = { api },
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(UsageUiState())
 
@@ -208,10 +216,18 @@ class UsageViewModel(
     /** Shows [page] and reads everything again. */
     fun open(page: UsagePage = state.value.page) {
         mutableState.update { it.copy(page = page) }
-        scope.launch { loadCatalog()?.let { catalog -> mutableState.update { it.copy(catalog = catalog) } } }
+        val space = state.value.spaceId
+        scope.launch { loadCatalog(space)?.let { catalog -> mutableState.update { if (it.spaceId == space) it.copy(catalog = catalog) else it } } }
         readLimits()
         readUsage()
         if (page == UsagePage.CREDIT) readCredit()
+    }
+
+    /** Turns to the activity of [spaceId], with nothing left of another Space's. [open] or [readUsage] reads it. */
+    fun showSpace(spaceId: String?) {
+        if (spaceId == state.value.spaceId) return
+        readingUsage?.cancel()
+        mutableState.update { it.inSpace(spaceId) }
     }
 
     /** Back from the credit to the activity. False when it is not open. */
@@ -227,11 +243,13 @@ class UsageViewModel(
     }
 
     fun readUsage() {
-        val filter = state.value.filter
+        val (space, filter) = state.value.let { it.spaceId to it.filter }
         mutableState.update { it.copy(usageStale = true, usageError = null) }
         readingUsage?.cancel()
         readingUsage = scope.launch {
-            when (val answer = api.usage(filter)) {
+            val answer = activityIn(space).usage(filter)
+            if (state.value.spaceId != space) return@launch
+            when (answer) {
                 is Nadi2Result.Failure -> mutableState.update { it.copy(usageError = answer.error) }
                 is Nadi2Result.Success -> {
                     mutableState.update { it.copy(usage = answer.value, usageStale = false) }

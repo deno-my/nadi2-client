@@ -159,6 +159,7 @@ class ChatSearchTest {
     @Test
     fun aSnippetIsOnePlainLine() {
         assertEquals("Plan and link, done", plainSnippet("## **Plan** and [link](https://example.com/a), `done`"))
+        assertEquals("Made Q3 [draft] and more", plainSnippet("Made [Q3 \\[draft\\]](page:p1) and **more**"))
         assertEquals("one two 2 * 3 * 4 snake_case_name", plainSnippet("- one\n- *two*\n2 * 3 * 4 snake_case_name"))
         assertEquals("a picture here", plainSnippet("a picture ![](data:image/png;base64,AAAA) here"))
         assertEquals("…cut", plainSnippet("…cut ![x](data:image/png;base64,AAAA"))

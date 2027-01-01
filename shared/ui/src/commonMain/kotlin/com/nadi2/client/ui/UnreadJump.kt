@@ -75,7 +75,7 @@ data class OffscreenUnreads(val above: List<Int> = emptyList(), val aboveCount: 
 
 /**
  * Which of [unread] (item index to unread chats) are out of the window from [top] to [bottom]. An
- * item less than half on screen counts as out of view, so a row under the search bar still counts.
+ * item less than half on screen counts as out of view.
  */
 fun offscreenUnreads(unread: Map<Int, Int>, shown: List<ShownItem>, top: Int, bottom: Int): OffscreenUnreads {
     if (unread.isEmpty() || shown.isEmpty()) return OffscreenUnreads()
@@ -101,13 +101,13 @@ fun offscreenUnreads(unread: Map<Int, Int>, shown: List<ShownItem>, top: Int, bo
     return OffscreenUnreads(above, above.sumOf { unread.getValue(it) }, below, below.sumOf { unread.getValue(it) })
 }
 
-/** [offscreenUnreads] for a list's current layout, with [bottomCover] pixels of it under the phone's search bar. */
-fun offscreenUnreads(unread: Map<Int, Int>, layout: LazyListLayoutInfo, bottomCover: Int): OffscreenUnreads =
+/** [offscreenUnreads] for a list's current layout. */
+fun offscreenUnreads(unread: Map<Int, Int>, layout: LazyListLayoutInfo): OffscreenUnreads =
     offscreenUnreads(
         unread,
         layout.visibleItemsInfo.map { ShownItem(it.index, it.offset, it.size) },
         layout.viewportStartOffset,
-        layout.viewportEndOffset - bottomCover,
+        layout.viewportEndOffset,
     )
 
 /** The capsule that says "2 unread" with a chevron pointing where they are, in the unread blue. */

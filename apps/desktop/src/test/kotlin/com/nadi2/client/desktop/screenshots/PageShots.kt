@@ -146,16 +146,24 @@ internal fun pageShots(
         scene.settle(millis = 900)
     }
 
-    // 3c. Shared with me, which a phone has in its settings
+    // Who gets the page is asked before its bot changes it.
+    picture("3b-sharing-ask", first = true, setup = {
+        commented()
+        server.voice.asks = true
+    }) { scene, _, say ->
+        scene.pressNamed(say("Comments", "Komen"))
+        scene.settle(millis = 900)
+        scene.press(say("Ask bot to revise", "Minta bot semak semula"))
+        scene.settle(millis = 900)
+        server.voice.reset()
+    }
+
+    // 3c. Shared with me, in Artifacts
     fun ImageComposeScene.shared(say: (String, String) -> String) {
-        if (phone) {
-            press(say("Artifacts", "Artifak"))
-            settle(millis = 900)
-        }
         press(say("Shared with me", "Dikongsi"))
         settle(millis = 1_500)
     }
-    val artifacts = if (phone) Destination.SETTINGS else Destination.ARTIFACTS
+    val artifacts = Destination.ARTIFACTS
     picture("3c-shared-with-me", first = true, start = HomeStart(), destination = artifacts, opens = false) { scene, _, say -> scene.shared(say) }
     if (phone) picture("3c-shared-page", start = HomeStart(), destination = artifacts, opens = false) { scene, _, say ->
         scene.shared(say)

@@ -85,6 +85,8 @@
     <string name="sharing_ask_voice">Your recordings and the text you play are sent for transcription and speech.</string>
     <string name="sharing_ask_memory">Conversations, names and searches are sent to store and recall context.</string>
     <string name="sharing_ask_optional">Messages, files, bot instructions, memories and connected-app content are sent when a helper or backup model uses it. Not now: bots in this Space won't use it.</string>
+    <string name="sharing_ask_page">The page and selected comment are sent to draft a revision.</string>
+    <string name="sharing_ask_page_withdraw">To turn this off, use Withdraw all permissions in Account → AI data sharing.</string>
     <string name="sharing_allow">Allow</string>
     <string name="sharing_not_now">Not now</string>
     <string name="sharing_models">AI models</string>

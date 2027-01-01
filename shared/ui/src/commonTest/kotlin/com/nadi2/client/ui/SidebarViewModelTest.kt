@@ -112,19 +112,14 @@ class SidebarViewModelTest {
 
 class AppRailTest {
     @Test
-    fun botsArtifactsBoardsAndUsageOnTopConnectAndSettingsAtTheBottom() {
-        assertEquals(listOf(Destination.CHATS, Destination.ARTIFACTS, Destination.BOARDS, Destination.USAGE), RailTopItems.map { it.destination })
-        assertEquals(listOf(Destination.CONNECT, Destination.SETTINGS), RailBottomItems.map { it.destination })
+    fun thePlacesOfTheSpaceOnTopAndTheAccountAtTheBottom() {
+        assertEquals(listOf(Destination.CHATS, Destination.ARTIFACTS, Destination.BOARDS, Destination.CONNECT, Destination.USAGE, Destination.SPACE_SETTINGS), RailTopItems.map { it.destination })
+        assertEquals(listOf(Destination.SETTINGS), RailBottomItems.map { it.destination })
     }
 
     @Test
-    fun appConnectHasTheSameIconOnAComputerAndAPhone() {
-        assertEquals(PhoneSettingsRow.APP_CONNECT.icon, Destination.CONNECT.railIcon)
-    }
-
-    @Test
-    fun onlyBotsBoardsUsageAndSettingsHaveASecondSidebar() {
-        assertEquals(setOf(Destination.CHATS, Destination.BOARDS, Destination.USAGE, Destination.SETTINGS), Destination.entries.filter { it.hasSecondSidebar }.toSet())
+    fun onlyBotsBoardsUsageAndTheSettingsHaveASecondSidebar() {
+        assertEquals(setOf(Destination.CHATS, Destination.BOARDS, Destination.USAGE, Destination.SPACE_SETTINGS, Destination.SETTINGS), Destination.entries.filter { it.hasSecondSidebar }.toSet())
         Destination.entries.forEach { assertEquals(it.hasSecondSidebar, secondSidebarWidth(it) > 0.dp, it.name) }
     }
 

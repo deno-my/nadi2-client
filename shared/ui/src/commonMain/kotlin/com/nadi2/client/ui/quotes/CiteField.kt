@@ -80,6 +80,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.menuSurface
 import com.nadi2.client.ui.icons.Nadi2Icons
+import com.nadi2.client.ui.components.pageLinksAsTitles
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_remove_quote
 import com.nadi2.client.ui.resources.quote_chip
@@ -131,7 +132,7 @@ private fun chipMetrics(desktop: Boolean, body: TextStyle): ChipMetrics = rememb
 }
 
 /** The passage on one line, ellipsized, as the chip shows it. */
-private fun chipLabel(passage: Passage): String = passage.text.replace('\n', ' ').trim()
+private fun chipLabel(passage: Passage): String = pageLinksAsTitles(passage.text).replace('\n', ' ').trim()
 
 /** Measures each chip's whole width (with its margins) and caches it by chip character. */
 private class ChipSizer(
@@ -383,7 +384,7 @@ private fun ChipOverlay(
     val fill = tint.copy(alpha = if (open) 0.26f else 0.15f)
     // A bright bot colour is lost as an icon on its own pale tint.
     val mark = remember(tint, fill, colors) { readableOn(tint, fill.compositeOver(colors.composerFill), colors.foreground) }
-    val said = stringResource(Res.string.quote_chip, passage.text)
+    val said = stringResource(Res.string.quote_chip, pageLinksAsTitles(passage.text))
     val remove = stringResource(Res.string.chat_remove_quote)
     Box(Modifier.offset { IntOffset(x, y) }) {
         Row(
@@ -447,7 +448,7 @@ private fun ChipPopover(passage: Passage, tint: Color, onClose: () -> Unit, onRe
             }
             Row(Modifier.height(IntrinsicSize.Min)) {
                 Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(tint))
-                BasicText(passage.text, Modifier.padding(start = 10.dp).heightIn(max = 240.dp).verticalScroll(rememberScrollState()), style = type.body.copy(color = colors.foreground))
+                BasicText(pageLinksAsTitles(passage.text), Modifier.padding(start = 10.dp).heightIn(max = 240.dp).verticalScroll(rememberScrollState()), style = type.body.copy(color = colors.foreground))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 PopoverAction(Nadi2Icons.CornerUpLeft, stringResource(Res.string.quote_show_in_chat), colors.mutedForeground) { onShowInChat(passage) }

@@ -9,6 +9,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import com.nadi2.client.data.thread.BotTag
+import com.nadi2.client.ui.quotes.SHOWN_AS
 import com.nadi2.client.ui.quotes.codeSpanAt
 
 private val SCHEMES = listOf("https://", "http://")
@@ -44,19 +45,33 @@ internal fun webAddressEnd(text: String, start: Int): Int? {
 /** How a link looks in a message, in [color]. */
 internal fun linkStyles(color: Color): TextLinkStyles = TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline))
 
-/** [text] as it was written, with its web addresses as links in [color] and the bots its [tags] name. */
-internal fun withWebAddresses(text: String, color: Color, tags: List<BotTag> = emptyList()): AnnotatedString = buildAnnotatedString {
+/** [text] as it was written, with its web addresses as links in [color], the bots its [tags] name, and its links to pages as their titles, which [openPage] opens. */
+internal fun withWebAddresses(text: String, color: Color, tags: List<BotTag> = emptyList(), openPage: ((pageId: String, title: String) -> Unit)? = null): AnnotatedString = webAddresses(text, color, tags, openPage, pages = mayLinkPages(text))
+
+private fun webAddresses(text: String, color: Color, tags: List<BotTag>, openPage: ((String, String) -> Unit)?, pages: Boolean): AnnotatedString = buildAnnotatedString {
     var i = 0
     while (i < text.length) {
         val end = if (text[i] == 'h' || text[i] == 'H') webAddressEnd(text, i) else null
         val tag = if (text[i] == '@') tags.indexOfFirst { it.start == i } else -1
-        val code = if (tags.isEmpty()) null else codeSpanAt(text, i)
-        if (tag >= 0) {
+        val code = if (tags.isEmpty() && !pages) null else codeSpanAt(text, i)
+        val page = if (pages) writtenPageLinkAt(text, i) else null
+        if (page != null) {
+            val title = AnnotatedString(page.title)
+            val source = text.substring(i, page.end)
+            if (openPage != null && page.title.isNotBlank()) {
+                appendPageLink(page.id, title, color, source, openPage)
+            } else {
+                val at = length
+                append(title)
+                addStringAnnotation(SHOWN_AS, source, at, length)
+            }
+            i = page.end
+        } else if (tag >= 0) {
             appendNamedBot(tag, text.substring(i, tags[tag].end))
             i = tags[tag].end
         } else if (code != null) {
-            // A name in code is only text, but an address in it is still a link.
-            append(withWebAddresses(text.substring(i, code.end), color))
+            // A name or a page in code is only text, but an address in it is still a link.
+            append(webAddresses(text.substring(i, code.end), color, emptyList(), openPage = null, pages = false))
             i = code.end
         } else if (end == null) append(text[i++])
         else {

@@ -69,7 +69,6 @@ import com.nadi2.client.ui.resources.computers_screen_recording
 import com.nadi2.client.ui.resources.computers_screen_uses
 import com.nadi2.client.ui.resources.computers_screen_uses_reopen
 import com.nadi2.client.ui.resources.computers_this
-import com.nadi2.client.ui.resources.computers_title
 import com.nadi2.client.ui.resources.computers_too_many
 import com.nadi2.client.ui.resources.computers_verify_email
 import com.nadi2.client.ui.resources.computers_warning_accept
@@ -90,6 +89,7 @@ import com.nadi2.client.ui.resources.mac_apps_warning
 import com.nadi2.client.ui.resources.pointask_detail
 import com.nadi2.client.ui.resources.pointask_title
 import com.nadi2.client.ui.resources.server_connecting
+import com.nadi2.client.ui.resources.settings_your_computers
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.delay
@@ -100,8 +100,8 @@ import org.jetbrains.compose.resources.stringResource
 val LocalBotComputer = staticCompositionLocalOf<BotComputer?> { null }
 
 /**
- * Settings, Computers: whether bots may use this computer and what the system still has to allow, then
- * the person's other devices and the hosted computers. [computer] is null in every app but the Mac's.
+ * Settings, Your computers: whether bots may use this computer and what the system still has to allow, then
+ * the person's other devices. [computer] is null in every app but the Mac's.
  */
 class ComputersArea internal constructor(
     private val computer: BotComputer?,
@@ -151,7 +151,7 @@ class ComputersArea internal constructor(
 
     @Composable
     override fun pages(): List<SettingsAreaPage> = listOfNotNull(
-        SettingsAreaPage(this, stringResource(Res.string.computers_title)) {
+        SettingsAreaPage(this, stringResource(Res.string.settings_your_computers)) {
             Column(verticalArrangement = Arrangement.spacedBy(if (Nadi2Theme.isDesktop) 28.dp else 20.dp)) {
                 if (computer != null && (pairs || points)) ThisComputer(computer)
                 if (points) PointAskRow { pointAskOpen = true }

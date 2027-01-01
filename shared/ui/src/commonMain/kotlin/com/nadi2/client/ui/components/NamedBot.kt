@@ -40,6 +40,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.thread.BotTag
+import com.nadi2.client.ui.drawings.INLINE_CONTENT_TAG
 import com.nadi2.client.ui.theme.Nadi2Theme
 
 /** Marks a bot's name in the text of a sent message, with its place among the names there. */
@@ -67,9 +68,12 @@ internal fun namedBots(text: AnnotatedString, tags: List<BotTag>, ink: Color, on
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val lineHeight = style.lineHeight
-    return tags.withIndex().associate { (index, tag) ->
+    // Where each name is drawn, which is not where it was written after a link to a page.
+    val places = remember(text) { text.getStringAnnotations(INLINE_CONTENT_TAG, 0, text.length).associateBy { it.item } }
+    return tags.withIndex().mapNotNull { (index, tag) ->
+        val place = places[NAMED_BOT + index] ?: return@mapNotNull null
         // The find bar's marks on the name are kept. A phone shows the avatar in place of the sign.
-        val marked = remember(text, tag) { text.subSequence(tag.start, tag.end) }
+        val marked = remember(text, place) { text.subSequence(place.start, place.end) }
         val label = remember(marked, desktop) { buildAnnotatedString { append(marked.text); marked.spanStyles.forEach { addStyle(it.item, it.start, it.end) } }.let { if (desktop) it else it.subSequence(1, it.length) } }
         val width = remember(label, style, density) {
             with(density) { (measurer.measure(label.text, style, maxLines = 1, softWrap = false).size.width + (NAME_PADDING * 2 + AVATAR + AVATAR_GAP).toPx() + 1f).coerceAtMost(WIDEST_NAME.toPx()).toSp() }
@@ -102,5 +106,5 @@ internal fun namedBots(text: AnnotatedString, tags: List<BotTag>, ink: Color, on
                 }
             }
         }
-    }
+    }.toMap()
 }

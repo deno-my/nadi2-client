@@ -2,9 +2,11 @@ package com.nadi2.client.ui.pages
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Color
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -19,21 +21,29 @@ actual val pageWebAvailable: Boolean = true
 /** A page's own scripts run, as its charts and buttons need them; it reaches nothing of the app. */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, bridge: PageBridge?, onPaper: (PagePaper?) -> Unit) {
-    val shown = remember { arrayOfNulls<PageBridge.Showing>(1) }
+actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, bridge: WebTalk?, inChat: Boolean, onPaper: (PagePaper?) -> Unit) {
+    val shown = remember { arrayOfNulls<WebTalk.Showing>(1) }
     AndroidView(
         factory = { context ->
             WebView(context).apply {
                 settings.javaScriptEnabled = true
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
+                if (inChat) setBackgroundColor(Color.TRANSPARENT)
                 val showing = bridge?.showing { saying -> evaluateJavascript(saying.script, null) }
                 // Every frame can call it. Only the app's own frame has the word that makes it heard.
-                if (showing != null) addJavascriptInterface(PageEars(this, showing), PageBridge.NAME)
+                if (showing != null) addJavascriptInterface(PageEars(this, showing), WebTalk.NAME)
                 shown[0] = showing
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String?) {
                         showing?.loaded()
+                    }
+
+                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                        if (!inChat) return super.onRenderProcessGone(view, detail)
+                        // Else the whole app would end with it.
+                        showing?.ended()
+                        return true
                     }
 
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -65,7 +75,7 @@ actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, bridge: Pa
 }
 
 /** Hears what the page's document says. Android calls it on a thread of its own. */
-private class PageEars(private val web: WebView, private val showing: PageBridge.Showing) {
+private class PageEars(private val web: WebView, private val showing: WebTalk.Showing) {
     @JavascriptInterface
     fun postMessage(message: String) {
         web.post { showing.hear(message) }

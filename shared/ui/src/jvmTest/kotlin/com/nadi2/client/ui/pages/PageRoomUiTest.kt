@@ -136,7 +136,7 @@ internal class PageRoomUiTest : BotComputerTest() {
         val ways = listOf<Pair<String, ComposeUiTest.() -> Unit>>(
             "the sidebar button" to { press(EXPAND) },
             "the shortcut" to { commands.send(AppCommand.ToggleSidebar) },
-            "the Bots icon" to { onNode(hasContentDescription("Chats") and isSelectable()).performClick() },
+            "the Bots icon" to { onNode(hasContentDescription("Bots") and isSelectable()).performClick() },
             "search" to { commands.send(AppCommand.Search) },
             "a new bot" to { commands.send(AppCommand.New) },
         )

@@ -35,9 +35,9 @@ import com.nadi2.client.ui.resources.rules_limit_footer
 import com.nadi2.client.ui.resources.rules_limit_tools
 import com.nadi2.client.ui.resources.rules_no_match
 import com.nadi2.client.ui.resources.rules_same_model
+import com.nadi2.client.ui.resources.rules_same_model_off
 import com.nadi2.client.ui.resources.rules_search
 import com.nadi2.client.ui.resources.rules_servers
-import com.nadi2.client.ui.resources.rules_title
 import com.nadi2.client.ui.resources.rules_tools_new_off
 import com.nadi2.client.ui.resources.rules_tools_off
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -54,6 +54,8 @@ import org.jetbrains.compose.resources.stringResource
 
 /** What of a space's page this server has for an app. */
 data class SpaceParts(
+    /** The people of a space, and the settings it can have of its own. */
+    val members: Boolean = true,
     val removesMembers: Boolean = false,
     val leaves: Boolean = false,
     val enrolls: Boolean = false,
@@ -64,6 +66,7 @@ data class SpaceParts(
     val models: Boolean = false,
 ) {
     constructor(routes: Set<ServerRoute>) : this(
+        ServerRoute.RENAME_SPACE in routes,
         ServerRoute.REMOVE_SPACE_MEMBER in routes, ServerRoute.LEAVE_SPACE in routes, ServerRoute.SPACE_ENROLLMENT in routes, ServerRoute.SPACE_POLICY in routes,
         ServerRoute.COMPUTER_SIZE in routes, ServerRoute.APPROVAL_RULES in routes, ServerRoute.VOICE_SETTINGS in routes, models = true,
     )
@@ -185,15 +188,16 @@ class SpaceRules(private val api: SpacesApi, private val catalogOf: suspend (spa
     private fun update(spaceId: String, change: (SpaceRulesState) -> SpaceRulesState) = mutableState.update { if (it.spaceId == spaceId) change(it) else it }
 }
 
-/** The rules on the space's page: shown where one is set, or others are in the space for whom to set one. */
+/** The rules of a space. With the number of [people] in it, they show where one is set or there are others to set one for. */
 @Composable
-internal fun SpaceRulesSection(rules: SpaceRules, people: Int) {
+internal fun SpaceRulesSection(rules: SpaceRules, heading: String? = null, people: Int? = null) {
     val state by rules.state.collectAsStateWithLifecycle()
     state.unread?.let { RetryLine(it.userText(), rules::load) }
     val policy = state.policy ?: return
-    if (!policy.limits && people < 2) return
+    if (people != null && people < 2 && !policy.limits) return
     var choosing by remember { mutableStateOf(false) }
     val same = stringResource(Res.string.rules_same_model)
+    val eachItsOwn = stringResource(Res.string.rules_same_model_off)
     val chooses = stringResource(Res.string.rules_choose_model)
     val create = stringResource(Res.string.rules_create_bots)
     val limit = stringResource(Res.string.rules_limit_tools)
@@ -203,9 +207,9 @@ internal fun SpaceRulesSection(rules: SpaceRules, people: Int) {
         policy.toolsOff == 0 -> stringResource(Res.string.rules_tools_new_off)
         else -> pluralStringResource(Res.plurals.rules_tools_off, policy.toolsOff, policy.toolsOff)
     }
-    SettingsSection(stringResource(Res.string.rules_title)) {
+    SettingsSection(heading) {
         if (policy.model != null || state.models.isNotEmpty()) {
-            row(same, trailing = SettingsTrailing.Switch(policy.model != null, enabled = policy.model != null || state.models.isNotEmpty(), rules::sameModel))
+            row(same, subtitle = eachItsOwn.takeIf { policy.model == null }, trailing = SettingsTrailing.Switch(policy.model != null, enabled = policy.model != null || state.models.isNotEmpty(), rules::sameModel))
             if (policy.model != null) row(chooses, trailing = SettingsTrailing.ValueChevron(model.orEmpty()), onClick = { choosing = state.models.isNotEmpty() }) {
                 Nadi2Dropdown(choosing, { choosing = false }, minWidth = 260.dp) {
                     for (one in state.models) DropdownChoice(one.label, checked = one.provider == policy.model?.provider && one.id == policy.model?.modelId, picks = true) {

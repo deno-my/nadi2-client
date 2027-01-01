@@ -12,6 +12,7 @@ import androidx.compose.ui.test.rightClick
 import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.notify.ChatAlert
 import com.nadi2.client.data.notify.SystemNotifier
+import com.nadi2.client.ui.spaces.spaceSwitcher
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -203,6 +204,8 @@ internal class OpenChatUnreadUiTest {
     fun closingTheChatRightAfterAReplyShowsNothingUnread() = home(Nadi2FormFactor.TOUCH) {
         reply(count = 1)
         onNodeWithContentDescription("Back, 1 unread in other Spaces").performClick()
+        waitFor("Home, opens the Spaces menu, 1 unread in other Spaces")
+        onNode(spaceSwitcher).performClick()
         waitFor("Work, 1 unread")
         assertFalse(shows("Home, 1 unread"))
         wasRead()

@@ -3,7 +3,6 @@ package com.nadi2.client.ui.memory
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
-import com.nadi2.client.data.memory.MemoryDocument
 import com.nadi2.client.data.memory.MemoryProviderApi
 import com.nadi2.client.data.memory.MemoryProviderConfig
 import com.nadi2.client.data.memory.MemoryProviderOption
@@ -42,47 +41,20 @@ private class FakeProvider(var config: MemoryProviderConfig? = null) : MemoryPro
 }
 
 class MemorySettingsViewModelTest {
-    private val home = MemorySpace("s1", "Personal")
-    private val main = MemoryDocument("n1", "MEMORY.md", "Opens at 8", 1)
-
-    private fun TestScope.model(notes: FakeMemoryApi = FakeMemoryApi(main), provider: FakeProvider = FakeProvider()) =
-        MemorySettingsViewModel({ listOf(home) }, { notes }, provider, this).also {
-            it.load()
+    private fun TestScope.model(provider: FakeProvider = FakeProvider(), onChanged: () -> Unit = {}) =
+        MemorySettingsViewModel(provider, this, onChanged).also {
+            it.loadProvider()
             advanceUntilIdle()
         }
 
     @Test
-    fun aSpaceWithOneNoteOpensInIt() = runTest {
-        val vm = model()
-        vm.openSpace(home)
-        advanceUntilIdle()
-        assertTrue(vm.state.value.lone)
-        assertEquals(main, vm.memory(home).state.value.open)
-        assertTrue(vm.back())
-        advanceUntilIdle()
-        assertNull(vm.state.value.space)
-        assertFalse(vm.back())
-    }
-
-    @Test
-    fun aSpaceWithMoreShowsItsListAndGoesBackToIt() = runTest {
-        val tone = MemoryDocument("n2", "tone.md", "Warm", 1)
-        val vm = model(FakeMemoryApi(main, tone))
-        vm.openSpace(home)
-        advanceUntilIdle()
-        assertFalse(vm.state.value.lone)
-        vm.memory(home).open(tone)
-        assertTrue(vm.back())
-        assertNull(vm.memory(home).state.value.open)
-        assertEquals(home, vm.state.value.space)
-        assertTrue(vm.back())
-        assertNull(vm.state.value.space)
-    }
-
-    @Test
     fun aProviderIsConnectedChangedAndLetGo() = runTest {
         val provider = FakeProvider()
-        val vm = model(provider = provider)
+        var changed = 0
+        val vm = model(provider) { changed++ }
+        vm.openForm()
+        assertTrue(vm.back())
+        assertFalse(vm.back())
         vm.openForm()
         vm.submit()
         assertEquals(emptyList<Any>(), provider.sent)
@@ -108,6 +80,8 @@ class MemorySettingsViewModelTest {
         advanceUntilIdle()
         assertNull(vm.state.value.config)
         assertFalse(vm.state.value.askingToDisconnect)
+        // Once connected and once let go, what is remembered is another.
+        assertEquals(2, changed)
     }
 
     @Test

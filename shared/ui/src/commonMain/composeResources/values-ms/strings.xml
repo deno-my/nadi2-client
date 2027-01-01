@@ -3,7 +3,6 @@
 <resources>
     <string name="settings_title">Tetapan</string>
     <string name="settings_open">Buka tetapan</string>
-    <string name="settings_close">Tutup tetapan</string>
     <string name="split_resize">Ubah saiz bar sisi. Klik dua kali untuk menetapkan semula lebarnya.</string>
     <string name="split_resize_item">Ubah saiz item. Klik dua kali untuk menetapkan semula lebarnya.</string>
     <string name="split_resize_profile">Ubah saiz profil bot. Klik dua kali untuk menetapkan semula lebarnya.</string>
@@ -14,6 +13,19 @@
     <string name="settings_memory">Memori</string>
     <string name="settings_voice">Suara</string>
     <string name="settings_computers">Komputer</string>
+    <string name="settings_your_computers">Komputer anda</string>
+    <string name="settings_your_account">Akaun anda</string>
+    <string name="settings_people">Orang dan perkongsian</string>
+    <string name="settings_appearance_language">Rupa dan bahasa</string>
+    <string name="settings_group_you">Anda</string>
+    <string name="settings_group_you_everywhere">Anda, dalam setiap Ruang</string>
+    <string name="settings_every_space">Tetapan ini milik anda dan kekal sama dalam setiap Ruang.</string>
+    <string name="device_this_mac">Mac ini</string>
+    <string name="device_this_computer">Komputer ini</string>
+    <string name="device_this_iphone">iPhone ini</string>
+    <string name="device_this_ipad">iPad ini</string>
+    <string name="device_this_phone">Telefon ini</string>
+    <string name="device_this_browser">Pelayar ini</string>
     <string name="settings_billing">Pengebilan</string>
     <string name="settings_activity_log">Log aktiviti</string>
     <string name="settings_preferences">Pilihan</string>

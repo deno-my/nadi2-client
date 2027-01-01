@@ -84,6 +84,23 @@ class PointHelperTest {
     }
 
     @Test
+    fun aPictureThatIsNotTakenIsNotedWithoutAnythingFromTheScreen() = runBlocking {
+        val lines = mutableListOf<String>()
+        val command = fakeHelper("well")
+        val helper = PointHelper(3.seconds, SharedHelper { HelperProcess.start(command).also { started += it } }, lines::add)
+        try {
+            assertIs<PointTaken.Picture>(helper.take(-1))
+            assertEquals(emptyList(), lines)
+            helper.take(0)
+            helper.take(-3)
+            val expected = listOf(FakeHelperMain.AREA_CODES[0], "not understood")
+            assertEquals(expected.map { "Point and Ask: no picture of 30 by 40, $it after N ms" }, lines.map { it.replace(Regex("\\d+ ms"), "N ms") })
+        } finally {
+            started.forEach { it.stop() }
+        }
+    }
+
+    @Test
     fun aQuestionThatTookTooLongHoldsUpTheNextOnlyUntilThereIsAnotherSession() = test(stuckAfter = 300) { helper, log ->
         assertNull(helper.begin())
         assertNull(withTimeoutOrNull(100.milliseconds) { helper.at(-3) })

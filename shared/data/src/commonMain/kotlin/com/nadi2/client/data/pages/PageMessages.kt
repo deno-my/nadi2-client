@@ -160,7 +160,7 @@ class PageMessageReader(private val pass: String) {
             url.takeIf { it.length <= MAX_LINK && it.none { c -> c.isISOControl() } && (WEB_LINK.matches(it) || MAIL_LINK.matches(it)) }
 
         /** Whether lists and objects lie deeper in each other than any message needs. Found before parsing, which would recurse. */
-        internal fun tooDeep(raw: String): Boolean {
+        internal fun tooDeep(raw: String, most: Int = MAX_DEPTH): Boolean {
             var depth = 0
             var quoted = false
             var escaped = false
@@ -168,7 +168,7 @@ class PageMessageReader(private val pass: String) {
                 escaped -> escaped = false
                 quoted -> if (c == '\\') escaped = true else if (c == '"') quoted = false
                 c == '"' -> quoted = true
-                c == '{' || c == '[' -> if (++depth > MAX_DEPTH) return true
+                c == '{' || c == '[' -> if (++depth > most) return true
                 c == '}' || c == ']' -> depth--
             }
             return false

@@ -2,6 +2,9 @@ package com.nadi2.client.ui.boards
 
 import com.nadi2.client.data.boards.BoardChoice
 import com.nadi2.client.data.boards.ColumnType
+import com.nadi2.client.ui.Destination
+import com.nadi2.client.ui.RailTopItems
+import com.nadi2.client.ui.icons.Nadi2Icons
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -47,5 +50,12 @@ class BoardRulesUiTest {
         assertEquals(Tint.GREEN, tintOf(BoardChoice("done", "Done"), null, isStatus = true))
         assertEquals(Tint.GREY, tintOf(BoardChoice("done", "Done"), null, isStatus = false))
         assertEquals(Tint.GREY, tintOf(null, null, isStatus = true))
+    }
+
+    @Test
+    fun aBoardWithoutAnIconOfItsOwnHasTheOneOfBoards() {
+        assertEquals(Nadi2Icons.ClipboardList, RailTopItems.single { it.destination == Destination.BOARDS }.icon)
+        for (name in listOf(null, "", "rocket", "square-kanban")) assertEquals(Nadi2Icons.ClipboardList, boardIcon(name), name)
+        assertEquals(Nadi2Icons.Users, boardIcon("users"))
     }
 }

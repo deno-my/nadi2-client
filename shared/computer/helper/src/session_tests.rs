@@ -169,6 +169,77 @@ fn the_click_is_refused_when_only_the_keyboard_is_elsewhere() {
     assert!(rig.sent().is_empty());
 }
 
+/// A panel of the app itself does not activate the app. The target's window stays the first ordinary one, and
+/// still the panel has the keyboard, lies over the place, or both.
+#[test]
+fn a_panel_of_our_own_is_in_the_way_until_it_leaves() {
+    const PANEL: u32 = 90;
+    let away = [600, 600, 560, 464];
+    let over = [50, 50, 560, 464];
+    for (bounds, has_keyboard, code) in [
+        (away, true, Code::NotInFront),
+        (over, false, Code::Covered),
+        (over, true, Code::Covered),
+    ] {
+        let mut rig = Rig::new();
+        let frame = rig.picture();
+        let click = rig.click_at(&frame, 150, 130);
+        let before = rig.demo.state().focus;
+        {
+            let mut state = rig.demo.state();
+            state.windows.insert(0, window(PANEL, OWN_APP, bounds));
+            if has_keyboard {
+                state.focus = Focus {
+                    pid: OWN_APP,
+                    window: Some(PANEL),
+                };
+            }
+        }
+        assert_eq!(rig.refused("click", click.clone()), code);
+        assert_eq!(rig.refused("scroll", scroll()), code);
+        if has_keyboard {
+            assert_eq!(rig.refused("type", typed("x")), Code::NotInFront);
+        }
+        assert!(rig.sent().is_empty());
+
+        {
+            let mut state = rig.demo.state();
+            state.windows.remove(0);
+            state.focus = before;
+        }
+        rig.call("click", click).unwrap();
+        rig.call("scroll", scroll()).unwrap();
+        rig.call("type", typed("x")).unwrap();
+        assert_eq!(
+            rig.sent(),
+            ["click 150,130 Left", "scroll 150,150 -3", "type x"]
+        );
+    }
+}
+
+/// Our panel gave the keyboard back and left. What another app has there refuses the click as before.
+#[test]
+fn another_app_is_still_in_the_way_after_our_panel_left() {
+    let mut rig = Rig::new();
+    let frame = rig.picture();
+    let click = rig.click_at(&frame, 150, 130);
+    let foreign = window(DECOY + 1, OTHER_APP, [100, 100, 200, 100]);
+    rig.demo.state().windows.insert(0, foreign);
+    assert_eq!(rig.refused("click", click.clone()), Code::Covered);
+    assert_eq!(rig.refused("scroll", scroll()), Code::Covered);
+
+    let mut state = rig.demo.state();
+    state.windows.remove(0);
+    state.focus = Focus {
+        pid: OTHER_APP,
+        window: Some(DECOY),
+    };
+    drop(state);
+    assert_eq!(rig.refused("click", click), Code::NotInFront);
+    assert_eq!(rig.refused("scroll", scroll()), Code::NotInFront);
+    assert!(rig.sent().is_empty());
+}
+
 #[test]
 fn a_window_that_comes_over_the_place_at_the_last_moment_stops_the_input() {
     // After the last look at who has the keyboard, and before the last list of windows.

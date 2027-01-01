@@ -436,27 +436,38 @@ class ComputersUiTest {
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Voice").fetchSemanticsNodes().isNotEmpty() }
     }
 
+    /** Opens the page and waits for its list of the person's computers, which [home]'s server does not give. */
+    private fun ComposeUiTest.openComputers() {
+        onNodeWithText("Your computers").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Could not load your computers").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** What only this computer's own section has. Its heading can also be the name of a group in the sidebar. */
+    private val ownSection = listOf("Let bots use this computer", "Only the account you are using can let its bots use this Mac.")
+
     @Test
     fun onlyAComputerThatCanAndAServerThatDoesHaveThePage() {
         home(FakeComputer()) {
             openSettings()
             fun top(text: String) = onAllNodesWithText(text).onFirst().fetchSemanticsNode().positionInRoot.y
-            assertTrue(top("Voice") < top("Computers") && top("Computers") < top("Billing"))
+            assertTrue(top("Voice") < top("Your computers") && top("Your computers") < top("Billing"))
+            openComputers()
+            ownSection.forEach { onNodeWithText(it).assertExists() }
         }
         // Without this computer the page is there for the person's others, once the server names them.
         val others = setOf(ServerRoute.PAIRED_DEVICES, ServerRoute.CLOUD_COMPUTERS)
         home(computer = null, ServerRoute.entries - others) {
             openSettings()
-            missing("Computers")
+            missing("Your computers")
         }
         home(FakeComputer(), ServerRoute.entries - others - ServerRoute.PAIR_COMPUTER) {
             openSettings()
-            missing("Computers")
+            missing("Your computers")
         }
         home(FakeComputer(), ServerRoute.entries - ServerRoute.PAIR_COMPUTER) {
             openSettings()
-            onNodeWithText("Computers").performClick()
-            missing("This computer")
+            openComputers()
+            ownSection.forEach { missing(it) }
         }
     }
 
@@ -465,7 +476,7 @@ class ComputersUiTest {
         val computer = FakeComputer()
         home(computer) {
             openSettings()
-            onNodeWithText("Computers").performClick()
+            onNodeWithText("Your computers").performClick()
             switch().performClick()
             box().performClick()
             posted.clear()
@@ -473,7 +484,7 @@ class ComputersUiTest {
             waitForIdle()
             assertEquals(listOf("on"), computer.did)
             assertEquals(emptyList(), posted.toList())
-            onAllNodesWithContentDescription("Chats").onFirst().performClick()
+            onAllNodesWithContentDescription("Bots").onFirst().performClick()
             waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(QUESTION).fetchSemanticsNodes().isNotEmpty() }
             onNodeWithText("Allow once").assertIsEnabled()
             onNodeWithText("Deny").assertIsEnabled()
@@ -695,7 +706,7 @@ class ComputersUiTest {
             // Another page than the chat, and off.
             openSettings()
             waitUntil(timeoutMillis = 10_000) { session.deviceKey == null }
-            onAllNodesWithContentDescription("Chats").onFirst().performClick()
+            onAllNodesWithContentDescription("Bots").onFirst().performClick()
             waitUntil(timeoutMillis = 10_000) { session.deviceKey != null }
             computer.turnOff()
             waitUntil(timeoutMillis = 10_000) { session.deviceKey == null }

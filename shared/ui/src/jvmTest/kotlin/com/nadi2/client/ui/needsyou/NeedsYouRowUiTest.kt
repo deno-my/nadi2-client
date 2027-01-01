@@ -15,12 +15,12 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.DRAG_TAG
 import com.nadi2.client.ui.FakeHome
+import com.nadi2.client.ui.spaces.openSearch
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.waitFor
 import com.nadi2.client.ui.waitGone
@@ -210,11 +211,15 @@ class NeedsYouRowUiTest {
         waitFor("Needs you, 1 card")
         val before = place(row)
         toItem(20)
+        val scrolled = top("Helper 20")
+        openSearch("Search")
+        assertEquals(before, place(row), "nothing is searched yet")
         onNode(hasSetTextAction()).performTextInput("Helper")
         waitGone("Needs you, 1 card")
-        onNode(hasSetTextAction()).performTextClearance()
+        onNodeWithContentDescription("Close search").performClick()
         waitFor("Needs you, 1 card")
         assertEquals(before, place(row))
+        assertEquals(scrolled, top("Helper 20"), "the list is where it was")
     }
 
     @Test

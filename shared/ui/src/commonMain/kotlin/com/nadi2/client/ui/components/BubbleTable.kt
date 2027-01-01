@@ -70,14 +70,18 @@ fun BubbleTable(
                         cells.forEachIndexed { column, cell ->
                             val shown = if (row == 0) style.copy(fontWeight = FontWeight.SemiBold) else style
                             val spot = rememberQuotable(cell)
+                            val pages = pageLinks(cell, shown, colors.foreground)
                             Text(
                                 cell,
-                                Modifier.padding(horizontal = Nadi2Spacing.md, vertical = Nadi2Spacing.sm).quotable(spot),
+                                Modifier.padding(horizontal = Nadi2Spacing.md, vertical = Nadi2Spacing.sm).quotable(spot).then(pages.modifier),
                                 color = colors.foreground,
                                 style = shown,
-                                inlineContent = formulaContent(cell, shown, colors.foreground),
+                                inlineContent = formulaContent(cell, shown, colors.foreground) + pages.content,
                                 textAlign = alignments[column],
-                                onTextLayout = { spot?.layout = it },
+                                onTextLayout = {
+                                    spot?.layout = it
+                                    pages.layout(it)
+                                },
                             )
                         }
                     }

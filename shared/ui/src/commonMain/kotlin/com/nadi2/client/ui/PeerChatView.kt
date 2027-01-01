@@ -73,6 +73,7 @@ import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.PeerChat
 import com.nadi2.client.data.thread.PeerChatState
 import com.nadi2.client.data.thread.PeerConversation
+import com.nadi2.client.ui.appcards.LocalOpenAppCards
 import com.nadi2.client.data.thread.PeerMessage
 import com.nadi2.client.ui.cards.RichCard
 import com.nadi2.client.ui.cards.isRich
@@ -428,6 +429,8 @@ private fun PeerParts(message: PeerMessage) {
         part is MessagePart.Image -> Unit
         part is MessagePart.File -> if (readable) FileOrVideoCard(part, host.target) else FileTile(part)
         part is MessagePart.Page -> SavedPageCard(part, message.createdAt)
+        // Its document is a file of the other bot's chat, so it only says what was done.
+        part is MessagePart.AppCard -> CompositionLocalProvider(LocalOpenAppCards provides null) { RichCard(part, message.messageId) }
         part.isRich -> RichCard(part, message.messageId)
         else -> Unit
     }

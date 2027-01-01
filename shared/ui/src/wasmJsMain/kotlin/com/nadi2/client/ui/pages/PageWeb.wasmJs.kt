@@ -17,13 +17,13 @@ actual val pageWebAvailable: Boolean = true
 /** A frame with an origin of its own, so the page cannot reach the app around it, nor the app print it. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, bridge: PageBridge?, onPaper: (PagePaper?) -> Unit) {
+actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, bridge: WebTalk?, inChat: Boolean, onPaper: (PagePaper?) -> Unit) {
     val ears = remember(bridge) { bridge?.let(::PageEars) }
     DisposableEffect(ears) { onDispose { ears?.close() } }
     WebElementView(
         factory = {
             (document.createElement("iframe") as HTMLIFrameElement).apply {
-                setAttribute("sandbox", if (locked || bridge != null) "allow-scripts" else "allow-scripts allow-popups allow-popups-to-escape-sandbox")
+                setAttribute("sandbox", if (inChat) "allow-scripts allow-forms" else if (locked || bridge != null) "allow-scripts" else "allow-scripts allow-popups allow-popups-to-escape-sandbox")
                 style.border = "0"
                 ears?.listen(this)
             }
@@ -34,9 +34,9 @@ actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, bridge: Pa
 }
 
 /** Hears what the page's frame says to the app's window, and only that frame. */
-private class PageEars(private val bridge: PageBridge) {
+private class PageEars(private val bridge: WebTalk) {
     private var frame: HTMLIFrameElement? = null
-    private var showing: PageBridge.Showing? = null
+    private var showing: WebTalk.Showing? = null
     private val onMessage: (Event) -> Unit = { event ->
         val message = event as MessageEvent
         if (frame != null && sameWindow(message, frame!!)) messageText(message)?.let { showing?.hear(it) }

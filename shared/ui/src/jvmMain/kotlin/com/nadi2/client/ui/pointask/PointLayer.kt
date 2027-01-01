@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -68,6 +69,8 @@ import com.nadi2.client.ui.resources.pointask_area_needs
 import com.nadi2.client.ui.resources.pointask_area_no_password
 import com.nadi2.client.ui.resources.pointask_area_no_private
 import com.nadi2.client.ui.resources.pointask_area_without
+import com.nadi2.client.ui.resources.pointask_box_failed
+import com.nadi2.client.ui.resources.pointask_box_without
 import com.nadi2.client.ui.resources.pointask_hint_ask
 import com.nadi2.client.ui.resources.pointask_hint_bot
 import com.nadi2.client.ui.resources.pointask_hint_click
@@ -103,6 +106,7 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.theme.filledWith
 import com.nadi2.client.ui.theme.menuShadow
 import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** What the person can do about a picture that Nadi Bot is not allowed to take. */
@@ -110,7 +114,7 @@ class PictureNeed(val systemVersion: Int, val openSettings: () -> Unit, val late
 
 /**
  * What the clear layer over [screen] shows: outlines, what is under the pointer, the bot's own pointer and the
- * keys, and then the question [box]. [pointer] is from the corner of [screen], and null while the pointer is on another one; it is read
+ * keys, and then the question [box]. Only one screen is [here], the one with the keyboard. [pointer] is from the corner of [screen], and null while the pointer is on another one; it is read
  * only to place things, so a pointer that moves composes nothing again. Everything here is drawn over other
  * apps, so nothing in it needs more than a glance.
  */
@@ -126,17 +130,17 @@ fun PointLayer(state: PointingState, screen: ScreenBox, pointer: () -> DpOffset?
         }
         state.taking?.let {
             Outline(it.box, screen, color)
-            if (it.box.within(screen) != null && here) PickLabel(it, screen, iconOf, overName = true)
+            if (it.box.within(screen) != null && here) PickLabel(it, screen, iconOf, overName = !box.writing.open)
         }
         state.note?.let {
             Outline(it.box, screen, color)
-            if (it.at in screen) NoPicture(it, DpOffset((it.at.x - screen.x).dp, (it.at.y - screen.y).dp), need)
+            if (it.at in screen && !box.writing.open) NoPicture(it, DpOffset((it.at.x - screen.x).dp, (it.at.y - screen.y).dp), need)
         }
         if (!here) return@Box
         val about = state.picks.lastOrNull()?.takeIf { it.box.within(screen) != null }
-        QuestionBox(box, state.bot, state.picks, Modifier.asked(about?.box ?: box.writing.about?.takeIf { it.within(screen) != null }, screen, pointer))
+        QuestionBox(box, state.bot, state.picks, state.taking, state.note?.why, need, Modifier.asked(box.writing.about?.takeIf { it.within(screen) != null } ?: about?.box, screen, pointer))
         if (box.writing.open) {
-            about?.let { PickLabel(it, screen, iconOf, overName = false) }
+            if (state.taking == null) about?.let { PickLabel(it, screen, iconOf, overName = false) }
             return@Box
         }
         Hints(manyBots, asks = state.picks.isNotEmpty(), Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp))
@@ -234,25 +238,45 @@ private fun refusalText(why: PointRefusal): String = stringResource(
 /** Why there is no picture of an area, where the person let go of it. */
 @Composable
 private fun NoPicture(note: PointNote, at: DpOffset, need: PictureNeed?) {
-    if (note.why != PointRefusal.NO_RECORDING) {
-        return Notice(
-            when (note.why) {
-                PointRefusal.PASSWORD -> stringResource(Res.string.pointask_area_no_password)
-                PointRefusal.PRIVATE -> stringResource(Res.string.pointask_area_no_private)
-                PointRefusal.UNREADABLE -> stringResource(Res.string.pointask_area_failed)
-                else -> refusalText(note.why)
-            },
-            pointer = { at },
-        )
-    }
+    if (note.why != PointRefusal.NO_RECORDING) return Notice(noPictureText(note.why, Res.string.pointask_area_failed), pointer = { at })
     need ?: return
-    // The keyboard stays where the question is written.
-    Notice(stringResource(Res.string.pointask_area_needs, permissionName(ComputerPermission.SCREEN_RECORDING, need.systemVersion)), pointer = { at }) {
+    Notice(needText(need), pointer = { at }) {
         Text(stringResource(Res.string.pointask_area_without), Modifier.padding(top = Nadi2Spacing.xs), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.control)
-        Row(Modifier.padding(top = 10.dp, bottom = Nadi2Spacing.xs).focusProperties { canFocus = false }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Nadi2Button(stringResource(Res.string.pointask_open_settings), need.openSettings, size = ButtonSize.SMALL)
-            Nadi2Button(stringResource(Res.string.sharing_not_now), need.later, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
-        }
+        NeedButtons(need)
+    }
+}
+
+/** [failed] is said where nothing better is known. */
+@Composable
+private fun noPictureText(why: PointRefusal, failed: StringResource): String = when (why) {
+    PointRefusal.PASSWORD -> stringResource(Res.string.pointask_area_no_password)
+    PointRefusal.PRIVATE -> stringResource(Res.string.pointask_area_no_private)
+    PointRefusal.UNREADABLE, PointRefusal.LOCKED, PointRefusal.NO_RECORDING -> stringResource(failed)
+    else -> refusalText(why)
+}
+
+@Composable
+private fun needText(need: PictureNeed) = stringResource(Res.string.pointask_area_needs, permissionName(ComputerPermission.SCREEN_RECORDING, need.systemVersion))
+
+/** The keyboard stays where the question is written. */
+@Composable
+private fun NeedButtons(need: PictureNeed) = Row(Modifier.padding(top = 10.dp, bottom = Nadi2Spacing.xs).focusProperties { canFocus = false }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Nadi2Button(stringResource(Res.string.pointask_open_settings), need.openSettings, size = ButtonSize.SMALL)
+    Nadi2Button(stringResource(Res.string.sharing_not_now), need.later, variant = ButtonVariant.GHOST, size = ButtonSize.SMALL)
+}
+
+/** Why the question has no picture, in the box in the place of that. */
+@Composable
+internal fun WithoutPicture(why: PointRefusal, need: PictureNeed?) = Row(
+    Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 2.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+    horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
+) {
+    val allow = need.takeIf { why == PointRefusal.NO_RECORDING }
+    Nadi2Icon(Nadi2Icons.TriangleAlert, 15.dp, Nadi2Theme.colors.warning, Modifier.padding(top = 1.dp))
+    Column {
+        Text(allow?.let { needText(it) } ?: noPictureText(why, Res.string.pointask_box_failed), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.control)
+        Text(stringResource(Res.string.pointask_box_without), Modifier.padding(top = Nadi2Spacing.xs), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.control)
+        allow?.let { NeedButtons(it) }
     }
 }
 

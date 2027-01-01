@@ -95,7 +95,7 @@ class KeptDraftsUiTest {
         runBlocking { home.session.onPasswordChanged("t2") }
         // It goes out by itself, once, whichever page is open.
         waitUntil(timeoutMillis = 8_000) { sentAs("t2") > 0 }
-        onNodeWithContentDescription("Close settings").performClick()
+        onNodeWithContentDescription("Bots").performClick()
         openWriter()
         waitUntil(timeoutMillis = 8_000) { drafts(this) == 1 }
         assertEquals(1, sentAs("t2"))

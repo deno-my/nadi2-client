@@ -17,9 +17,7 @@
     <string name="memory_download">Download</string>
     <string name="memory_delete_title">Delete %1$s?</string>
     <string name="memory_delete_body">This deletes the note. You can't undo this.</string>
-    <string name="memory_shared">Shared memory</string>
     <string name="memory_shared_one">Every bot reads this memory and keeps it up to date.</string>
-    <string name="memory_shared_spaces">Every bot in a Space reads its memory and keeps it up to date.</string>
     <string name="memory_nothing">Nothing remembered yet</string>
     <string name="memory_provider">Memory provider</string>
     <string name="memory_provider_name">Provider</string>
@@ -64,8 +62,4 @@
     <string name="memory_field_user_peer">User peer</string>
     <string name="memory_field_what_to_recall">What to recall</string>
     <string name="memory_field_workspace">Workspace</string>
-    <plurals name="memory_count">
-        <item quantity="one">%1$d memory</item>
-        <item quantity="other">%1$d memories</item>
-    </plurals>
 </resources>

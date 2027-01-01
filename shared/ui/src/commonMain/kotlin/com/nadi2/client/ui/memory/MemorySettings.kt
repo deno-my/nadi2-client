@@ -40,7 +40,6 @@ import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.memory_advanced
 import com.nadi2.client.ui.resources.memory_connect
 import com.nadi2.client.ui.resources.memory_connected
-import com.nadi2.client.ui.resources.memory_count
 import com.nadi2.client.ui.resources.memory_disconnect
 import com.nadi2.client.ui.resources.memory_disconnect_body
 import com.nadi2.client.ui.resources.memory_disconnect_title
@@ -55,20 +54,16 @@ import com.nadi2.client.ui.resources.memory_saved_secret
 import com.nadi2.client.ui.resources.memory_scope
 import com.nadi2.client.ui.resources.memory_scope_isolated
 import com.nadi2.client.ui.resources.memory_scope_shared
-import com.nadi2.client.ui.resources.memory_shared
 import com.nadi2.client.ui.resources.memory_shared_one
-import com.nadi2.client.ui.resources.memory_shared_spaces
-import com.nadi2.client.ui.resources.memory_title
 import com.nadi2.client.ui.resources.spaces_use_account
 import com.nadi2.client.ui.text
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** Settings, Memory: the section's pages. */
-class MemorySettingsArea(private val viewModel: MemorySettingsViewModel) : SettingsArea {
-    override fun open() = viewModel.load()
+/** Settings, Memory provider: the account's, for every Space without its own. */
+class MemoryProviderArea(private val viewModel: MemorySettingsViewModel) : SettingsArea {
+    override fun open() = viewModel.loadProvider()
 
     override fun back(): Boolean = viewModel.back()
 
@@ -76,16 +71,7 @@ class MemorySettingsArea(private val viewModel: MemorySettingsViewModel) : Setti
     override fun pages(): List<SettingsAreaPage> {
         val state by viewModel.state.collectAsStateWithLifecycle()
         return buildList {
-            add(SettingsAreaPage("memory", stringResource(Res.string.memory_title)) { MemoryOverview(viewModel, state) })
-            state.space?.let { space ->
-                val memory = viewModel.memory(space)
-                val notes by memory.state.collectAsStateWithLifecycle()
-                val name = if (state.spaces.size == 1) stringResource(Res.string.memory_shared) else space.name
-                if (!state.lone) add(SettingsAreaPage(space.id, name) { SpaceMemory(memory, notes) })
-                notes.open?.let { note ->
-                    add(SettingsAreaPage(space.id + note.id, if (state.lone) name else memoryTitle(note, notes.documents.orEmpty())) { MemoryEditor(memory, canEdit = true) })
-                }
-            }
+            add(SettingsAreaPage("memory", stringResource(Res.string.memory_provider)) { ProviderSection(viewModel, state) })
             state.form?.let { form ->
                 add(SettingsAreaPage("provider", if (state.config == null) stringResource(Res.string.memory_provider) else form.option.displayName) { ProviderFormPage(viewModel, state, form) })
             }
@@ -102,30 +88,6 @@ class MemorySettingsArea(private val viewModel: MemorySettingsViewModel) : Setti
             onConfirm = viewModel::disconnect, onDismiss = viewModel::keep, destructive = true,
         )
     }
-}
-
-@Composable
-private fun MemoryOverview(viewModel: MemorySettingsViewModel, state: MemorySettingsState) {
-    val single = state.spaces.size == 1
-    val title = stringResource(Res.string.memory_title)
-    val nothing = stringResource(Res.string.memory_nothing)
-    val failed = stringResource(Res.string.memory_load_failed)
-    val rows = state.spaces.map { space ->
-        val notes by viewModel.memory(space).state.collectAsStateWithLifecycle()
-        val documents = notes.documents
-        // The main note first, then whichever has something to say.
-        val preview = documents?.let { all -> all.sortedByDescending { it.isMain }.firstNotNullOfOrNull { it.preview } ?: nothing } ?: if (notes.loadFailed) failed else null
-        Triple(space, preview, documents?.size?.takeIf { it > 1 }?.let { pluralStringResource(Res.plurals.memory_count, it, it) })
-    }
-    if (rows.isNotEmpty()) SettingsSection(stringResource(Res.string.memory_shared), footer = stringResource(if (single) Res.string.memory_shared_one else Res.string.memory_shared_spaces)) {
-        for ((space, preview, count) in rows) {
-            row(
-                if (single) title else space.name, icon = Nadi2Icons.Brain, subtitle = preview ?: "", subtitleLines = 1,
-                trailing = count?.let { SettingsTrailing.ValueChevron(it) } ?: SettingsTrailing.Chevron, onClick = { viewModel.openSpace(space) },
-            )
-        }
-    }
-    ProviderSection(viewModel, state)
 }
 
 /** The connected provider, or the way to connect one. That [ofSpace] gives way to the account's when it is let go of. */
@@ -169,8 +131,9 @@ private fun ScopePicker(scope: String, enabled: Boolean, modifier: Modifier = Mo
     }
 }
 
+/** What the bots of a Space remember together, a row for each note. */
 @Composable
-private fun SpaceMemory(viewModel: MemoryViewModel, state: MemoryState) {
+internal fun SpaceNotes(viewModel: MemoryViewModel, state: MemoryState) {
     val documents = state.documents
     when {
         documents == null && state.loadFailed -> RetryLine(stringResource(Res.string.memory_load_failed), viewModel::load)
@@ -179,7 +142,7 @@ private fun SpaceMemory(viewModel: MemoryViewModel, state: MemoryState) {
         else -> {
             val nothing = stringResource(Res.string.memory_nothing)
             val titles = documents.map { memoryTitle(it, documents) }
-            SettingsSection(null) {
+            SettingsSection(null, footer = stringResource(Res.string.memory_shared_one)) {
                 documents.forEachIndexed { index, note ->
                     row(titles[index], icon = Nadi2Icons.Brain, subtitle = note.preview ?: nothing, subtitleLines = 1, trailing = SettingsTrailing.Chevron, onClick = { viewModel.open(note) })
                 }

@@ -186,14 +186,15 @@ class LimitRingUiTest {
         ring("Claude").assertDoesNotExist()
     }
 
-    /** The smallest window is 480 high, and its rail 436. */
+    /** The smallest window is 480 high, and its rail 436. The rings and Settings stay, and the places above them scroll. */
     @Test
-    fun threeSubscriptionsAndEveryPlaceFitTheSmallestWindow() = runComposeUiTest {
+    fun threeSubscriptionsLeaveEveryPlaceInReachInTheSmallestWindow() = runComposeUiTest {
         rail(plan("a", "Claude", "", "week" to 1.0), plan("b", "ChatGPT", "b@", "week" to 1.0), plan("c", "ChatGPT", "c@", "week" to 1.0), height = 436.dp)
         for (name in listOf("Claude", "b@", "c@")) ring(name).assertIsDisplayed()
-        val usage = onNodeWithContentDescription("Usage").getUnclippedBoundsInRoot()
-        assertTrue(usage.bottom <= ring("Claude").getUnclippedBoundsInRoot().top, "$usage")
-        assertTrue(ring("c@").getUnclippedBoundsInRoot().bottom <= onNodeWithContentDescription("App Connect").getUnclippedBoundsInRoot().top)
+        for (place in listOf("Space settings", "Usage", "Bots")) onNodeWithContentDescription(place).performScrollTo().assertIsDisplayed()
+        val last = onNodeWithContentDescription("Space settings").performScrollTo().getUnclippedBoundsInRoot()
+        assertTrue(last.bottom <= ring("Claude").getUnclippedBoundsInRoot().top, "$last")
+        assertTrue(ring("c@").getUnclippedBoundsInRoot().bottom <= onNodeWithContentDescription("Settings").getUnclippedBoundsInRoot().top)
     }
 
     private val threePlans = """{"credentialId":"a","name":"Claude","label":"a@example.com","windows":[{"period":"session","usedPercent":12,"resetsAt":null}]},{"credentialId":"b","name":"ChatGPT","label":"b@example.com","windows":[{"period":"week","usedPercent":91,"resetsAt":null}]},{"credentialId":"c","name":"ChatGPT","label":"c@example.com","windows":[{"period":"week","usedPercent":85,"resetsAt":null}]}"""
@@ -218,7 +219,7 @@ class LimitRingUiTest {
         for (count in 1..3) for (scale in listOf(1f, 3f)) phone(count, 320.dp, scale) {
             val rings = ring("% left").getUnclippedBoundsInRoot()
             val plus = onNodeWithContentDescription("New", substring = true).getUnclippedBoundsInRoot()
-            val settings = onNodeWithContentDescription("Settings", substring = true).getUnclippedBoundsInRoot()
+            val settings = onNodeWithContentDescription("Your account", substring = true).getUnclippedBoundsInRoot()
             assertTrue(rings.right - rings.left >= 44.dp && rings.bottom - rings.top >= 44.dp, "$count at $scale: $rings")
             assertTrue(rings.left - settings.right >= 8.dp && plus.left - rings.right >= 8.dp, "$count at $scale: $settings $rings $plus")
             assertEquals(plus.top, rings.top)

@@ -18,6 +18,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.point.ScreenBox
+import com.nadi2.client.data.point.ScreenPlace
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.ui.AppShell
@@ -48,6 +49,12 @@ internal interface AnswerScreen {
     /** Is back where it was, with the keyboard. */
     fun show()
 
+    /** Whether keys go to it. */
+    suspend fun hasKeyboard(): Boolean
+
+    /** Gives the keyboard back, and leaves the screen while it is over [at]. Null when it was not in the way. */
+    suspend fun makeWay(at: ScreenPlace?): Way?
+
     /** Moves it into sight when its screen is gone. */
     fun stayInSight()
 
@@ -62,13 +69,16 @@ internal class AnswerWindow(private val settings: AppSettingsStore, private val 
     private var window: ComposeWindow? = null
     private var panel by mutableStateOf<AnswerPanel?>(null)
 
+    /** Changes each time it is shown or hidden, so that [makeWay] brings back only what is still wanted. */
+    private var turn = 0
+
     /** Where the panel itself is, without the room for its shadow. */
     private var place: ScreenBox
         get() = window!!.location.let { ScreenBox(it.x + SHADOW, it.y + SHADOW, PanelPlace.WIDTH, PanelPlace.HEIGHT) }
         set(value) = window!!.setLocation(value.x - SHADOW, value.y - SHADOW)
 
     override fun prepare() {
-        if (window == null) window = pointWindow(screens().first(), Dimension(PanelPlace.WIDTH + SHADOW * 2, PanelPlace.HEIGHT + SHADOW * 2), onKeyLeft = ::press) { panel?.let { Panel(it) } }
+        if (window == null) window = pointWindow(screens().first(), Dimension(PanelPlace.WIDTH + SHADOW * 2, PanelPlace.HEIGHT + SHADOW * 2), onKey = ::hear, onKeyLeft = ::press) { panel?.let { Panel(it) } }
     }
 
     override fun open(panel: AnswerPanel, about: ScreenBox) {
@@ -80,20 +90,47 @@ internal class AnswerWindow(private val settings: AppSettingsStore, private val 
 
     override fun show() {
         val window = window ?: return
-        window.isAutoRequestFocus = true
-        window.isVisible = true
+        turn++
         val native = window.native
-        MacSharePicker.runOnMain { overEverything(native, clearParts = false) }
-        window.takeKeyboard()
+        window.appear(withKeyboard = true)
         // The guard hears every key pressed in this app, and the person may be in its own window.
         keys.keep { chord ->
-            val here = number(send(native, "isKeyWindow")) and 0xFF != 0L
+            val here = native.isKey()
             if (here && chord.closesPanel) SwingUtilities.invokeLater { panel?.onClose?.invoke() }
             here && chord.keptFromApp
         }
     }
 
+    private fun ComposeWindow.appear(withKeyboard: Boolean) {
+        isAutoRequestFocus = withKeyboard
+        isVisible = true
+        val native = native
+        MacSharePicker.runOnMain { overEverything(native, clearParts = false) }
+        if (withKeyboard) takeKeyboard()
+    }
+
+    override suspend fun hasKeyboard() = window?.hasKeyboard() == true
+
+    override suspend fun makeWay(at: ScreenPlace?): Way? {
+        val window = window?.takeIf { it.isVisible } ?: return null
+        val before = turn
+        val hadKeyboard = window.hasKeyboard()
+        // With the room for its shadow, as that counts for the helper too.
+        val over = at != null && at in window.bounds.toScreenBox()
+        if (turn != before || !hadKeyboard && !over) return null
+        val now = ++turn
+        // macOS gives the keyboard back to the app behind only when the window that has it leaves the screen.
+        window.leaveScreen()
+        if (!over) window.appear(withKeyboard = false)
+        return Way(hadKeyboard) {
+            if (turn == now) {
+                if (over) window.appear(hadKeyboard) else window.takeKeyboard()
+            }
+        }
+    }
+
     override fun hide() {
+        turn++
         keys.keep(null)
         window?.leaveScreen()
     }
@@ -107,6 +144,11 @@ internal class AnswerWindow(private val settings: AppSettingsStore, private val 
     override fun close() {
         panel = null
         hide()
+    }
+
+    private fun hear(event: KeyEvent): Boolean {
+        panel?.writing?.hear(event)
+        return false
     }
 
     private fun press(event: KeyEvent): Boolean {

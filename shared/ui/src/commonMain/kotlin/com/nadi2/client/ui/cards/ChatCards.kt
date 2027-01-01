@@ -26,6 +26,7 @@ import com.nadi2.client.ui.apps.AppsViewModel
 import com.nadi2.client.ui.photo.decodePhoto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
 
 /** What a card is doing, and why the last try did not work. */
 @Stable
@@ -108,6 +109,11 @@ class ChatCards(
         is MessagePart.Computer -> ServerRoute.COMPUTER_ANSWER in routes
         else -> true
     }
+
+    /** Runs the tools of [card], in message [messageId], through the server; null where it does not take them. */
+    internal fun toolOf(messageId: String, card: MessagePart.AppCard): (suspend (name: String, arguments: JsonObject) -> Nadi2Result<JsonObject>)? =
+        if (ServerRoute.CALL_CARD_TOOL !in routes || card.serverId == null) null
+        else { name, arguments -> api.callCardTool(store.target, messageId, card.artifactId, name, arguments) }
 
     fun work(messageId: String): CardWork = works.getOrPut(messageId) { CardWork() }
 

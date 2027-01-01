@@ -16,12 +16,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -46,13 +46,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nadi2.client.data.chats.ChatList
 import com.nadi2.client.data.chats.ChatSpace
 import com.nadi2.client.ui.components.CountBadge
-import com.nadi2.client.ui.components.HoverLabel
-import com.nadi2.client.ui.components.HoverLabelPlace
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.needsyou.NeedsYouNameDot
+import com.nadi2.client.data.needsyou.NeedsYouState
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.home_all_chats
 import com.nadi2.client.ui.resources.home_more_spaces
@@ -104,14 +104,16 @@ internal fun hiddenTabs(places: List<TabPlace>, scroll: Int, maxScroll: Int, vie
 internal val ChatSpace.icon: ImageVector get() = if (isDefault) Nadi2Icons.UserRound else Nadi2Icons.LayoutGrid
 
 /**
- * The account's spaces as tabs over the chat list, each with how many of its chats are unread, and
+ * The account's spaces as tabs, each with how many of its chats are unread, and
  * a red dot where [needsYou] says that something in it waits for the person.
  * When they do not fit, the row scrolls sideways and fades at its edges, where a button says how
  * many unread chats are out of view, has the dot of a tab out of view, and scrolls to them. While spaces of several organizations are listed ([origins] names them), a first tab,
- * "All", stands for every chat together, chosen when [selected] is null. With one space there is nothing to choose, so the list leaves this out.
+ * "All", stands for every chat together, chosen when [selected] is null; [all] is false on a page of one Space alone.
+ * With one space there is nothing to choose, so the strip leaves this out. The row is in the top strip of a wide
+ * window, where the chosen tab's line lies on the panel's edge; a phone has the [SpaceSwitcher].
  */
 @Composable
-fun SpaceTabs(spaces: List<ChatSpace>, selected: String?, now: Instant, onSelect: (String?) -> Unit, modifier: Modifier = Modifier, origins: Map<String, String> = emptyMap(), needsYou: (ChatSpace) -> Boolean = { false }) {
+fun SpaceTabs(spaces: List<ChatSpace>, selected: String?, now: Instant, onSelect: (String?) -> Unit, modifier: Modifier = Modifier, origins: Map<String, String> = emptyMap(), needsYou: (ChatSpace) -> Boolean = { false }, all: Boolean = origins.isNotEmpty()) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val density = LocalDensity.current
@@ -139,9 +141,9 @@ fun SpaceTabs(spaces: List<ChatSpace>, selected: String?, now: Instant, onSelect
                 .padding(horizontal = 6.dp)
                 .selectableGroup()
                 .semantics { contentDescription = label },
-            horizontalArrangement = Arrangement.spacedBy(if (desktop) 2.dp else 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (origins.isNotEmpty()) {
+            if (all) {
                 SpaceTab(stringResource(Res.string.home_all_chats), Nadi2Icons.Inbox, spaces.sumOf { it.unread(now) }, spaces.any(needsYou), selected == null, onClick = { onSelect(null) }, Modifier)
             }
             spaces.forEachIndexed { i, space ->
@@ -157,18 +159,39 @@ fun SpaceTabs(spaces: List<ChatSpace>, selected: String?, now: Instant, onSelect
                 )
             }
         }
-        HorizontalDivider(Modifier.align(Alignment.BottomCenter), Nadi2Layout.hairline, if (desktop) colors.paneDivider else colors.border)
         if (scroll.maxValue in 1..<Int.MAX_VALUE) {
             val hidden = hiddenTabs(
                 spaces.mapNotNull { s -> places[s.spaceId]?.copy(unread = s.unread(now), needsYou = needsYou(s)) },
                 scroll.value, scroll.maxValue, scroll.viewportSize, edge, badge, dot,
             )
             fun scrollBy(part: Float) = scope.launch { scroll.animateScrollTo((scroll.value + scroll.viewportSize * part).roundToInt()) }
-            hidden.before?.let { EdgeButton(it, hidden.needsYouBefore, start = true, Modifier.align(Alignment.CenterStart).width(edgeWidth)) { scrollBy(-SCROLL_PART) } }
-            hidden.after?.let { EdgeButton(it, hidden.needsYouAfter, start = false, Modifier.align(Alignment.CenterEnd).width(edgeWidth)) { scrollBy(SCROLL_PART) } }
+            hidden.before?.let { EdgeButton(it, hidden.needsYouBefore, start = true, colors.rail, Modifier.align(Alignment.CenterStart).width(edgeWidth)) { scrollBy(-SCROLL_PART) } }
+            hidden.after?.let { EdgeButton(it, hidden.needsYouAfter, start = false, colors.rail, Modifier.align(Alignment.CenterEnd).width(edgeWidth)) { scrollBy(SCROLL_PART) } }
         }
     }
 }
+
+/**
+ * The [SpaceTabs] of [list], each with its own count. [selected] is the space that shows, or null
+ * for the unified inbox's "All". Every page that is of one space has the same row.
+ */
+@Composable
+internal fun HomeSpaceTabs(list: ChatList, selected: String?, needsYou: NeedsYouState, onSelect: (String?) -> Unit, modifier: Modifier = Modifier, all: Boolean = list.origins.isNotEmpty()) {
+    val now by rememberNow(list)
+    SpaceTabs(list.spaces, selected, now, onSelect, modifier, list.origins, needsYou::needsYou, all)
+}
+
+/** What a screen reader says of a Space to choose: its name [title], and what is in it. */
+@Composable
+internal fun spaceTabWords(title: String, unread: Int, needsYou: Boolean): String = when {
+    needsYou && unread > 0 -> stringResource(Res.string.needs_you_space_unread, title, unread.toString())
+    needsYou -> stringResource(Res.string.needs_you_space, title)
+    unread > 0 -> stringResource(Res.string.home_space_unread, title, unread.toString())
+    else -> title
+}
+
+/** The widest a name in a tab gets, so that a long one leaves room for the tabs beside it. */
+private val TabTitleWidth = 220.dp
 
 /** How much of the row's width an edge button scrolls by. */
 private const val SCROLL_PART = 0.6f
@@ -182,12 +205,7 @@ private fun SpaceTab(title: String, icon: ImageVector, unread: Int, needsYou: Bo
     val pressed by interaction.collectIsPressedAsState()
     val ink = if (selected || (hovered && desktop)) colors.foreground else colors.mutedForeground
     val weight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-    val said = when {
-        needsYou && unread > 0 -> stringResource(Res.string.needs_you_space_unread, title, unread.toString())
-        needsYou -> stringResource(Res.string.needs_you_space, title)
-        unread > 0 -> stringResource(Res.string.home_space_unread, title, unread.toString())
-        else -> title
-    }
+    val said = spaceTabWords(title, unread, needsYou)
     val inset = if (desktop) 5.dp else 10.dp
     Box(modifier) {
         Box(
@@ -206,6 +224,7 @@ private fun SpaceTab(title: String, icon: ImageVector, unread: Int, needsYou: Bo
                 Nadi2Icon(icon, if (desktop) 14.dp else 17.dp, ink)
                 Text(
                     title,
+                    Modifier.widthIn(max = TabTitleWidth),
                     color = ink,
                     style = if (desktop) Nadi2Theme.type.control.copy(fontWeight = weight) else Nadi2Theme.type.secondary.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = weight),
                     maxLines = 1,
@@ -231,9 +250,8 @@ private fun SpaceTab(title: String, icon: ImageVector, unread: Int, needsYou: Bo
 
 /** "+8" and an arrow over a fade, at an edge with more tabs past it, with the red dot when one of them [needsYou]. */
 @Composable
-private fun EdgeButton(unread: Int, needsYou: Boolean, start: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun EdgeButton(unread: Int, needsYou: Boolean, start: Boolean, page: Color, modifier: Modifier, onClick: () -> Unit) {
     val colors = Nadi2Theme.colors
-    val page = colors.background
     val clear = page.copy(alpha = 0f)
     val said = when {
         needsYou && unread > 0 -> stringResource(Res.string.needs_you_more_spaces_unread, unread.toString())

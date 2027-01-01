@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The Space's files: the Artifacts page, its viewer and the bot profile's row. Malay is in values-ms. No em dashes or middle dots in copy. -->
 <resources>
-    <string name="artifacts_search">Search artifacts</string>
+    <string name="artifacts_search">Search files</string>
+    <string name="artifacts_search_in">Search files in %1$s</string>
+    <string name="artifacts_empty_in">No files in %1$s yet</string>
     <string name="artifacts_all_bots">All bots</string>
     <string name="artifacts_all_time">All time</string>
     <string name="artifacts_today">Today</string>

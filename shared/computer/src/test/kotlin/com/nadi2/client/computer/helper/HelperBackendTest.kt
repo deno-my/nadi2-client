@@ -102,7 +102,7 @@ class HelperBackendTest {
         for (code in listOf("not_found", "busy")) assertFailsWith<ComputerUseException.Failed>(code) { backend.press(control(code)) }
         val reasons = mapOf(
             "not_in_front" to RefusalReason.NotInFront,
-            "covered" to RefusalReason.NotInFront,
+            "covered" to RefusalReason.Covered,
             "outside_window" to RefusalReason.OutsideWindow,
             "window_gone" to RefusalReason.WindowGone,
             "window_changed" to RefusalReason.WindowGone,

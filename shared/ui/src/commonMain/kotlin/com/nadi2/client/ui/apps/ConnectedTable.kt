@@ -59,8 +59,10 @@ import com.nadi2.client.ui.resources.connected_custom
 import com.nadi2.client.ui.resources.connected_custom_note
 import com.nadi2.client.ui.resources.connected_custom_server
 import com.nadi2.client.ui.resources.connected_empty
+import com.nadi2.client.ui.resources.connected_empty_in
 import com.nadi2.client.ui.resources.connected_empty_text
 import com.nadi2.client.ui.resources.connected_summary
+import com.nadi2.client.ui.spaces.spaceWords
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -92,7 +94,7 @@ internal fun ConnectedTable(model: AppsViewModel, state: AppsState, bots: List<C
     if (all.isEmpty()) {
         Box(Modifier.fillMaxSize()) {
             EmptyState(
-                stringResource(Res.string.connected_empty), stringResource(Res.string.connected_empty_text), Modifier.align(Alignment.Center),
+                spaceWords(Res.string.connected_empty, Res.string.connected_empty_in), stringResource(Res.string.connected_empty_text), Modifier.align(Alignment.Center),
                 icon = Nadi2Icons.Plug, actionLabel = stringResource(Res.string.connected_browse), actionIcon = null, onAction = onBrowse,
             )
         }

@@ -84,6 +84,8 @@
     <string name="sharing_ask_voice">Rakaman anda dan teks yang anda mainkan dihantar untuk transkripsi dan pertuturan.</string>
     <string name="sharing_ask_memory">Perbualan, nama dan carian dihantar untuk menyimpan dan mengingat semula konteks.</string>
     <string name="sharing_ask_optional">Mesej, fail, arahan bot, memori dan kandungan aplikasi yang disambungkan dihantar apabila pembantu atau model sandaran menggunakannya. Bukan sekarang: bot dalam Space ini tidak akan menggunakannya.</string>
+    <string name="sharing_ask_page">Halaman dan komen yang dipilih dihantar untuk mendraf semakan.</string>
+    <string name="sharing_ask_page_withdraw">Untuk mematikan ini, gunakan Tarik balik semua kebenaran dalam Akaun → Perkongsian data AI.</string>
     <string name="sharing_allow">Benarkan</string>
     <string name="sharing_not_now">Bukan sekarang</string>
     <string name="sharing_models">Model AI</string>

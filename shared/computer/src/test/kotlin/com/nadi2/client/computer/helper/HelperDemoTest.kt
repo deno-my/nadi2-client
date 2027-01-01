@@ -86,7 +86,7 @@ class HelperDemoTest {
         val started = mutableListOf<HelperProcess>()
         val shared = SharedHelper { HelperProcess.start(command).also(started::add) }
         val area = ScreenBox(110, 110, 60, 40)
-        val pointing = PointHelper(shared)
+        val pointing = PointHelper(3.seconds, shared)
         try {
             assertNull(pointing.begin())
             assertIs<PointTaken.Picture>(pointing.take(area, emptyList()))

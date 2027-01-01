@@ -1,7 +1,6 @@
 package com.nadi2.client.ui.artifacts
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,6 +33,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactFilters
+import com.nadi2.client.ui.OffersSearch
+import com.nadi2.client.ui.PhoneSearch
 import com.nadi2.client.ui.RetryLine
 import com.nadi2.client.ui.Spinner
 import com.nadi2.client.ui.components.LocalMenuHost
@@ -58,8 +59,10 @@ import com.nadi2.client.ui.resources.artifact_version_ago
 import com.nadi2.client.ui.resources.artifact_versions
 import com.nadi2.client.ui.resources.artifacts_load_failed
 import com.nadi2.client.ui.resources.artifacts_search
+import com.nadi2.client.ui.resources.artifacts_search_in
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.rail_artifacts
+import com.nadi2.client.ui.spaces.spaceWords
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -67,76 +70,96 @@ import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * A phone's list of files: search, the filter chips and the files in one card. It sits in the
- * Settings sheet, or on a bot's own page from its profile ([fixedBot], with no bot chip). A tap
- * opens the file full screen ([onOpen]).
+ * A phone's list of files: search, the filter chips and the files in one card. It is a place of the
+ * home (whose [search] is in the top bar there), or a bot's own page from its profile ([fixedBot],
+ * with no bot chip). A tap opens the file full screen ([onOpen]).
  */
 @Composable
-fun PhoneArtifactsContent(viewModel: ArtifactsViewModel, bots: ArtifactBots, fixedBot: Boolean, onOpen: (Artifact) -> Unit, modifier: Modifier = Modifier) {
+internal fun PhoneArtifactsContent(viewModel: ArtifactsViewModel, bots: ArtifactBots, fixedBot: Boolean, onOpen: (Artifact) -> Unit, modifier: Modifier = Modifier, search: PhoneSearch? = null) {
     val shared = if (fixedBot) null else sharedPages()
     if (shared?.chosen == true) return Column(modifier.fillMaxSize()) {
-        ArtifactsTabs(shared, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 2.dp, bottom = 10.dp))
+        ArtifactsTabs(shared, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = if (search != null) Nadi2Spacing.md else 2.dp, bottom = 10.dp))
         SharedPagesList(shared)
     }
     ReadsOnOpen(viewModel)
     val colors = Nadi2Theme.colors
     val state by viewModel.state.collectAsState()
-    val search = rememberSearchSync(viewModel)
+    val typed = rememberSearchSync(viewModel)
     val fixed = state.filters.botId.takeIf { fixedBot }
     val nothingYet = state.ready && state.loaded.isEmpty() && (!state.filters.any || state.filters == ArtifactFilters(botId = fixed)) && state.error == null
-    val list = rememberLazyListState()
-    val atEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == list.layoutInfo.totalItemsCount - 1 } }
+    // What is found scrolls by itself, so the files are where they were once the search ends.
+    val files = rememberLazyListState()
+    val found = rememberLazyListState()
+    val list = if (state.filters.query.isEmpty()) files else found
+    val atEnd by remember(list) { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == list.layoutInfo.totalItemsCount - 1 } }
     LoadsMoreAtEnd(atEnd, state, viewModel)
-    Column(modifier.fillMaxSize()) {
-        if (shared != null) ArtifactsTabs(shared, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 2.dp, bottom = 10.dp))
-        if (!nothingYet) {
-            SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 2.dp), placeholder = stringResource(Res.string.artifacts_search), onClear = { search.clearText() })
-            ArtifactFiltersRow(state.filters, bots, fixedBot, viewModel::filter, Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp).padding(horizontal = Nadi2Spacing.lg))
-        }
-        when {
-            state.error != null -> RetryLine(stringResource(Res.string.artifacts_load_failed), viewModel::refresh)
-            !state.ready -> Spinner()
-            state.shown.isEmpty() -> EmptyArtifacts(
-                state.copy(filters = if (nothingYet) ArtifactFilters() else state.filters),
-                onClear = {
-                    search.clearText()
-                    viewModel.filter(ArtifactFilters(botId = fixed))
-                },
-                Modifier.fillMaxWidth().padding(top = if (nothingYet) 100.dp else 60.dp),
-            )
-            else -> LazyColumn(
-                Modifier.fillMaxSize(),
-                state = list,
-                contentPadding = PaddingValues(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, bottom = 24.dp),
-            ) {
-                val last = state.shown.lastIndex
-                itemsIndexed(state.shown, key = { _, file -> file.id }) { index, file ->
-                    val corner = Nadi2Radius.group
-                    val shape = RoundedCornerShape(
-                        topStart = if (index == 0) corner else 0.dp, topEnd = if (index == 0) corner else 0.dp,
-                        bottomStart = if (index == last) corner else 0.dp, bottomEnd = if (index == last) corner else 0.dp,
-                    )
-                    Column(Modifier.clip(shape).background(colors.card)) {
-                        if (index > 0) HorizontalDivider(Modifier.padding(start = 68.dp), thickness = Nadi2Layout.hairline, color = colors.border)
-                        ArtifactRow(file, bots[file.botId], selected = false, onClick = { onOpen(file) })
+    val words = if (fixedBot) stringResource(Res.string.artifacts_search) else spaceWords(Res.string.artifacts_search, Res.string.artifacts_search_in)
+    if (search != null) OffersSearch(search, typed, words) {
+        typed.clearText()
+        // The place may go at once, and with it what tells the list of the words.
+        val filters = viewModel.state.value.filters
+        if (filters.query.isNotEmpty()) viewModel.filter(filters.copy(query = ""))
+    }
+    Box(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            if (shared != null) ArtifactsTabs(shared, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = if (search != null) Nadi2Spacing.md else 2.dp, bottom = if (search != null) 0.dp else 10.dp))
+            if (!nothingYet) {
+                if (search == null) SearchField(typed, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 2.dp), placeholder = words, onClear = { typed.clearText() })
+                ArtifactFiltersRow(state.filters, bots, fixedBot, viewModel::filter, Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp).padding(horizontal = Nadi2Spacing.lg))
+            }
+            when {
+                state.error != null -> RetryLine(stringResource(Res.string.artifacts_load_failed), viewModel::refresh)
+                !state.ready -> Spinner()
+                state.shown.isEmpty() -> EmptyArtifacts(
+                    state.copy(filters = if (nothingYet) ArtifactFilters() else state.filters),
+                    onClear = {
+                        typed.clearText()
+                        viewModel.filter(ArtifactFilters(botId = fixed))
+                    },
+                    Modifier.fillMaxWidth().padding(top = if (nothingYet) 100.dp else 60.dp),
+                )
+                else -> LazyColumn(
+                    Modifier.fillMaxSize(),
+                    state = list,
+                    contentPadding = PaddingValues(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, bottom = 24.dp),
+                ) {
+                    val last = state.shown.lastIndex
+                    itemsIndexed(state.shown, key = { _, file -> file.id }) { index, file ->
+                        val corner = Nadi2Radius.group
+                        val shape = RoundedCornerShape(
+                            topStart = if (index == 0) corner else 0.dp, topEnd = if (index == 0) corner else 0.dp,
+                            bottomStart = if (index == last) corner else 0.dp, bottomEnd = if (index == last) corner else 0.dp,
+                        )
+                        Column(Modifier.clip(shape).background(colors.card)) {
+                            if (index > 0) HorizontalDivider(Modifier.padding(start = 68.dp), thickness = Nadi2Layout.hairline, color = colors.border)
+                            ArtifactRow(file, bots[file.botId], selected = false, onClick = { onOpen(file) })
+                        }
                     }
+                    item { Spacer(Modifier.navigationBarsPadding()) }
                 }
-                item { Spacer(Modifier.navigationBarsPadding()) }
             }
         }
     }
 }
 
+/** A phone's Artifacts over the chat that led to it, with a way back. */
+@Composable
+internal fun PhoneArtifactsPage(viewModel: ArtifactsViewModel, bots: ArtifactBots, onBack: () -> Unit, onOpen: (Artifact) -> Unit) =
+    PhoneFilesPage(onBack) { PhoneArtifactsContent(viewModel, bots, fixedBot = false, onOpen = onOpen, it) }
+
 /** One bot's files on a phone, from its profile: back, the title, and the list with no bot chip. */
 @Composable
 fun PhoneBotArtifactsPage(viewModel: ArtifactsViewModel, bots: ArtifactBots, onBack: () -> Unit, onOpen: (Artifact) -> Unit) {
-    Column(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
-        TopBar(
-            leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp) },
-            center = { TopBarTitle(stringResource(Res.string.rail_artifacts)) },
-        )
-        PhoneArtifactsContent(viewModel, bots, fixedBot = true, onOpen = onOpen, Modifier.weight(1f))
-    }
+    PhoneFilesPage(onBack) { PhoneArtifactsContent(viewModel, bots, fixedBot = true, onOpen = onOpen, it) }
+}
+
+@Composable
+private fun PhoneFilesPage(onBack: () -> Unit, files: @Composable (Modifier) -> Unit) = Column(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
+    TopBar(
+        leading = { Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), onBack, iconSize = 26.dp) },
+        center = { TopBarTitle(stringResource(Res.string.rail_artifacts)) },
+    )
+    files(Modifier.weight(1f))
 }
 
 /**

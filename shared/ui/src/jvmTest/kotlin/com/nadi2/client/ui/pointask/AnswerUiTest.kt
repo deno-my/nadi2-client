@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
@@ -87,6 +88,18 @@ class AnswerUiTest {
             server.event(33, "run.completed", "{}")
             waitFor("It doubled in December.")
             waitGone("Thinking")
+        }
+    }
+
+    @Test
+    fun aPageNamedInTheAnswerOpensTheChatAlsoWhileItIsWritten() {
+        val server = FakeChat()
+        panel(server) {
+            server.begins()
+            server.event(31, "thread.progress", """{"delta":"See [the bill](page:p1) and [the","streaming":true}""")
+            waitFor("the bill")
+            onNodeWithText("the bill", substring = true, useUnmergedTree = true).performFirstLinkClick()
+            assertEquals(1, opened)
         }
     }
 

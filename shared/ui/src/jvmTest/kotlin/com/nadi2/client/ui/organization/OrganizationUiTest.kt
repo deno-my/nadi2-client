@@ -105,7 +105,7 @@ class OrganizationUiTest {
         )
         for (form in listOf(desktop, phone)) OrganizationHome("owner", none).home.open(form, chat = null, shown = "Vault", destination = Destination.SETTINGS) {
             waitForIdle()
-            assertFalse(shows("Organization") || shows("Cloud storage"))
+            assertFalse(shows("People and sharing") || shows("Cloud storage"))
         }
     }
 

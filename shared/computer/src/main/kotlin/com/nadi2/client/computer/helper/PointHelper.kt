@@ -39,8 +39,10 @@ import kotlinx.serialization.json.putJsonArray
 class PointHelper internal constructor(
     private val stuckAfter: Duration,
     private val shared: SharedHelper,
+    private val log: (String) -> Unit = {},
 ) : PointReader {
-    constructor(shared: SharedHelper) : this(3.seconds, shared)
+    /** [log] gets a line for each picture that was not taken, with the helper's word for why, how long it took and how large it is. */
+    constructor(shared: SharedHelper, log: (String) -> Unit) : this(3.seconds, shared, log)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val asking = Mutex()
@@ -80,7 +82,20 @@ class PointHelper internal constructor(
         }
     }
 
-    override suspend fun take(area: ScreenBox, layers: List<Long>): PointTaken = withContext(Dispatchers.Default) {
+    override suspend fun take(area: ScreenBox, layers: List<Long>): PointTaken {
+        val began = TimeSource.Monotonic.markNow()
+        var why = "given up"
+        try {
+            val (taken, said) = picture(area, layers)
+            why = said
+            return taken
+        } finally {
+            if (why.isNotEmpty()) log("Point and Ask: no picture of ${area.width} by ${area.height}, $why after ${began.elapsedNow().inWholeMilliseconds} ms")
+        }
+    }
+
+    /** With the helper's word for why there is none, which is empty for a picture. */
+    private suspend fun picture(area: ScreenBox, layers: List<Long>): Pair<PointTaken, String> = withContext(Dispatchers.Default) {
         val answer = ask("area", buildJsonObject {
             put("x", area.x)
             put("y", area.y)
@@ -88,11 +103,11 @@ class PointHelper internal constructor(
             put("height", area.height)
             putJsonArray("layers") { layers.forEach { add(JsonPrimitive(it)) } }
         })
-        val taken = answer?.ok ?: return@withContext PointTaken.Refused(refusalIn(answer))
+        val taken = answer?.ok ?: return@withContext PointTaken.Refused(refusalIn(answer)) to (answer?.error?.code ?: "no helper")
         try {
-            helperJson.decodeFromJsonElement<WireArea>(taken).toTaken()
+            helperJson.decodeFromJsonElement<WireArea>(taken).toTaken() to ""
         } catch (_: IllegalArgumentException) {
-            PointTaken.Refused(PointRefusal.UNREADABLE)
+            PointTaken.Refused(PointRefusal.UNREADABLE) to "not understood"
         }
     }
 

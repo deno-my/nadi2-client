@@ -93,7 +93,7 @@ internal class BoardsListUiTest : BotComputerTest() {
         boards {
             waitFor(EXPAND)
             waitForList(false)
-            rail("Chats")
+            rail("Bots")
             waitForList(true)
             // Leaves only the boards as they are.
             press(COLLAPSE)
@@ -213,14 +213,14 @@ internal class BoardsListUiTest : BotComputerTest() {
     fun otherPagesHaveNoButtonAndTheShortcutLeadsFromThemToTheChats() = boards(destination = Destination.USAGE) {
         waitFor("Usage")
         waitForIdle()
-        for (place in listOf("Usage", "Artifacts", "App Connect", "Settings")) {
+        for (place in listOf("Usage", "Artifacts", "Plugins")) {
             rail(place)
             waitForIdle()
             assertFalse(shows(COLLAPSE) || shows(EXPAND), "$place has no sidebar button")
         }
         commands.send(AppCommand.ToggleSidebar)
         waitFor(COLLAPSE)
-        onNode(hasContentDescription("Chats") and isSelectable()).fetchSemanticsNode()
+        onNode(hasContentDescription("Bots") and isSelectable()).fetchSemanticsNode()
         waitForList(true)
         assertNull(saved.boolean(SidebarViewModel.KEY_BOARDS_EXPANDED))
     }

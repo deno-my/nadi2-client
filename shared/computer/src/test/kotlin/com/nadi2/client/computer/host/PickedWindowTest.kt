@@ -98,12 +98,15 @@ class PickedWindowTest {
     private suspend fun askAboutTheButton() = withTimeout(20.seconds) {
         val helper = PointHelper(3.seconds, shared)
         val asked = CompletableDeferred<PointQuestion>()
-        withContext(scope.coroutineContext) {
+        val pointing = withContext(scope.coroutineContext) {
             val pointer = Pointing(scope, listOf(PointBot("bot", "Shop helper", "s")), { helper.at(it, listOf(5)) }, { helper.take(it, listOf(5)) }, ask = asked::complete)
             pointer.drag(ScreenPlace(115.0, 115.0), ScreenPlace(205.0, 155.0))
             pointer.drop(ScreenPlace(205.0, 155.0), more = false)
+            pointer
         }
-        val picks = asked.await().picks
+        asked.await()
+        // The question does not wait for the picture.
+        val picks = pointing.state.first { it.picks.isNotEmpty() }.picks
         val chat = PointChat.of(ThreadStores(scope), "bot", flowOf(false)) { ThreadStore(Nadi2AppApi(transport), ChatTarget(botId = "bot"), it, pictures = PictureApi(transport)) }
         withContext(scope.coroutineContext) { chat.message().also { it.send("What is this?", picks) } }.state.first { it == PointSending.Sent }
         assertContentEquals(picks.single().source.picture!!.png, picture)

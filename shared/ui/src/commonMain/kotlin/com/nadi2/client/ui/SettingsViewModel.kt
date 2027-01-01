@@ -10,22 +10,20 @@ import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
-import com.nadi2.client.ui.resources.computers_title
-import com.nadi2.client.ui.resources.home_spaces
-import com.nadi2.client.ui.resources.rail_artifacts
-import com.nadi2.client.ui.resources.rail_usage
+import com.nadi2.client.ui.resources.memory_provider
 import com.nadi2.client.ui.resources.settings_account
 import com.nadi2.client.ui.resources.settings_activity_log
+import com.nadi2.client.ui.resources.settings_appearance_language
 import com.nadi2.client.ui.resources.settings_approvals
 import com.nadi2.client.ui.resources.settings_billing
 import com.nadi2.client.ui.resources.settings_general
-import com.nadi2.client.ui.resources.settings_memory
 import com.nadi2.client.ui.resources.settings_import
 import com.nadi2.client.ui.resources.settings_models
-import com.nadi2.client.ui.resources.settings_organization
+import com.nadi2.client.ui.resources.settings_people
 import com.nadi2.client.ui.resources.settings_storage
 import com.nadi2.client.ui.resources.settings_vault
 import com.nadi2.client.ui.resources.settings_voice
+import com.nadi2.client.ui.resources.settings_your_computers
 import com.nadi2.client.ui.resources.updates_title
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -81,47 +79,45 @@ data class Account(
     val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: email ?: server
 }
 
+/** Whose the settings of a [SettingsPage] are: the headings Settings lists its sections under. */
+enum class SettingsGroup { YOU, DEVICE, ORGANIZATION }
+
 /**
- * A section of Settings with its own page: an entry of the second sidebar on a computer ([DesktopSettingsPages]),
- * and the page a [PhoneSettingsRow] opens on a phone. A new section is a new entry here and its page in
- * [SettingsScreen]. The [icon] stands before its name on a computer; a phone's is in [PhoneSettingsRow].
+ * A section of Settings with its own page: an entry of the second sidebar on a computer, and of the list on a phone,
+ * under the heading of its [group]. All of them are the account's or this device's; what is of a Space is in the
+ * Space's own settings. A new section is a new entry here and its page in [SettingsScreen].
  */
-enum class SettingsPage(val title: StringResource, val icon: ImageVector) {
+enum class SettingsPage(val title: StringResource, val icon: ImageVector, val group: SettingsGroup = SettingsGroup.YOU) {
     GENERAL(Res.string.settings_general, Nadi2Icons.Settings),
     MODELS(Res.string.settings_models, Nadi2Icons.Cpu),
-    APPROVALS(Res.string.settings_approvals, Nadi2Icons.ShieldCheck),
+    APPROVALS(Res.string.settings_approvals, Nadi2Icons.Hand),
     VAULT(Res.string.settings_vault, Nadi2Icons.KeyRound),
-    SPACES(Res.string.home_spaces, Nadi2Icons.Layers),
-    ORGANIZATION(Res.string.settings_organization, Nadi2Icons.Building2),
-    MEMORY(Res.string.settings_memory, Nadi2Icons.Brain),
     VOICE(Res.string.settings_voice, Nadi2Icons.Volume),
 
-    COMPUTERS(Res.string.computers_title, Nadi2Icons.Monitor),
-    BILLING(Res.string.settings_billing, Nadi2Icons.CreditCard),
-    STORAGE(Res.string.settings_storage, Nadi2Icons.HardDrive),
-    ACTIVITY_LOG(Res.string.settings_activity_log, Nadi2Icons.ScrollText),
+    /** The account's memory provider, which the bots of every Space without its own use. */
+    MEMORY(Res.string.memory_provider, Nadi2Icons.Brain),
+    COMPUTERS(Res.string.settings_your_computers, Nadi2Icons.Laptop),
     IMPORT(Res.string.settings_import, Nadi2Icons.Import),
+    APPEARANCE(Res.string.settings_appearance_language, Nadi2Icons.Palette, SettingsGroup.DEVICE),
 
     /** Only of an app that updates itself. */
-    UPDATES(Res.string.updates_title, Nadi2Icons.CloudDownload),
+    UPDATES(Res.string.updates_title, Nadi2Icons.CloudDownload, SettingsGroup.DEVICE),
+    ORGANIZATION(Res.string.settings_people, Nadi2Icons.Users, SettingsGroup.ORGANIZATION),
+    BILLING(Res.string.settings_billing, Nadi2Icons.CreditCard, SettingsGroup.ORGANIZATION),
+    STORAGE(Res.string.settings_storage, Nadi2Icons.HardDrive, SettingsGroup.ORGANIZATION),
+    ACTIVITY_LOG(Res.string.settings_activity_log, Nadi2Icons.ScrollText, SettingsGroup.ORGANIZATION),
 
-    /** A phone's only; on a computer it is part of General. */
+    /** A phone's only, from the card with the person's name; on a computer it is part of General. */
     ACCOUNT(Res.string.settings_account, Nadi2Icons.CircleUser),
-
-    /** A phone's only; a computer has it in the icon bar. */
-    USAGE(Res.string.rail_usage, Nadi2Icons.Gauge),
-
-    /** A phone's only; a computer has it in the icon bar. */
-    ARTIFACTS(Res.string.rail_artifacts, Nadi2Icons.Layers),
 }
 
-/** A computer's sections, in the order listed. */
-val DesktopSettingsPages: List<SettingsPage> = SettingsPage.entries - setOf(SettingsPage.ACCOUNT, SettingsPage.USAGE, SettingsPage.ARTIFACTS)
+/** The sections Settings lists, in order. */
+val ListedSettingsPages: List<SettingsPage> = SettingsPage.entries - SettingsPage.ACCOUNT
 
 /** The sections only some servers or some apps have; [SettingsUiState.served] are those shown. */
-val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.SPACES, SettingsPage.ORGANIZATION, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.COMPUTERS, SettingsPage.STORAGE, SettingsPage.ACTIVITY_LOG, SettingsPage.IMPORT, SettingsPage.UPDATES)
+val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.ORGANIZATION, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.COMPUTERS, SettingsPage.STORAGE, SettingsPage.ACTIVITY_LOG, SettingsPage.IMPORT, SettingsPage.UPDATES)
 
-/** A page over General. A computer has only the licences; it chooses the others in their rows. */
+/** A page over General, or over Appearance and language. A computer has only the licences; it chooses the others in their rows. */
 enum class GeneralPage { LANGUAGE, TIME_ZONE, LICENCES }
 
 /** Everything the Settings screen shows. */
@@ -133,7 +129,7 @@ data class SettingsUiState(
     /** The languages on offer, in the order shown. */
     val languages: List<AppLanguage> = AppLanguage.entries,
     /** The sections, in the order listed. */
-    val pages: List<SettingsPage> = DesktopSettingsPages - ServedSettingsPages,
+    val pages: List<SettingsPage> = ListedSettingsPages - ServedSettingsPages,
     /** The [ServedSettingsPages] this server and this app have. */
     val served: Set<SettingsPage> = emptySet(),
     /**
@@ -141,8 +137,6 @@ data class SettingsUiState(
      * list. A computer always shows a section beside the list: this one, or the first.
      */
     val openPage: SettingsPage? = null,
-    /** The row of the phone's list whose Coming soon page is open. */
-    val openSoon: PhoneSettingsRow? = null,
     /** The "Sign out?" question is open. */
     val confirmingSignOut: Boolean = false,
     /** Sign-out is under way: the server is revoking the session. */
@@ -376,19 +370,13 @@ class SettingsViewModel(
     /** Back to a phone's General; false when it already shows. */
     fun closeGeneral(): Boolean = (state.value.generalPage != null).also { mutableState.update { it.copy(generalPage = null) } }
 
-    fun openPage(page: SettingsPage) = mutableState.update { it.copy(openPage = page, openSoon = null, generalPage = null) }
+    fun openPage(page: SettingsPage) = mutableState.update { it.copy(openPage = page, generalPage = null) }
 
     /** The server has these of the [ServedSettingsPages]. */
-    fun serve(pages: Set<SettingsPage>) = mutableState.update { it.copy(served = pages, pages = DesktopSettingsPages.filter { page -> page !in ServedSettingsPages || page in pages }) }
-
-    /** Opens what a row of the phone's list leads to. */
-    fun openRow(row: PhoneSettingsRow) = mutableState.update {
-        val page = row.page?.takeIf { page -> page !in ServedSettingsPages || page in it.served }
-        it.copy(openPage = page, openSoon = row.takeIf { page == null }, generalPage = null)
-    }
+    fun serve(pages: Set<SettingsPage>) = mutableState.update { it.copy(served = pages, pages = ListedSettingsPages.filter { page -> page !in ServedSettingsPages || page in pages }) }
 
     /** Back from a section to the sections list. */
-    fun closePage() = mutableState.update { it.copy(openPage = null, openSoon = null, generalPage = null) }
+    fun closePage() = mutableState.update { it.copy(openPage = null, generalPage = null) }
 
     fun requestSignOut() = mutableState.update { if (it.signingOut) it else it.copy(confirmingSignOut = true) }
 

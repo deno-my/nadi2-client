@@ -1,9 +1,10 @@
 package com.nadi2.client.ui
 
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.ui.spaces.SpaceSettingsPage
 
-/** One place shown on a computer: the page, with its chat or its section of Settings. */
-internal data class HomePlace(val destination: Destination, val chat: Pair<ChatRow.Kind, String>? = null, val settings: SettingsPage? = null)
+/** One place shown on a computer: the page, with its chat or its section of the settings. */
+internal data class HomePlace(val destination: Destination, val chat: Pair<ChatRow.Kind, String>? = null, val settings: SettingsPage? = null, val spaceSettings: SpaceSettingsPage? = null)
 
 /** The places shown, for Back and Forward. Going somewhere new from the middle drops what was ahead, as in a browser. */
 internal class HomeHistory {

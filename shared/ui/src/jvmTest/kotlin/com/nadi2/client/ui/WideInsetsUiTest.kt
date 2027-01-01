@@ -88,11 +88,11 @@ internal class WideInsetsUiTest : BotComputerTest() {
             home(listOpen = listOpen) {
                 val sidebar = if (listOpen) "Collapse sidebar" else "Expand sidebar"
                 fun title() = onAllNodes(hasText("Writer") and hasClickAction()).onFirst().fetchSemanticsNode().boundsInRoot
-                val before = places(sidebar, "Bot profile", "Chats") + ("title" to title())
+                val before = places(sidebar, "Bot profile", "Bots") + ("title" to title())
                 val end = place("Send").bottom
                 clock = 32
                 waitForIdle()
-                val after = places(sidebar, "Bot profile", "Chats") + ("title" to title())
+                val after = places(sidebar, "Bot profile", "Bots") + ("title" to title())
                 assertEquals(before.mapValues { it.value.translate(0f, 32f) }, after)
                 assertEquals(32f, after.getValue(sidebar).top)
                 assertEquals(32f, after.getValue("Bot profile").top)
@@ -109,9 +109,9 @@ internal class WideInsetsUiTest : BotComputerTest() {
             "Bot’s computer" to Rect(1304f, 8f, 1332f, 36f),
             "Bot profile" to Rect(1336f, 8f, 1364f, 36f),
             "Main sections" to Rect(0f, 44f, 52f, 1024f),
-            "Chats" to Rect(8f, 48f, 44f, 84f),
-            "Usage" to Rect(8f, 168f, 44f, 204f),
-            "App Connect" to Rect(8f, 904f, 44f, 940f),
+            "Bots" to Rect(8f, 48f, 44f, 84f),
+            "Plugins" to Rect(8f, 168f, 44f, 204f),
+            "Usage" to Rect(8f, 208f, 44f, 244f),
             "Settings" to Rect(8f, 944f, 44f, 980f),
             "example.test" to Rect(8f, 984f, 44f, 1020f),
             "Search" to Rect(97f, 64f, 320f, 83f),

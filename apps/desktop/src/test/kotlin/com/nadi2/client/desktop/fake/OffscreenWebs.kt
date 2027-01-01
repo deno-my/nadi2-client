@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import com.nadi2.client.ui.pages.HiddenWebs
-import com.nadi2.client.ui.pages.PageBridge
+import com.nadi2.client.ui.pages.WebTalk
 import com.nadi2.client.ui.pages.PreviewWeb
 import java.io.File
 import java.util.Base64
@@ -71,7 +71,7 @@ internal class OffscreenWebs private constructor(private val program: File) : Hi
     }
 
     /** An open page in WebKit, which the app and the page speak through [bridge], and a mouse of its own. */
-    inner class TalkingPage(html: String, private var width: Float, private var height: Float, bridge: PageBridge?) : AutoCloseable {
+    inner class TalkingPage(html: String, private var width: Float, private var height: Float, bridge: WebTalk?) : AutoCloseable {
         private val file = File.createTempFile("page", ".html").apply { writeText(html) }
         private val process = ProcessBuilder(program.path, file.path, "$width", "$height").redirectError(ProcessBuilder.Redirect.DISCARD).start()
         private val commands = process.outputStream.bufferedWriter()
@@ -138,7 +138,7 @@ internal class OffscreenWebs private constructor(private val program: File) : Hi
 
     /** [html] as WebKit draws it, for `LocalPageWeb`. [opened] gets the page while it shows. */
     @Composable
-    fun Page(html: String, modifier: Modifier, bridge: PageBridge?, opened: (TalkingPage?) -> Unit) = BoxWithConstraints(modifier) {
+    fun Page(html: String, modifier: Modifier, bridge: WebTalk?, opened: (TalkingPage?) -> Unit) = BoxWithConstraints(modifier) {
         val page = remember(html, bridge) { TalkingPage(html, maxWidth.value, maxHeight.value, bridge) }
         SideEffect { page.resize(maxWidth.value, maxHeight.value) }
         DisposableEffect(page) {

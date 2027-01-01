@@ -1,6 +1,8 @@
 package com.nadi2.client.ui
 
 import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.billing.BillingApi
 import com.nadi2.client.data.billing.CreditPage
 import com.nadi2.client.data.billing.CreditType
 import com.nadi2.client.data.billing.Usage
@@ -13,6 +15,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -101,5 +104,38 @@ class UsageViewModelTest {
         assertEquals(listOf(10, 100, 37), listOf("10", " $100 ", "37").map(::creditAmount))
         for (wrong in listOf("", "9", "101", "12.50", "ten")) assertNull(creditAmount(wrong))
         assertEquals(listOf(110, 0), listOf(creditFeeCents(20, 550), creditFeeCents(20, 0)))
+    }
+
+    @Test
+    fun eachSpaceHasItsOwnActivity() = runTest {
+        val answers = mapOf("home" to CompletableDeferred<Usage>(), "work" to CompletableDeferred())
+        val model = UsageViewModel(
+            api, { 18.4 }, { null }, TestScope(UnconfinedTestDispatcher(testScheduler)),
+            activityIn = { space ->
+                object : BillingApi by api {
+                    override suspend fun usage(filter: UsageFilter) = Nadi2Result.Success(answers.getValue(space!!).await())
+                }
+            },
+        )
+        val home = Usage(bots = listOf(UsageBot("b1", "Writer", runs = 3)))
+        model.showSpace("home")
+        model.open()
+        answers.getValue("home").complete(home)
+        assertEquals(home, model.state.value.usage)
+        model.narrow(UsageFilter(UsageRange.WEEK, botId = "b1"))
+
+        // Before the model is told, what it has is already not shown for the other Space.
+        assertNull(model.state.value.inSpace("work").usage)
+        model.showSpace("work")
+        assertNull(model.state.value.usage)
+        assertEquals(UsageFilter(UsageRange.WEEK), model.state.value.filter)
+        model.open()
+        // Back before Work answered: its answer is for nobody.
+        model.showSpace("home")
+        answers.getValue("work").complete(Usage(bots = listOf(UsageBot("b2", "Clerk"))))
+        assertNull(model.state.value.usage)
+        assertEquals(18.4, model.state.value.balanceUsd)
+        model.open()
+        assertEquals(home, model.state.value.usage)
     }
 }
