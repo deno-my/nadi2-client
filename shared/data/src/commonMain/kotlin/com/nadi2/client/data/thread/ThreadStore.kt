@@ -21,6 +21,7 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.OfflineNotice
 import com.nadi2.client.data.answered
 import com.nadi2.client.data.artifacts.ArtifactsApi
+import com.nadi2.client.data.boards.BoardCall
 import com.nadi2.client.data.offline.KeptChat
 import com.nadi2.client.data.offline.KeptLook
 import com.nadi2.client.data.onboarding.OnboardingApi
@@ -64,6 +65,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 
 /** Where a file is read from: its chat ([ChatTarget]), or the Space whose Artifacts list it ([SpaceFiles]). */
@@ -206,6 +208,8 @@ data class ThreadState(
     val readUpTo: Long? = null,
     /** Helpers at work whose card is not saved yet, in the order they began. */
     val helpers: List<LiveHelper> = emptyList(),
+    /** The calls that changed a board since the chat was opened, oldest first. */
+    val boardCalls: List<BoardCall> = emptyList(),
 ) {
     /** What the chat shows: [messages], and the cards of [helpers] between them. */
     val shown: List<ChatMessage> by lazy { withLiveHelpers(messages, helpers) }
@@ -876,6 +880,7 @@ class ThreadStore(
             "agent.tool.called" -> {
                 val runId = event.runId ?: return
                 val name = payload.string("name").orEmpty()
+                if (BoardCall.isOne(name)) followBoardCall(event, runId)
                 mutableState.update { s ->
                     val run = s.runs.firstOrNull { it.runId == runId } ?: LiveRun(runId, event.botId)
                     if (runId in endedRuns) return@update s
@@ -894,6 +899,7 @@ class ThreadStore(
                     // "paused": the call waits for an answer and has not ended.
                     else -> return
                 }
+                if (BoardCall.isOne(payload.string("name").orEmpty())) followBoardCall(event, runId, ended = true, failed)
                 // Checked against resultsSeq and not stepsSeq: a load can be ahead of the stream and have no results.
                 mutableState.update { s ->
                     if (runId in endedRuns) return@update s
@@ -952,6 +958,22 @@ class ThreadStore(
         }
         cursor = maxOf(cursor ?: event.seq, event.seq)
         keepLook()
+    }
+
+    /** Notes when a call that changes a board ran. One told again after a reconnect is the same one, and one that failed changed nothing. */
+    private fun followBoardCall(event: ThreadsSubscribeEvent, runId: String, ended: Boolean = false, failed: Boolean = false) {
+        val id = event.payload.string("executionId") ?: return
+        val at = Instant.parseOrNull(event.createdAt) ?: return
+        mutableState.update { s ->
+            val known = s.boardCalls.firstOrNull { it.id == id }
+            val botId = event.botId ?: known?.botId ?: s.runs.firstOrNull { it.runId == runId }?.botId
+            val call = when {
+                failed -> null
+                ended -> BoardCall(id, runId, botId, from = event.payload.long("durationMs")?.let { at - it.milliseconds } ?: known?.from ?: at, until = at)
+                else -> known ?: BoardCall(id, runId, botId, from = at)
+            }
+            s.copy(boardCalls = (s.boardCalls.filterNot { it.id == id } + listOfNotNull(call)).takeLast(KEPT_BOARD_CALLS))
+        }
     }
 
     /**
@@ -1531,6 +1553,9 @@ class ThreadStore(
 
         /** How many runs the device remembers the start of. */
         private const val KEPT_TRIGGERS = 60
+
+        /** How many calls that changed a board an open chat remembers. */
+        private const val KEPT_BOARD_CALLS = 60
 
         private fun lookOf(state: ThreadState) = KeptLook(
             members = state.members.map { KeptLook.Member(it.botId, it.name, it.color) },
