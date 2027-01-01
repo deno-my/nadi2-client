@@ -1,0 +1,265 @@
+import Foundation
+import Observation
+
+/// One chat on the Watch: what was said, what is being sent, and the request that waits.
+@MainActor @Observable
+final class WatchTalk {
+    /// A message of the person's that the chat does not have yet.
+    struct Outgoing: Identifiable, Equatable {
+        enum State: Equatable { case sending, slow, sent, failed(WatchFailure) }
+
+        /// Also its number for the server, which takes a message once however often it is sent.
+        let id: UUID
+        /// How long they spoke, to show until their words are known.
+        var seconds: Int
+        var audio: Data?
+        var text: String?
+        var state = State.sending
+        var seq: Int?
+
+        var failed: Bool { if case .failed = state { true } else { false } }
+    }
+
+    enum Answering: Equatable { case no, sending(String), slow(String), failed(String, WatchFailure) }
+
+    let chat: WatchChat
+    private(set) var messages: [WatchMessage] = []
+    private(set) var outgoing: [Outgoing] = []
+    private(set) var botWorking = false
+    private(set) var loaded = false
+    /// Why the chat cannot be read.
+    private(set) var failure: WatchFailure?
+    private(set) var answering = Answering.no
+    /// What the person has to see to before their voice can be used. Shown over the chat until closed.
+    var obstacle: WatchFailure?
+
+    /// It lives as long as the app.
+    @ObservationIgnored private let home: WatchHome
+    @ObservationIgnored private var line: Task<Void, Never>?
+    @ObservationIgnored private var reading = false
+    @ObservationIgnored private var readAgain = false
+    /// Requests that are answered, so that a read from before does not bring them back. One message can ask twice.
+    @ObservationIgnored private var closed: [WatchMessage] = []
+    @ObservationIgnored private let slowAfter: Duration
+    nonisolated static let slow: Duration = .seconds(3)
+
+    init(chat: WatchChat, home: WatchHome, slowAfter: Duration = WatchTalk.slow) {
+        self.chat = chat
+        self.home = home
+        self.slowAfter = slowAfter
+    }
+
+    var row: WatchChatRow? { home.row(chat) }
+
+    /// The request that waits for the person: the oldest, as on the iPhone.
+    var request: WatchMessage? { messages.first(where: waits) }
+
+    private func waits(_ message: WatchMessage) -> Bool { message.prompt != nil && !closed.contains { $0.id == message.id && $0.prompt == message.prompt } }
+
+    // Reading
+
+    func refresh() async {
+        guard !reading else {
+            readAgain = true
+            return
+        }
+        reading = true
+        defer { reading = false }
+        repeat {
+            readAgain = false
+            await read()
+        } while readAgain && !Task.isCancelled
+    }
+
+    private func read() async {
+        guard let scope = home.scope else { return }
+        do {
+            let reply = try await home.phone.request(WatchRequest(action: .thread, scope: scope, chat: chat))
+            let next = reply.messages ?? []
+            if loaded, let asked = next.first(where: waits), asked.id != request?.id { home.tap(.news) }
+            messages = next
+            botWorking = reply.botWorking == true
+            loaded = true
+            failure = nil
+            let last = next.compactMap(\.seq).max() ?? 0
+            outgoing.removeAll { $0.state == .sent && ($0.seq ?? 0) <= last }
+            if botWorking, let row { Task { await home.fetchMoving(row) } }
+        } catch {
+            let reason = error as? WatchFailure ?? .unavailable
+            if reason == .signIn { return home.signedOut() }
+            failure = reason
+        }
+    }
+
+    /// Keeps the chat up to date while it shows. Cancel it when it does not.
+    func follow() async {
+        var failures = 0
+        await refresh()
+        while !Task.isCancelled {
+            if failure == nil, let scope = home.scope {
+                do {
+                    let reply = try await home.phone.request(WatchRequest(action: .wait, scope: scope, chat: chat))
+                    guard !Task.isCancelled else { return }
+                    failures = 0
+                    if reply.changed == true { await refresh() }
+                    continue
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    let reason = error as? WatchFailure ?? .unavailable
+                    if reason == .signIn { return home.signedOut() }
+                    // The list, or the sign-in it was for, is out of date.
+                    if reason == .reload { await home.load() }
+                }
+            } else if failure == .reload {
+                await home.load()
+            }
+            failures += 1
+            // Away from the iPhone this tries ever less often. `reachable` starts it anew.
+            try? await Task.sleep(for: .seconds(min(1 << min(failures, 5), 30)))
+            guard !Task.isCancelled else { return }
+            await refresh()
+        }
+    }
+
+    func scopeChanged() { failure = nil }
+
+    // Sending
+
+    /// Sends what was spoken. It shows at once, and waits its turn behind those before it.
+    func send(_ audio: Data, seconds: Int) {
+        outgoing.append(Outgoing(id: UUID(), seconds: seconds, audio: audio))
+        sendNext(outgoing[outgoing.count - 1].id)
+    }
+
+    func retry(_ id: UUID) {
+        guard let index = outgoing.firstIndex(where: { $0.id == id }), outgoing[index].failed else { return }
+        outgoing[index].state = .sending
+        sendNext(id)
+    }
+
+    private func sendNext(_ id: UUID) {
+        line = Task { [line] in
+            let slow = Task { [slowAfter] in
+                try? await Task.sleep(for: slowAfter)
+                if !Task.isCancelled { self.change(id) { if $0.state == .sending { $0.state = .slow } } }
+            }
+            await line?.value
+            await deliver(id)
+            slow.cancel()
+        }
+    }
+
+    /// Until everything under way is sent or failed.
+    func settled() async { await line?.value }
+
+    private func change(_ id: UUID, _ change: (inout Outgoing) -> Void) {
+        if let index = outgoing.firstIndex(where: { $0.id == id }) { change(&outgoing[index]) }
+    }
+
+    private func deliver(_ id: UUID) async {
+        guard let message = outgoing.first(where: { $0.id == id }) else { return }
+        do {
+            let text: String
+            if let known = message.text {
+                text = known
+            } else {
+                text = try await words(of: message.audio ?? Data())
+                if text.isEmpty { throw WatchFailure.nothingHeard }
+                change(id) { $0.text = text }
+            }
+            let seq = try await request { WatchRequest(action: .send, scope: $0, chat: self.chat, text: text, nonce: id) }.seq
+            change(id) {
+                $0.state = .sent
+                $0.seq = seq
+                $0.audio = nil
+            }
+            home.tap(.sent)
+            await refresh()
+        } catch {
+            let reason = error as? WatchFailure ?? .sendUnconfirmed
+            if reason == .signIn { return home.signedOut() }
+            home.tap(.failed)
+            if reason == .nothingHeard {
+                outgoing.removeAll { $0.id == id }
+            } else {
+                change(id) { $0.state = .failed(reason) }
+            }
+            if reason.isObstacle { obstacle = reason }
+        }
+    }
+
+    /// The words in `audio`, for a message or for an answer to be looked at first.
+    func words(of audio: Data) async throws -> String {
+        try await again { try await self.home.phone.words(of: audio, scope: $0, chat: self.chat) }
+    }
+
+    private func request(_ make: @escaping (UUID) -> WatchRequest) async throws -> WatchReply {
+        try await again { try await self.home.phone.request(make($0)) }
+    }
+
+    /// A list that is out of date is read again, and then `work` is tried once more.
+    private func again<T>(_ work: @escaping (UUID) async throws -> T) async throws -> T {
+        guard let scope = home.scope else { throw WatchFailure.unavailable }
+        do {
+            return try await work(scope)
+        } catch WatchFailure.reload {
+            await home.load()
+            guard let scope = home.scope, home.talk === self else { throw WatchFailure.sendRejected }
+            return try await work(scope)
+        }
+    }
+
+    // Answering
+
+    /// Answers the request once, however often it is tapped. True when the iPhone took it.
+    @discardableResult
+    func answer(_ message: WatchMessage, _ answer: String) async -> Bool {
+        switch answering {
+        case .sending, .slow: return false
+        // After a lost answer only the same one may be tried again.
+        case .failed(let given, let reason) where given != answer && reason == .answerUnconfirmed: return false
+        case .no, .failed: break
+        }
+        guard let prompt = message.prompt, prompt.kind != .phone, waits(message) else { return false }
+        answering = .sending(answer)
+        let slow = Task { [slowAfter] in
+            try? await Task.sleep(for: slowAfter)
+            if !Task.isCancelled, self.answering == .sending(answer) { self.answering = .slow(answer) }
+        }
+        defer { slow.cancel() }
+        do {
+            _ = try await request { WatchRequest(action: .answer, scope: $0, chat: self.chat, text: answer, nonce: UUID(), messageId: message.id, prompt: prompt) }
+            closed.append(message)
+            answering = .no
+            home.tap(.sent)
+            await refresh()
+            return true
+        } catch {
+            let reason = error as? WatchFailure ?? .answerUnconfirmed
+            home.tap(.failed)
+            if reason == .signIn {
+                home.signedOut()
+            } else {
+                answering = .failed(answer, reason)
+                // It is not the request that showed any more, so what it is now is read.
+                if reason == .rejected { await refresh() }
+            }
+            return false
+        }
+    }
+
+    /// The person has seen that an answer did not go through.
+    func forgetAnswer() {
+        if case .failed = answering { answering = .no }
+    }
+}
+
+extension WatchFailure {
+    /// Something to set right elsewhere before trying again can help.
+    var isObstacle: Bool {
+        switch self {
+        case .noVoice, .voiceAccount, .choosePlan, .consent, .microphone, .unlockPhone, .nothingHeard: true
+        default: false
+        }
+    }
+}
