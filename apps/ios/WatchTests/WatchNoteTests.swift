@@ -55,6 +55,10 @@ final class WatchNoteTests: XCTestCase {
         XCTAssertTrue(watch.home.rows.isEmpty)
         notes.leave(note(false, ""), at: Date(timeIntervalSince1970: 4))
         XCTAssertEqual(line.woken.count, 1, "once is enough")
+        notes.leave(note(true, "b"), at: Date(timeIntervalSince1970: 5))
+        XCTAssertEqual(line.woken.count, 1)
+        notes.leave(note(true, "c"), at: Date(timeIntervalSince1970: 6))
+        XCTAssertEqual(line.woken.count, 2, "another person took over")
     }
 
     func testAnOldSignOutDoesNotUndoALaterSignIn() {

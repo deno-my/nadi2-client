@@ -91,6 +91,40 @@ final class WatchHomeTests: XCTestCase {
         XCTAssertEqual(watch.home.listensIn, "b2")
     }
 
+    func testATapOnTheWatchFaceWaitsForAnIPhoneThatIsFoundLater() async {
+        let watch = Watch()
+        watch.phone.reachable = false
+        await watch.home.talk(to: WatchChat(kind: .bot, id: "b2", name: ""))
+        XCTAssertEqual(watch.home.failure, .unavailable)
+        watch.phone.reachable = true
+        await watch.home.load()
+        XCTAssertEqual(watch.home.listensIn, "b2")
+        // But not for one that is found much later.
+        watch.home.open = nil
+        watch.home.listensIn = nil
+        watch.phone.reachable = false
+        watch.home.signedOut()
+        watch.home.patience = .milliseconds(20)
+        await watch.home.talk(to: WatchChat(kind: .bot, id: "b2", name: ""))
+        try? await Task.sleep(for: .milliseconds(40))
+        watch.phone.reachable = true
+        await watch.home.load()
+        XCTAssertNil(watch.home.open)
+        XCTAssertEqual(watch.home.rows.count, 2)
+    }
+
+    func testTheBotsOfTheOneBeforeLeaveTheWatchFaceWhenAnotherSignsIn() async {
+        let watch = Watch()
+        await watch.home.load()
+        XCTAssertEqual(watch.shelf.load().count, 2)
+        // The Watch never heard of the sign-out, and its app was started anew.
+        let next = WatchHome(phone: watch.phone, shelf: watch.shelf, kept: watch.kept)
+        await next.heard(news(watch.phone.scope.uuidString), active: false)
+        XCTAssertEqual(watch.shelf.load().count, 2, "the same person")
+        await next.heard(news(UUID().uuidString), active: false)
+        XCTAssertTrue(watch.shelf.load().isEmpty)
+    }
+
     func testABotThatIsGoneOpensTheAppOnly() async {
         let watch = Watch()
         await watch.home.talk(to: WatchChat(kind: .bot, id: "gone", name: ""))

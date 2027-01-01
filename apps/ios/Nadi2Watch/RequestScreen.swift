@@ -5,32 +5,59 @@ struct RequestScreen: View {
     let home: WatchHome
     let talk: WatchTalk
     let ear: WatchEar
+
+    var body: some View {
+        Group {
+            if let message = talk.request, let prompt = message.prompt {
+                if case .failed(_, let reason) = talk.answering(message), reason.isObstacle {
+                    FailureState(failure: reason) { talk.forgetAnswer() }
+                } else {
+                    Request(home: home, talk: talk, ear: ear, message: message, prompt: prompt)
+                        // Another request is another screen: what was tapped or said for one never goes to the next.
+                        .id("\(message.id) \(prompt)")
+                }
+            }
+        }
+        .screenTitle(name: talk.chat.name)
+        .onDisappear { talk.forgetAnswer() }
+    }
+}
+
+private struct Request: View {
+    let home: WatchHome
+    let talk: WatchTalk
+    let ear: WatchEar
+    let message: WatchMessage
+    let prompt: WatchPrompt
     @State private var listening = false
     @State private var spoken: Spoken?
+    /// A tap that was meant for the request before this one is not taken.
+    @State private var ready = false
 
-    struct Spoken: Identifiable {
+    private struct Spoken: Identifiable {
         let id = UUID()
         let audio: Data
     }
 
     var body: some View {
         Group {
-            if let message = talk.request, let prompt = message.prompt {
-                switch prompt.kind {
-                case .phone: PlainState(title: "Open your iPhone", text: "Answer this request there.") { Badge(icon: "Smartphone") }
-                case .approval: approval(message, prompt)
-                case .question: question(message, prompt)
-                }
+            switch prompt.kind {
+            case .phone: PlainState(title: "Open your iPhone", text: "Answer this request there.") { Badge(icon: "Smartphone") }
+            case .approval: approval
+            case .question: question
             }
         }
-        .screenTitle(name: talk.chat.name)
-        .onDisappear { talk.forgetAnswer() }
+        .allowsHitTesting(ready)
+        .task {
+            try? await Task.sleep(for: .milliseconds(500))
+            ready = true
+        }
         #if DEBUG
         .onAppear { if WatchDemo.chosen?.scene == "check" { spoken = Spoken(audio: Data([1])) } }
         #endif
     }
 
-    private func words(_ prompt: WatchPrompt) -> some View {
+    private var words: some View {
         VStack(alignment: .leading, spacing: 5 * k) {
             if !prompt.title.isEmpty { Text(prompt.title).words(16, .semibold).accessibilityAddTraits(.isHeader) }
             if let detail = prompt.detail { Text(detail).words(14).foregroundStyle(Ink.soft).lineSpacing(3) }
@@ -39,11 +66,11 @@ struct RequestScreen: View {
         .padding(.horizontal, 6 * k)
     }
 
-    private func approval(_ message: WatchMessage, _ prompt: WatchPrompt) -> some View {
+    private var approval: some View {
         ScrollView {
             VStack(spacing: 5 * k) {
-                words(prompt)
-                AnswerState(talk: talk) { send(message, $0) }
+                words
+                AnswerState(answering: talk.answering(message), retry: send)
             }
             .padding(.horizontal, 5 * k)
         }
@@ -51,7 +78,7 @@ struct RequestScreen: View {
             HStack(spacing: 6) {
                 ForEach(prompt.options.sorted { $0.id > $1.id }) { option in
                     // The server's own words, which are English. These two are the same in every request.
-                    Button { send(message, option.id) } label: { option.id == "allow" ? Text("Allow") : Text("Deny") }
+                    Button { send(option.id) } label: { option.id == "allow" ? Text("Allow") : Text("Deny") }
                         .buttonStyle(.wide(option.id == "allow" ? .main : .deny))
                 }
             }
@@ -59,27 +86,25 @@ struct RequestScreen: View {
         }
     }
 
-    private func question(_ message: WatchMessage, _ prompt: WatchPrompt) -> some View {
+    private var question: some View {
         ScrollView {
             VStack(spacing: 5 * k) {
-                words(prompt)
+                words
                 ForEach(prompt.options) { option in
-                    Button(option.label) { send(message, option.id) }.buttonStyle(.wide(.option)).disabled(talk.busy)
+                    Button(option.label) { send(option.id) }.buttonStyle(.wide(.option)).disabled(talk.busy)
                 }
-                AnswerState(talk: talk) { send(message, $0) }
+                AnswerState(answering: talk.answering(message), retry: send)
             }
             .padding(.horizontal, 5 * k)
         }
-        .foot {
-            if prompt.options.isEmpty {
-                Button { listening = true } label: {
-                    HStack(spacing: 6) {
-                        Icon("Mic", 16)
-                        Text("Speak")
-                    }
+        .foot(shown: prompt.options.isEmpty) {
+            Button { listening = true } label: {
+                HStack(spacing: 6) {
+                    Icon("Mic", 16)
+                    Text("Speak")
                 }
-                .buttonStyle(.wide(.main)).disabled(talk.busy)
             }
+            .buttonStyle(.wide(.main)).disabled(talk.busy)
         }
         .sheet(isPresented: $listening) {
             VoiceScreen(name: talk.chat.name, ear: ear, tap: home.tap) { audio, _ in spoken = Spoken(audio: audio) }
@@ -94,30 +119,21 @@ struct RequestScreen: View {
                 }
             } send: { text in
                 spoken = nil
-                send(message, text)
+                send(text)
             }
         }
     }
 
-    private func send(_ message: WatchMessage, _ answer: String) { Task { await talk.answer(message, answer) } }
-}
-
-extension WatchTalk {
-    var busy: Bool {
-        switch answering {
-        case .sending, .slow: true
-        default: false
-        }
-    }
+    private func send(_ answer: String) { Task { await talk.answer(message, answer) } }
 }
 
 /// How sending an answer goes: a line when it is slow, red words when it failed.
 private struct AnswerState: View {
-    let talk: WatchTalk
+    let answering: WatchTalk.Answering
     let retry: (String) -> Void
 
     var body: some View {
-        switch talk.answering {
+        switch answering {
         case .slow: SendingLine().padding(.vertical, 6)
         case .failed(_, .rejected): Text("This request has changed. Read it again.").words(13).foregroundStyle(Ink.bad).padding(.horizontal, 6 * k)
         case .failed(let answer, _):

@@ -29,23 +29,29 @@ final class WatchTalk {
     private(set) var loaded = false
     /// Why the chat cannot be read.
     private(set) var failure: WatchFailure?
-    private(set) var answering = Answering.no
+    private var answering = Answering.no
+    /// The request that `answering` is about.
+    private var answered: WatchMessage?
     /// What the person has to see to before their voice can be used. Shown over the chat until closed.
     var obstacle: WatchFailure?
 
     /// It lives as long as the app.
     @ObservationIgnored private let home: WatchHome
+    /// The sign-in this chat was opened under. What was said here is never sent under another.
+    @ObservationIgnored private let scope: UUID?
+    @ObservationIgnored private var dropped = false
     @ObservationIgnored private var line: Task<Void, Never>?
     @ObservationIgnored private var reading = false
     @ObservationIgnored private var readAgain = false
     /// Requests that are answered, so that a read from before does not bring them back. One message can ask twice.
-    @ObservationIgnored private var closed: [WatchMessage] = []
+    private var closed: [WatchMessage] = []
     @ObservationIgnored private let slowAfter: Duration
     nonisolated static let slow: Duration = .seconds(3)
 
     init(chat: WatchChat, home: WatchHome, slowAfter: Duration = WatchTalk.slow) {
         self.chat = chat
         self.home = home
+        scope = home.scope
         self.slowAfter = slowAfter
     }
 
@@ -54,7 +60,7 @@ final class WatchTalk {
     /// The request that waits for the person: the oldest, as on the iPhone.
     var request: WatchMessage? { messages.first(where: waits) }
 
-    private func waits(_ message: WatchMessage) -> Bool { message.prompt != nil && !closed.contains { $0.id == message.id && $0.prompt == message.prompt } }
+    private func waits(_ message: WatchMessage) -> Bool { message.prompt != nil && !closed.contains { $0.asks(message) } }
 
     // Reading
 
@@ -121,7 +127,12 @@ final class WatchTalk {
         }
     }
 
-    func scopeChanged() { failure = nil }
+    /// Somebody signed out, or another person signed in: nothing more of this goes out.
+    func drop() {
+        dropped = true
+        line?.cancel()
+        outgoing = []
+    }
 
     // Sending
 
@@ -176,6 +187,7 @@ final class WatchTalk {
             home.tap(.sent)
             await refresh()
         } catch {
+            guard !dropped else { return }
             let reason = error as? WatchFailure ?? .sendUnconfirmed
             if reason == .signIn { return home.signedOut() }
             home.tap(.failed)
@@ -190,7 +202,7 @@ final class WatchTalk {
 
     /// The words in `audio`, for a message or for an answer to be looked at first.
     func words(of audio: Data) async throws -> String {
-        try await again { try await self.home.phone.words(of: audio, scope: $0, chat: self.chat) }
+        try await home.alone { try await self.again { try await self.home.phone.words(of: audio, scope: $0, chat: self.chat) } }
     }
 
     private func request(_ make: @escaping (UUID) -> WatchRequest) async throws -> WatchReply {
@@ -199,28 +211,41 @@ final class WatchTalk {
 
     /// A list that is out of date is read again, and then `work` is tried once more.
     private func again<T>(_ work: @escaping (UUID) async throws -> T) async throws -> T {
-        guard let scope = home.scope else { throw WatchFailure.unavailable }
+        guard let scope, !dropped else { throw WatchFailure.unavailable }
         do {
             return try await work(scope)
         } catch WatchFailure.reload {
             await home.load()
-            guard let scope = home.scope, home.talk === self else { throw WatchFailure.sendRejected }
+            guard home.scope == scope, !dropped else { throw WatchFailure.unavailable }
             return try await work(scope)
         }
     }
 
     // Answering
 
+    /// How answering `message` goes. Another request in its place starts anew, but is told when it is a changed one.
+    func answering(_ message: WatchMessage) -> Answering {
+        guard let answered else { return .no }
+        if case .failed(_, .rejected) = answering { return answered.id == message.id ? answering : .no }
+        return answered.asks(message) ? answering : .no
+    }
+
+    /// An answer is on its way, so no other can be given.
+    var busy: Bool {
+        switch answering {
+        case .sending, .slow: true
+        default: false
+        }
+    }
+
     /// Answers the request once, however often it is tapped. True when the iPhone took it.
     @discardableResult
     func answer(_ message: WatchMessage, _ answer: String) async -> Bool {
-        switch answering {
-        case .sending, .slow: return false
+        guard !busy else { return false }
         // After a lost answer only the same one may be tried again.
-        case .failed(let given, let reason) where given != answer && reason == .answerUnconfirmed: return false
-        case .no, .failed: break
-        }
+        if case .failed(let given, .answerUnconfirmed) = answering(message), given != answer { return false }
         guard let prompt = message.prompt, prompt.kind != .phone, waits(message) else { return false }
+        answered = message
         answering = .sending(answer)
         let slow = Task { [slowAfter] in
             try? await Task.sleep(for: slowAfter)
@@ -235,6 +260,7 @@ final class WatchTalk {
             await refresh()
             return true
         } catch {
+            guard !dropped else { return false }
             let reason = error as? WatchFailure ?? .answerUnconfirmed
             home.tap(.failed)
             if reason == .signIn {
@@ -252,6 +278,16 @@ final class WatchTalk {
     func forgetAnswer() {
         if case .failed = answering { answering = .no }
     }
+}
+
+extension WatchMessage {
+    /// Whether both are the same request. A message can change what it asks.
+    func asks(_ other: WatchMessage) -> Bool { id == other.id && prompt == other.prompt }
+}
+
+extension WatchChat {
+    /// Names the chat, whatever it is called.
+    var key: String { "\(kind.rawValue)/\(id)" }
 }
 
 extension WatchFailure {

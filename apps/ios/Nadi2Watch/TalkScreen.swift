@@ -27,7 +27,8 @@ struct TalkScreen: View {
                     .screenTitle(name: talk.chat.name)
                 }
             }
-            .task(id: phase == .active) { if phase == .active { await talk.follow() } }
+            // Anew when the iPhone is found again, and not only after the next try.
+            .task(id: [phase == .active, home.phone.reachable]) { if phase == .active { await talk.follow() } }
             .onChange(of: talk.request?.id, initial: true) { _, request in
                 guard let request else { return asking = false }
                 if request != opened, home.listensIn == nil, !listening { show(request) }

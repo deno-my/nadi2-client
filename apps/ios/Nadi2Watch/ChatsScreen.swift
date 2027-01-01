@@ -5,6 +5,8 @@ struct ChatsScreen: View {
     let home: WatchHome
     let ear: WatchEar
     @State private var choosing = false
+    /// At the start the iPhone is often found only a moment later.
+    @State private var starting = true
 
     var body: some View {
         NavigationStack {
@@ -15,6 +17,10 @@ struct ChatsScreen: View {
                 }
         }
         .sheet(isPresented: $choosing) { SpacesScreen(home: home) }
+        .task {
+            try? await Task.sleep(for: .seconds(1))
+            starting = false
+        }
         #if DEBUG
         .onChange(of: home.rows.isEmpty) { if WatchDemo.chosen?.scene == "picker" { choosing = true } }
         #endif
@@ -33,7 +39,7 @@ struct ChatsScreen: View {
     }
 
     @ViewBuilder private var content: some View {
-        if home.rows.isEmpty, let failure = home.failure {
+        if home.rows.isEmpty, let failure = home.failure, !(starting && failure == .unavailable) {
             FailureState(failure: failure) { Task { await home.load() } }
         } else if home.scope == nil {
             ProgressView().accessibilityLabel("Loading")

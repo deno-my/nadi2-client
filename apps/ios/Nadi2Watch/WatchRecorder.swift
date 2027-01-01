@@ -24,7 +24,8 @@ final class WatchRecorder: WatchEar {
         let session = AVAudioSession.sharedInstance()
         let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 24_000]
         guard (try? session.setCategory(.record, mode: .default)) != nil, (try? session.setActive(true)) != nil else { return .nothing }
-        defer { if turn == self.turn { try? session.setActive(false, options: .notifyOthersOnDeactivation) } }
+        // Also after a cancel, unless the next recording has begun.
+        defer { if self.recorder == nil { try? session.setActive(false, options: .notifyOthersOnDeactivation) } }
         guard let recorder = try? AVAudioRecorder(url: file, settings: settings) else { return .nothing }
         self.recorder = recorder
         recorder.isMeteringEnabled = true

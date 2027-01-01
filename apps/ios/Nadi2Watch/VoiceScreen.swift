@@ -4,16 +4,22 @@ import SwiftUI
 struct VoiceScreen: View {
     let name: String
     let ear: WatchEar
-    let tap: (WatchTap) -> Void
     let done: (Data, Int) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var failure: WatchFailure?
+    @State private var voice: WatchVoice
     @State private var attempt = 0
+
+    init(name: String, ear: WatchEar, tap: @escaping (WatchTap) -> Void, done: @escaping (Data, Int) -> Void) {
+        self.name = name
+        self.ear = ear
+        self.done = done
+        _voice = State(initialValue: WatchVoice(ear: ear, tap: tap))
+    }
 
     var body: some View {
         NavigationStack {
             Group {
-                if let failure {
+                if let failure = voice.failure {
                     FailureState(failure: failure) { attempt += 1 }
                 } else {
                     listening
@@ -21,26 +27,12 @@ struct VoiceScreen: View {
             }
             .screenTitle(name: name)
         }
-        .task(id: attempt) { await listen() }
-        .onDisappear { ear.cancel() }
-    }
-
-    private func listen() async {
-        failure = nil
-        tap(.started)
-        let heard = await ear.listen()
-        guard !Task.isCancelled else { return }
-        switch heard {
-        case .voice(let audio, let seconds):
-            tap(.stopped)
-            done(audio, seconds)
+        .task(id: attempt) {
+            guard let heard = await voice.listen() else { return }
+            done(heard.audio, heard.seconds)
             dismiss()
-        case .nothing:
-            tap(.stopped)
-            failure = .nothingHeard
-        case .refused:
-            failure = .microphone
         }
+        .onDisappear { voice.close() }
     }
 
     private var listening: some View {

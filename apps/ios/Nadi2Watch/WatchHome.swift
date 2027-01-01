@@ -16,7 +16,9 @@ final class WatchHome {
     var open: WatchChat? {
         didSet {
             guard open != oldValue else { return }
-            talk = open.map { chat in WatchTalk(chat: chat, home: self) }
+            // A voice note that is not sent yet waits for the person to come back to its chat.
+            if let talk, !talk.outgoing.isEmpty { unsent[talk.chat.key] = talk }
+            talk = open.map { chat in unsent.removeValue(forKey: chat.key) ?? WatchTalk(chat: chat, home: self) }
         }
     }
     private(set) var talk: WatchTalk?
@@ -34,11 +36,17 @@ final class WatchHome {
     @ObservationIgnored private var news: WatchNews?
     @ObservationIgnored private var again = false
     @ObservationIgnored private var asked: Set<String> = []
-    /// The chat the watch face asked for, until the list has it.
-    @ObservationIgnored private var wanted: WatchChat?
+    /// The chat the watch face asked for, until the list has it or `patience` is over: nobody wants the Watch to listen much later.
+    @ObservationIgnored private var wanted: (chat: WatchChat, until: ContinuousClock.Instant)?
+    @ObservationIgnored var patience: Duration = .seconds(12)
+    /// Closed chats with something that is not sent.
+    @ObservationIgnored private var unsent: [String: WatchTalk] = [:]
+    @ObservationIgnored private var voices: Task<Void, Never>?
     /// Goes up with each sign-in and sign-out, so an answer that was under way is dropped.
     @ObservationIgnored private var turn = 0
     private static let spaceKey = "watch.space"
+    /// The sign-in that what is kept here, and the bots on the watch face, belong to.
+    private static let ownerKey = "watch.owner"
 
     init(phone: WatchPhone, shelf: WatchShelf, kept: UserDefaults = .standard, tap: @escaping (WatchTap) -> Void = { _ in }) {
         self.phone = phone
@@ -73,18 +81,26 @@ final class WatchHome {
 
     private func read() async {
         let turn = turn
-        let wanted = wanted
+        if let until = wanted?.until, until < .now { wanted = nil }
+        let wanted = wanted?.chat
         let chosen = space
         do {
             let reply = try await phone.request(WatchRequest(action: .chats, chat: wanted ?? open, space: chosen, known: Array(pictures.keys.prefix(200))))
             guard turn == self.turn else { return }
             // Another Space was chosen, or another bot tapped, since this was asked.
-            guard chosen == space, wanted == self.wanted else {
+            guard chosen == space, wanted == self.wanted?.chat else {
                 again = true
                 return
             }
-            if scope != nil, scope != reply.scope { talk?.scopeChanged() }
+            if let scope, scope != reply.scope {
+                // Somebody else signed in, and the iPhone's word of it is still on its way.
+                clear()
+                keep(space: nil)
+                again = true
+                return
+            }
             scope = reply.scope
+            owned(by: reply.scope?.uuidString)
             failure = nil
             rows = reply.chats ?? []
             spaces = reply.spaces ?? []
@@ -102,7 +118,8 @@ final class WatchHome {
         } catch {
             guard turn == self.turn else { return }
             let reason = error as? WatchFailure ?? .unavailable
-            self.wanted = nil
+            // At the start the iPhone is often found only a moment later. The list is then read again.
+            if reason != .unavailable, wanted == self.wanted?.chat { self.wanted = nil }
             if reason == .signIn { return signedOut() }
             failure = reason
         }
@@ -129,7 +146,7 @@ final class WatchHome {
     /// A tap on the watch face, or Talk to Bot: opens the chat and listens.
     func talk(to chat: WatchChat) async {
         if scope != nil, let row = row(chat) { return open(row, listens: true) }
-        wanted = chat
+        wanted = (chat, .now + patience)
         await load()
     }
 
@@ -141,9 +158,19 @@ final class WatchHome {
         failure = .signIn
     }
 
+    /// What was kept for another sign-in goes, also from the watch face.
+    private func owned(by owner: String?) {
+        guard let owner = owner?.lowercased(), !owner.isEmpty else { return }
+        if let before = kept.string(forKey: Self.ownerKey), before != owner { shelf.clear() }
+        kept.set(owner, forKey: Self.ownerKey)
+    }
+
     private func clear() {
         turn += 1
+        talk?.drop()
+        for talk in unsent.values { talk.drop() }
         open = nil
+        unsent = [:]
         rows = []
         spaces = []
         scope = nil
@@ -165,9 +192,21 @@ final class WatchHome {
             keep(space: nil)
             failure = nil
         }
+        owned(by: next.identity)
         guard active else { return }
         if next.roster != before?.roster || next.identity != before?.identity || failure != nil { await load() }
         if next.chats != before?.chats { await talk?.refresh() }
+    }
+
+    /// One recording goes to the iPhone at a time, whichever chat it is for: it puts the parts of one together.
+    func alone<T>(_ work: @escaping () async throws -> T) async throws -> T {
+        let task = Task { [voices] in
+            await voices?.value
+            try Task.checkCancellation()
+            return try await work()
+        }
+        voices = Task { _ = try? await task.value }
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
 
     private func fetchPictures(_ turn: Int) async {

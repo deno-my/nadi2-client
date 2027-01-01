@@ -29,6 +29,7 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
     let home: WatchHome
     let ear: WatchEar
     private let connection: WatchConnection?
+    private var held: [WKRefreshBackgroundTask] = []
 
     /// Reads what may have changed while nobody looked.
     var active = false {
@@ -65,6 +66,26 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
         follow(connection)
     }
 
+    /// watchOS started the app for news from the iPhone, and lets it run until the news is taken in.
+    func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {
+        for task in backgroundTasks {
+            guard task is WKWatchConnectivityRefreshBackgroundTask else {
+                task.setTaskCompletedWithSnapshot(false)
+                continue
+            }
+            held.append(task)
+            Task {
+                try? await Task.sleep(for: .seconds(5))
+                finish()
+            }
+        }
+    }
+
+    private func finish() {
+        for task in held { task.setTaskCompletedWithSnapshot(false) }
+        held = []
+    }
+
     /// Hands each change of the iPhone's to the chats, for as long as the app lives.
     private func follow(_ connection: WatchConnection) {
         let (news, reachable) = withObservationTracking {
@@ -74,6 +95,7 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
         }
         Task {
             await home.heard(news, active: active)
+            finish()
             if reachable, active, home.scope == nil || home.failure != nil { await home.load() }
         }
     }

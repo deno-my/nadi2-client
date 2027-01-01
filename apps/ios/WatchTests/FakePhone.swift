@@ -76,6 +76,7 @@ struct Watch {
     let shelf: WatchShelf
     let folder: URL
     let taps = Taps()
+    let kept = UserDefaults(suiteName: "watch-\(UUID())")!
 
     final class Taps { var all: [WatchTap] = [] }
 
@@ -84,7 +85,7 @@ struct Watch {
         try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         shelf = WatchShelf(folder: folder)
         let taps = taps
-        home = WatchHome(phone: phone, shelf: shelf, kept: UserDefaults(suiteName: "watch-\(UUID())")!) { taps.all.append($0) }
+        home = WatchHome(phone: phone, shelf: shelf, kept: kept) { taps.all.append($0) }
     }
 
     /// Opens a chat whose slow line comes after a fraction of the real time.

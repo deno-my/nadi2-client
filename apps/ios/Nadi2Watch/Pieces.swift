@@ -94,11 +94,13 @@ extension View {
     func screenTitle(name: String) -> some View { modifier(ScreenTitle(title: Text(name), leaves: true)) }
 
     /// Buttons that stay at the bottom, as low as the round corners let them.
-    func foot(@ViewBuilder _ buttons: () -> some View) -> some View {
+    func foot(shown: Bool = true, @ViewBuilder _ buttons: () -> some View) -> some View {
         safeAreaInset(edge: .bottom, spacing: 0) {
-            buttons().padding(.horizontal, 10 * k).padding(.top, 8 * k).padding(.bottom, 8 * k)
-                // What scrolls under the buttons fades out, so no words show around them.
-                .background { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.22)], startPoint: .top, endPoint: .bottom) }
+            if shown {
+                buttons().padding(.horizontal, 10 * k).padding(.vertical, 8 * k)
+                    // What scrolls under the buttons fades out, so no words show around them.
+                    .background { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.22)], startPoint: .top, endPoint: .bottom) }
+            }
         }
             .ignoresSafeArea(.container, edges: .bottom)
     }

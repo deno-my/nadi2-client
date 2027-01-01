@@ -28,11 +28,11 @@ protocol WatchLine: AnyObject {
     func wake(_ context: [String: Any])
 }
 
-/// Keeps the last note until the Watch has it, and wakes the Watch when somebody signed out, so their bots leave the watch face.
+/// Keeps the last note until the Watch has it, and wakes the Watch when somebody signed out or another person signed in, so their bots leave the watch face.
 final class WatchNotes {
     private let line: WatchLine
     private var waiting: WatchNote?
-    private var told: Bool?
+    private var told: WatchNote?
 
     init(line: WatchLine) { self.line = line }
 
@@ -47,7 +47,8 @@ final class WatchNotes {
         let context = note.context(at: time)
         do { try line.leave(context) } catch { return }
         waiting = nil
-        if note.signedIn == false, told == true { line.wake(context) }
-        told = note.signedIn ?? told
+        guard note.signedIn != nil else { return }
+        if told?.signedIn == true, note.identity != told?.identity { line.wake(context) }
+        told = note
     }
 }

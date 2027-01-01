@@ -44,3 +44,42 @@ struct WatchListening {
         return heard ? time - last <= Self.pause : time <= Self.patience
     }
 }
+
+/// What the recording screen does with what was heard.
+@MainActor @Observable
+final class WatchVoice {
+    private(set) var failure: WatchFailure?
+    @ObservationIgnored private let ear: WatchEar
+    @ObservationIgnored private let tap: (WatchTap) -> Void
+    @ObservationIgnored private var closed = false
+
+    init(ear: WatchEar, tap: @escaping (WatchTap) -> Void) {
+        self.ear = ear
+        self.tap = tap
+    }
+
+    /// What was said, or nothing when it failed or was closed.
+    func listen() async -> (audio: Data, seconds: Int)? {
+        failure = nil
+        tap(.started)
+        let heard = await ear.listen()
+        guard !Task.isCancelled, !closed else { return nil }
+        switch heard {
+        case .voice(let audio, let seconds):
+            tap(.stopped)
+            return (audio, seconds)
+        case .nothing:
+            tap(.stopped)
+            failure = .nothingHeard
+        case .refused:
+            failure = .microphone
+        }
+        return nil
+    }
+
+    /// Closing the screen sends nothing, also not later.
+    func close() {
+        closed = true
+        ear.cancel()
+    }
+}

@@ -58,7 +58,8 @@ private final class BackgroundTime {
     init() {
         let task = UIApplication.shared.beginBackgroundTask(withName: "watch") {
             WatchBridge.shared.endWait()
-            self.end()
+            // The reply of that wait ends this. It goes first, or the Watch would wait for it in vain.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.end() }
         }
         lock.withLock { self.task = task }
     }
