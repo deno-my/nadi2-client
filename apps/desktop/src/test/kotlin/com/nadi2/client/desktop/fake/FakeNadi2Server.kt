@@ -221,6 +221,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
 
     val vault = FakeVault()
     val apps = FakeApps()
+
+    /** The Added tab of a person in several Spaces. */
+    val plugins = FakePlugins()
     val voice = FakeVoice()
     val phone = FakePhone()
     private var managing = FakeSpaces(this)
@@ -322,6 +325,9 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 providers.answer(request.method.value, path, body)?.let { return@addHandler respond(it.body, HttpStatusCode.fromValue(it.status), json) }
             }
             tripGroup.answer(request.url.encodedPath.removePrefix("/api/app/"), bodyText(request))?.let { (status, answer) ->
+                return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
+            }
+            plugins.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST", bodyText(request), request.headers["x-nadi2-space-id"] ?: "personal")?.let { (status, answer) ->
                 return@addHandler respond(answer, HttpStatusCode.fromValue(status), json)
             }
             apps.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { (status, answer) ->
@@ -889,7 +895,14 @@ data class FakeChat(
 }
 
 /** A made-up space: how many of its chats are unread, for one with no chats of its own in the fake, and whether it is [shared], when the server says so. */
-data class FakeSpace(val id: String, val name: String, val unread: Int = 0, val shared: Boolean? = null) {
+data class FakeSpace(
+    val id: String,
+    val name: String,
+    val unread: Int = 0,
+    val shared: Boolean? = null,
+    /** What its bots are called, in place of the usual ones. */
+    val bots: List<String> = emptyList(),
+) {
     companion object {
         /** Only this person reads its chats. */
         val OWN = listOf(FakeSpace("personal", "Personal", shared = false))
@@ -1003,7 +1016,7 @@ private fun spacesJson(profiles: List<FakeBotProfile>, working: Set<String>, cha
     val topics = listOf("Invoices", "Standup notes", "Hiring", "Launch plan", "Suppliers")
     val others = spaces.drop(1).map { space ->
         val theirs = List(space.unread) { n ->
-            """{"id":"${space.id}-bot-$n","spaceId":"${space.id}","name":"${topics[n % topics.size]}","title":"","color":"${listOf(travel, researcher, nadi, writer)[n % 4]}","notifyOnFinish":false,"pinned":false,
+            """{"id":"${space.id}-bot-$n","spaceId":"${space.id}","name":"${space.bots.ifEmpty { topics }.let { it[n % it.size] }}","title":"","color":"${listOf(travel, researcher, nadi, writer)[n % 4]}","notifyOnFinish":false,"pinned":false,
                 "sectionId":null,"unread":true,"parentBotId":null,"preview":"There is something new to read.","status":"idle","updatedAt":"${at((n + 1).hours)}"}"""
         }
         """{"id":"${space.id}","name":${JsonPrimitive(space.name)},"isDefault":false,"hasContent":true,"canRename":true,"canDelete":true,"botCount":${theirs.size},"bots":[${theirs.joinToString(",")}],

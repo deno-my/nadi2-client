@@ -30,6 +30,7 @@ internal fun spaceFrameShots(server: FakeNadi2Server, phone: Boolean, dark: Bool
                 server.providers = FakeProviders()
                 server.account = FakeAccount()
                 server.hasFiles = true
+                server.plugins.reset()
                 server.apps.shown = destination == Destination.CONNECT
                 setup()
             },
@@ -57,6 +58,9 @@ internal fun spaceFrameShots(server: FakeNadi2Server, phone: Boolean, dark: Bool
     picture("a5-account-settings", three, Destination.SETTINGS)
     picture("a6-switched-to-work", three, start = chat, interact = work)
     picture("a7-plugins", three, Destination.CONNECT, interact = work)
+    pluginPictures(phone, dark, server, { scene, space -> scene.choose(space) }) { name, spaces, malay, text, setup, interact ->
+        picture(name, spaces, Destination.CONNECT, malay = malay, text = text, setup = setup, interact = interact)
+    }
     picture("a8-search-results", three, start = chat, interact = {
         if (phone) it.pressNamed("Search all Spaces")
         it.typeInto("Search all Spaces", "Penang")
