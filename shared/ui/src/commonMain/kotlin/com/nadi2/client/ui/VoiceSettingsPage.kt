@@ -110,6 +110,12 @@ data class VoiceUiState(
     val unknownVoice: Boolean = false,
 ) {
     val shown: VoiceProvider? get() = settings?.let { all -> all.providers.firstOrNull { it.id == (picked ?: all.provider) } }
+
+    /** The person's own provider that speaks now; null while the server's own voice or nothing does. */
+    val inUse: VoiceProvider? get() = settings?.let { all -> all.providers.firstOrNull { it.id == all.provider } }
+
+    /** The server's own voice can be gone back to, by disconnecting [inUse]. */
+    val freeBeside: Boolean get() = inUse != null && settings?.includedAvailable == true
 }
 
 /** Settings' Voice: what speaks and transcribes for the account, or for a space with a voice of its own. */
@@ -152,7 +158,7 @@ class VoiceSettingsViewModel(
 
     fun connectWith(connection: VoiceConnection) = change { api.connectWith(it.id, connection) }
 
-    fun disconnect() = change { api.disconnect(it.id) }
+    fun disconnect(provider: VoiceProvider) = change(provider = provider) { api.disconnect(it.id) }
 
     fun setVoice(voice: String) = change { api.setVoice(it.id, voice) }
 
@@ -169,8 +175,8 @@ class VoiceSettingsViewModel(
         }
     }
 
-    private fun change(onDone: () -> Unit = {}, send: suspend (VoiceProvider) -> Nadi2Result<VoiceSettings>?) {
-        val provider = state.value.shown ?: return
+    private fun change(onDone: () -> Unit = {}, provider: VoiceProvider? = state.value.shown, send: suspend (VoiceProvider) -> Nadi2Result<VoiceSettings>?) {
+        if (provider == null) return
         if (state.value.busy) return
         speaker.stop()
         mutableState.update { it.copy(busy = true, error = null, unknownVoice = false) }
@@ -236,15 +242,16 @@ private fun VoicePage(viewModel: VoiceSettingsViewModel, state: VoiceUiState, sp
     val shown = state.shown
     Column(Modifier.widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(if (desktop) 18.dp else 20.dp)) {
         val label = stringResource(Res.string.voice_provider)
-        val none = stringResource(if (settings.included) Res.string.voice_free else Res.string.voice_not_set)
+        val none = stringResource(if (settings.included || state.freeBeside) Res.string.voice_free else Res.string.voice_not_set)
+        var leaving by remember { mutableStateOf<VoiceProvider?>(null) }
         LabelledField(label, help = if (settings.included && shown == null) stringResource(Res.string.voice_free_help) else null) {
             SelectField(
                 label,
-                // Once something is connected the server no longer says whether it has a voice of its own. Disconnecting leads back here.
-                listOfNotNull(SelectOption(NONE, none).takeIf { settings.provider == null }) + settings.providers.map { SelectOption(it.id, it.label) },
-                shown?.id ?: NONE, { viewModel.pick(it.ifEmpty { null }) }, enabled = !state.busy,
+                listOfNotNull(SelectOption(NONE, none).takeIf { settings.provider == null || state.freeBeside }) + settings.providers.map { SelectOption(it.id, it.label) },
+                shown?.id ?: NONE, { if (it == NONE && state.freeBeside) leaving = state.inUse else viewModel.pick(it.ifEmpty { null }) }, enabled = !state.busy,
             )
         }
+        leaving?.let { provider -> DisconnectQuestion(viewModel, provider) { leaving = null } }
         if (shown != null) if (shown.connected) Connected(viewModel, state, shown) else Connecting(viewModel, state, shown)
         state.error?.let { ErrorLine(it.voiceText()) }
         if (shown == null && settings.included) Sample(viewModel)
@@ -325,15 +332,18 @@ private fun Connected(viewModel: VoiceSettingsViewModel, state: VoiceUiState, pr
     } else Text(stringResource(Res.string.voice_on_web), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary)
     val disconnect = stringResource(Res.string.voice_disconnect)
     Nadi2Button(disconnect, { leaving = true }, variant = ButtonVariant.OUTLINE, ink = Nadi2Theme.colors.destructive, pill = !Nadi2Theme.isDesktop, enabled = !state.busy)
-    if (leaving) ConfirmDialog(
-        stringResource(Res.string.voice_disconnect_title, provider.label), stringResource(Res.string.voice_disconnect_body), disconnect,
-        onConfirm = {
-            leaving = false
-            viewModel.disconnect()
-        },
-        onDismiss = { leaving = false }, destructive = true,
-    )
+    if (leaving) DisconnectQuestion(viewModel, provider) { leaving = false }
 }
+
+@Composable
+private fun DisconnectQuestion(viewModel: VoiceSettingsViewModel, provider: VoiceProvider, onClose: () -> Unit) = ConfirmDialog(
+    stringResource(Res.string.voice_disconnect_title, provider.label), stringResource(Res.string.voice_disconnect_body), stringResource(Res.string.voice_disconnect),
+    onConfirm = {
+        onClose()
+        viewModel.disconnect(provider)
+    },
+    onDismiss = onClose, destructive = true,
+)
 
 /** These, and the chosen one when the provider does not list it. */
 internal fun List<VoiceOption>.options(chosen: String): List<SelectOption> =

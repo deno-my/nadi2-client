@@ -60,14 +60,14 @@ class FakeVoice {
     fun answer(path: String, inSpace: Boolean): String? = when (path) {
         "voice/voices" -> """[{"id":"alloy","label":"Alloy","description":"Neutral"},{"id":"coral","label":"Coral","description":"Warm"},{"id":"sage","label":"Sage","description":"Calm"}]"""
         "voice/speech-models" -> """[{"id":"gpt-4o-mini-tts","label":"GPT-4o mini TTS"},{"id":"tts-1-hd","label":"TTS-1 HD"}]"""
-        "voice/settings" -> if (!inSpace) settings(provider) else if (ofSpace != null) settings(ofSpace) else """{"included":false,"transcribe":false,"realtime":false,"provider":null,"voiceId":"","providers":[]}"""
+        "voice/settings" -> if (!inSpace) settings(provider) else if (ofSpace != null) settings(ofSpace, inSpace = true) else """{"included":false,"transcribe":false,"realtime":false,"provider":null,"voiceId":"","providers":[]}"""
         "calls/ticket" -> """{"ticket":"made-up"}"""
         "ai-consent" -> sharing(allowed = !asks)
         "ai-consent/allow", "ai-consent/revoke", "ai-consent/decline" -> sharing(allowed = true)
         else -> null
     }
 
-    private fun settings(provider: String?): String {
+    private fun settings(provider: String?, inSpace: Boolean = false): String {
         fun one(id: String, name: String, more: String = "") = """{"id":"$id","name":"$name","connected":${id == provider},"minKeyLength":8,"transcribe":true$more}"""
         val speech = ""","takesSpeechModel":true,"defaultSpeechModel":"gpt-4o-mini-tts","voiceId":"${if (provider == "openai") "coral" else ""}""""
         val all = listOf(
@@ -75,8 +75,8 @@ class FakeVoice {
             one("google", "Google Gemini", ""","modelConnections":[{"id":"c1","label":"Google AI Studio"}]"""),
             one("xai", "xAI", ""","takesVoiceId":true,"voiceLookup":true,"voiceId":"${if (provider == "xai") "sage" else ""}""""),
         )
-        // As the real server: it says nothing of its own voice while another is connected.
-        return """{"included":${provider == null},"transcribe":$transcribes,"realtime":$realtime,"provider":${provider?.let { "\"$it\"" }},"voiceId":"coral","providers":[${all.joinToString(",")}]}"""
+        // As the real server: its own voice is in use only with nothing connected, and a space with a voice of its own has none.
+        return """{"included":${provider == null},"includedAvailable":${!inSpace},"transcribe":$transcribes,"realtime":$realtime,"provider":${provider?.let { "\"$it\"" }},"voiceId":"coral","providers":[${all.joinToString(",")}]}"""
     }
 
     private fun sharing(allowed: Boolean) = """{"scope":"s","version":"v1","privacyUrl":"https://nadi.example/privacy","recipients":[

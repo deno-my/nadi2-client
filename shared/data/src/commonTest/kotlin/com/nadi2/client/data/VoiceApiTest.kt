@@ -87,6 +87,16 @@ class VoiceApiTest {
         }
     }
 
+    @Test
+    fun theServersOwnVoiceIsAvailableOnlyWhenTheServerSaysSo() = runTest {
+        for ((field, available) in listOf("" to false, ""","includedAvailable":false""" to false, ""","includedAvailable":true""" to true)) {
+            answer = """{"included":false$field,"provider":"openai","providers":[{"id":"openai","name":"OpenAI","connected":true}]}"""
+            val read = api().settings().getOrNull()!!
+            assertEquals(false to available, read.included to read.includedAvailable)
+            assertEquals(available, api().disconnect("openai").getOrNull()!!.includedAvailable)
+        }
+    }
+
     private suspend fun changesAll(api: VoiceApi, scope: String) {
         api.connect("google", " key12345 ")
         api.connectWith("google", VoiceConnection("c1", "Gemini"))

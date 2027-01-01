@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -29,6 +30,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -56,8 +58,8 @@ class VoiceSettingsUiTest {
 
     private fun provider(id: String, name: String, more: String = "") = """{"id":"$id","name":"$name","minKeyLength":8$more}"""
 
-    private fun settings(provider: String?, vararg providers: String, included: Boolean = false) =
-        HttpStatusCode.OK to """{"included":$included,"transcribe":true,"provider":${provider?.let { "\"$it\"" }},"providers":[${providers.joinToString(",")}]}"""
+    private fun settings(provider: String?, vararg providers: String, included: Boolean = false, available: Boolean? = included) =
+        HttpStatusCode.OK to """{"included":$included,${available?.let { "\"includedAvailable\":$it," }.orEmpty()}"transcribe":true,"provider":${provider?.let { "\"$it\"" }},"providers":[${providers.joinToString(",")}]}"""
 
     private val openAi = provider("openai", "OpenAI", ""","connected":true,"voiceId":"alloy"""")
 
@@ -144,17 +146,81 @@ class VoiceSettingsUiTest {
         }
     }
 
-    /** The server then does not say that it has a voice of its own, so none is offered. */
+    /** Neither a server that has none for this person, nor one that does not say. */
     @Test
-    fun theFreeVoiceIsNotListedBesideAConnectedOne() {
-        server.answers["$base/settings"] = settings("openai", openAi, provider("xai", "xAI"))
+    fun theFreeVoiceIsNotListedBesideAConnectedOneUnlessTheServerSaysSo() {
+        for (available in listOf(false, null)) {
+            server.answers["$base/settings"] = settings("openai", openAi, provider("xai", "xAI"), available = available)
+            page {
+                waitUntilExactlyOneExists(hasText("Alloy"), timeoutMillis = 10_000)
+                onNodeWithText("OpenAI").performClick()
+                waitUntilExactlyOneExists(hasText("xAI"))
+                onNodeWithText(FREE).assertDoesNotExist()
+                onNodeWithText("Not set").assertDoesNotExist()
+                onNodeWithText(FREE_HELP).assertDoesNotExist()
+            }
+        }
+    }
+
+    @Test
+    fun pickingTheFreeVoiceAsksAndThenDisconnects() {
+        server.answers["$base/settings"] = settings("openai", openAi, provider("xai", "xAI"), available = true)
+        server.answers["$base/disconnect"] = settings(null, provider("openai", "OpenAI"), provider("xai", "xAI"), included = true)
+        page("ms") {
+            waitUntilExactlyOneExists(hasText("Alloy"), timeoutMillis = 10_000)
+            onNodeWithText("OpenAI").performClick()
+            waitUntilExactlyOneExists(hasText("Nadi Bot - Percuma"))
+        }
+        page {
+            waitUntilExactlyOneExists(hasText("Alloy"), timeoutMillis = 10_000)
+            // First, as while it is in use, once, and not also as "Not set". It is not in use yet, so nothing is said of it.
+            onNodeWithText("OpenAI").performClick()
+            waitUntilExactlyOneExists(hasText(FREE))
+            val top = { name: String -> onAllNodes(hasText(name)).fetchSemanticsNodes().last().boundsInRoot.top }
+            assertTrue(top(FREE) < top("OpenAI") && top("OpenAI") < top("xAI"))
+            onNodeWithText("Not set").assertDoesNotExist()
+            onNodeWithText(FREE_HELP).assertDoesNotExist()
+
+            onNodeWithText(FREE).performClick()
+            waitUntilExactlyOneExists(hasText("Disconnect OpenAI?"))
+            onNodeWithText("Cancel").performClick()
+            waitUntil { onAllNodes(hasText("Disconnect OpenAI?")).fetchSemanticsNodes().isEmpty() }
+            onNodeWithText("OpenAI").assertExists()
+            onNodeWithText("Alloy").assertExists()
+            assertEquals(0, posted("disconnect").size)
+
+            // Also while another provider is looked at, it is the one in use that goes.
+            onNodeWithText("OpenAI").performClick()
+            onNodeWithText("xAI").performClick()
+            waitUntilExactlyOneExists(hasText("Paste your API key"))
+            onNodeWithText("xAI").performClick()
+            onNodeWithText(FREE).performClick()
+            waitUntilExactlyOneExists(hasText("Disconnect OpenAI?"))
+            onNodeWithText("Disconnect").performClick()
+            waitUntilExactlyOneExists(hasText(FREE_HELP), timeoutMillis = 10_000)
+            assertEquals(listOf("""{"provider":"openai","scope":"account"}"""), posted("disconnect"))
+            onNodeWithText(FREE).performClick()
+            waitUntilExactlyOneExists(hasText("OpenAI"))
+            // The field and its one row in the list.
+            onAllNodes(hasText(FREE)).assertCountEquals(2)
+        }
+    }
+
+    @Test
+    fun theConnectedVoiceStaysWhenTheFreeOneCannotBeUsed() {
+        server.answers["$base/settings"] = settings("openai", openAi, available = true)
+        server.answers["$base/disconnect"] = HttpStatusCode.BadRequest to """{"code":"BAD_REQUEST","status":400,"message":"Not now."}"""
         page {
             waitUntilExactlyOneExists(hasText("Alloy"), timeoutMillis = 10_000)
             onNodeWithText("OpenAI").performClick()
-            waitUntilExactlyOneExists(hasText("xAI"))
+            onNodeWithText(FREE).performClick()
+            waitUntilExactlyOneExists(hasText("Disconnect OpenAI?"))
+            onAllNodes(hasText("Disconnect")).onLast().performClick()
+            waitUntilExactlyOneExists(hasText("Not now."), timeoutMillis = 10_000)
+            assertEquals(1, posted("disconnect").size)
+            onNodeWithText("OpenAI").assertExists()
+            onNodeWithText("Alloy").assertExists()
             onNodeWithText(FREE).assertDoesNotExist()
-            onNodeWithText("Not set").assertDoesNotExist()
-            onNodeWithText(FREE_HELP).assertDoesNotExist()
         }
     }
 

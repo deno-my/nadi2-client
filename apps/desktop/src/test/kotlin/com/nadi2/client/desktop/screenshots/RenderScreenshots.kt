@@ -1340,6 +1340,10 @@ fun main(args: Array<String>) {
                 val voice = if (malay) "Suara" else "Voice"
                 sectionShot("6e-voice-free$end", voice, malay, setup = { server.voice.provider = null }) { server.voice.reset() }
                 sectionShot("6e-voice-list$end", voice, malay) { it.pressNamed(if (malay) "Penyedia suara" else "Voice provider") }
+                sectionShot("6e-voice-to-free$end", voice, malay) { scene ->
+                    scene.pressNamed(if (malay) "Penyedia suara" else "Voice provider")
+                    scene.press(if (malay) "Nadi Bot - Percuma" else "Nadi Bot - Free")
+                }
                 sectionShot("6e-voice-disconnect$end", voice, malay) { scene ->
                     val disconnect = if (malay) "Putuskan sambungan" else "Disconnect"
                     scene.reveal(disconnect)

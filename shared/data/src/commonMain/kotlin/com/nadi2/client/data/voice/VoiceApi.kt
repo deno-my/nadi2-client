@@ -55,6 +55,8 @@ data class VoiceProvider(
 data class VoiceSettings(
     /** The server speaks without a connection, free on every plan. False while one of the person's own is in use. */
     val included: Boolean = false,
+    /** It would speak with nothing connected, also while one of the person's own is in use. False from a server that does not say. */
+    val includedAvailable: Boolean = false,
     /** A recording can be transcribed now. */
     val transcribe: Boolean = false,
     /** The voice in use can hold a live call. False from a server that does not say. */
