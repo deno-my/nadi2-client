@@ -110,6 +110,9 @@ data class VoiceUiState(
     val unknownVoice: Boolean = false,
 ) {
     val shown: VoiceProvider? get() = settings?.let { all -> all.providers.firstOrNull { it.id == (picked ?: all.provider) } }
+
+    /** A provider of the person's own speaks now, and the server's own voice can be gone back to. */
+    val freeBeside: Boolean get() = settings?.provider != null && settings.includedAvailable == true
 }
 
 /** Settings' Voice: what speaks and transcribes for the account, or for a space with a voice of its own. */
@@ -125,12 +128,16 @@ class VoiceSettingsViewModel(
     val state: StateFlow<VoiceUiState> = mutableState.asStateFlow()
     val speaker: ReadAloud = speaker(scope)
 
+    /** How many changes were answered. Settings asked for before the last of them are old. */
+    private var changes = 0
+
     fun load() {
         mutableState.update { it.copy(picked = null, error = null, unknownVoice = false) }
+        val before = changes
         scope.launch {
             when (val read = api.settings()) {
                 is Nadi2Result.Failure -> mutableState.update { it.copy(loadError = read.error) }
-                is Nadi2Result.Success -> {
+                is Nadi2Result.Success -> if (changes == before) {
                     mutableState.update { it.copy(settings = read.value, loadError = null) }
                     readChoices()
                 }
@@ -138,28 +145,35 @@ class VoiceSettingsViewModel(
         }
     }
 
-    /** Shows [provider]; one that is connected is used from now on. */
+    /** Uses the connected [provider] from now on, or the server's own voice for null. One that is not connected is only shown, to connect it. */
     fun pick(provider: String?) {
+        val settings = state.value.settings ?: return
         if (state.value.busy) return
-        mutableState.update { it.copy(picked = provider, voices = null, models = emptyList(), error = null, unknownVoice = false) }
-        val shown = state.value.shown ?: return
-        val voice = shown.voiceId
-        if (shown.connected && shown.id != state.value.settings?.provider && voice.isNotEmpty()) change { api.setVoice(shown.id, voice) }
-        else scope.launch { readChoices() }
+        val saved = settings.providers.firstOrNull { it.id == provider && it.connected && it.id != settings.provider }
+        when {
+            provider == null && state.value.freeBeside -> change(provider = null) { api.use(null) }
+            saved != null && settings.includedAvailable != null -> change(provider = saved.id) { api.use(saved.id) }
+            // An older server switches by the voice alone.
+            saved != null && saved.voiceId.isNotEmpty() -> change(provider = saved.id) { api.setVoice(saved.id, saved.voiceId) }
+            else -> {
+                mutableState.update { it.copy(picked = provider, voices = null, models = emptyList(), error = null, unknownVoice = false) }
+                scope.launch { readChoices() }
+            }
+        }
     }
 
-    fun connect(key: String, onDone: () -> Unit) = change(onDone) { api.connect(it.id, key) }
+    fun connect(key: String, onDone: () -> Unit) = changeShown(onDone) { api.connect(it.id, key) }
 
-    fun connectWith(connection: VoiceConnection) = change { api.connectWith(it.id, connection) }
+    fun connectWith(connection: VoiceConnection) = changeShown { api.connectWith(it.id, connection) }
 
-    fun disconnect() = change { api.disconnect(it.id) }
+    fun disconnect() = changeShown { api.disconnect(it.id) }
 
-    fun setVoice(voice: String) = change { api.setVoice(it.id, voice) }
+    fun setVoice(voice: String) = changeShown { api.setVoice(it.id, voice) }
 
-    fun setModel(model: String) = change { api.setSpeechModel(it.id, model) }
+    fun setModel(model: String) = changeShown { api.setSpeechModel(it.id, model) }
 
     /** Uses the voice that goes by a pasted [id], once its provider knows it. */
-    fun useVoiceId(id: String, onDone: () -> Unit) = change(onDone) { provider ->
+    fun useVoiceId(id: String, onDone: () -> Unit) = changeShown(onDone) { provider ->
         when (val found = if (provider.voiceLookup) api.lookup(provider.id, id) else Nadi2Result.Success(VoiceOption(id.trim(), id.trim()))) {
             is Nadi2Result.Success -> api.setVoice(provider.id, found.value.id)
             is Nadi2Result.Failure -> {
@@ -169,20 +183,29 @@ class VoiceSettingsViewModel(
         }
     }
 
-    private fun change(onDone: () -> Unit = {}, send: suspend (VoiceProvider) -> Nadi2Result<VoiceSettings>?) {
-        val provider = state.value.shown ?: return
+    private fun changeShown(onDone: () -> Unit = {}, send: suspend (VoiceProvider) -> Nadi2Result<VoiceSettings>?) {
+        val shown = state.value.shown ?: return
+        change(shown.id, onDone) { send(shown) }
+    }
+
+    /** Sends one change at a time. Until it is answered, and when it fails, the page stays at what it showed. */
+    private fun change(provider: String?, onDone: () -> Unit = {}, send: suspend () -> Nadi2Result<VoiceSettings>?) {
         if (state.value.busy) return
         speaker.stop()
         mutableState.update { it.copy(busy = true, error = null, unknownVoice = false) }
         scope.launch {
-            val answer = send(provider)
+            val answer = send()
+            if (answer is Nadi2Result.Success) changes++
             onChanged()
             mutableState.update {
                 when (answer) {
                     null -> it.copy(busy = false)
                     is Nadi2Result.Failure -> it.copy(busy = false, error = answer.error)
-                    // Still at the provider that was changed, also once it is disconnected.
-                    is Nadi2Result.Success -> it.copy(busy = false, settings = answer.value, picked = provider.id.takeIf { id -> answer.value.providers.any { p -> p.id == id && p.connected } })
+                    is Nadi2Result.Success -> {
+                        // At the provider that was changed, unless it is disconnected now.
+                        val next = it.copy(busy = false, settings = answer.value, picked = provider?.takeIf { id -> answer.value.providers.any { p -> p.id == id && p.connected } })
+                        if (next.shown?.id == it.shown?.id) next else next.copy(voices = null, models = emptyList())
+                    }
                 }
             }
             if (answer is Nadi2Result.Success) {
@@ -236,12 +259,11 @@ private fun VoicePage(viewModel: VoiceSettingsViewModel, state: VoiceUiState, sp
     val shown = state.shown
     Column(Modifier.widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(if (desktop) 18.dp else 20.dp)) {
         val label = stringResource(Res.string.voice_provider)
-        val none = stringResource(if (settings.included) Res.string.voice_free else Res.string.voice_not_set)
+        val none = stringResource(if (settings.included || state.freeBeside) Res.string.voice_free else Res.string.voice_not_set)
         LabelledField(label, help = if (settings.included && shown == null) stringResource(Res.string.voice_free_help) else null) {
             SelectField(
                 label,
-                // Once something is connected the server no longer says whether it has a voice of its own. Disconnecting leads back here.
-                listOfNotNull(SelectOption(NONE, none).takeIf { settings.provider == null }) + settings.providers.map { SelectOption(it.id, it.label) },
+                listOfNotNull(SelectOption(NONE, none).takeIf { settings.provider == null || state.freeBeside }) + settings.providers.map { SelectOption(it.id, it.label) },
                 shown?.id ?: NONE, { viewModel.pick(it.ifEmpty { null }) }, enabled = !state.busy,
             )
         }

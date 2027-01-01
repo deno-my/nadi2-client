@@ -1345,7 +1345,15 @@ fun main(args: Array<String>) {
                 val end = if (malay) "-malay" else ""
                 val voice = if (malay) "Suara" else "Voice"
                 sectionShot("6e-voice-free$end", voice, malay, setup = { server.voice.provider = null }) { server.voice.reset() }
-                sectionShot("6e-voice-list$end", voice, malay) { it.pressNamed(if (malay) "Penyedia suara" else "Voice provider") }
+                val list = if (malay) "Penyedia suara" else "Voice provider"
+                sectionShot("6e-voice-list$end", voice, malay, setup = { server.voice.provider = "xai" }) { scene ->
+                    scene.pressNamed(list)
+                    server.voice.reset()
+                }
+                sectionShot("6e-voice-free-list$end", voice, malay, setup = { server.voice.provider = null; server.voice.saved = setOf("xai") }) { scene ->
+                    scene.pressNamed(list)
+                    server.voice.reset()
+                }
                 sectionShot("6e-voice-disconnect$end", voice, malay) { scene ->
                     val disconnect = if (malay) "Putuskan sambungan" else "Disconnect"
                     scene.reveal(disconnect)

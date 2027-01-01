@@ -55,11 +55,13 @@ data class VoiceProvider(
 data class VoiceSettings(
     /** The server speaks without a connection, free on every plan. False while one of the person's own is in use. */
     val included: Boolean = false,
+    /** It can be switched to, also while one of the person's own is in use. Null from a server that does not say, which has no [VoiceApi.use] either. */
+    val includedAvailable: Boolean? = null,
     /** A recording can be transcribed now. */
     val transcribe: Boolean = false,
     /** The voice in use can hold a live call. False from a server that does not say. */
     val realtime: Boolean = false,
-    /** The connection in use; null when there is none. */
+    /** The connection in use; null when there is none, also while others are connected. */
     val provider: String? = null,
     val voiceId: String = "",
     val providers: List<VoiceProvider> = emptyList(),
@@ -105,6 +107,9 @@ class VoiceApi(private val transport: AppApiTransport, ofSpace: Boolean = false)
     /** Removes the connection from the account and from every space, also with [ofSpace]: the server has no other way. */
     suspend fun disconnect(provider: String): Nadi2Result<VoiceSettings> = change("disconnect", "provider" to provider)
 
+    /** Switches to a connected [provider] as it was left, or with null to the server's own voice. No key is sent, and none is removed. */
+    suspend fun use(provider: String?): Nadi2Result<VoiceSettings> = change("use", "provider" to provider)
+
     /** Speaks with this voice of a connected provider, from now on. */
     suspend fun setVoice(provider: String, voiceId: String): Nadi2Result<VoiceSettings> = change("voice", "provider" to provider, "voiceId" to voiceId)
 
@@ -133,10 +138,10 @@ class VoiceApi(private val transport: AppApiTransport, ofSpace: Boolean = false)
             ?: Nadi2Result.Failure(Nadi2Error.Http(408, "Transcription request timed out.", TIMED_OUT))
     }
 
-    private suspend fun change(path: String, vararg fields: Pair<String, String>): Nadi2Result<VoiceSettings> =
+    private suspend fun change(path: String, vararg fields: Pair<String, String?>): Nadi2Result<VoiceSettings> =
         transport.send("POST", "/voice/$path", emptyList(), json(fields.toList() + ("scope" to whose)), JsonObject.serializer(), VoiceSettings.serializer())
 
-    private fun json(fields: List<Pair<String, String>>) = JsonObject(fields.associate { (name, value) -> name to JsonPrimitive(value) })
+    private fun json(fields: List<Pair<String, String?>>) = JsonObject(fields.associate { (name, value) -> name to JsonPrimitive(value) })
 
     companion object {
         const val TIMED_OUT = "TRANSCRIPTION_TIMED_OUT"

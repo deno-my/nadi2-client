@@ -99,7 +99,7 @@ internal fun rememberSettingsAreas(
     val speechSpeed = LocalSpeechSpeed.current
     val voice = viewModel(key = "voice-settings") {
         val transport = session.appTransport()
-        VoiceSettingsViewModel(VoiceApi(transport), { ReadAloud(ChatApi(transport), it, speechSpeed::value) }, onChanged = { session.consent.forget() })
+        VoiceSettingsViewModel(VoiceApi(transport), { ReadAloud(ChatApi(transport), it, speechSpeed::value) }, onChanged = session::voiceChanged)
     }
     val organization by organizations.state.collectAsStateWithLifecycle()
     val parts = remember(routes) { OrganizationParts(routes) }
@@ -165,7 +165,7 @@ internal fun rememberSpaceSettings(
                         when (setting) {
                             SpacesApi.OWN_MODELS -> SpaceModelsArea(AppApiProviderRepository(transport, currentClientKind().removeSuffix("-native"), ofSpace = true), spaceModels(scope), id, scope)
                             SpacesApi.OWN_APPROVALS -> ApprovalsArea(ApprovalsViewModel(AppApiApprovals(transport, ofSpace = true), preferences, scope))
-                            SpacesApi.OWN_VOICE -> VoiceArea(VoiceSettingsViewModel(VoiceApi(transport, ofSpace = true), { ReadAloud(ChatApi(transport), it, speechSpeed::value) }, onChanged = { session.consent.forget() }, scope), speechSpeed)
+                            SpacesApi.OWN_VOICE -> VoiceArea(VoiceSettingsViewModel(VoiceApi(transport, ofSpace = true), { ReadAloud(ChatApi(transport), it, speechSpeed::value) }, onChanged = session::voiceChanged, scope), speechSpeed)
                             else -> null
                         }
                     },
