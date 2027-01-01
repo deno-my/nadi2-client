@@ -34,7 +34,7 @@ final class WatchExchangeTests: XCTestCase {
         XCTAssertEqual(list.chats?.map(\.doing), [.quiet, .needsYou])
         XCTAssertEqual(list.spaces?.map(\.unread), [nil, 2])
         let chat = try JSONDecoder().decode(WatchReply.self, from: sample("reply-thread"))
-        XCTAssertEqual(chat.messages?.compactMap(\.prompt?.kind), [.approval, .phone])
+        XCTAssertEqual(chat.messages?.compactMap(\.prompt?.kind), [.phone, .phone], "a permission of an iPhone app before this one is not answered here")
         XCTAssertEqual(chat.messages?[1].bot, "Writer")
         XCTAssertEqual(try JSONDecoder().decode(WatchReply.self, from: sample("reply-no-plan")).error, .choosePlan)
     }

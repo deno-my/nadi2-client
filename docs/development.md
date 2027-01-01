@@ -87,7 +87,7 @@ Besides the app it has three extensions: `Nadi2Notifications`, `Nadi2Widgets` (w
 `Nadi2Watch` is the Watch app, inside the iPhone app, and `Nadi2WatchComplications` its bots on the watch face, inside the Watch app. They need watchOS 10. The Watch has no sign-in of its own: it asks the iPhone over WatchConnectivity, and the iPhone answers with the app's session.
 
 - `Shared/WatchExchange.swift` and `data/watch/WatchExchange.kt` are the same messages in Swift and Kotlin. Both are tested with the samples in `shared/data/src/jvmTest/resources/watch`, some of which the Watch app before this one wrote. New fields are optional, because the two apps are not always updated together.
-- `WatchRelay` answers the Watch. It decides which requests can be answered there; the others say to open the iPhone. `WatchLink.swift` hands it the messages.
+- `WatchRelay` answers the Watch. It decides which questions can be answered there. Every other request says to open the iPhone, and nothing of it is sent: all permissions are among them, as the server does not say which act in a connected app or cost money. `WatchLink.swift` hands it the messages.
 - `WatchHome` and `WatchTalk` hold what the Watch shows. They and `WatchNote` need no Watch, so they are tested on a Mac: `cd apps/ios && swift test`.
 
 Xcode needs the watchOS platform: `xcodebuild -downloadPlatform watchOS`. Build the Watch app alone, and look at a screen with made-up chats and no iPhone. `WATCH_DEMO` is one of the scenes in `WatchDemo.swift`, which only a Debug build has, `WATCH_DEMO_TEXT=1` makes the text large, as the simulator has no setting for it, and the drawing test saves the bots' pictures:
@@ -98,7 +98,7 @@ cd apps/ios
 xcodebuild -project Nadi2.xcodeproj -target Nadi2Watch -configuration Debug -sdk watchsimulator \
   ARCHS=arm64 SYMROOT=$PWD/build/watch OBJROOT=$PWD/build/watch/obj CODE_SIGN_IDENTITY=- build
 xcrun simctl install <watch> build/watch/Debug-watchsimulator/Nadi2Watch.app
-SIMCTL_CHILD_WATCH_DEMO=approval SIMCTL_CHILD_WATCH_DEMO_PICTURES=$PWD/../../shared/ui/build/watch \
+SIMCTL_CHILD_WATCH_DEMO=question SIMCTL_CHILD_WATCH_DEMO_PICTURES=$PWD/../../shared/ui/build/watch \
   xcrun simctl launch <watch> com.nadi2.app.dev.watchkitapp -AppleLanguages '(ms)'
 ```
 

@@ -12,7 +12,6 @@ enum Ink {
     static let badge = Color(hex: "#26272B")!
     static let onMain = Color(hex: "#111214")!
     static let bad = Color(hex: "#FF9592")!
-    static let deny = Color(hex: "#3A1D1E")!
     static let stop = Color(hex: "#E5484D")!
     static let working = Color(hex: "#3FA266")!
     static let unread = Color(hex: "#3E93FF")!
@@ -108,7 +107,7 @@ extension View {
 
 /// A wide button of the app's. `main` is the one to press.
 struct WideButton: ButtonStyle {
-    enum Kind { case main, plain, deny, option }
+    enum Kind { case main, plain, option }
 
     var kind = Kind.plain
     @Environment(\.isEnabled) private var enabled
@@ -123,8 +122,8 @@ struct WideButton: ButtonStyle {
             .padding(.horizontal, (kind == .option ? 13 : 5) * k)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, minHeight: (kind == .option ? 36 : 38) * k, alignment: kind == .option ? .leading : .center)
-            .foregroundStyle(kind == .main ? Ink.onMain : kind == .deny ? Ink.bad : Ink.text)
-            .background(kind == .main ? Ink.text : kind == .deny ? Ink.deny : Ink.button, in: shape)
+            .foregroundStyle(kind == .main ? Ink.onMain : Ink.text)
+            .background(kind == .main ? Ink.text : Ink.button, in: shape)
             .contentShape(shape)
             .opacity(configuration.isPressed ? 0.7 : enabled ? 1 : 0.5)
     }

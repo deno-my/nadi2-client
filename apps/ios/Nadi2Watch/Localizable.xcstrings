@@ -17,22 +17,6 @@
         }
       }
     },
-    "Allow": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allow"
-          }
-        },
-        "ms": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Benarkan"
-          }
-        }
-      }
-    },
     "Answer this request there.": {
       "localizations": {
         "en": {
@@ -125,22 +109,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pilih pelan pada iPhone anda"
-          }
-        }
-      }
-    },
-    "Deny": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deny"
-          }
-        },
-        "ms": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tolak"
           }
         }
       }

@@ -40,7 +40,6 @@ final class WatchDemo: WatchPhone {
     private var open: String? {
         switch scene {
         case "list", "spaces", "picker", "unreachable", "signed-out", "empty", "locked": nil
-        case "approval": "nadi"
         case "question", "question-voice", "check", "answered": "travel"
         case "phone": "budget"
         case "group": "trip"
@@ -89,10 +88,6 @@ final class WatchDemo: WatchPhone {
         }
         let thanks = words("Thank you all for a great week.", "Terima kasih semua atas minggu yang hebat.")
         switch scene {
-        case "approval":
-            return [message(1, "", prompt: WatchPrompt(
-                kind: .approval, title: words("Add this event?", "Tambah acara ini?"), detail: words("Dinner with Aina\nFriday, 7:00 PM", "Makan malam dengan Aina\nJumaat, 7:00 malam"),
-                options: [.init(id: "allow", label: "Allow"), .init(id: "deny", label: "Deny")], approvalEffectId: "e1"))]
         case "question":
             return [message(1, "", prompt: WatchPrompt(kind: .question, title: words("Which hotel?", "Hotel yang mana?"), options: [
                 .init(id: "a", label: words("Sea view", "Pemandangan laut")), .init(id: "b", label: words("Near the station", "Dekat stesen")), .init(id: "c", label: words("The cheapest", "Paling murah")),

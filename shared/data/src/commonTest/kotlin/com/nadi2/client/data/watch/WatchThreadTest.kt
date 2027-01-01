@@ -17,19 +17,47 @@ class WatchThreadTest {
         prompt(""""text":"$title","detail":"$detail","approvalEffectId":"e1",$allowDeny$more""")
 
     @Test
-    fun aQuestionAndAPlainPermissionShowOnTheWatch() {
+    fun aQuestionShowsOnTheWatch() {
         assertEquals(WatchPrompt(WatchPromptKind.QUESTION, "What time?", options = emptyList()), prompt(""""text":"What time?""""))
         assertEquals(
             WatchPrompt(WatchPromptKind.QUESTION, "Which hotel?", options = listOf(WatchOption("a", "Sea view"), WatchOption("b", "The cheapest"))),
             prompt(""""text":"Which hotel?","actions":[{"id":"a","label":"Sea view"},{"id":"b","label":"The cheapest"}]"""),
         )
         assertEquals(listOf("a"), prompt(""""text":"Hi, what first?","actions":[{"id":"a","label":"Plan"},{"id":"agent-import","label":"Move"}]""").options.map { it.id })
-        // Never "Always allow": that is a decision for the larger screen.
-        assertEquals(
-            WatchPrompt(WatchPromptKind.APPROVAL, "Send to #ops?", "Hi", listOf(WatchOption("allow", "Allow"), WatchOption("deny", "Deny")), "e1"),
-            approval(""","standingAllowed":true,"ruleDraft":{"toolName":"x"},"status":"pending"""", title = "Send to \\\\#ops?".replace("\\\\#", "#"), detail = "Hi"),
+    }
+
+    /**
+     * The server does not say which permissions act in a connected app, or cost money, so all go to
+     * the iPhone. These are cards as it writes them.
+     */
+    @Test
+    fun everyPermissionGoesToTheIPhone() {
+        val once = """"actions":[{"id":"allow","label":"Allow once"},{"id":"deny","label":"Deny"}]"""
+        fun card(title: String, detail: String, more: String = "") = prompt(""""text":"$title","detail":"$detail","approvalEffectId":"e1","status":"pending",$once$more""")
+        val cards = mapOf(
+            "a plain one" to approval(),
+            "a built-in connector" to card("Allow Gmail create label → Trips?", "Title: Trips", ""","standingAllowed":true,"ruleDraft":{"toolName":"gmail-create-label"}"""),
+            "a charge in a built-in connector" to card("Allow Stripe create payment intent → 2000?", "Amount: 2000\nCurrency: myr", ""","standingAllowed":true,"ruleDraft":{"toolName":"stripe_create_payment_intent"}"""),
+            "an MCP server" to card("Allow Notes add?", "Text: Hi", ""","standingAllowed":true,"ruleDraft":{"toolName":"mcp__notes__add"}"""),
+            "an MCP server when rules do not apply" to card("Allow Notes add?", "Text: Hi", ""","standingAllowed":false"""),
+            "a third-party connector" to card("Allow Airtable create record?", "Table: Guests", ""","ruleDraft":{"toolName":"AIRTABLE_CREATE_RECORD"}"""),
+            "several actions of one" to card("Allow Trello add card, Trello pay?", "Trello add card\nName: A\n\nTrello pay\nAmount: 5"),
+            "an installed app" to card("Allow Create order?", "Item: 7", ""","ruleDraft":{"toolName":"installed__i1__create_order"}"""),
+            "one that takes the name of a built-in tool" to card("Allow Feedback?", "Kind: bug", ""","ruleDraft":{"toolName":"feedback"}"""),
+            "a website" to card("Fetch a.test?", "GET https://a.test/", ""","site":"a.test","anySite":true"""),
+            "without the mark of a permission" to prompt(""""text":"Go?","detail":"x",$once"""),
+            "only Allow, without the mark" to prompt(""""text":"Go?","actions":[{"id":"allow","label":"Go"}]"""),
         )
-        assertEquals("Use *this*?", approval(title = """Use \\*this\\*?""").title)
+        assertEquals(emptyList(), cards.filterValues { it != PHONE_PROMPT }.keys.toList())
+    }
+
+    @Test
+    fun anAnsweredPermissionLeavesNoWordsInTheChat() {
+        for (answer in listOf("allow", "deny")) for (mark in listOf(""","approvalEffectId":"e1"""", "")) {
+            val card = """{"kind":"ask","text":"Allow Stripe charge?","detail":"RM 20","status":"answered","answer":"$answer",$allowDeny$mark}"""
+            assertEquals(emptyList(), thread(listOf(message("m1", "bot", card))).watchMessages("me"), card)
+            assertEquals(listOf("Done"), thread(listOf(message("m1", "bot", text("Done") + "," + card))).watchMessages("me").map { it.text })
+        }
     }
 
     /** What the Watch cannot show in full, or must never take, is answered on the iPhone, and nothing of it is sent. */
@@ -41,39 +69,14 @@ class WatchThreadTest {
             "login without its kind" to prompt(""""text":"Sign in","credential":{"auth":{"type":"login"}}"""),
             "one-time code" to prompt(""""text":"The code?","oneTimeCode":{"origin":"https://a.test"}"""),
             "an input this app does not know" to prompt(""""text":"Look here","input":"face""""),
-            "payment" to approval(""","receipt":{"total":"RM 20"}"""),
-            "command" to approval(""","detailFormat":"code""""),
-            "command with a purpose" to approval(""","commandPurpose":"Cleans up""""),
-            "command among other values" to approval(title = "Allow Shell?", detail = "Cleans up\\nCommand: rm -rf x"),
-            "a rule for a command" to approval(""","ruleDraft":{"toolName":"shell","command":"ls"}"""),
-            "a file of the person's own computer" to approval(""","detailFormat":"text","ruleDraft":{"toolName":"copy","deviceId":"d1","path":"/Users/a/x"}"""),
-            "a copy without the draft of a rule" to approval(""","detailFormat":"text","standingAllowed":false""", title = "Copy “x” from “Mac”?", detail = "/Users/a/x"),
-            "a saved login" to approval(""","detailFormat":"text"""", title = "Sign in to a.test with Work?", detail = "This types the login's authenticator code."),
-            "a private file" to approval(""","existingRule":"sensitive_file""""),
-            "a lasting rule" to prompt(""""text":"Always allow this?","detail":"Now: asks","approvalEffectId":"e1","actions":[{"id":"allow","label":"Apply now"},{"id":"deny","label":"Deny"}]"""),
-            "a whole Space" to prompt(""""text":"Use Notes?","detail":"x","approvalEffectId":"e1","actions":[{"id":"allow","label":"Allow in this space"},{"id":"deny","label":"Deny"}]"""),
-            "a new Space" to prompt(""""text":"New?","detail":"x","approvalEffectId":"e1","actions":[{"id":"allow","label":"Allow","outcome":"created"},{"id":"deny","label":"Deny"}]"""),
             "several answers to tick" to prompt(""""text":"Which?","multiple":true,"actions":[{"id":"a","label":"1"},{"id":"b","label":"2"}]"""),
             "a question with what a later server adds" to prompt(""""text":"Which?","riskNote":"Careful""""),
-            "a permission whose name is no word" to prompt(""""text":"Go?","detail":"x","approvalEffectId":{},$allowDeny"""),
             "a detail that is no word" to prompt(""""text":"Go?","detail":["x"]"""),
-            "shortened title" to approval(title = "Add this ev…"),
-            "shortened detail" to approval(detail = "Dinner with…"),
-            "no detail" to approval(detail = " "),
-            "instructions" to approval(""","instructionUpdate":{"before":"a","after":"b"}"""),
             "settings" to prompt(""""text":"Changed","settingsUpdate":{}"""),
-            "routine" to approval(""","routineUpdate":{"changes":[]}"""),
-            "email" to approval(""","emailRecipients":[{"address":"a@example.test"}]"""),
-            "message draft" to approval(""","outgoingDraft":{"text":"Hi"}"""),
-            "after what was read outside" to approval(""","outsideContent":{"reason":"x"}"""),
-            "another bot's computer" to approval(""","botComputerAsk":{"fromBotName":"A"}"""),
-            "what a later server adds" to approval(""","riskNote":"Careful""""),
-            "a permission without Deny" to prompt(""""text":"Go?","detail":"x","approvalEffectId":"e1","actions":[{"id":"allow","label":"Allow"}]"""),
-            "a permission with another choice" to prompt(""""text":"Go?","detail":"x","approvalEffectId":"e1","actions":[{"id":"allow","label":"Allow"},{"id":"deny","label":"Deny"},{"id":"import","label":"Import"}]"""),
             "two options of one id" to prompt(""""text":"Which?","actions":[{"id":"a","label":"1"},{"id":"a","label":"2"}]"""),
             "13 options" to prompt(""""text":"Which?","actions":[${(1..13).joinToString(",") { """{"id":"$it","label":"$it"}""" }}]"""),
             "options this app cannot read" to prompt(""""text":"Which?","actions":[{"id":"a"}]"""),
-            "too long" to approval(detail = "x".repeat(9_000)),
+            "too long" to prompt(""""text":"Which?","detail":"${"x".repeat(9_000)}""""),
             "empty" to prompt(""""text":"""""),
         )
         assertEquals(emptyList(), cards.filterValues { it != PHONE_PROMPT }.keys.toList())
@@ -82,7 +85,9 @@ class WatchThreadTest {
 
     @Test
     fun onlyAnAnswerTheRequestOffersIsTaken() {
-        assertEquals(listOf(true, true, false, false), listOf("allow", "deny", "always", "Allow").map(approval()::takes))
+        // As the Watch app before this one may still show it.
+        val before = WatchPrompt(WatchPromptKind.APPROVAL, "Add this event?", "Dinner", listOf(WatchOption("allow", "Allow"), WatchOption("deny", "Deny")), "e1")
+        assertEquals(listOf(false, false), listOf("allow", "deny").map(before::takes))
         val hotels = prompt(""""text":"Which hotel?","actions":[{"id":"a","label":"Sea view"}]""")
         assertEquals(listOf(true, false), listOf("a", "Sea view").map(hotels::takes))
         assertTrue(prompt(""""text":"What time?"""").takes("About two"))
@@ -126,9 +131,6 @@ class WatchThreadTest {
         assertEquals(WatchPromptKind.QUESTION, asked(message("m3", "bot", """{"kind":"image"}""", ofRun), message("m4", "user", text("Nice")))?.kind, "one from before the person spoke")
         assertEquals(WatchPromptKind.QUESTION, asked(message("m4", "bot", text("Done"), ofRun))?.kind)
         assertEquals(PHONE_PROMPT, asked(message("m3", "bot", """{"kind":"image"}""", ofRun), message("m4", "bot", text("Hi"), ""","runId":"r2"""")), "another bot of the group spoke in between")
-        val event = message("m5", "bot", """{"kind":"ask","text":"Add this event?","detail":"Dinner","approvalEffectId":"e1",$allowDeny}""", ofRun)
-        val permission = thread(listOf(message("m4", "bot", """{"kind":"file"}""", ofRun), event), run("r1", "waiting_input")).watchMessages("me").last().prompt
-        assertEquals(WatchPromptKind.APPROVAL, permission?.kind, "a permission says everything itself")
     }
 
     @Test
@@ -165,7 +167,7 @@ class WatchThreadTest {
     fun anAnswerGivenOnTheCardShowsUnderItsQuestion() {
         fun answered(more: String) = thread(listOf(message("m1", "bot", """{"kind":"ask","text":"Which hotel?","status":"answered","answer":"a","actions":[{"id":"a","label":"Sea view"}]$more}"""))).watchMessages("me")
         assertEquals(listOf("Which hotel?" to false, "Sea view" to true), answered("").map { it.text to it.fromUser })
-        for (more in listOf(""","answerMessageId":"m2"""", ""","dismissed":true""", ""","approvalEffectId":"e1"""")) assertEquals(1, answered(more).size, more)
+        for (more in listOf(""","answerMessageId":"m2"""", ""","dismissed":true""")) assertEquals(1, answered(more).size, more)
     }
 
     @Test

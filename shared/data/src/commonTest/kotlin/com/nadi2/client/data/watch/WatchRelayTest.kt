@@ -81,8 +81,13 @@ class WatchRelayTest {
     private fun asks(block: String) = """{"id":"m5","threadId":"t1","seq":5,"role":"bot","botId":"b1","runId":"r1","blocks":[$block],"createdAt":"2027-01-01T02:00:00.000Z"}"""
 
     private val waiting = """{"id":"r1","userId":"me","botId":"b1","threadId":"t1","taskId":"t","status":"waiting_input","trigger":"user","createdAt":"2027-01-01T02:00:00.000Z"}"""
-    private val eventCard = """{"kind":"ask","text":"Add this event?","detail":"Dinner","approvalEffectId":"e1","actions":[{"id":"allow","label":"Allow"},{"id":"deny","label":"Deny"}]}"""
-    private val eventPrompt = WatchPrompt(WatchPromptKind.APPROVAL, "Add this event?", "Dinner", listOf(WatchOption("allow", "Allow"), WatchOption("deny", "Deny")), "e1")
+    private val hotelCard = """{"kind":"ask","text":"Which hotel?","detail":"Two nights","actions":[{"id":"choice-1","label":"Sea view"},{"id":"choice-2","label":"The cheapest"}]}"""
+    private val hotelPrompt = WatchPrompt(WatchPromptKind.QUESTION, "Which hotel?", "Two nights", listOf(WatchOption("choice-1", "Sea view"), WatchOption("choice-2", "The cheapest")))
+
+    /** What a Watch app from before permissions went to the iPhone sends with its answer to [permissionCard]. */
+    private val permission = WatchPrompt(WatchPromptKind.APPROVAL, "Allow Notes add?", "Text: Hi", listOf(WatchOption("allow", "Allow once"), WatchOption("deny", "Deny")), "e1")
+    private fun permissionCard(tool: String) =
+        """{"kind":"ask","text":"Allow Notes add?","detail":"Text: Hi","approvalEffectId":"e1","status":"pending","standingAllowed":true,"ruleDraft":{"toolName":"$tool"},"actions":[{"id":"allow","label":"Allow once"},{"id":"deny","label":"Deny"}]}"""
 
     // Reading
 
@@ -280,22 +285,22 @@ class WatchRelayTest {
     fun anAnswerGoesToTheRequestThatIsStillTheSame() = runTest {
         val phone = signedIn()
         val scope = phone.scope()
-        phone.server.json("/api/app/thread", chatWith(asks(eventCard), runs = waiting))
-        fun answer(text: String, prompt: WatchPrompt? = eventPrompt, message: String = "m5") = WatchRequest(WatchAction.ANSWER, scope, writer, text = text, nonce = nonce, messageId = message, prompt = prompt)
-        assertNull(phone.ask(answer("allow")).error)
-        assertEquals("""{"botId":"b1","runId":"r1","messageId":"m5","answer":"allow"}""", phone.server.bodies.last())
-        for (bad in listOf(answer("always"), answer("yes"), answer("allow", prompt = null), answer("allow", eventPrompt.copy(detail = "Lunch")), answer("allow", message = "m9"), answer("allow", PHONE_PROMPT), answer(" "))) {
+        phone.server.json("/api/app/thread", chatWith(asks(hotelCard), runs = waiting))
+        fun answer(text: String, prompt: WatchPrompt? = hotelPrompt, message: String = "m5") = WatchRequest(WatchAction.ANSWER, scope, writer, text = text, nonce = nonce, messageId = message, prompt = prompt)
+        assertNull(phone.ask(answer("choice-1")).error)
+        assertEquals("""{"botId":"b1","runId":"r1","messageId":"m5","answer":"choice-1"}""", phone.server.bodies.last())
+        for (bad in listOf(answer("allow"), answer("yes"), answer("choice-1", prompt = null), answer("choice-1", hotelPrompt.copy(detail = "One night")), answer("choice-1", message = "m9"), answer("choice-1", PHONE_PROMPT), answer(" "))) {
             assertEquals(WatchFailure.REJECTED, phone.ask(bad).error)
         }
         // It changed on the server while the Watch showed it.
-        for (changed in listOf(eventCard.replace("Dinner", "Lunch"), eventCard.replace("\"e1\"", "\"e2\""), eventCard.replace("\"Dinner\"", "\"Dinner\",\"receipt\":{}"), eventCard.replace("\"Dinner\"", "\"Dinner\",\"input\":\"secret\""))) {
+        for (changed in listOf(hotelCard.replace("Two nights", "One night"), hotelCard.replace("Sea view", "Hill view"), hotelCard.replace("\"Two nights\"", "\"Two nights\",\"receipt\":{}"), hotelCard.replace("\"Two nights\"", "\"Two nights\",\"input\":\"secret\""))) {
             phone.server.json("/api/app/thread", chatWith(asks(changed), runs = waiting))
-            assertEquals(WatchFailure.REJECTED, phone.ask(answer("allow")).error, changed)
+            assertEquals(WatchFailure.REJECTED, phone.ask(answer("choice-1")).error, changed)
         }
         phone.server.json("/api/app/thread", chatWith(asks("""{"kind":"image"},{"kind":"ask","text":"Post this?"}"""), runs = waiting))
         assertEquals(WatchFailure.REJECTED, phone.ask(answer("yes", WatchPrompt(WatchPromptKind.QUESTION, "Post this?", options = emptyList()))).error, "about a picture")
-        phone.server.json("/api/app/thread", chatWith(asks(eventCard), runs = waiting.replace("\"me\"", "\"aina\"")))
-        assertEquals(WatchFailure.REJECTED, phone.ask(answer("allow")).error, "another person's request")
+        phone.server.json("/api/app/thread", chatWith(asks(hotelCard), runs = waiting.replace("\"me\"", "\"aina\"")))
+        assertEquals(WatchFailure.REJECTED, phone.ask(answer("choice-1")).error, "another person's request")
         assertEquals(1, phone.server.paths(this@WatchRelayTest.answer).size)
     }
 
@@ -306,31 +311,61 @@ class WatchRelayTest {
         for (card in listOf(
             """{"kind":"ask","text":"Your key?","input":"secret"}""",
             """{"kind":"ask","text":"The code?","oneTimeCode":{"origin":"https://a.test"}}""",
-            eventCard.replace("\"Dinner\"", "\"Dinner\",\"receipt\":{\"total\":\"RM 20\"}"),
-            eventCard.replace("\"Dinner\"", "\"Dinn…\""),
+            hotelCard.replace("\"Two nights\"", "\"Two nights\",\"receipt\":{\"total\":\"RM 20\"}"),
+            hotelCard.replace("\"Two nights\"", "\"Two nights\",\"credential\":{}"),
         )) {
             phone.server.json("/api/app/thread", chatWith(asks(card), runs = waiting))
             val shown = phone.ask(WatchRequest(WatchAction.THREAD, scope, writer)).messages!!.single().prompt
             assertEquals(PHONE_PROMPT, shown)
-            for (prompt in listOf(shown, eventPrompt, WatchPrompt(WatchPromptKind.QUESTION, "Your key?", options = emptyList()))) {
-                assertEquals(WatchFailure.REJECTED, phone.ask(WatchRequest(WatchAction.ANSWER, scope, writer, text = "allow", nonce = nonce, messageId = "m5", prompt = prompt)).error)
+            for (prompt in listOf(shown, hotelPrompt, WatchPrompt(WatchPromptKind.QUESTION, "Your key?", options = emptyList()))) {
+                assertEquals(WatchFailure.REJECTED, phone.ask(WatchRequest(WatchAction.ANSWER, scope, writer, text = "choice-1", nonce = nonce, messageId = "m5", prompt = prompt)).error)
             }
         }
         assertEquals(emptyList(), phone.server.paths(answer))
+    }
+
+    /** Also when an old screen of the Watch still shows one: neither button reaches the server, and no word of it the Watch. */
+    @Test
+    fun noActionInAConnectedAppIsAllowedOrDeniedFromTheWatch() = runTest {
+        val phone = signedIn()
+        val scope = phone.scope()
+        for (tool in listOf("gmail-create-label", "stripe_create_payment_intent", "mcp__notes__add", "AIRTABLE_CREATE_RECORD", "installed__i1__create_order")) {
+            phone.server.json("/api/app/thread", chatWith(asks(permissionCard(tool)), runs = waiting))
+            val message = phone.ask(WatchRequest(WatchAction.THREAD, scope, writer)).messages!!.single()
+            assertEquals(PHONE_PROMPT, message.prompt, tool)
+            assertEquals("", message.text, tool)
+            for (shown in listOf(permission, permission.copy(kind = WatchPromptKind.QUESTION), PHONE_PROMPT, null)) for (answer in listOf("allow", "deny")) {
+                val request = WatchRequest(WatchAction.ANSWER, scope, writer, text = answer, nonce = nonce, messageId = "m5", prompt = shown)
+                assertEquals(WatchFailure.REJECTED, phone.ask(request).error, "$tool $answer $shown")
+            }
+        }
+        assertEquals(emptyList(), phone.server.paths(answer))
+    }
+
+    /** The server's preview is the last message's words, which can be those of a permission. */
+    @Test
+    fun theListHasNoWordsOfWhatABotWaitsFor() = runTest {
+        val phone = signedIn()
+        for (status in listOf("waiting_input", "queued", "running")) {
+            phone.server.json("/api/app/spaces", spaces(space("s1", "Work", bot("b1", "Writer", status, preview = "Allow Stripe charge?"))))
+            assertEquals("", phone.list().chats!!.single().preview, status)
+        }
+        phone.server.json("/api/app/spaces", spaces(space("s1", "Work", bot("b1", "Writer", preview = "Done"))))
+        assertEquals("Done", phone.list().chats!!.single().preview)
     }
 
     @Test
     fun anAnswerWhoseReplyWasLostIsNotSentTwice() = runTest {
         val phone = signedIn()
         val scope = phone.scope()
-        phone.server.json("/api/app/thread", chatWith(asks(eventCard), runs = waiting))
-        val request = WatchRequest(WatchAction.ANSWER, scope, writer, text = "deny", nonce = nonce, messageId = "m5", prompt = eventPrompt)
+        phone.server.json("/api/app/thread", chatWith(asks(hotelCard), runs = waiting))
+        val request = WatchRequest(WatchAction.ANSWER, scope, writer, text = "choice-2", nonce = nonce, messageId = "m5", prompt = hotelPrompt)
         phone.server.routes[answer] = { delay(30_000); respond("") }
         assertEquals(WatchFailure.ANSWER_UNCONFIRMED, phone.ask(request).error)
         // It had arrived after all.
-        phone.server.json("/api/app/thread", chatWith(asks(eventCard.replace("\"Dinner\"", "\"Dinner\",\"status\":\"answered\",\"answer\":\"deny\""))))
+        phone.server.json("/api/app/thread", chatWith(asks(hotelCard.replace("\"Two nights\"", "\"Two nights\",\"status\":\"answered\",\"answer\":\"choice-2\""))))
         assertNull(phone.ask(request).error)
-        assertEquals(WatchFailure.REJECTED, phone.ask(WatchRequest(WatchAction.ANSWER, scope, writer, text = "allow", nonce = nonce, messageId = "m5", prompt = eventPrompt)).error, "answered otherwise")
+        assertEquals(WatchFailure.REJECTED, phone.ask(WatchRequest(WatchAction.ANSWER, scope, writer, text = "choice-1", nonce = nonce, messageId = "m5", prompt = hotelPrompt)).error, "answered otherwise")
         assertEquals(1, phone.server.paths(answer).size)
     }
 
@@ -340,9 +375,9 @@ class WatchRelayTest {
         val scope = phone.scope()
         phone.server.routes["/api/app/thread"] = {
             phone.signIn("another")
-            respond(chatWith(asks(eventCard), runs = waiting), HttpStatusCode.OK, FakeThreadServer.JSON)
+            respond(chatWith(asks(hotelCard), runs = waiting), HttpStatusCode.OK, FakeThreadServer.JSON)
         }
-        val request = WatchRequest(WatchAction.ANSWER, scope, writer, text = "allow", nonce = nonce, messageId = "m5", prompt = eventPrompt)
+        val request = WatchRequest(WatchAction.ANSWER, scope, writer, text = "choice-1", nonce = nonce, messageId = "m5", prompt = hotelPrompt)
         assertEquals(WatchFailure.RELOAD, phone.ask(request).error)
         assertEquals(emptyList(), phone.server.paths(answer))
     }

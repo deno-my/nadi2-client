@@ -151,9 +151,9 @@ struct WatchPrompt: Codable, Equatable, Hashable {
     }
 
     enum Kind: String, Codable {
-        case question, approval, phone
+        case question, phone
 
-        /// What this Watch does not know is for the iPhone.
+        /// What this Watch does not know is for the iPhone. So is a permission, which an iPhone app before this one may send.
         init(from decoder: Decoder) throws {
             self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .phone
         }
@@ -163,5 +163,4 @@ struct WatchPrompt: Codable, Equatable, Hashable {
     let title: String
     var detail: String?
     let options: [Option]
-    var approvalEffectId: String?
 }

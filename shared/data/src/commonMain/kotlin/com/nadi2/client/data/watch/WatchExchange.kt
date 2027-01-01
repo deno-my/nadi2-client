@@ -103,6 +103,7 @@ internal enum class WatchPromptKind {
     @SerialName("question")
     QUESTION,
 
+    /** From the Watch app before this one. No permission is sent to a Watch any more, and no answer to one is taken. */
     @SerialName("approval")
     APPROVAL,
 

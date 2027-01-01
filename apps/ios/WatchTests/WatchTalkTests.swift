@@ -5,7 +5,7 @@ import XCTest
 final class WatchTalkTests: XCTestCase {
     private let voice = Data(repeating: 1, count: 90_000)
     private let event = WatchPrompt(
-        kind: .approval, title: "Add this event?", detail: "Dinner", options: [.init(id: "allow", label: "Allow"), .init(id: "deny", label: "Deny")], approvalEffectId: "e1")
+        kind: .question, title: "Add this event?", detail: "Dinner", options: [.init(id: "yes", label: "Yes"), .init(id: "no", label: "No")])
 
     // Voice notes
 
@@ -285,14 +285,14 @@ final class WatchTalkTests: XCTestCase {
     func testARequestIsAnsweredOnceHoweverOftenItIsTapped() async {
         let (watch, talk, request) = await asked()
         watch.phone.delays[.answer] = .milliseconds(80)
-        async let first = talk.answer(request, "allow")
-        async let second = talk.answer(request, "allow")
-        async let third = talk.answer(request, "deny")
+        async let first = talk.answer(request, "yes")
+        async let second = talk.answer(request, "yes")
+        async let third = talk.answer(request, "no")
         let took = await [first, second, third]
         XCTAssertEqual(took.filter { $0 }.count, 1)
         XCTAssertEqual(watch.phone.count(.answer), 1)
         XCTAssertNil(talk.request)
-        let after = await talk.answer(request, "deny")
+        let after = await talk.answer(request, "no")
         XCTAssertFalse(after)
         XCTAssertEqual(watch.phone.count(.answer), 1)
     }
@@ -303,22 +303,22 @@ final class WatchTalkTests: XCTestCase {
         other.detail = "Lunch"
         watch.phone.messages = [WatchMessage(id: "m5", fromUser: false, text: "", prompt: other)]
         watch.phone.refusals[.answer] = [.rejected]
-        let took = await talk.answer(request, "allow")
+        let took = await talk.answer(request, "yes")
         XCTAssertFalse(took)
-        XCTAssertEqual(talk.answering(talk.request!), .failed("allow", .rejected), "told at the changed one")
+        XCTAssertEqual(talk.answering(talk.request!), .failed("yes", .rejected), "told at the changed one")
         XCTAssertEqual(talk.request?.prompt?.detail, "Lunch")
     }
 
     func testAnIPhoneLostWhileSendingAllowsOnlyTheSameAnswerAgain() async {
         let (watch, talk, request) = await asked()
         watch.phone.refusals[.answer] = [.answerUnconfirmed]
-        let lost = await talk.answer(request, "allow")
+        let lost = await talk.answer(request, "yes")
         XCTAssertFalse(lost)
-        XCTAssertEqual(talk.answering(request), .failed("allow", .answerUnconfirmed))
-        let other = await talk.answer(request, "deny")
+        XCTAssertEqual(talk.answering(request), .failed("yes", .answerUnconfirmed))
+        let other = await talk.answer(request, "no")
         XCTAssertFalse(other)
         XCTAssertEqual(watch.phone.count(.answer), 1)
-        let same = await talk.answer(request, "allow")
+        let same = await talk.answer(request, "yes")
         XCTAssertTrue(same)
         XCTAssertEqual(watch.phone.asked.last { $0.action == .answer }?.prompt, event, "what was shown goes along")
     }
@@ -326,11 +326,10 @@ final class WatchTalkTests: XCTestCase {
     func testALostAnswerIsNeverGivenToTheNextRequest() async {
         let (watch, talk, first) = await asked()
         watch.phone.refusals[.answer] = [.answerUnconfirmed]
-        await talk.answer(first, "allow")
+        await talk.answer(first, "yes")
         // The server had it, and the bot asks for something else now.
         var other = event
         other.detail = "Delete all events"
-        other.approvalEffectId = "e2"
         for next in [WatchMessage(id: "m6", fromUser: false, text: "", prompt: other), WatchMessage(id: "m5", fromUser: false, text: "", prompt: other)] {
             watch.phone.messages = [next]
             await talk.refresh()
@@ -339,56 +338,56 @@ final class WatchTalkTests: XCTestCase {
         XCTAssertEqual(watch.phone.count(.answer), 1)
     }
 
-    func testTheNextRequestCanBeDeniedAfterALostAnswer() async {
+    func testTheNextRequestCanBeAnsweredAfterALostAnswer() async {
         let (watch, talk, first) = await asked()
         watch.phone.refusals[.answer] = [.answerUnconfirmed]
-        await talk.answer(first, "allow")
+        await talk.answer(first, "yes")
         var other = event
         other.detail = "Lunch"
         watch.phone.messages = [WatchMessage(id: "m6", fromUser: false, text: "", prompt: other)]
         await talk.refresh()
-        let denied = await talk.answer(talk.request!, "deny")
+        let denied = await talk.answer(talk.request!, "no")
         XCTAssertTrue(denied)
-        XCTAssertEqual(watch.phone.asked.last { $0.action == .answer }?.text, "deny")
+        XCTAssertEqual(watch.phone.asked.last { $0.action == .answer }?.text, "no")
     }
 
     func testAnAnswerOnItsWayIsKeptWhenTheChatIsClosed() async {
         let (watch, talk, request) = await asked()
         watch.phone.delays[.answer] = .milliseconds(80)
-        async let first = talk.answer(request, "allow")
+        async let first = talk.answer(request, "yes")
         _ = await soon { talk.busy }
         let chat = watch.home.open
         watch.home.open = nil
         watch.home.open = chat
         XCTAssertTrue(watch.home.talk === talk)
-        let other = await watch.home.talk!.answer(request, "deny")
+        let other = await watch.home.talk!.answer(request, "no")
         XCTAssertFalse(other)
         let took = await first
         XCTAssertTrue(took)
-        XCTAssertEqual(watch.phone.asked.filter { $0.action == .answer }.map(\.text), ["allow"])
+        XCTAssertEqual(watch.phone.asked.filter { $0.action == .answer }.map(\.text), ["yes"])
     }
 
     func testAfterALostAnswerAnotherNeedsAChatThatStillAsks() async {
         let (watch, talk, request) = await asked()
         watch.phone.refusals[.answer] = [.answerUnconfirmed]
-        await talk.answer(request, "allow")
+        await talk.answer(request, "yes")
         await talk.refresh()
-        XCTAssertEqual(talk.answering(request), .failed("allow", .answerUnconfirmed), "it still shows")
+        XCTAssertEqual(talk.answering(request), .failed("yes", .answerUnconfirmed), "it still shows")
         // Leaving the request does not make it known what came of the answer.
         watch.phone.delays[.thread] = .milliseconds(50)
         talk.forgetAnswer()
-        let early = await talk.answer(request, "deny")
+        let early = await talk.answer(request, "no")
         XCTAssertFalse(early)
         let read = await soon { talk.answering(request) == .no }
         XCTAssertTrue(read)
-        let denied = await talk.answer(request, "deny")
+        let denied = await talk.answer(request, "no")
         XCTAssertTrue(denied)
     }
 
     func testLeavingALostAnswerReadsAnewAlsoWhenTheReadUnderWayIsCancelled() async {
         let (watch, talk, request) = await asked()
         watch.phone.refusals[.answer] = [.answerUnconfirmed]
-        await talk.answer(request, "allow")
+        await talk.answer(request, "yes")
         watch.phone.delays[.thread] = .milliseconds(80)
         let before = watch.phone.count(.thread)
         let reading = Task { await talk.refresh() }
@@ -436,7 +435,7 @@ final class WatchTalkTests: XCTestCase {
         let watch = Watch()
         watch.phone.messages = [WatchMessage(id: "m5", fromUser: false, text: "", prompt: WatchPrompt(kind: .phone, title: "", options: []))]
         let talk = await watch.talk()
-        let took = await talk.answer(talk.request!, "allow")
+        let took = await talk.answer(talk.request!, "yes")
         XCTAssertFalse(took)
         XCTAssertEqual(watch.phone.count(.answer), 0)
     }

@@ -186,7 +186,8 @@ class WatchRelay(
             val colors = looks.colors(row)
             WatchChatRow(
                 WatchChat(row.kind.watch, row.id, row.name.cut(NAME_LENGTH), row.spaceId),
-                preview = row.preview.cut(PREVIEW_LENGTH),
+                // While a bot waits, the last message can be a permission, of which nothing goes to the Watch. It shows what the bot does instead.
+                preview = if (row.waiting || row.working) "" else row.preview.cut(PREVIEW_LENGTH),
                 updatedAt = (row.updatedAt ?: Instant.fromEpochSeconds(0)).toString(),
                 color = colors.face,
                 avatar = pictures[row.look],
@@ -466,7 +467,7 @@ class WatchNotice internal constructor(val signedIn: Boolean?, val identity: Str
 private fun ThreadsGetResponse.MessagesItem.tookAnswer(answer: String, shown: WatchPrompt): Boolean = blocks.filterIsInstance<kotlinx.serialization.json.JsonObject>().any { block ->
     fun text(name: String) = (block[name] as? JsonPrimitive)?.contentOrNull
     text("kind") == "ask" && text("status") == "answered" && text("approvalEffectId") == shown.approvalEffectId &&
-        (shown.kind == WatchPromptKind.APPROVAL || text("text").orEmpty() == shown.title) && text("answer")?.trim() == answer && shown.takes(answer)
+        text("text").orEmpty() == shown.title && text("answer")?.trim() == answer && shown.takes(answer)
 }
 
 /** A failure in a word that the Watch app before this one knows. */

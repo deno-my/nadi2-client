@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What a bot asks: a permission, a question, or something only the iPhone can show.
+/// What a bot asks: a question, or something only the iPhone can show.
 struct RequestScreen: View {
     let home: WatchHome
     let talk: WatchTalk
@@ -43,7 +43,6 @@ private struct Request: View {
         Group {
             switch prompt.kind {
             case .phone: PlainState(title: "Open your iPhone", text: "Answer this request there.") { Badge(icon: "Smartphone") }
-            case .approval: approval
             case .question: question
             }
         }
@@ -64,26 +63,6 @@ private struct Request: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 6 * k)
-    }
-
-    private var approval: some View {
-        ScrollView {
-            VStack(spacing: 5 * k) {
-                words
-                AnswerState(answering: talk.answering(message), retry: send)
-            }
-            .padding(.horizontal, 5 * k)
-        }
-        .foot {
-            HStack(spacing: 6) {
-                ForEach(prompt.options.sorted { $0.id > $1.id }) { option in
-                    // The server's own words, which are English. These two are the same in every request.
-                    Button { send(option.id) } label: { option.id == "allow" ? Text("Allow") : Text("Deny") }
-                        .buttonStyle(.wide(option.id == "allow" ? .main : .deny))
-                }
-            }
-            .disabled(talk.busy)
-        }
     }
 
     private var question: some View {
