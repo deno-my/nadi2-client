@@ -270,6 +270,7 @@
     <string name="place_add_keeps">It keeps working in %1$s.</string>
     <string name="place_added">%1$s works in %2$s now.</string>
     <string name="place_name_taken">Another plugin there is already called %1$s.</string>
+    <string name="place_moved">%1$s no longer works in %2$s.</string>
     <string name="plugins_intro_pick">Your plugins. Pick the Spaces each one works in.</string>
     <string name="place_choose">Choose Spaces</string>
     <string name="place_choose_title">Where %1$s works</string>

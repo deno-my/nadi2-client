@@ -119,6 +119,7 @@ import com.nadi2.client.ui.resources.custom_add_from_github
 import com.nadi2.client.ui.resources.custom_add_server
 import com.nadi2.client.ui.resources.custom_add_skill
 import com.nadi2.client.ui.resources.rail_connect
+import com.nadi2.client.ui.resources.place_moved
 import com.nadi2.client.ui.resources.place_name_taken
 import com.nadi2.client.ui.resources.plugins_added_tab
 import com.nadi2.client.ui.resources.plugins_intro
@@ -269,6 +270,10 @@ internal fun toastText(model: AppsViewModel): Pair<String?, () -> Unit> {
     val places by model.places.state.collectAsState()
     when (val problem = places.problem) {
         is PlaceProblem.NameTaken -> return stringResource(Res.string.place_name_taken, problem.name) to model::dismissNotice
+        is PlaceProblem.Moved -> {
+            val from = LocalNamedSpaces.current?.all?.firstOrNull { it.id == problem.from }?.name
+            return (if (from != null) stringResource(Res.string.place_moved, problem.name, from) else said(problem.message)) to model::dismissNotice
+        }
         is PlaceProblem.Said -> return said(problem.message) to model::dismissNotice
         null -> Unit
     }

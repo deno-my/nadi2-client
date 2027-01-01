@@ -76,6 +76,9 @@ sealed interface PlaceProblem {
     /** Another one there has its name. */
     data class NameTaken(val name: String) : PlaceProblem
 
+    /** It was moved out of the Space [from] elsewhere, which the server tells only with its own [message]. */
+    data class Moved(val name: String, val from: String, val message: String) : PlaceProblem
+
     data class Said(val message: String) : PlaceProblem
 }
 
@@ -147,9 +150,9 @@ class PluginPlaces internal constructor(
         val where = if (spaceIds == null) SpaceItem.Availability(true, before.spaceIds.ifEmpty { listOf(here) }) else SpaceItem.Availability(false, spaceIds)
         if (!where.allSpaces && where.spaceIds.isEmpty()) return
         val stays = where.allSpaces || here in where.spaceIds
-        change(row) {
+        val from = if (item.worksIn(here)) here else before.spaceIds.first()
+        change(row, from) {
             if (stays) keep(item, where)
-            val from = if (item.worksIn(here)) here else before.spaceIds.first()
             when (val answer = spaces.api.place(from, item, where)) {
                 is Nadi2Result.Success -> {
                     keep(item, answer.value)
@@ -177,8 +180,8 @@ class PluginPlaces internal constructor(
         }
     }
 
-    /** Runs [block] once for [row], however often it is pressed, and says why when it is refused. */
-    private fun change(row: PluginRow, block: suspend () -> Nadi2Result<Unit>) {
+    /** Runs [block] once for [row], however often it is pressed, and says why when it is refused. [from] is the Space it is moved from. */
+    private fun change(row: PluginRow, from: String? = null, block: suspend () -> Nadi2Result<Unit>) {
         if (spaces == null || row.key in state.value.changing) return
         changes++
         mutableState.update { it.copy(changing = it.changing + row.key, problem = null) }
@@ -187,9 +190,11 @@ class PluginPlaces internal constructor(
                 when (val result = block()) {
                     is Nadi2Result.Success -> readAgain()
                     is Nadi2Result.Failure -> {
-                        mutableState.update { it.copy(problem = problem(row, result.error)) }
                         // It was moved or removed elsewhere since the list was read, so every other try would fail too.
-                        if ((result.error as? Nadi2Error.Http)?.status == 404) {
+                        val gone = (result.error as? Nadi2Error.Http)?.status == 404
+                        val problem = if (gone && from != null && left(row, from)) PlaceProblem.Moved(row.name, from, result.error.said) else problem(row, result.error)
+                        mutableState.update { it.copy(problem = problem) }
+                        if (gone) {
                             readAgain()
                             reload()
                         }
@@ -199,6 +204,12 @@ class PluginPlaces internal constructor(
                 mutableState.update { it.copy(changing = it.changing - row.key) }
             }
         }
+    }
+
+    /** Whether the server still has [row], but no longer in the Space [from]. */
+    private suspend fun left(row: PluginRow, from: String): Boolean {
+        val now = spaces!!.api.items(spaces.spaceId).getOrNull()?.firstOrNull { it.same(row.item!!) }
+        return now != null && !now.worksIn(from)
     }
 
     private fun problem(row: PluginRow, error: Nadi2Error) =

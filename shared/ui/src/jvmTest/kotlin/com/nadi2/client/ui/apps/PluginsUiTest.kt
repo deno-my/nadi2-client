@@ -558,7 +558,25 @@ class PluginsUiTest {
             onNode(hasText("All Spaces") and hasAnyAncestor(hasTestTag(DROPDOWN_TAG))).performClick()
             waitUntil("it can be added back", wait) { onAllNodes(hasContentDescription("Add Price list to Work") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             onNode(worksIn("Price list")).assertDoesNotExist()
-            onNodeWithText("Something the server says").assertExists()
+            onNodeWithText("Price list no longer works in Work.").assertExists()
+            onNodeWithText("Something the server says").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun whatWasRemovedElsewhereIsSaidInTheServersWords() {
+        for (form in both) runComposeUiTest {
+            val server = Server()
+            show(server, form, named(chooses = true))
+            waitUntilExactlyOneExists(worksIn("Price list"), wait)
+            server.items = server.items!!.filter { it.id != "m2" }
+            server.accounts["work"] = account("m1", "linear", "Linear")
+            server.refuses = HttpStatusCode.NotFound
+            onNode(worksIn("Price list")).performClick()
+            onNode(hasText("All Spaces") and hasAnyAncestor(hasTestTag(DROPDOWN_TAG))).performClick()
+            waitUntilExactlyOneExists(hasText("Something the server says"), wait)
+            waitUntil("the list was read again", wait) { onAllNodes(worksIn("Price list")).fetchSemanticsNodes().isEmpty() }
+            onNodeWithText("Price list no longer works in Work.").assertDoesNotExist()
         }
     }
 
