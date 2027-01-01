@@ -140,6 +140,7 @@ import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.data.spaces.InviteLink
 import com.nadi2.client.data.spaces.InviteLinksApi
+import com.nadi2.client.data.spaces.AppApiSpaces
 import com.nadi2.client.data.spaces.SpacesApi
 import com.nadi2.client.data.thread.AttachmentLimits
 import com.nadi2.client.data.thread.ChatFileCache
@@ -159,11 +160,15 @@ import com.nadi2.client.ui.apps.AppsViewModel
 import com.nadi2.client.ui.apps.ConnectPages
 import com.nadi2.client.ui.apps.LocalAppCards
 import com.nadi2.client.ui.apps.LocalAppLogos
+import com.nadi2.client.ui.apps.LocalNamedSpaces
 import com.nadi2.client.ui.apps.LocalTeamChats
+import com.nadi2.client.ui.apps.NamedSpaces
 import com.nadi2.client.ui.apps.PhoneAppCategoryPage
 import com.nadi2.client.ui.apps.PhoneAppConnectPage
 import com.nadi2.client.ui.apps.addCustomChoices
 import com.nadi2.client.ui.apps.PhoneAppPage
+import com.nadi2.client.ui.apps.PluginSpaces
+import com.nadi2.client.ui.apps.SpaceName
 import com.nadi2.client.ui.apps.appSignInMode
 import com.nadi2.client.ui.apps.loopbackReturn
 import com.nadi2.client.ui.apps.title
@@ -547,7 +552,7 @@ private fun OrganizationHome(
     val appCards = remember(signedIn) {
         val openPage = { url: String -> runCatching { browser.openUri(url) }.isSuccess }
         val connectPages = ConnectPages(openPage, loopbackReturn(openPage))
-        AppCards { space -> AppsViewModel(AppsStore(AppsApi(session.appTransport { space }), appSignInMode(openPage)), appsScope, connectPages) }
+        AppCards { space -> AppsViewModel(AppsStore(AppsApi(session.appTransport { space }), appSignInMode(openPage)), appsScope, connectPages, space?.let { PluginSpaces(it, AppApiSpaces { of -> session.appTransport { of } }) { other -> AppsApi(session.appTransport { other }) } }) }
     }
     val appSettings by settings.settings.collectAsStateWithLifecycle()
     val speechSpeed = remember { SpeechSpeed(preferences) }
@@ -1895,7 +1900,11 @@ private fun HomeContent(
     })
     val chatSearch = rememberTextFieldState()
     // Only a person with several Spaces reads the name of one.
-    CompositionLocalProvider(LocalSpaceName provides space?.title?.takeIf { state.list.spaces.size > 1 }) { BoxWithConstraints(Modifier.fillMaxSize().endsTextSelection(selecting)) {
+    val named = remember(state.list.spaces, space?.spaceId, organization.list) {
+        val all = state.list.spaces.map { SpaceName(it.spaceId, it.title, it.icon) }
+        all.firstOrNull { it.id == space?.spaceId }?.takeIf { all.size > 1 }?.let { NamedSpaces(it, all, organization.list.active(it.id)?.name) }
+    }
+    CompositionLocalProvider(LocalSpaceName provides space?.title?.takeIf { state.list.spaces.size > 1 }, LocalNamedSpaces provides named) { BoxWithConstraints(Modifier.fillMaxSize().endsTextSelection(selecting)) {
         val expanded = WindowWidthClass.of(maxWidth) == WindowWidthClass.EXPANDED
         SideEffect { wide = expanded }
         if (expanded) {

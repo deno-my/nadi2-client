@@ -88,14 +88,14 @@ class ShownSpaceUiTest {
     @Test
     fun appConnectIsOfTheShownSpaceAndNeverOfTheOneBefore() = open {
         press("Plugins")
-        waitUntil("its accounts are read", 10_000) { shows("Connected  1") }
-        onNodeWithText("Connected  1").performClick()
+        waitUntil("its accounts are read", 10_000) { shows("Added  1") }
+        onNodeWithText("Added  1").performClick()
         waitFor("Personal wiki")
         val late = Held(accountsOf("Work")).also { home.answers["work:/apps/accounts"] = it }
         press("Work")
         assertFalse(shows("Personal wiki"))
         late.letGo()
-        // Still on Connected, now of the other Space.
+        // Still on Added, now of the other Space.
         waitFor("Work wiki")
         assertFalse(shows("Personal wiki"))
         assertEquals(listOf<String?>("personal", "work"), home.askedIn("/apps/accounts").distinct())
@@ -107,8 +107,8 @@ class ShownSpaceUiTest {
         val late = Held(accountsOf("Personal")).also { home.answers["personal:/apps/accounts"] = it }
         press("Plugins")
         press("Work")
-        waitUntil("its accounts are read", 10_000) { shows("Connected  1") }
-        onNodeWithText("Connected  1").performClick()
+        waitUntil("its accounts are read", 10_000) { shows("Added  1") }
+        onNodeWithText("Added  1").performClick()
         waitFor("Work wiki")
         late.letGo()
         mainClock.advanceTimeBy(500)

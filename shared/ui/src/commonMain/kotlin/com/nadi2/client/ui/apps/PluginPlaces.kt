@@ -1,0 +1,114 @@
+package com.nadi2.client.ui.apps
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.getOrNull
+import com.nadi2.client.data.apps.AppsApi
+import com.nadi2.client.data.apps.PluginList
+import com.nadi2.client.data.apps.SpacePlugins
+import com.nadi2.client.data.apps.pluginList
+import com.nadi2.client.data.apps.spacesToAsk
+import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.spaces.SpaceItem
+import com.nadi2.client.data.spaces.SpacesApi
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** What App Connect needs to say in which Spaces a plugin works: the Space it is open in, and the way to ask in others. */
+class PluginSpaces(val spaceId: String, val api: SpacesApi, val appsIn: (spaceId: String) -> AppsApi)
+
+/** A Space by its name. */
+class SpaceName(val id: String, val name: String, val icon: ImageVector)
+
+/** The person's Spaces, for the pages of App Connect. [organization] is the one the Space that shows is in. */
+class NamedSpaces(val shown: SpaceName, val all: List<SpaceName>, val organization: String? = null)
+
+/** The Spaces there are to name; null for a person with one, who never reads of Spaces. */
+val LocalNamedSpaces = compositionLocalOf<NamedSpaces?> { null }
+
+data class PluginPlacesState(
+    /** The server was asked, whatever it answered. */
+    val read: Boolean = false,
+    /** The person's own plugins in all their Spaces; null where the server does not say. */
+    val items: List<SpaceItem>? = null,
+    /** What other Spaces said of the plugins that are only there. */
+    val asked: Map<String, SpacePlugins> = emptyMap(),
+)
+
+/** In which Spaces the person's plugins work. */
+class PluginPlaces internal constructor(private val spaces: PluginSpaces?, private val work: CoroutineScope) {
+    private val mutableState = MutableStateFlow(PluginPlacesState(read = spaces == null))
+    val state: StateFlow<PluginPlacesState> = mutableState.asStateFlow()
+    val spaceId: String? get() = spaces?.spaceId
+
+    fun reload() {
+        work.launch { load() }
+    }
+
+    suspend fun load() {
+        if (spaces == null) return
+        val items = spaces.api.items(spaces.spaceId).getOrNull()
+        // What was read before stays when it cannot be read again.
+        mutableState.update { it.copy(read = true, items = items ?: it.items) }
+        if (items != null) ask(items)
+    }
+
+    /** Asks each other Space what its plugins are, after the list shows, as only the picture and the kind wait for it. */
+    private suspend fun ask(items: List<SpaceItem>) = coroutineScope {
+        items.spacesToAsk(spaces!!.spaceId).map { (space, withSkills) ->
+            async {
+                val api = spaces.appsIn(space)
+                val accounts = (api.accounts() as? Nadi2Result.Success)?.value?.accounts ?: return@async
+                val skills = if (withSkills) api.skills.library().getOrNull()?.skills else null
+                mutableState.update { it.copy(asked = it.asked + (space to SpacePlugins(accounts, skills))) }
+            }
+        }.awaitAll()
+    }
+}
+
+/** The plugins the page lists, or null until all that decides their order has been read. */
+@Composable
+internal fun pluginListOf(model: AppsViewModel, bots: List<ChatRow>): PluginList? {
+    val apps by model.state.collectAsState()
+    val skills by model.skills.state.collectAsState()
+    val more by model.more.state.collectAsState()
+    val channels by model.channels.state.collectAsState()
+    val places by model.places.state.collectAsState()
+    if (!apps.ready || !places.read || apps.takesServers && skills.library == null && skills.error == null) return null
+    return remember(apps, skills.library, more, channels, places, bots) {
+        pluginList(model.places.spaceId, bots.map { it.id }.toSet(), apps, skills.library?.skills, more, channels.channels, places.items, places.asked)
+    }
+}
+
+/** Whether the server said where the plugins work. */
+@Composable
+internal fun AppsViewModel.knowsPlaces(): Boolean = places.state.collectAsState().value.items != null
+
+/** Asks again where the plugins work once one was added or removed. */
+@Composable
+internal fun ReadsPlacesAgain(model: AppsViewModel) {
+    val apps by model.state.collectAsState()
+    val skills by model.skills.state.collectAsState()
+    val now = if (!apps.ready || apps.takesServers && skills.library == null) null else (apps.accounts.map { it.id } + skills.library?.skills.orEmpty().map { it.id }).toSet()
+    var before by remember(model) { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(model, now) {
+        if (now == null) return@LaunchedEffect
+        if (before != null && before != now) model.places.reload()
+        before = now
+    }
+}

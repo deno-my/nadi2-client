@@ -279,7 +279,7 @@ class AppsUiTest {
         val model = show(Server())
         waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
         model.showTab(AppsTab.CONNECTED)
-        waitUntilExactlyOneExists(hasText("Nothing connected yet"))
+        waitUntilExactlyOneExists(hasText("No plugins yet"))
         onNodeWithText("Browse apps").performClick()
         waitUntilExactlyOneExists(hasText("Notion"))
     }
@@ -303,9 +303,8 @@ class AppsUiTest {
         val model = show(Server(listOf(outlook), catalog = withOutlook))
         waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
         model.showTab(AppsTab.CONNECTED)
-        waitUntilExactlyOneExists(hasText("1 app, 1 account"))
-        onNodeWithText("aina@example.test").assertExists()
-        onNodeWithText("Custom servers are added and edited in the web app. Here you can choose their bots or disconnect them.").assertDoesNotExist()
+        waitUntilExactlyOneExists(hasText("Added  1"))
+        onNodeWithText("All bots").assertExists()
         onNodeWithText("Outlook").performClick()
         waitUntilExactlyOneExists(hasText("Add another account"))
         onNodeWithText("Managed by your organization.").assertDoesNotExist()
@@ -313,14 +312,15 @@ class AppsUiTest {
     }
 
     @Test
-    fun theConnectedTableHasARowPerAccountAndTheCustomServers() = runComposeUiTest {
-        val model = show(Server(listOf(account("s1", "notion"), account("s2", "notion", name = "Personal", allBots = false, bots = listOf("b2")), account("s3", null, name = "Company wiki"))))
+    fun theAddedTableHasARowPerAppAndOnePerServer() = runComposeUiTest {
+        val model = show(Server(listOf(account("s1", "notion"), account("s2", "notion", name = "Personal", allBots = false, bots = listOf("b2")), account("s3", null, name = "Company wiki", allBots = false, bots = listOf("b2")))))
         waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
         model.showTab(AppsTab.CONNECTED)
-        waitUntilExactlyOneExists(hasText("1 app, 2 accounts"))
-        onNodeWithText("Writer").assertExists()
-        onNodeWithText("Company wiki").assertExists()
-        onNodeWithText("Custom servers are added and edited in the web app. Here you can choose their bots or disconnect them.").assertExists()
+        waitUntilExactlyOneExists(hasText("Added  2"))
+        onNode(hasText("Notion") and hasText("App") and hasText("All bots")).assertExists()
+        onNode(hasText("Company wiki") and hasText("MCP server") and hasText("Writer")).assertExists()
+        // Nothing is said of Spaces to a person with one.
+        onNodeWithText("Works in").assertDoesNotExist()
     }
 
     @Test
@@ -461,7 +461,7 @@ class AppsUiTest {
         val model = show(server)
         waitUntilExactlyOneExists(hasText("Notion"), timeoutMillis = 10_000)
         model.showTab(AppsTab.CONNECTED)
-        waitUntilExactlyOneExists(hasText("Custom server"), timeoutMillis = 10_000)
+        waitUntilExactlyOneExists(hasText("MCP server"), timeoutMillis = 10_000)
         onNodeWithText("Company wiki").performClick()
         onNodeWithContentDescription("More for Company wiki, Company wiki").performClick()
         onNodeWithText("Edit").performClick()

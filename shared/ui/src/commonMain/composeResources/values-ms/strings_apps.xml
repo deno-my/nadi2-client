@@ -2,12 +2,10 @@
 <!-- Plugins: the catalog, one app's page, its accounts, a bot's apps and the chat card. No em dashes or middle dots in copy. -->
 <resources>
     <string name="apps_all">Semua apl</string>
-    <string name="apps_connected_tab">Disambungkan</string>
     <string name="apps_search">Cari apl</string>
     <string name="apps_search_in">Cari %1$s</string>
     <string name="apps_search_space">Cari plugin dalam %1$s</string>
     <string name="skills_search_in">Cari skill dalam %1$s</string>
-    <string name="connected_empty_in">Belum ada yang disambungkan dalam %1$s</string>
     <string name="apps_intro">Sambungkan apl yang digunakan oleh bot anda. Anda log masuk di halaman apl itu sendiri, kemudian pilih bot yang boleh menggunakannya.</string>
     <string name="apps_see_all">Lihat semua</string>
     <plurals name="apps_count">
@@ -87,10 +85,6 @@
         <item quantity="one">Disambungkan, %1$d alat</item>
         <item quantity="other">Disambungkan, %1$d alat</item>
     </plurals>
-    <plurals name="account_tools">
-        <item quantity="one">%1$d alat</item>
-        <item quantity="other">%1$d alat</item>
-    </plurals>
     <string name="account_status_needs_sign_in">Perlu log masuk</string>
     <string name="account_status_not_working">Tidak berfungsi</string>
     <string name="account_status_off">Dimatikan</string>
@@ -121,24 +115,7 @@
     <string name="bots_all">Semua bot</string>
     <string name="bots_all_text">Apabila Semua bot dihidupkan, bot yang anda buat kemudian juga boleh menggunakannya.</string>
 
-    <string name="connected_apps">Apl</string>
-    <string name="connected_summary">%1$s, %2$s</string>
-    <plurals name="connected_accounts">
-        <item quantity="one">%1$d akaun</item>
-        <item quantity="other">%1$d akaun</item>
-    </plurals>
-    <string name="connected_col_app">Apl</string>
-    <string name="connected_col_account">Akaun</string>
-    <string name="connected_col_status">Status</string>
-    <string name="connected_col_bots">Bot</string>
-    <string name="connected_col_tools">Alat</string>
-    <string name="connected_custom">Tersuai</string>
     <string name="connected_custom_server">Pelayan tersuai</string>
-    <string name="connected_custom_note">Pelayan tersuai ditambah dan diedit dalam apl web. Di sini anda boleh memilih botnya atau memutuskan sambungannya.</string>
-    <string name="connected_custom_row">Pelayan tersuai, ditambah dalam apl web</string>
-    <string name="connected_one_all">1 akaun, semua bot</string>
-    <string name="connected_empty">Belum ada yang disambungkan</string>
-    <string name="connected_empty_text">Apl yang anda sambungkan dipaparkan di sini, bersama bot yang boleh menggunakannya.</string>
     <string name="connected_browse">Layari apl</string>
     <string name="custom_add">Tambah tersuai</string>
     <string name="custom_add_server">Pelayan MCP tersuai</string>
@@ -248,4 +225,39 @@
     <string name="channel_install_elsewhere">Untuk menambah workspace %1$s, buka Plugin di Mac atau di web.</string>
     <string name="channel_install_browser">Selesaikan penambahan workspace %1$s di sana. Halaman ini dikemas kini apabila anda selesai.</string>
     <string name="channel_disconnect_text">Bot anda berhenti menjawab dalam workspace ini. Perbualan yang dibawanya kekal dalam Nadi Bot.</string>
+
+    <!-- The list of what was added, and the Spaces each one works in. -->
+    <string name="plugins_added_tab">Ditambah</string>
+    <string name="plugins_search">Cari plugin</string>
+    <string name="plugins_intro">Plugin anda, dan bot yang boleh menggunakannya.</string>
+    <string name="plugins_in">Dalam %1$s</string>
+    <string name="plugins_not_in">Tiada dalam %1$s</string>
+    <string name="plugins_col_name">Nama</string>
+    <string name="plugins_col_kind">Jenis</string>
+    <string name="plugins_col_bots">Bot</string>
+    <string name="plugins_col_bots_in">Bot dalam %1$s</string>
+    <string name="plugins_works_in">Berfungsi dalam</string>
+    <string name="plugin_kind_skill">Skill</string>
+    <string name="plugin_kind_server">Pelayan MCP</string>
+    <string name="plugin_kind_plugin">Plugin</string>
+    <plurals name="plugin_skills">
+        <item quantity="one">%1$d skill</item>
+        <item quantity="other">%1$d skill</item>
+    </plurals>
+    <string name="plugin_line">%1$s, %2$s</string>
+    <string name="plugin_line_all_bots">semua bot</string>
+    <string name="plugin_line_no_bots">tiada bot</string>
+    <string name="place_all">Semua Ruang</string>
+    <string name="place_only">Hanya %1$s</string>
+    <string name="place_two">%1$s dan %2$s</string>
+    <plurals name="place_count">
+        <item quantity="one">%1$d Ruang</item>
+        <item quantity="other">%1$d Ruang</item>
+    </plurals>
+    <string name="place_from">Daripada %1$s</string>
+    <string name="place_organization">Organisasi</string>
+    <string name="plugins_empty">Belum ada plugin</string>
+    <string name="plugins_empty_in">Belum ada plugin dalam %1$s</string>
+    <string name="plugins_empty_text">Sambungkan apl, atau tambah skill atau pelayan MCP. Bot anda kemudian boleh menggunakannya.</string>
+    <string name="plugins_empty_text_in">Sambungkan apl, atau tambah skill atau pelayan MCP. Bot anda dalam %1$s kemudian boleh menggunakannya.</string>
 </resources>
