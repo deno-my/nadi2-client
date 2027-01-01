@@ -118,6 +118,7 @@ import com.nadi2.client.ui.resources.custom_add_from_github
 import com.nadi2.client.ui.resources.custom_add_server
 import com.nadi2.client.ui.resources.custom_add_skill
 import com.nadi2.client.ui.resources.rail_connect
+import com.nadi2.client.ui.resources.place_name_taken
 import com.nadi2.client.ui.resources.plugins_added_tab
 import com.nadi2.client.ui.resources.plugins_intro
 import com.nadi2.client.ui.resources.plugins_search
@@ -193,6 +194,7 @@ fun AppConnectPage(model: AppsViewModel, bots: List<ChatRow>, modifier: Modifier
         val toastText = toastText(model)
         ArtifactNotice(toastText.first, toastText.second, Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp))
         AddCustomDialogs(model)
+        AddToSpaceDialog(model)
         open?.let { key -> state.subject(key) }?.let { subject ->
             AppSheet(model, subject, bots, onClose = { model.open(null) })
         }
@@ -262,6 +264,12 @@ internal fun toastText(model: AppsViewModel): Pair<String?, () -> Unit> {
     if (mine != null) return mine to model::dismissToast
     val more by model.more.state.collectAsState()
     val channels by model.channels.state.collectAsState()
+    val places by model.places.state.collectAsState()
+    when (val problem = places.problem) {
+        is PlaceProblem.NameTaken -> return stringResource(Res.string.place_name_taken, problem.name) to model::dismissNotice
+        is PlaceProblem.Said -> return said(problem.message) to model::dismissNotice
+        null -> Unit
+    }
     val notice = when (val n = state.notice ?: more.notice ?: channels.notice) {
         AppsNotice.SignInCancelled -> stringResource(Res.string.app_sign_in_cancelled)
         is AppsNotice.Refused -> said(n.message)

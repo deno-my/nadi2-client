@@ -260,4 +260,13 @@
     <string name="plugins_empty_in">No plugins in %1$s yet</string>
     <string name="plugins_empty_text">Connect an app, or add a skill or an MCP server. Your bots can then use it.</string>
     <string name="plugins_empty_text_in">Connect an app, or add a skill or an MCP server. Your bots in %1$s can then use it.</string>
+    <string name="place_add">Add</string>
+    <string name="place_add_to">Add to %1$s</string>
+    <string name="place_add_title">Add %1$s to %2$s?</string>
+    <string name="place_add_said">Add %1$s to %2$s</string>
+    <string name="place_add_all_bots">All your bots in %1$s can use it.</string>
+    <string name="place_add_choose_bots">Choose its bots in %1$s after you add it.</string>
+    <string name="place_add_keeps">It keeps working in %1$s.</string>
+    <string name="place_added">%1$s works in %2$s now.</string>
+    <string name="place_name_taken">Another plugin there is already called %1$s.</string>
 </resources>

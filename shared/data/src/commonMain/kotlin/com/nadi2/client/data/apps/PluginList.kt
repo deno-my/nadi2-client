@@ -141,7 +141,7 @@ private class PluginJoin(
         val accounts = apps.accounts.filter { it.id !in parts }
         // A server the answer of this Space does not have yet: it was added a moment ago.
         val late = servers.values.filter { item -> accounts.none { it.id == item.id } }.mapNotNull { item -> askedAccount(item.id)?.let { account(it, item).copy(bots = null, needs = null) } }
-        return plugins.map { (item, parts) -> plugin(item, parts) } +
+        return plugins.map { (item, parts) -> if (parts.ids.isEmpty()) unread(item) else plugin(item, parts) } +
             accounts.groupBy { if (apps.app(it.appId) == null) it.id else it.appId!! }.values.flatMap(::accounts) + late +
             skills.filter { it.id !in parts }.map { skill(it, ownSkills[it.id]) } +
             ownSkills.values.filter { item -> skills.none { it.id == item.id } }.map { PluginRow(it.id, PluginKind.SKILL, it.name, place = place(it), item = it) }
@@ -186,6 +186,9 @@ private class PluginJoin(
         val ids = all.flatMap { it.botIds }.distinct()
         return PluginBots(every = ids.containsAll(bots), ids)
     }
+
+    /** A plugin whose skills and servers this Space has not said, as one that was added a moment ago. */
+    private fun unread(item: SpaceItem) = elsewhere(item)!!.let { it.copy(kind = it.kind ?: PluginKind.PLUGIN) }
 
     private fun plugin(item: SpaceItem, parts: Parts): PluginRow {
         val single = parts.skills.singleOrNull()?.takeIf { parts.accounts.isEmpty() }

@@ -73,7 +73,7 @@ class AppsViewModel(
     val skills = SkillsModel(store.api.skills, work)
 
     /** In which Spaces the person's plugins work. */
-    val places = PluginPlaces(spaces, work)
+    val places = PluginPlaces(spaces, work) { work.launch { readAll() } }
 
     private val mutableTab = MutableStateFlow(AppsTab.ALL)
     val tab: StateFlow<AppsTab> = mutableTab.asStateFlow()
@@ -144,13 +144,15 @@ class AppsViewModel(
 
     fun refresh() {
         read = true
-        work.launch {
-            store.refresh()
-            if (state.value.takesServers) skills.load()
-        }
+        work.launch { readAll() }
         places.reload()
         work.launch { more.refresh() }
         work.launch { channels.refresh() }
+    }
+
+    private suspend fun readAll() {
+        store.refresh()
+        if (state.value.takesServers) skills.load()
     }
 
     private var searching: Job? = null
@@ -242,6 +244,7 @@ class AppsViewModel(
     }
 
     fun dismissNotice() {
+        places.dismissProblem()
         store.dismissNotice()
         more.dismissNotice()
         channels.dismissNotice()

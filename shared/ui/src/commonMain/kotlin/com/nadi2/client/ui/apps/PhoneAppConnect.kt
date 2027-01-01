@@ -39,6 +39,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
@@ -148,6 +149,7 @@ internal fun PhoneAppConnectPage(model: AppsViewModel, bots: List<ChatRow>, onBa
             }
         }
         AddCustomDialogs(model)
+        AddToSpaceDialog(model)
         val toast = toastText(model)
         ArtifactNotice(toast.first, toast.second, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 28.dp))
     }
@@ -353,6 +355,10 @@ private fun PhonePlugins(model: AppsViewModel, bots: List<ChatRow>, query: Strin
         if (words.isEmpty()) NoPlugins(onBrowse) else Box(Modifier.fillMaxSize()) { NoMatch(words, Modifier.align(Alignment.TopCenter).padding(top = 60.dp, start = 24.dp, end = 24.dp)) }
         return
     }
+    val added = model.places.state.collectAsState().value.added
+    val litAt = here.indexOfFirst { it.key == added?.key }
+    // Under its label, so the first one shows with it.
+    if (litAt >= 0) LaunchedEffect(added) { if (list.layoutInfo.visibleItemsInfo.none { it.index == litAt + 1 }) list.animateScrollToItem(litAt) }
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(top = if (spaces == null) 16.dp else 0.dp, bottom = LIST_END)) {
         if (spaces != null && (here.isNotEmpty() || words.isEmpty())) item(key = "in") { SmallLabel(stringResource(Res.string.plugins_in, spaces.shown.name)) }
         if (here.isEmpty() && words.isEmpty()) item(key = "none") {
@@ -360,26 +366,26 @@ private fun PhonePlugins(model: AppsViewModel, bots: List<ChatRow>, query: Strin
         }
         itemsIndexed(here, key = { _, row -> "in ${row.key}" }) { index, row ->
             GroupedRow(index, here.lastIndex) {
-                PhonePluginRow(row, pluginLine(row, bots), onClick = row.opens?.let { key -> { model.openPlugin(key) } }) {
+                PhonePluginRow(row, pluginLine(row, bots), fill = lit(model, row).fill, onClick = row.opens?.let { key -> { model.openPlugin(key) } }) {
                     if (spaces == null) Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, Nadi2Theme.colors.faintForeground) else row.place?.let { PlaceText(it, spaces) }
                 }
             }
         }
         if (elsewhere.isNotEmpty()) item(key = "not in") { SmallLabel(stringResource(Res.string.plugins_not_in, spaces!!.shown.name), top = 20.dp) }
         itemsIndexed(elsewhere, key = { _, row -> "not in ${row.key}" }) { index, row ->
-            GroupedRow(index, elsewhere.lastIndex) { PhonePluginRow(row, kindWords(row), onClick = null) { } }
+            GroupedRow(index, elsewhere.lastIndex) { PhonePluginRow(row, kindWords(row), onClick = null) { AddToSpace(model, row, spaces!!) } }
         }
     }
 }
 
 /** One plugin on a phone. What is at its [end] goes under the words once these are large. */
 @Composable
-private fun PhonePluginRow(row: PluginRow, line: String?, onClick: (() -> Unit)?, end: @Composable () -> Unit) {
+private fun PhonePluginRow(row: PluginRow, line: String?, onClick: (() -> Unit)?, fill: Color = Color.Transparent, end: @Composable () -> Unit) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     val large = LocalDensity.current.fontScale > LARGE_ROW_TEXT
     Row(
-        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+        Modifier.fillMaxWidth().background(fill).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier.semantics(mergeDescendants = true) { })
             .heightIn(min = 64.dp).padding(start = Nadi2Spacing.lg, end = 14.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = if (large) Alignment.Top else Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md),

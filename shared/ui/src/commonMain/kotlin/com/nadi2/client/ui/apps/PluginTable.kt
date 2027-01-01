@@ -12,12 +12,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -95,7 +100,7 @@ internal fun PluginTables(model: AppsViewModel, bots: List<ChatRow>, query: Stri
                     Cell(columns.kind, kindWords(row))
                     Box(Modifier.width(columns.bots))
                     Box(Modifier.width(columns.where).padding(end = Nadi2Spacing.sm)) { row.place?.let { PlaceText(it, spaces) } }
-                    Box(Modifier.width(columns.end))
+                    Row(Modifier.width(columns.end), Arrangement.End) { AddToSpace(model, row, spaces) }
                 }
             }
         }
@@ -126,11 +131,14 @@ private fun Table(model: AppsViewModel, columns: Columns, spaces: NamedSpaces?, 
             if (spaces != null) Cell(columns.where, stringResource(Res.string.plugins_works_in))
             Box(Modifier.width(columns.end))
         }
-        rows.forEachIndexed { index, row ->
+        rows.forEachIndexed { index, row -> key(row.key) {
             if (index > 0 || header) HorizontalDivider(thickness = 0.5.dp, color = colors.cardOutline)
+            val lit = lit(model, row)
+            val seen = remember { BringIntoViewRequester() }
+            if (lit.on) LaunchedEffect(Unit) { seen.bringIntoView() }
             val open = row.opens?.let { key -> { model.openPlugin(key) } }
             Row(
-                Modifier.fillMaxWidth().then(if (open != null) Modifier.clickable(role = Role.Button, onClick = open) else Modifier).heightIn(min = 47.dp).padding(horizontal = 18.dp),
+                Modifier.fillMaxWidth().bringIntoViewRequester(seen).background(lit.fill).then(if (open != null) Modifier.clickable(role = Role.Button, onClick = open) else Modifier.semantics(mergeDescendants = true) { }).heightIn(min = 47.dp).padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(Modifier.weight(1f).padding(end = Nadi2Spacing.sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
@@ -139,6 +147,6 @@ private fun Table(model: AppsViewModel, columns: Columns, spaces: NamedSpaces?, 
                 }
                 cells(row)
             }
-        }
+        } }
     }
 }

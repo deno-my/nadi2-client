@@ -11,10 +11,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.waitUntilExactlyOneExists
@@ -45,6 +50,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -76,12 +82,31 @@ class PluginsUiTest {
     ) {
         val requests: MutableList<String> = CopyOnWriteArrayList()
 
+        /** Refuses each change of where something works with this status. */
+        @Volatile var refuses: HttpStatusCode? = null
+
+        /** Holds a change back until the test lets it go. */
+        @Volatile var held: CompletableDeferred<Unit>? = null
+
+        private fun chosen(space: String, body: String) {
+            val ids = Regex("\"id\":\"(\\w+)\"").findAll(body).map { it.groupValues[1] }.toSet()
+            items = items!!.map { if (it.id in ids && it.spaces.isNotEmpty() && space !in it.spaces) Item(it.kind, it.id, it.name, *it.spaces, space) else it }
+            // What was added has its accounts here too.
+            accounts[space] = (listOf(accounts[space].orEmpty()) + accounts.filterKeys { it != space }.values.filter { other -> ids.any { "\"id\":\"$it\"" in other } }).filter { it.isNotEmpty() }.joinToString(",")
+        }
+
         private fun transport(space: String) = AppApiTransport(
             Nadi2Config("https://example.test"), { "t" }, spaceId = { space },
             engine = MockEngine { request ->
                 val body = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
                 val path = request.url.encodedPath.removePrefix("/api/app")
                 requests += "$space: ${request.method.value} $path $body".trim()
+                if (request.method.value == "POST" && path.startsWith("/space-items")) {
+                    held?.await()
+                    refuses?.let { return@MockEngine respond("""{"message":"Something the server says","code":"CONFLICT","status":${it.value}}""", it, json) }
+                    if (path == "/space-items") chosen(space, body)
+                    return@MockEngine respond("""{"ok":true}""", HttpStatusCode.OK, json)
+                }
                 val answer = when {
                     path == "/apps/catalog" -> CATALOG
                     path == "/apps/accounts" -> """{"accounts":[${accounts[space].orEmpty()}],"redirectUri":"https://nadi.example/cb"}"""
@@ -189,6 +214,7 @@ class PluginsUiTest {
             waitUntilExactlyOneExists(hasText("In Marketing and communications"), wait)
             onNode(hasText("Outlook") and hasText("1 Space")).assertExists()
             onNode(hasText("Price list") and hasText("2 Spaces")).assertExists()
+            waitUntilExactlyOneExists(hasText("Add") and hasClickAction(), wait)
         }
     }
 
@@ -209,6 +235,76 @@ class PluginsUiTest {
         waitUntil(timeoutMillis = wait) { onAllNodes(hasText("Linear")).fetchSemanticsNodes().isEmpty() }
         onNodeWithText("GitHub").assertExists()
         onNodeWithText("In Work").assertDoesNotExist()
+    }
+
+    /** The dialog's own button, not the row's. */
+    private fun ComposeUiTest.confirm() = onNode(hasText("Add") and hasClickAction()).performClick()
+
+    @Test
+    fun addingAsksFirstThenMovesTheRowAndSaysSo() {
+        for (form in both) runComposeUiTest {
+            val server = Server()
+            show(server, form)
+            waitUntilExactlyOneExists(hasText("GitHub") and hasText("App"), wait)
+            onNodeWithText("Add to Work").performClick()
+            waitUntilExactlyOneExists(hasText("Add GitHub to Work?"))
+            onNodeWithText("All your bots in Work can use it. It keeps working in Personal.").assertExists()
+            onNodeWithText("Cancel").performClick()
+            waitForIdle()
+            assertEquals(0, server.count("work: POST"))
+            onNodeWithText("Add to Work").performClick()
+            waitUntilExactlyOneExists(hasText("Add GitHub to Work?"))
+            confirm()
+            waitUntilExactlyOneExists(hasText("Added  6"), wait)
+            onNodeWithText("Not in Work").assertDoesNotExist()
+            onNodeWithContentDescription("GitHub works in Work now.").assertExists()
+            onNode(hasText("GitHub") and hasText(if (form == Nadi2FormFactor.DESKTOP) "Personal and Work" else "2 Spaces")).assertExists()
+            val sent = server.requests.single { it.startsWith("work: POST /space-items") }
+            for (id in listOf("m1", "k1", "m2", "m3")) assertTrue("\"id\":\"$id\"" in sent, "$id stays in $sent")
+            waitUntil("the light goes out", wait) { onAllNodes(hasContentDescription("GitHub works in Work now.")).fetchSemanticsNodes().isEmpty() }
+        }
+    }
+
+    @Test
+    fun onePluginForChosenBotsArrivesForNone() = runComposeUiTest {
+        val server = Server()
+        server.accounts["personal"] = account("m3", "github", "GitHub", bots = listOf("p1"))
+        show(server, Nadi2FormFactor.TOUCH)
+        waitUntilExactlyOneExists(hasText("GitHub") and hasText("App"), wait)
+        onNodeWithText("Add to Work").performClick()
+        waitUntilExactlyOneExists(hasText("Choose its bots in Work after you add it. It keeps working in Personal."))
+        confirm()
+        waitUntilExactlyOneExists(hasText("GitHub") and hasText("App, no bots"), wait)
+    }
+
+    @Test
+    fun pressingTwiceSendsOnce() = runComposeUiTest {
+        val server = Server().apply { held = CompletableDeferred() }
+        val model = show(server, Nadi2FormFactor.DESKTOP)
+        waitUntilExactlyOneExists(hasText("GitHub") and hasText("App"), wait)
+        onNodeWithText("Add to Work").performClick()
+        waitUntilExactlyOneExists(hasText("Add GitHub to Work?"))
+        val row = model.places.state.value.adding!!
+        confirm()
+        runOnIdle { model.places.add(row) }
+        waitUntil(timeoutMillis = wait) { server.count("work: POST /space-items") == 1 }
+        onNode(hasText("Add to Work") and hasClickAction()).assertIsNotEnabled()
+        server.held!!.complete(Unit)
+        waitUntilExactlyOneExists(hasText("Added  6"), wait)
+        assertEquals(1, server.count("work: POST /space-items"))
+    }
+
+    @Test
+    fun aNameThatIsTakenIsSaidInPlainWords() = runComposeUiTest {
+        val server = Server().apply { refuses = HttpStatusCode.Conflict }
+        show(server, Nadi2FormFactor.TOUCH)
+        waitUntilExactlyOneExists(hasText("GitHub") and hasText("App"), wait)
+        onNodeWithText("Add to Work").performClick()
+        waitUntilExactlyOneExists(hasText("Add GitHub to Work?"))
+        confirm()
+        waitUntilExactlyOneExists(hasText("Another plugin there is already called GitHub."), wait)
+        onNodeWithText("Not in Work").assertExists()
+        onNodeWithText("Add to Work").assertIsEnabled()
     }
 
     private companion object {

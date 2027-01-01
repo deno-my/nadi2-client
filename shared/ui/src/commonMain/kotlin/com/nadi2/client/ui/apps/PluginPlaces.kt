@@ -9,10 +9,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
+import com.nadi2.client.core.map
+import com.nadi2.client.core.said
 import com.nadi2.client.data.apps.AppsApi
 import com.nadi2.client.data.apps.PluginList
+import com.nadi2.client.data.apps.PluginRow
 import com.nadi2.client.data.apps.SpacePlugins
 import com.nadi2.client.data.apps.pluginList
 import com.nadi2.client.data.apps.spacesToAsk
@@ -23,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,10 +53,30 @@ data class PluginPlacesState(
     val items: List<SpaceItem>? = null,
     /** What other Spaces said of the plugins that are only there. */
     val asked: Map<String, SpacePlugins> = emptyMap(),
+    /** The one the person is asked about, before it is added to the Space that shows. */
+    val adding: PluginRow? = null,
+    /** Those whose Spaces are being changed, by their [PluginRow.key]. */
+    val changing: Set<String> = emptySet(),
+    /** The one that was just added, which the list lights for a moment. */
+    val added: PluginRow? = null,
+    val problem: PlaceProblem? = null,
 )
 
+/** Why a plugin could not be put where the person wanted it. */
+sealed interface PlaceProblem {
+    /** Another one there has its name. */
+    data class NameTaken(val name: String) : PlaceProblem
+
+    data class Said(val message: String) : PlaceProblem
+}
+
 /** In which Spaces the person's plugins work. */
-class PluginPlaces internal constructor(private val spaces: PluginSpaces?, private val work: CoroutineScope) {
+class PluginPlaces internal constructor(
+    private val spaces: PluginSpaces?,
+    private val work: CoroutineScope,
+    /** Reads what the Space has again, once something was put in it or taken out. */
+    private val readAgain: () -> Unit,
+) {
     private val mutableState = MutableStateFlow(PluginPlacesState(read = spaces == null))
     val state: StateFlow<PluginPlacesState> = mutableState.asStateFlow()
     val spaceId: String? get() = spaces?.spaceId
@@ -68,6 +93,48 @@ class PluginPlaces internal constructor(private val spaces: PluginSpaces?, priva
         if (items != null) ask(items)
     }
 
+    fun ask(row: PluginRow?) = mutableState.update { it.copy(adding = row) }
+
+    fun dismissProblem() = mutableState.update { it.copy(problem = null) }
+
+    /** Adds [row] to the Space that shows. It keeps working where it does. */
+    fun add(row: PluginRow) {
+        ask(null)
+        val item = row.item ?: return
+        change(row) {
+            spaces!!.api.addTo(spaces.spaceId, item).map { now ->
+                mutableState.update { it.copy(items = now, added = row) }
+                light(row)
+            }
+        }
+    }
+
+    private fun light(row: PluginRow) {
+        work.launch {
+            delay(LIT_MS)
+            mutableState.update { if (it.added == row) it.copy(added = null) else it }
+        }
+    }
+
+    /** Runs [block] once for [row], however often it is pressed, and says why when it is refused. */
+    private fun change(row: PluginRow, block: suspend () -> Nadi2Result<Unit>) {
+        if (spaces == null || row.key in state.value.changing) return
+        mutableState.update { it.copy(changing = it.changing + row.key, problem = null) }
+        work.launch {
+            try {
+                when (val result = block()) {
+                    is Nadi2Result.Success -> readAgain()
+                    is Nadi2Result.Failure -> mutableState.update { it.copy(problem = problem(row, result.error)) }
+                }
+            } finally {
+                mutableState.update { it.copy(changing = it.changing - row.key) }
+            }
+        }
+    }
+
+    private fun problem(row: PluginRow, error: Nadi2Error) =
+        if (error is Nadi2Error.Http && (error.status == 409 || error.code == "CONFLICT")) PlaceProblem.NameTaken(row.name) else PlaceProblem.Said(error.said)
+
     /** Asks each other Space what its plugins are, after the list shows, as only the picture and the kind wait for it. */
     private suspend fun ask(items: List<SpaceItem>) = coroutineScope {
         items.spacesToAsk(spaces!!.spaceId).map { (space, withSkills) ->
@@ -78,6 +145,11 @@ class PluginPlaces internal constructor(private val spaces: PluginSpaces?, priva
                 mutableState.update { it.copy(asked = it.asked + (space to SpacePlugins(accounts, skills))) }
             }
         }.awaitAll()
+    }
+
+    private companion object {
+        /** How long an added plugin stays lit. */
+        const val LIT_MS = 2_500L
     }
 }
 

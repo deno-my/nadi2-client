@@ -260,4 +260,13 @@
     <string name="plugins_empty_in">Belum ada plugin dalam %1$s</string>
     <string name="plugins_empty_text">Sambungkan apl, atau tambah skill atau pelayan MCP. Bot anda kemudian boleh menggunakannya.</string>
     <string name="plugins_empty_text_in">Sambungkan apl, atau tambah skill atau pelayan MCP. Bot anda dalam %1$s kemudian boleh menggunakannya.</string>
+    <string name="place_add">Tambah</string>
+    <string name="place_add_to">Tambah ke %1$s</string>
+    <string name="place_add_title">Tambah %1$s ke %2$s?</string>
+    <string name="place_add_said">Tambah %1$s ke %2$s</string>
+    <string name="place_add_all_bots">Semua bot anda dalam %1$s boleh menggunakannya.</string>
+    <string name="place_add_choose_bots">Pilih botnya dalam %1$s selepas anda menambahnya.</string>
+    <string name="place_add_keeps">Ia terus berfungsi dalam %1$s.</string>
+    <string name="place_added">%1$s kini berfungsi dalam %2$s.</string>
+    <string name="place_name_taken">Plugin lain di situ sudah bernama %1$s.</string>
 </resources>
