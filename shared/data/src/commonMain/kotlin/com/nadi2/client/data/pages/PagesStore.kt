@@ -32,6 +32,8 @@ data class PagesState(
     val pages: List<PageSummary> = emptyList(),
     /** What the list is searched for. */
     val query: String = "",
+    /** The words [pages] are the answer to, which is behind [query] until the server has answered. */
+    val answered: String = "",
     /** The server has answered for [query], with a list or with [error]. */
     val ready: Boolean = false,
     /** The first pages are on their way, perhaps with others still showing. */
@@ -44,6 +46,8 @@ data class PagesState(
     internal val cursor: String? = null,
     /** Which reading of the list this is of. What an earlier one still answers is dropped. */
     internal val turn: Int = 0,
+    /** How many were loaded before the list was searched, to have as many again once the search ends. */
+    internal val before: Int = 0,
     /** Pages deleted here, which an answer on its way may still name. */
     internal val gone: Set<String> = emptySet(),
 ) {
@@ -67,16 +71,16 @@ class PagesStore(private val api: PagesApi) {
         var turn = 0
         mutableState.update {
             turn = it.turn + 1
-            it.copy(query = query, ready = it.ready && query == it.query, loading = true, loadingMore = false, moreFailed = false, turn = turn)
+            it.copy(before = if (it.answered.isEmpty()) it.pages.size else it.before, query = query, ready = it.ready && query == it.query, loading = true, loadingMore = false, moreFailed = false, turn = turn)
         }
         // As many as show, so that a list someone scrolled down does not end above them.
-        val result = api.list(query, cursor = null, limit = state.value.pages.size.coerceIn(PagesApi.PAGE, PagesApi.MOST))
+        val result = api.list(query, cursor = null, limit = (if (query.isEmpty()) state.value.before else state.value.pages.size).coerceIn(PagesApi.PAGE, PagesApi.MOST))
         mutableState.update {
             when {
                 it.turn != turn -> it
-                result is Nadi2Result.Success -> it.copy(pages = result.value.items.filter { page -> page.id !in it.gone }, cursor = result.value.nextCursor, ready = true, loading = false, error = null)
+                result is Nadi2Result.Success -> it.copy(pages = result.value.items.filter { page -> page.id !in it.gone }, cursor = result.value.nextCursor, answered = query, ready = true, loading = false, error = null)
                 // What was found before is no answer to other words.
-                result is Nadi2Result.Failure && (!it.ready || it.pages.isEmpty()) -> it.copy(pages = emptyList(), cursor = null, ready = true, loading = false, error = result.error)
+                result is Nadi2Result.Failure && (!it.ready || it.pages.isEmpty()) -> it.copy(pages = emptyList(), cursor = null, answered = query, ready = true, loading = false, error = result.error)
                 else -> it.copy(loading = false)
             }
         }

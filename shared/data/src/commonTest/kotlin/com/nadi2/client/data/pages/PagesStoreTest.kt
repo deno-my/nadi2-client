@@ -88,6 +88,31 @@ class PagesStoreTest {
         assertEquals(asked, server.lists().size, "there are no more")
     }
 
+    /** So that the list is where it was, and its pages are not taken for those found until the answer. */
+    @Test
+    fun afterASearchAsManyAreReadAsThereWere() = runTest {
+        val server = FakeThreadServer(this)
+        server.json(PATH, answer(*Array(30) { page("a$it") }, next = "c1"))
+        val store = store(server)
+        store.refresh()
+        server.json(PATH, answer(*Array(15) { page("b$it") }))
+        store.loadMore()
+        val gates = server.holds("flight" to answer(page("p7")), "" to answer(page("p1")))
+        val search = launch { store.search("flight") }
+        runCurrent()
+        assertEquals("flight" to "", store.state.value.let { it.query to it.answered })
+        gates.getValue("flight").complete(Unit)
+        search.join()
+        assertEquals("flight", store.state.value.answered)
+        val end = launch { store.search("") }
+        runCurrent()
+        assertEquals("" to "flight", store.state.value.let { it.query to it.answered })
+        assertEquals("45", server.lists().last()["limit"])
+        gates.getValue("").complete(Unit)
+        end.join()
+        assertEquals("", store.state.value.answered)
+    }
+
     @Test
     fun aSearchIsTheServersAndItsNextPagesToo() = runTest {
         val server = FakeThreadServer(this)
