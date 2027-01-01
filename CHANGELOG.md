@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- On a Mac, a board can stand beside a chat. When a bot changes a board, a small row in the chat names it, and "Open board" opens it there. Each chat remembers its board until you close it. Its name leads to the other boards of the Space, full size opens it in Boards with the same card, and a page opened in the same chat is a tab next to it. The board follows the bot to the card it changes, but never while you are using it. On an iPhone the board opens over the chat. The line between a chat and a board or page can be dragged.
 - On a computer, Pages is a place in the icon bar, under Bots. It lists the pages your bots and groups made in the Space that shows, pinned ones first, each with its icon, its maker and the time. Search them by title, and read one beside the list with all it can do in a chat. The menu of a row can share, pin and delete a page. Shows once the server can. iPhone and iPad stay as they were.
 - On a Mac, Point and Ask has the microphone of the message box: in the question box after you mark an area, and in "Ask more" under the answer. Press it and talk. X throws it away, Stop puts the words in the box, and Send writes them down and sends them, with the pictures of the area. The bot gets text, never a recording. Closing the box, or choosing another bot, ends the recording and sends nothing.
 - A connected app's own card, such as a player for speech it made, is a small closed row in the chat with the app and what it did. Press it to use the card there, and again to close it. Nothing of the app loads before that. On iPhone, Android and Macs with Apple silicon.
@@ -235,6 +236,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- On a computer, the bar of a chat ends where a page beside it begins, and the page's own bar starts at the top.
 - On a computer, "Shared with me" is a place of its own under the line of the icon bar, because what others share with you is in no Space. Artifacts there has files only.
 - With two or more Spaces, their tabs stay on every page of a Space on a Mac and an iPad: Bots, Artifacts, Boards, Plugins, Usage and Space settings. A tab changes the Space and keeps the page. They are at the top of the window, and the open chat's name and buttons are a bar on the chat. With one Space there are no tabs, as before.
 - Usage and App Connect show the Space whose tab is chosen. They always showed the first one. App Connect is called Plugins in the app now.

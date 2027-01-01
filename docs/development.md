@@ -276,6 +276,8 @@ The control address is a small program of your own beside the server. It takes `
 
 `RealPagesTest` does the same for the Pages place on a computer: the lists of two Spaces, the next pages, search, pin and delete. It needs both addresses; its control address takes `/page {email, spaceId, botId, title, text, icon, iconColor, minutesAgo}`, which saves a page as a bot would.
 
+`RealBoardDockTest` does the same for a board beside a chat: a bot's own call changes a card, and the app must find it, show the row, open the board and follow the bot; then a deleted board, another Space and full size. It needs the first address and `NADI2_TEST_BOARD_CALLS=true`, which says that the server's scripted bots answer the message `board-call {...}` by calling `save_collection` with that JSON. The scripted runtime does not do so by itself, so add it in a copy of the server.
+
 To see the Mac app itself on such a server, give the demo its address and an app token of a test account: `NADI2_DEMO_SERVER=http://127.0.0.1:3390 NADI2_DEMO_TOKEN=<token> ./gradlew :apps:desktop:runDemo`.
 
 Settings has the Computers page only in a packaged app (`createDistributable`), and only with a server that has `POST /devices/pair`.
