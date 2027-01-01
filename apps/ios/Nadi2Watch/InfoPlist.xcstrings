@@ -1,0 +1,23 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSMicrophoneUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nadi Bot records your voice to send it as a message."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nadi Bot merakam suara anda untuk menghantarnya sebagai mesej."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

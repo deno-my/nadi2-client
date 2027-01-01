@@ -1,0 +1,99 @@
+import SwiftUI
+import WatchKit
+import WidgetKit
+
+@main
+struct Nadi2Watch: App {
+    @WKApplicationDelegateAdaptor(WatchDelegate.self) private var delegate
+    @Environment(\.scenePhase) private var phase
+    #if DEBUG
+    @Environment(\.dynamicTypeSize) private var systemTextSize
+    #endif
+
+    var body: some Scene {
+        WindowGroup {
+            #if DEBUG
+            // The simulator has no setting for the text size.
+            ChatsScreen(home: delegate.home, ear: delegate.ear).dynamicTypeSize(WatchDemo.textSize ?? systemTextSize)
+            #else
+            ChatsScreen(home: delegate.home, ear: delegate.ear)
+            #endif
+        }
+            .onChange(of: phase) { delegate.active = phase == .active }
+    }
+}
+
+/// Starts the link to the iPhone, also when watchOS starts the app in the background for news of a sign-out.
+@MainActor
+final class WatchDelegate: NSObject, WKApplicationDelegate {
+    let home: WatchHome
+    let ear: WatchEar
+    private let connection: WatchConnection?
+
+    /// Reads what may have changed while nobody looked.
+    var active = false {
+        didSet { if active, !oldValue { Task { await home.load() } } }
+    }
+
+    override init() {
+        #if DEBUG
+        if let demo = WatchDemo.chosen {
+            connection = nil
+            home = demo.home
+            ear = demo.ear
+            super.init()
+            return
+        }
+        #endif
+        let connection = WatchConnection()
+        self.connection = connection
+        let shelf = WatchShelf.shared
+        shelf.changed = { bots in
+            WidgetCenter.shared.reloadTimelines(ofKind: WatchShelf.complicationKind)
+            guard bots else { return }
+            WidgetCenter.shared.invalidateConfigurationRecommendations()
+            Nadi2Shortcuts.updateAppShortcutParameters()
+        }
+        home = WatchHome(phone: connection, shelf: shelf) { WKInterfaceDevice.current().play($0.haptic) }
+        ear = WatchRecorder()
+        super.init()
+    }
+
+    func applicationDidFinishLaunching() {
+        OldCallKey.forget()
+        guard let connection else { return }
+        follow(connection)
+    }
+
+    /// Hands each change of the iPhone's to the chats, for as long as the app lives.
+    private func follow(_ connection: WatchConnection) {
+        let (news, reachable) = withObservationTracking {
+            (connection.news, connection.reachable)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.follow(connection) }
+        }
+        Task {
+            await home.heard(news, active: active)
+            if reachable, active, home.scope == nil || home.failure != nil { await home.load() }
+        }
+    }
+}
+
+/// The app before this one kept a key for calls. There are no calls on the Watch any more, so it goes.
+private enum OldCallKey {
+    static func forget() {
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "nadi2.watch-call", kSecAttrAccount as String: "access"] as CFDictionary)
+    }
+}
+
+private extension WatchTap {
+    var haptic: WKHapticType {
+        switch self {
+        case .started: .start
+        case .stopped: .stop
+        case .sent: .success
+        case .failed: .failure
+        case .news: .notification
+        }
+    }
+}
