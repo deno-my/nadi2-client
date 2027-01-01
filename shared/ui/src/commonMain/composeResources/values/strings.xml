@@ -87,6 +87,7 @@
     <string name="error_file_read">The file could not be read.</string>
     <string name="error_file_save">The file could not be saved.</string>
     <string name="error_app_not_listed">This app is not in the catalog.</string>
+    <string name="error_plugin_gone">This plugin is not there any more.</string>
     <string name="error_no_sign_in_page">This app cannot open a sign-in page here.</string>
     <string name="error_microsoft">The Microsoft sign-in did not finish.</string>
     <string name="error_browser">The browser could not open.</string>

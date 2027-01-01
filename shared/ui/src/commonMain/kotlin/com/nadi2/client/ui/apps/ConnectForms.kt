@@ -101,6 +101,7 @@ import com.nadi2.client.ui.resources.apps_try_again
 import com.nadi2.client.ui.resources.bots_access
 import com.nadi2.client.ui.resources.bots_all
 import com.nadi2.client.ui.resources.bots_all_text
+import com.nadi2.client.ui.resources.bots_all_text_in
 import com.nadi2.client.ui.resources.client_create
 import com.nadi2.client.ui.resources.client_create_with_secret
 import com.nadi2.client.ui.resources.client_id
@@ -112,6 +113,7 @@ import com.nadi2.client.ui.resources.client_secret_optional
 import com.nadi2.client.ui.resources.client_title
 import com.nadi2.client.ui.resources.common_cancel
 import com.nadi2.client.ui.resources.common_close
+import com.nadi2.client.ui.spaces.spaceWords
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -233,7 +235,7 @@ internal val AddressProblem.words: StringResource get() = when (this) {
 internal fun BotAccessSection(access: BotAccess, bots: List<ChatRow>, enabled: Boolean = true, title: String? = stringResource(Res.string.bots_access), onChange: (BotAccess) -> Unit) {
     val every = stringResource(Res.string.bots_all)
     val ids = bots.map { it.id }
-    SettingsSection(title, footer = stringResource(Res.string.bots_all_text)) {
+    SettingsSection(title, footer = spaceWords(Res.string.bots_all_text, Res.string.bots_all_text_in)) {
         row(every, trailing = SettingsTrailing.Switch(access.allBots, enabled) { onChange(access.every(it, ids)) })
         if (!access.allBots) bots.forEach { bot ->
             row(bot.name, leading = { BotAvatar(bot.color, bot.id, 28.dp) }, trailing = SettingsTrailing.Switch(access.has(bot.id), enabled) { onChange(access.with(bot.id, it, ids)) })

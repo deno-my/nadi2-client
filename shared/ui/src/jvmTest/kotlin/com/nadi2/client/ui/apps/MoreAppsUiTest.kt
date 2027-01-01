@@ -257,9 +257,9 @@ class MoreAppsUiTest {
     @Test
     fun theAppGoesToItsChatAppAndBack() = runComposeUiTest {
         val model = show(Server(accounts = listOf(ACCOUNT)), Nadi2FormFactor.TOUCH)
-        waitUntilExactlyOneExists(hasText("Connected  1"), wait)
-        onNodeWithText("Connected  1").performClick()
-        waitUntilExactlyOneExists(hasText("1 account, all bots"), wait)
+        waitUntilExactlyOneExists(hasText("Added  1"), wait)
+        onNodeWithText("Added  1").performClick()
+        waitUntilExactlyOneExists(hasText("App, all bots"), wait)
         onNodeWithText("Slack").performClick()
         waitUntilExactlyOneExists(hasText("Chat from Slack"), wait)
         onNodeWithText("Chat from Slack").performClick()
@@ -270,7 +270,7 @@ class MoreAppsUiTest {
         runOnIdle { model.back() }
         waitUntilExactlyOneExists(hasText("Chat from Slack"), wait)
         runOnIdle { model.back() }
-        waitUntilExactlyOneExists(hasText("1 account, all bots"), wait)
+        waitUntilExactlyOneExists(hasText("App, all bots"), wait)
     }
 
     @Test
@@ -317,15 +317,14 @@ class MoreAppsUiTest {
     }
 
     @Test
-    fun theConnectedTableTagsAppsAndChatApps() = runComposeUiTest {
+    fun theAddedTableSaysWhatIsAnAppAndWhatIsAChatApp() = runComposeUiTest {
         val model = show(Server(accounts = listOf(ACCOUNT), links = listOf(link("b2", "Writer")), workspaces = listOf(WORKSPACE)))
-        waitUntilExactlyOneExists(hasText("Connected  3"), wait)
+        waitUntilExactlyOneExists(hasText("Added  3"), wait)
         runOnIdle { model.showTab(AppsTab.CONNECTED) }
-        waitUntilExactlyOneExists(hasText("2 tools"), wait)
-        assertEquals(1, onAllNodesWithText("App").fetchSemanticsNodes().size - 1) // the column's own title
+        waitUntilExactlyOneExists(hasText("All bots"), wait)
+        assertEquals(1, onAllNodesWithText("App").fetchSemanticsNodes().size)
         assertEquals(2, onAllNodesWithText("Channel").fetchSemanticsNodes().size)
-        onNodeWithText("All bots").assertExists()
-        onNodeWithText("@aina").assertExists()
+        onNode(hasText("Telegram") and hasText("Writer")).assertExists()
     }
 
     @Test

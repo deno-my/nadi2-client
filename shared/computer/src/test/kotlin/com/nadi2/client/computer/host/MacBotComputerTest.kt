@@ -751,6 +751,15 @@ class MacBotComputerTest {
         return checkNotNull(state.value.question)
     }
 
+    /**
+     * How many requests wait for the person's answer. The question is there with the first of them, when a later one
+     * may still be on its way, and a line that closes answers only what it has read. The app itself needs no such number.
+     */
+    private val MacBotComputer.waiting: Int get() {
+        fun Any.field(name: String): Any? = javaClass.getDeclaredField(name).also { it.isAccessible = true }.get(this)
+        return (field("serving")?.field("gate") as AskFirst?)?.waitingCount ?: 0
+    }
+
     private val made: Boolean get() = Files.exists(base.resolve("computers"))
 
     @Test
@@ -791,6 +800,7 @@ class MacBotComputerTest {
         assertEquals("rexi", question.botId)
         server.ask("b", execute("echo hello"))
         server.ask("c", """{"method":"listFiles","botId":"other","path":"."}""")
+        eventually("all wait") { computer.waiting == 3 }
         delay(300)
         assertEquals(question, computer.state.value.question)
         for (id in listOf("a", "b", "c")) assertFalse(server.ended(id), id)
@@ -863,7 +873,9 @@ class MacBotComputerTest {
         val computer = undecided()
         server.ask("a", """{"method":"provision","botId":"bot"}""")
         server.ask("b", execute("touch '${base.resolve("ran")}'"))
-        computer.refuse(computer.asked())
+        val question = computer.asked()
+        eventually("both wait") { computer.waiting == 2 }
+        computer.refuse(question)
         eventually("the bot is told") { server.error("a") == REFUSED && server.error("b") == REFUSED }
         assertEquals(false, choice())
         assertEquals(false, computer.state.value.on)
@@ -912,6 +924,7 @@ class MacBotComputerTest {
         server.ask("a", """{"method":"provision","botId":"bot"}""")
         val question = computer.asked()
         server.send("""{"type":"cancel","id":"a"}""")
+        eventually("nothing waits") { computer.waiting == 0 }
         delay(300)
         assertEquals(question, computer.state.value.question)
         assertTrue(server.answers("a").isEmpty())
@@ -929,6 +942,7 @@ class MacBotComputerTest {
         server.ask("a", """{"method":"provision","botId":"bot"}""")
         val question = computer.asked()
         server.send("""{"type":"cancel","id":"a"}""")
+        eventually("nothing waits") { computer.waiting == 0 }
         delay(300)
         computer.refuse(question)
         assertEquals(false, choice())

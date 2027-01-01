@@ -98,6 +98,7 @@ import com.nadi2.client.ui.resources.error_forbidden
 import com.nadi2.client.ui.resources.error_microsoft
 import com.nadi2.client.ui.resources.error_no_sign_in_page
 import com.nadi2.client.ui.resources.error_not_found
+import com.nadi2.client.ui.resources.error_plugin_gone
 import com.nadi2.client.ui.resources.error_rate
 import com.nadi2.client.ui.resources.error_server
 import com.nadi2.client.ui.resources.error_server_address
@@ -585,6 +586,7 @@ private val OWN_MESSAGES: Map<String, StringResource> by lazy {
         AppMessages.FILE_UNREADABLE to Res.string.error_file_read,
         AppMessages.FILE_NOT_SAVED to Res.string.error_file_save,
         AppMessages.APP_NOT_LISTED to Res.string.error_app_not_listed,
+        AppMessages.PLUGIN_GONE to Res.string.error_plugin_gone,
         AppMessages.NO_SIGN_IN_PAGE to Res.string.error_no_sign_in_page,
         AppMessages.MICROSOFT_UNFINISHED to Res.string.error_microsoft,
         AppMessages.BROWSER_NOT_OPENED to Res.string.error_browser,

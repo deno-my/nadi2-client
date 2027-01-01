@@ -13,6 +13,7 @@ object AppMessages {
     const val FILE_UNREADABLE: String = "The file could not be read."
     const val FILE_NOT_SAVED: String = "The file could not be saved."
     const val APP_NOT_LISTED: String = "This app is not in the catalog."
+    const val PLUGIN_GONE: String = "This plugin is not there any more."
     const val NO_SIGN_IN_PAGE: String = "This app cannot open a sign-in page here."
     const val MICROSOFT_UNFINISHED: String = "The Microsoft sign-in did not finish."
     const val BROWSER_NOT_OPENED: String = "The browser could not open."

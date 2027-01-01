@@ -16,6 +16,7 @@ import com.nadi2.client.data.apps.LoopbackReturn
 import com.nadi2.client.data.apps.MoreApp
 import com.nadi2.client.data.apps.MoreAppAccount
 import com.nadi2.client.data.apps.MoreAppsStore
+import com.nadi2.client.data.apps.PluginRow
 import com.nadi2.client.data.apps.ServerAccess
 import com.nadi2.client.data.apps.ServerClient
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The views of App Connect; [SKILLS] only on a server that takes them from an app, and [MORE] on one that offers more apps. */
+/** The views of App Connect; [CONNECTED] has everything that was added, [SKILLS] is only on a server that takes them from an app, and [MORE] on one that offers more apps. */
 enum class AppsTab { ALL, CONNECTED, SKILLS, MORE }
 
 /** What "Add custom" adds. */
@@ -59,6 +60,8 @@ class AppsViewModel(
     /** Where the work runs; the view model's own scope unless a test gives one. */
     scope: CoroutineScope? = null,
     pages: ConnectPages = ConnectPages(),
+    /** How to know in which Spaces a plugin works; null where nothing is said of them. */
+    spaces: PluginSpaces? = null,
 ) : ViewModel() {
     private val work: CoroutineScope = scope ?: viewModelScope
     val state = store.state
@@ -69,6 +72,9 @@ class AppsViewModel(
     /** The chat apps the bots can be messaged from. */
     val channels = ChatChannelsStore(store.api.channels, pages.loopback)
     val skills = SkillsModel(store.api.skills, work)
+
+    /** In which Spaces the person's plugins work. */
+    val places = PluginPlaces(spaces, work, readAgain = { work.launch { readAll() } }, onLeft = { closes(it) })
 
     private val mutableTab = MutableStateFlow(AppsTab.ALL)
     val tab: StateFlow<AppsTab> = mutableTab.asStateFlow()
@@ -139,12 +145,21 @@ class AppsViewModel(
 
     fun refresh() {
         read = true
-        work.launch {
-            store.refresh()
-            if (state.value.takesServers) skills.load()
-        }
+        work.launch { readAll() }
+        places.reload()
         work.launch { more.refresh() }
         work.launch { channels.refresh() }
+    }
+
+    /** Closes the page of a plugin that no longer works in the Space that shows. */
+    private fun closes(left: PluginRow) {
+        val key = open.value ?: return
+        if (key == left.opens || listOf(ACCOUNT_PREFIX, SKILL_PREFIX).any { key.startsWith(it) && left.has(key.removePrefix(it)) }) open(null)
+    }
+
+    private suspend fun readAll() {
+        store.refresh()
+        if (state.value.takesServers) skills.load()
     }
 
     private var searching: Job? = null
@@ -198,6 +213,12 @@ class AppsViewModel(
         if (more.state.value.accountsOf(app.id).isNotEmpty()) readTools(app.id)
     }
 
+    /** Opens one of the Added list by what it [key]s. */
+    fun openPlugin(key: String) {
+        val beyond = if (key.startsWith(MORE_PREFIX)) more.state.value.app(key.removePrefix(MORE_PREFIX)) else null
+        if (beyond != null) openMore(beyond) else open(key)
+    }
+
     /** Opens a chat app's page over the app shown, which going back shows again. */
     fun openChannelFromApp(provider: String) {
         val from = mutableOpen.value
@@ -230,6 +251,7 @@ class AppsViewModel(
     }
 
     fun dismissNotice() {
+        places.dismissProblem()
         store.dismissNotice()
         more.dismissNotice()
         channels.dismissNotice()

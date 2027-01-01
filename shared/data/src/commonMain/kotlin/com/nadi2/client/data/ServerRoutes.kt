@@ -23,6 +23,9 @@ enum class ServerRoute(
 
     /** A server with it also says who sent an invitation to an organization. */
     PREVIEW_INVITE("POST", "/space-invites/preview"),
+
+    /** Puts one plugin in all of the person's spaces, or in exactly the chosen ones. */
+    PLACE_PLUGIN("POST", "/space-items/set"),
     CREATE_SECTION("POST", "/bot-sections"),
     RENAME_SECTION("POST", "/bot-sections/{sectionId}"),
     REMOVE_SECTION("POST", "/bot-sections/{sectionId}/remove"),

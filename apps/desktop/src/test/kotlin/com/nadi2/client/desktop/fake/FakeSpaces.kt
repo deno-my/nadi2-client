@@ -13,6 +13,7 @@ class FakeSpaces(private val server: FakeNadi2Server) {
             if (post) ownVault = Json.parseToJsonElement(body).jsonObject.getValue("enabled").jsonPrimitive.boolean
             return if (ownVault) """["credentials"]""" else "[]"
         }
+        if (path == "space-items/set") return Json.parseToJsonElement(body).jsonObject.let { """{"allSpaces":${it["allSpaces"]},"spaceIds":${it["spaceIds"]}}""" }
         if (path == "space-items") return if (post) OK else ITEMS
         if (path == "space-invites/preview" && "old" in body) return null
         if (path == "space-invites/preview") return """{"spaceId":"shop","spaceName":"Weekend market","inviterName":"Mei Tan","alreadyMember":false}"""

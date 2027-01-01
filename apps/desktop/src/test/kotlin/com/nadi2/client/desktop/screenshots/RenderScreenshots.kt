@@ -1846,6 +1846,19 @@ private fun ImageComposeScene.pressLink(text: String, words: String) {
     sendPointerEvent(PointerEventType.Release, at)
 }
 
+/** Presses the last button whose words start with [text]. */
+internal fun ImageComposeScene.pressStarting(text: String) {
+    val node = nodes().last { n -> SemanticsActions.OnClick in n.config && (listOf(n) + n.children).any { one -> one.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } } }
+    node.config[SemanticsActions.OnClick].action?.invoke()
+    settle(millis = 700)
+}
+
+/** Scrolls the list that shows to its end. */
+internal fun ImageComposeScene.toTheEnd() {
+    nodes().lastOrNull { n -> SemanticsActions.ScrollBy in n.config && n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null }?.config?.get(SemanticsActions.ScrollBy)?.action?.invoke(0f, 10_000f)
+    settle(millis = 700)
+}
+
 /** Scrolls the page until the last [text] on it is near its top, or as far as the page goes. */
 internal fun ImageComposeScene.reveal(text: String) {
     val at = nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
