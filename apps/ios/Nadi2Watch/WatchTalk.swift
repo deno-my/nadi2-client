@@ -32,6 +32,8 @@ final class WatchTalk {
     private var answering = Answering.no
     /// The request that `answering` is about.
     private var answered: WatchMessage?
+    /// The person left a request whose answer was lost. Another answer may be given once the chat is read anew and still asks.
+    @ObservationIgnored private var leftUnsure = false
     /// What the person has to see to before their voice can be used. Shown over the chat until closed.
     var obstacle: WatchFailure?
 
@@ -79,11 +81,16 @@ final class WatchTalk {
 
     private func read() async {
         guard let scope = home.scope else { return }
+        let left = leftUnsure
         do {
             let reply = try await home.phone.request(WatchRequest(action: .thread, scope: scope, chat: chat))
             let next = reply.messages ?? []
             if loaded, let asked = next.first(where: waits), asked.id != request?.id { home.tap(.news) }
             messages = next
+            if left, leftUnsure {
+                leftUnsure = false
+                if lost { answering = .no }
+            }
             botWorking = reply.botWorking == true
             loaded = true
             failure = nil
@@ -91,6 +98,7 @@ final class WatchTalk {
             outgoing.removeAll { $0.state == .sent && ($0.seq ?? 0) <= last }
             if botWorking, let row { Task { await home.fetchMoving(row) } }
         } catch {
+            guard !dropped else { return }
             let reason = error as? WatchFailure ?? .unavailable
             if reason == .signIn { return home.signedOut() }
             failure = reason
@@ -110,7 +118,7 @@ final class WatchTalk {
                     if reply.changed == true { await refresh() }
                     continue
                 } catch {
-                    guard !Task.isCancelled else { return }
+                    guard !Task.isCancelled, !dropped else { return }
                     let reason = error as? WatchFailure ?? .unavailable
                     if reason == .signIn { return home.signedOut() }
                     // The list, or the sign-in it was for, is out of date.
@@ -238,6 +246,12 @@ final class WatchTalk {
         }
     }
 
+    /// Nobody knows whether the last answer arrived.
+    private var lost: Bool { if case .failed(_, .answerUnconfirmed) = answering { true } else { false } }
+
+    /// An answer is on its way, or was lost there.
+    var unsure: Bool { busy || lost }
+
     /// Answers the request once, however often it is tapped. True when the iPhone took it.
     @discardableResult
     func answer(_ message: WatchMessage, _ answer: String) async -> Bool {
@@ -246,6 +260,7 @@ final class WatchTalk {
         if case .failed(let given, .answerUnconfirmed) = answering(message), given != answer { return false }
         guard let prompt = message.prompt, prompt.kind != .phone, waits(message) else { return false }
         answered = message
+        leftUnsure = false
         answering = .sending(answer)
         let slow = Task { [slowAfter] in
             try? await Task.sleep(for: slowAfter)
@@ -274,8 +289,13 @@ final class WatchTalk {
         }
     }
 
-    /// The person has seen that an answer did not go through.
+    /// The person has seen that an answer did not go through. One that was lost may have arrived, so it is kept until the chat is read anew.
     func forgetAnswer() {
+        if lost {
+            leftUnsure = true
+            Task { await refresh() }
+            return
+        }
         if case .failed = answering { answering = .no }
     }
 }

@@ -16,8 +16,8 @@ final class WatchHome {
     var open: WatchChat? {
         didSet {
             guard open != oldValue else { return }
-            // A voice note that is not sent yet waits for the person to come back to its chat.
-            if let talk, !talk.outgoing.isEmpty { unsent[talk.chat.key] = talk }
+            // A voice note that is not sent yet, or an answer nobody knows the fate of, waits for the person to come back to its chat.
+            if let talk, !talk.outgoing.isEmpty || talk.unsure { unsent[talk.chat.key] = talk }
             talk = open.map { chat in unsent.removeValue(forKey: chat.key) ?? WatchTalk(chat: chat, home: self) }
         }
     }
@@ -39,7 +39,7 @@ final class WatchHome {
     /// The chat the watch face asked for, until the list has it or `patience` is over: nobody wants the Watch to listen much later.
     @ObservationIgnored private var wanted: (chat: WatchChat, until: ContinuousClock.Instant)?
     @ObservationIgnored var patience: Duration = .seconds(12)
-    /// Closed chats with something that is not sent.
+    /// Closed chats with something that is not sent, or not known to be.
     @ObservationIgnored private var unsent: [String: WatchTalk] = [:]
     @ObservationIgnored private var voices: Task<Void, Never>?
     /// Goes up with each sign-in and sign-out, so an answer that was under way is dropped.

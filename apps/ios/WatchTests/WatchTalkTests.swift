@@ -352,6 +352,54 @@ final class WatchTalkTests: XCTestCase {
         XCTAssertEqual(watch.phone.asked.last { $0.action == .answer }?.text, "deny")
     }
 
+    func testAnAnswerOnItsWayIsKeptWhenTheChatIsClosed() async {
+        let (watch, talk, request) = await asked()
+        watch.phone.delays[.answer] = .milliseconds(80)
+        async let first = talk.answer(request, "allow")
+        _ = await soon { talk.busy }
+        let chat = watch.home.open
+        watch.home.open = nil
+        watch.home.open = chat
+        XCTAssertTrue(watch.home.talk === talk)
+        let other = await watch.home.talk!.answer(request, "deny")
+        XCTAssertFalse(other)
+        let took = await first
+        XCTAssertTrue(took)
+        XCTAssertEqual(watch.phone.asked.filter { $0.action == .answer }.map(\.text), ["allow"])
+    }
+
+    func testAfterALostAnswerAnotherNeedsAChatThatStillAsks() async {
+        let (watch, talk, request) = await asked()
+        watch.phone.refusals[.answer] = [.answerUnconfirmed]
+        await talk.answer(request, "allow")
+        await talk.refresh()
+        XCTAssertEqual(talk.answering(request), .failed("allow", .answerUnconfirmed), "it still shows")
+        // Leaving the request does not make it known what came of the answer.
+        watch.phone.delays[.thread] = .milliseconds(50)
+        talk.forgetAnswer()
+        let early = await talk.answer(request, "deny")
+        XCTAssertFalse(early)
+        let read = await soon { talk.answering(request) == .no }
+        XCTAssertTrue(read)
+        let denied = await talk.answer(request, "deny")
+        XCTAssertTrue(denied)
+    }
+
+    func testAChatOfTheOneBeforeSignsNobodyOut() async {
+        let watch = Watch()
+        let talk = await watch.talk()
+        watch.phone.delays[.thread] = .milliseconds(80)
+        watch.phone.refusals[.thread] = [.signIn]
+        async let late: Void = talk.refresh()
+        try? await Task.sleep(for: .milliseconds(20))
+        await watch.home.heard(WatchNews([WatchContext.identityRevision: "a"]), active: false)
+        await watch.home.heard(WatchNews([WatchContext.identityRevision: "b"]), active: false)
+        await watch.home.load()
+        await late
+        XCTAssertNil(watch.home.failure)
+        XCTAssertEqual(watch.home.rows.count, 2)
+    }
+
     func testARequestForTheIPhoneIsNeverAnswered() async {
         let watch = Watch()
         watch.phone.messages = [WatchMessage(id: "m5", fromUser: false, text: "", prompt: WatchPrompt(kind: .phone, title: "", options: []))]
