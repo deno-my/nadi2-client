@@ -114,6 +114,7 @@
     <string name="bots_title">Bot yang boleh menggunakan %1$s</string>
     <string name="bots_all">Semua bot</string>
     <string name="bots_all_text">Apabila Semua bot dihidupkan, bot yang anda buat kemudian juga boleh menggunakannya.</string>
+    <string name="bots_all_text_in">Apabila Semua bot dihidupkan, bot yang anda buat kemudian dalam %1$s juga boleh menggunakannya.</string>
 
     <string name="connected_custom_server">Pelayan tersuai</string>
     <string name="connected_browse">Layari apl</string>

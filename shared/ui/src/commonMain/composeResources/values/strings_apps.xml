@@ -114,6 +114,7 @@
     <string name="bots_title">Bots that can use %1$s</string>
     <string name="bots_all">All bots</string>
     <string name="bots_all_text">With All bots on, bots you make later can use it too.</string>
+    <string name="bots_all_text_in">With All bots on, bots you make later in %1$s can use it too.</string>
 
     <string name="connected_custom_server">Custom server</string>
     <string name="connected_browse">Browse apps</string>
