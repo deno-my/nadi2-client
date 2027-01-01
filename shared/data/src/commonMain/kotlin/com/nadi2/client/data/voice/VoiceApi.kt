@@ -53,7 +53,7 @@ data class VoiceProvider(
 /** What speaks and transcribes for the account. */
 @Serializable
 data class VoiceSettings(
-    /** The server speaks without a connection, paid from credit. */
+    /** The server speaks without a connection, free on every plan. False while one of the person's own is in use. */
     val included: Boolean = false,
     /** A recording can be transcribed now. */
     val transcribe: Boolean = false,

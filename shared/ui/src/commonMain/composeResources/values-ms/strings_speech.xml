@@ -6,7 +6,7 @@
     <string name="read_cannot_play">Tidak dapat memainkan suara. Cuba lagi.</string>
     <string name="read_in_call">Anda sedang dalam panggilan. Tamatkannya dahulu.</string>
     <string name="read_offline">Tidak dapat mendapatkan suara. Semak sambungan anda dan cuba lagi.</string>
-    <string name="read_no_credit">Tiada lagi kredit untuk suara.</string>
+    <string name="read_no_credit">Kredit penyedia suara anda sudah habis.</string>
     <string name="speech_speed">Kelajuan main balik</string>
     <string name="speech_speed_help">Kelajuan balasan dimainkan.</string>
     <string name="speech_speed_button">Kelajuan main balik: %1$s</string>
@@ -23,8 +23,8 @@
     <string name="dictate_timed_out">Permintaan transkripsi tamat masa.</string>
     <string name="voice_provider">Penyedia suara</string>
     <string name="voice_not_set">Belum ditetapkan</string>
-    <string name="voice_credit">Kredit Nadi Bot</string>
-    <string name="voice_credit_help">Suara disertakan dan menggunakan kredit anda.</string>
+    <string name="voice_free">Nadi Bot - Percuma</string>
+    <string name="voice_free_help">Percuma untuk setiap pelan. Panggilan dibuat secara bergilir.</string>
     <string name="voice_load_failed">Tidak dapat memuatkan tetapan suara</string>
     <string name="voice_key">Tampal API key anda</string>
     <string name="voice_or_key">Atau tampal API key</string>

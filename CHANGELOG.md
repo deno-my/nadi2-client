@@ -305,6 +305,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Settings, Voice calls the voice that comes with Nadi Bot "Nadi Bot - Free" and says that it is free on every plan. It said that the voice uses your credit, which it never does. When your own voice provider runs out of credit, the app says that it is the provider's.
 - A page a bot or you link to by its title in a message opens in the app when pressed, on every device: in a bot's chat, a group, what bots say to each other, and the Point and Ask answer. It has the page's icon, as in the web app, and never goes to the browser. Short lines, such as a quote, a pin or a search result, show the title.
 - On a Mac, a second Nadi Bot icon no longer appears in the menu bar when macOS refuses the app's notifications. News is then not shown as a notification at all, and the unread count stays on the Dock icon and in the menu bar.
 - On a Mac, Point and Ask opens the question box under an area as soon as you mark it, over any part of the screen. It used to wait up to five seconds for the picture with nothing to see, and did not open when there was none. The picture now comes into the open box, and when it cannot be taken the box says why and your question can go without it.

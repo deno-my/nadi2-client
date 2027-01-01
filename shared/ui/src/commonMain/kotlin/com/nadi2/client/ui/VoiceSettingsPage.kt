@@ -50,13 +50,13 @@ import com.nadi2.client.ui.resources.speech_speed_help
 import com.nadi2.client.ui.resources.voice_account_default
 import com.nadi2.client.ui.resources.voice_by_id
 import com.nadi2.client.ui.resources.voice_connect
-import com.nadi2.client.ui.resources.voice_credit
-import com.nadi2.client.ui.resources.voice_credit_help
 import com.nadi2.client.ui.resources.voice_default
 import com.nadi2.client.ui.resources.voice_default_named
 import com.nadi2.client.ui.resources.voice_disconnect
 import com.nadi2.client.ui.resources.voice_disconnect_body
 import com.nadi2.client.ui.resources.voice_disconnect_title
+import com.nadi2.client.ui.resources.voice_free
+import com.nadi2.client.ui.resources.voice_free_help
 import com.nadi2.client.ui.resources.voice_hear
 import com.nadi2.client.ui.resources.voice_key
 import com.nadi2.client.ui.resources.voice_load_failed
@@ -236,11 +236,11 @@ private fun VoicePage(viewModel: VoiceSettingsViewModel, state: VoiceUiState, sp
     val shown = state.shown
     Column(Modifier.widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(if (desktop) 18.dp else 20.dp)) {
         val label = stringResource(Res.string.voice_provider)
-        val none = stringResource(if (settings.included) Res.string.voice_credit else Res.string.voice_not_set)
-        LabelledField(label, help = if (settings.included && shown == null) stringResource(Res.string.voice_credit_help) else null) {
+        val none = stringResource(if (settings.included) Res.string.voice_free else Res.string.voice_not_set)
+        LabelledField(label, help = if (settings.included && shown == null) stringResource(Res.string.voice_free_help) else null) {
             SelectField(
                 label,
-                // Once something is connected, disconnecting it leads back here.
+                // Once something is connected the server no longer says whether it has a voice of its own. Disconnecting leads back here.
                 listOfNotNull(SelectOption(NONE, none).takeIf { settings.provider == null }) + settings.providers.map { SelectOption(it.id, it.label) },
                 shown?.id ?: NONE, { viewModel.pick(it.ifEmpty { null }) }, enabled = !state.busy,
             )

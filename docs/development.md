@@ -156,7 +156,7 @@ Calls are hidden in every release (`CALLS` in `shared/ui`, `ui/calls/CallsShown.
 - Mac: build the app with `createDistributable` and open it from `apps/desktop/build/compose/binaries/main/app`. From Gradle there is no button, as the sound of a call is in a helper of the packaged app.
 - iPhone: run a Debug build from Xcode on a phone.
 
-A call is live when an OpenAI, Gemini or xAI voice of your own is chosen in Settings, Voice. With Nadi Bot Credit it goes turn by turn. The tests make up the server's end of a live call (`FakeLines` in `shared/ui`), so none of them needs an account.
+A call is live when an OpenAI, Gemini or xAI voice of your own is chosen in Settings, Voice. With the free voice, "Nadi Bot - Free", it goes turn by turn. The tests make up the server's end of a live call (`FakeLines` in `shared/ui`), so none of them needs an account.
 
 ### Trying the sound of a call
 

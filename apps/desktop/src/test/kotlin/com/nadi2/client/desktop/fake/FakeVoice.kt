@@ -75,7 +75,8 @@ class FakeVoice {
             one("google", "Google Gemini", ""","modelConnections":[{"id":"c1","label":"Google AI Studio"}]"""),
             one("xai", "xAI", ""","takesVoiceId":true,"voiceLookup":true,"voiceId":"${if (provider == "xai") "sage" else ""}""""),
         )
-        return """{"included":true,"transcribe":$transcribes,"realtime":$realtime,"provider":${provider?.let { "\"$it\"" }},"voiceId":"coral","providers":[${all.joinToString(",")}]}"""
+        // As the real server: it says nothing of its own voice while another is connected.
+        return """{"included":${provider == null},"transcribe":$transcribes,"realtime":$realtime,"provider":${provider?.let { "\"$it\"" }},"voiceId":"coral","providers":[${all.joinToString(",")}]}"""
     }
 
     private fun sharing(allowed: Boolean) = """{"scope":"s","version":"v1","privacyUrl":"https://nadi.example/privacy","recipients":[
