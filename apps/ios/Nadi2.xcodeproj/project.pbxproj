@@ -33,6 +33,37 @@
 		A10000000000000000000034 /* CallSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000034 /* CallSound.swift */; };
 		A10000000000000000000035 /* VoiceDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000035 /* VoiceDevice.swift */; };
 		A10000000000000000000036 /* SpeechClip.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000036 /* SpeechClip.swift */; };
+		A10000000000000000000061 /* Nadi2Watch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000041 /* Nadi2Watch.swift */; };
+		A10000000000000000000062 /* WatchPhone.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000042 /* WatchPhone.swift */; };
+		A10000000000000000000063 /* WatchHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000043 /* WatchHome.swift */; };
+		A10000000000000000000064 /* WatchTalk.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000044 /* WatchTalk.swift */; };
+		A10000000000000000000065 /* WatchEar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000045 /* WatchEar.swift */; };
+		A10000000000000000000066 /* WatchRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000046 /* WatchRecorder.swift */; };
+		A10000000000000000000067 /* WatchConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000047 /* WatchConnection.swift */; };
+		A10000000000000000000068 /* WatchShelf.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000048 /* WatchShelf.swift */; };
+		A10000000000000000000069 /* WatchShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000049 /* WatchShortcuts.swift */; };
+		A1000000000000000000006A /* WatchText.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000004A /* WatchText.swift */; };
+		A1000000000000000000006B /* Pieces.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000004B /* Pieces.swift */; };
+		A1000000000000000000006C /* ChatsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000004C /* ChatsScreen.swift */; };
+		A1000000000000000000006D /* TalkScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000004D /* TalkScreen.swift */; };
+		A1000000000000000000006E /* VoiceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000004E /* VoiceScreen.swift */; };
+		A1000000000000000000006F /* RequestScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000004F /* RequestScreen.swift */; };
+		A10000000000000000000070 /* WatchDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000050 /* WatchDemo.swift */; };
+		A10000000000000000000071 /* WatchExchange.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005C /* WatchExchange.swift */; };
+		A10000000000000000000072 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000051 /* Assets.xcassets */; };
+		A10000000000000000000073 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000052 /* Localizable.xcstrings */; };
+		A10000000000000000000074 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000053 /* AppShortcuts.xcstrings */; };
+		A10000000000000000000075 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000054 /* InfoPlist.xcstrings */; };
+		A10000000000000000000076 /* Nadi2Complications.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000057 /* Nadi2Complications.swift */; };
+		A10000000000000000000077 /* WatchShelf.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000048 /* WatchShelf.swift */; };
+		A10000000000000000000078 /* WatchExchange.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005C /* WatchExchange.swift */; };
+		A10000000000000000000079 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000058 /* Assets.xcassets */; };
+		A1000000000000000000007A /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000059 /* Localizable.xcstrings */; };
+		A1000000000000000000007B /* WatchLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005D /* WatchLink.swift */; };
+		A1000000000000000000007C /* WatchNote.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005E /* WatchNote.swift */; };
+		A1000000000000000000007D /* WatchExchange.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005C /* WatchExchange.swift */; };
+		A1000000000000000000007E /* Nadi2Watch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005F /* Nadi2Watch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1000000000000000000007F /* Nadi2WatchComplications.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A20000000000000000000060 /* Nadi2WatchComplications.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -57,6 +88,20 @@
 			remoteGlobalIDString = A50000000000000000000004;
 			remoteInfo = Nadi2Share;
 		};
+		AA0000000000000000000004 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A70000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A50000000000000000000005;
+			remoteInfo = Nadi2Watch;
+		};
+		AA0000000000000000000005 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A70000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A50000000000000000000006;
+			remoteInfo = Nadi2WatchComplications;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -69,6 +114,28 @@
 				A1000000000000000000000E /* Nadi2Notifications.appex in Embed Foundation Extensions */,
 				A10000000000000000000022 /* Nadi2Widgets.appex in Embed Foundation Extensions */,
 				A10000000000000000000026 /* Nadi2Share.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A60000000000000000000008 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				A1000000000000000000007E /* Nadi2Watch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A60000000000000000000009 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A1000000000000000000007F /* Nadi2WatchComplications.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -109,6 +176,38 @@
 		A20000000000000000000034 /* CallSound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallSound.swift; sourceTree = "<group>"; };
 		A20000000000000000000035 /* VoiceDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDevice.swift; sourceTree = "<group>"; };
 		A20000000000000000000036 /* SpeechClip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechClip.swift; sourceTree = "<group>"; };
+		A20000000000000000000041 /* Nadi2Watch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Nadi2Watch.swift; sourceTree = "<group>"; };
+		A20000000000000000000042 /* WatchPhone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchPhone.swift; sourceTree = "<group>"; };
+		A20000000000000000000043 /* WatchHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchHome.swift; sourceTree = "<group>"; };
+		A20000000000000000000044 /* WatchTalk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchTalk.swift; sourceTree = "<group>"; };
+		A20000000000000000000045 /* WatchEar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchEar.swift; sourceTree = "<group>"; };
+		A20000000000000000000046 /* WatchRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchRecorder.swift; sourceTree = "<group>"; };
+		A20000000000000000000047 /* WatchConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchConnection.swift; sourceTree = "<group>"; };
+		A20000000000000000000048 /* WatchShelf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchShelf.swift; sourceTree = "<group>"; };
+		A20000000000000000000049 /* WatchShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchShortcuts.swift; sourceTree = "<group>"; };
+		A2000000000000000000004A /* WatchText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchText.swift; sourceTree = "<group>"; };
+		A2000000000000000000004B /* Pieces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pieces.swift; sourceTree = "<group>"; };
+		A2000000000000000000004C /* ChatsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatsScreen.swift; sourceTree = "<group>"; };
+		A2000000000000000000004D /* TalkScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TalkScreen.swift; sourceTree = "<group>"; };
+		A2000000000000000000004E /* VoiceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceScreen.swift; sourceTree = "<group>"; };
+		A2000000000000000000004F /* RequestScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RequestScreen.swift; sourceTree = "<group>"; };
+		A20000000000000000000050 /* WatchDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchDemo.swift; sourceTree = "<group>"; };
+		A20000000000000000000051 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A20000000000000000000052 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		A20000000000000000000053 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = AppShortcuts.xcstrings; sourceTree = "<group>"; };
+		A20000000000000000000054 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		A20000000000000000000055 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A20000000000000000000056 /* Nadi2Watch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Nadi2Watch.entitlements; sourceTree = "<group>"; };
+		A20000000000000000000057 /* Nadi2Complications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Nadi2Complications.swift; sourceTree = "<group>"; };
+		A20000000000000000000058 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A20000000000000000000059 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		A2000000000000000000005A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A2000000000000000000005B /* Nadi2WatchComplications.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Nadi2WatchComplications.entitlements; sourceTree = "<group>"; };
+		A2000000000000000000005C /* WatchExchange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchExchange.swift; sourceTree = "<group>"; };
+		A2000000000000000000005D /* WatchLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLink.swift; sourceTree = "<group>"; };
+		A2000000000000000000005E /* WatchNote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchNote.swift; sourceTree = "<group>"; };
+		A2000000000000000000005F /* Nadi2Watch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Nadi2Watch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000060 /* Nadi2WatchComplications.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Nadi2WatchComplications.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -140,6 +239,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A30000000000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A30000000000000000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -150,6 +263,8 @@
 				A40000000000000000000004 /* Nadi2Notifications */,
 				A40000000000000000000005 /* Nadi2Widgets */,
 				A40000000000000000000006 /* Nadi2Share */,
+				A4000000000000000000000A /* Nadi2Watch */,
+				A4000000000000000000000B /* Nadi2WatchComplications */,
 				A40000000000000000000007 /* Shared */,
 				A40000000000000000000003 /* Products */,
 			);
@@ -163,6 +278,8 @@
 				A20000000000000000000007 /* StoreKitShop.swift */,
 				A20000000000000000000009 /* RoutineIntents.swift */,
 				A20000000000000000000030 /* BotIntents.swift */,
+				A2000000000000000000005D /* WatchLink.swift */,
+				A2000000000000000000005E /* WatchNote.swift */,
 				A40000000000000000000008 /* Calls */,
 				A2000000000000000000000A /* Localizable.xcstrings */,
 				A2000000000000000000000B /* AppShortcuts.xcstrings */,
@@ -182,6 +299,8 @@
 				A20000000000000000000010 /* Nadi2Notifications.appex */,
 				A20000000000000000000023 /* Nadi2Widgets.appex */,
 				A20000000000000000000027 /* Nadi2Share.appex */,
+				A2000000000000000000005F /* Nadi2Watch.app */,
+				A20000000000000000000060 /* Nadi2WatchComplications.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -201,6 +320,7 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000028 /* AppGroup.swift */,
+				A2000000000000000000005C /* WatchExchange.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -247,6 +367,47 @@
 			path = "../../../../shared/computer/mac/call-sound";
 			sourceTree = "<group>";
 		};
+		A4000000000000000000000A /* Nadi2Watch */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000041 /* Nadi2Watch.swift */,
+				A20000000000000000000042 /* WatchPhone.swift */,
+				A20000000000000000000043 /* WatchHome.swift */,
+				A20000000000000000000044 /* WatchTalk.swift */,
+				A20000000000000000000045 /* WatchEar.swift */,
+				A20000000000000000000046 /* WatchRecorder.swift */,
+				A20000000000000000000047 /* WatchConnection.swift */,
+				A20000000000000000000048 /* WatchShelf.swift */,
+				A20000000000000000000049 /* WatchShortcuts.swift */,
+				A2000000000000000000004A /* WatchText.swift */,
+				A2000000000000000000004B /* Pieces.swift */,
+				A2000000000000000000004C /* ChatsScreen.swift */,
+				A2000000000000000000004D /* TalkScreen.swift */,
+				A2000000000000000000004E /* VoiceScreen.swift */,
+				A2000000000000000000004F /* RequestScreen.swift */,
+				A20000000000000000000050 /* WatchDemo.swift */,
+				A20000000000000000000051 /* Assets.xcassets */,
+				A20000000000000000000052 /* Localizable.xcstrings */,
+				A20000000000000000000053 /* AppShortcuts.xcstrings */,
+				A20000000000000000000054 /* InfoPlist.xcstrings */,
+				A20000000000000000000055 /* Info.plist */,
+				A20000000000000000000056 /* Nadi2Watch.entitlements */,
+			);
+			path = Nadi2Watch;
+			sourceTree = "<group>";
+		};
+		A4000000000000000000000B /* Nadi2WatchComplications */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000057 /* Nadi2Complications.swift */,
+				A20000000000000000000058 /* Assets.xcassets */,
+				A20000000000000000000059 /* Localizable.xcstrings */,
+				A2000000000000000000005A /* Info.plist */,
+				A2000000000000000000005B /* Nadi2WatchComplications.entitlements */,
+			);
+			path = Nadi2WatchComplications;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -259,6 +420,7 @@
 				A30000000000000000000001 /* Frameworks */,
 				A60000000000000000000003 /* Resources */,
 				A60000000000000000000004 /* Embed Foundation Extensions */,
+				A60000000000000000000008 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
@@ -266,6 +428,7 @@
 				AB0000000000000000000001 /* PBXTargetDependency */,
 				AB0000000000000000000002 /* PBXTargetDependency */,
 				AB0000000000000000000003 /* PBXTargetDependency */,
+				AB0000000000000000000004 /* PBXTargetDependency */,
 			);
 			name = Nadi2;
 			productName = Nadi2;
@@ -320,6 +483,42 @@
 			productReference = A20000000000000000000027 /* Nadi2Share.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		A50000000000000000000005 /* Nadi2Watch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A80000000000000000000006 /* Build configuration list for PBXNativeTarget "Nadi2Watch" */;
+			buildPhases = (
+				A60000000000000000000010 /* Sources */,
+				A30000000000000000000005 /* Frameworks */,
+				A60000000000000000000011 /* Resources */,
+				A60000000000000000000009 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AB0000000000000000000005 /* PBXTargetDependency */,
+			);
+			name = Nadi2Watch;
+			productName = Nadi2Watch;
+			productReference = A2000000000000000000005F /* Nadi2Watch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A50000000000000000000006 /* Nadi2WatchComplications */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A80000000000000000000007 /* Build configuration list for PBXNativeTarget "Nadi2WatchComplications" */;
+			buildPhases = (
+				A60000000000000000000012 /* Sources */,
+				A30000000000000000000006 /* Frameworks */,
+				A60000000000000000000013 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Nadi2WatchComplications;
+			productName = Nadi2WatchComplications;
+			productReference = A20000000000000000000060 /* Nadi2WatchComplications.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -348,6 +547,8 @@
 				A50000000000000000000002 /* Nadi2Notifications */,
 				A50000000000000000000003 /* Nadi2Widgets */,
 				A50000000000000000000004 /* Nadi2Share */,
+				A50000000000000000000005 /* Nadi2Watch */,
+				A50000000000000000000006 /* Nadi2WatchComplications */,
 			);
 		};
 /* End PBXProject section */
@@ -362,6 +563,26 @@
 				A1000000000000000000000A /* Localizable.xcstrings in Resources */,
 				A1000000000000000000000B /* AppShortcuts.xcstrings in Resources */,
 				A1000000000000000000000C /* InfoPlist.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A60000000000000000000011 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000072 /* Assets.xcassets in Resources */,
+				A10000000000000000000073 /* Localizable.xcstrings in Resources */,
+				A10000000000000000000074 /* AppShortcuts.xcstrings in Resources */,
+				A10000000000000000000075 /* InfoPlist.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A60000000000000000000013 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000079 /* Assets.xcassets in Resources */,
+				A1000000000000000000007A /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -406,6 +627,9 @@
 				A10000000000000000000035 /* VoiceDevice.swift in Sources */,
 				A10000000000000000000036 /* SpeechClip.swift in Sources */,
 				A10000000000000000000028 /* AppGroup.swift in Sources */,
+				A1000000000000000000007B /* WatchLink.swift in Sources */,
+				A1000000000000000000007C /* WatchNote.swift in Sources */,
+				A1000000000000000000007D /* WatchExchange.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -436,6 +660,40 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A60000000000000000000010 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000061 /* Nadi2Watch.swift in Sources */,
+				A10000000000000000000062 /* WatchPhone.swift in Sources */,
+				A10000000000000000000063 /* WatchHome.swift in Sources */,
+				A10000000000000000000064 /* WatchTalk.swift in Sources */,
+				A10000000000000000000065 /* WatchEar.swift in Sources */,
+				A10000000000000000000066 /* WatchRecorder.swift in Sources */,
+				A10000000000000000000067 /* WatchConnection.swift in Sources */,
+				A10000000000000000000068 /* WatchShelf.swift in Sources */,
+				A10000000000000000000069 /* WatchShortcuts.swift in Sources */,
+				A1000000000000000000006A /* WatchText.swift in Sources */,
+				A1000000000000000000006B /* Pieces.swift in Sources */,
+				A1000000000000000000006C /* ChatsScreen.swift in Sources */,
+				A1000000000000000000006D /* TalkScreen.swift in Sources */,
+				A1000000000000000000006E /* VoiceScreen.swift in Sources */,
+				A1000000000000000000006F /* RequestScreen.swift in Sources */,
+				A10000000000000000000070 /* WatchDemo.swift in Sources */,
+				A10000000000000000000071 /* WatchExchange.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A60000000000000000000012 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000076 /* Nadi2Complications.swift in Sources */,
+				A10000000000000000000077 /* WatchShelf.swift in Sources */,
+				A10000000000000000000078 /* WatchExchange.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -453,6 +711,16 @@
 			isa = PBXTargetDependency;
 			target = A50000000000000000000004 /* Nadi2Share */;
 			targetProxy = AA0000000000000000000003 /* PBXContainerItemProxy */;
+		};
+		AB0000000000000000000004 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A50000000000000000000005 /* Nadi2Watch */;
+			targetProxy = AA0000000000000000000004 /* PBXContainerItemProxy */;
+		};
+		AB0000000000000000000005 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A50000000000000000000006 /* Nadi2WatchComplications */;
+			targetProxy = AA0000000000000000000005 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -736,6 +1004,126 @@
 			};
 			name = Release;
 		};
+		A9000000000000000000000B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Nadi2Watch/Nadi2Watch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Nadi2Watch/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Nadi Bot";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Nadi Bot records your voice to send it as a message.";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.nadi2.app.dev;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.0.0;
+				NADI_APP_GROUP = group.com.nadi2.app.dev;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nadi2.app.dev.watchkitapp;
+				PRODUCT_NAME = Nadi2Watch;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		A9000000000000000000000C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Nadi2Watch/Nadi2Watch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Nadi2Watch/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Nadi Bot";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Nadi Bot records your voice to send it as a message.";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.nadi2.app;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.0.0;
+				NADI_APP_GROUP = group.com.nadi2.app;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nadi2.app.watchkitapp;
+				PRODUCT_NAME = Nadi2Watch;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		A9000000000000000000000D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Nadi2WatchComplications/Nadi2WatchComplications.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Nadi2WatchComplications/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.0.0;
+				NADI_APP_GROUP = group.com.nadi2.app.dev;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nadi2.app.dev.watchkitapp.complications;
+				PRODUCT_NAME = Nadi2WatchComplications;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		A9000000000000000000000E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Nadi2WatchComplications/Nadi2WatchComplications.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 8;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Nadi2WatchComplications/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.0.0;
+				NADI_APP_GROUP = group.com.nadi2.app;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nadi2.app.watchkitapp.complications;
+				PRODUCT_NAME = Nadi2WatchComplications;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -780,6 +1168,24 @@
 			buildConfigurations = (
 				A90000000000000000000009 /* Debug */,
 				A9000000000000000000000A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A80000000000000000000006 /* Build configuration list for PBXNativeTarget "Nadi2Watch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A9000000000000000000000B /* Debug */,
+				A9000000000000000000000C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A80000000000000000000007 /* Build configuration list for PBXNativeTarget "Nadi2WatchComplications" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A9000000000000000000000D /* Debug */,
+				A9000000000000000000000E /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
