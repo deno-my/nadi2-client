@@ -5,6 +5,7 @@ import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.Sha256
 import com.nadi2.client.data.auth.AiConsent
 import com.nadi2.client.data.auth.AiSharingApi
 import com.nadi2.client.data.auth.SessionTokenStore
@@ -59,9 +60,16 @@ class SiriSession(
 ) {
     /** Requests in [spaceId] as whoever is signed in; null when nobody is. */
     suspend fun transport(spaceId: String?): AppApiTransport? {
-        val config = tokens.lastServer()?.let { runCatching { Nadi2Config.fromUserInput(it) }.getOrNull() } ?: defaultConfig
+        val config = config()
         val token = tokens.token(config) ?: return null
         return AppApiTransport(config, token = { token }, spaceId = { spaceId }, engine = engine, before = { method, path, body -> unanswered(this, method, path, body) })
+    }
+
+    private suspend fun config() = tokens.lastServer()?.let { runCatching { Nadi2Config.fromUserInput(it) }.getOrNull() } ?: defaultConfig
+
+    /** Names this sign-in on this server, for [use], without telling anything of it; null when nobody is signed in. Another sign-in, also of the same person, has another. */
+    internal suspend fun name(use: String): ByteArray? = config().let { config ->
+        tokens.token(config)?.let { Sha256.digest("$use\n${config.baseUrl}\n$it".encodeToByteArray()) }
     }
 
     internal suspend fun api(spaceId: String?): Nadi2AppApi? = transport(spaceId)?.let(::Nadi2AppApi)
