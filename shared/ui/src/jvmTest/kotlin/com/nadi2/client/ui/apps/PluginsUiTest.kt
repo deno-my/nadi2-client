@@ -8,6 +8,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -465,6 +466,31 @@ class PluginsUiTest {
             assertEquals("""work: POST /space-items/set {"kind":"mcpServer","id":"m2","allSpaces":false,"spaceIds":["school"]}""", server.placed().last())
             waitUntil("it can be added back", wait) { onAllNodes(hasContentDescription("Add Price list to Work")).fetchSemanticsNodes().isNotEmpty() }
             onNode(worksIn("Price list")).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun theBotsOfAnOrganizationsServerAreOnlyRead() {
+        for (form in both) runComposeUiTest {
+            val model = show(Server(), form)
+            waitUntilExactlyOneExists(hasText("Company wiki"), wait)
+            val bots = { name: String -> if (form == Nadi2FormFactor.DESKTOP) hasText(name) and hasAnyAncestor(hasTestTag(CONNECT_SHEET_TAG)) else hasText("Bots that can use it") }
+            runOnIdle { model.openPlugin("account:m2") }
+            waitUntilExactlyOneExists(bots("Proposal writer") and hasClickAction(), wait)
+            runOnIdle { model.openPlugin("account:o1") }
+            waitUntilExactlyOneExists(bots("All bots"), wait)
+            assertEquals(0, onAllNodes(bots("All bots") and hasClickAction()).fetchSemanticsNodes().size, "the server refuses every change")
+        }
+    }
+
+    @Test
+    fun aBotsAppsPageDoesNotTurnAnOrganizationsServerOff() {
+        for (form in both) runComposeUiTest {
+            val model = Server().model()
+            setContent { Nadi2Theme(darkTheme = false, formFactor = form) { BotAppsContent(model, "b1", "Nadi", bots, onConnectAnother = {}) } }
+            waitUntilExactlyOneExists(hasText("Company wiki"), wait)
+            // Linear, Price list and Outlook can be changed; the last, Company wiki, cannot.
+            assertEquals(listOf(true, true, true, false), onAllNodes(isToggleable()).fetchSemanticsNodes().map { SemanticsProperties.Disabled !in it.config }.sortedDescending())
         }
     }
 

@@ -379,7 +379,7 @@ internal fun botsWords(account: AppAccount, bots: List<ChatRow>): String {
 /**
  * One account: its first letter, name and state, who can use it, the fix when it needs one
  * (Sign in, Update key), and "…" with Check connection, Rename, Sign in again or Update key, and
- * Disconnect. An organization's account the person may not manage shows no changes but its bots.
+ * Disconnect. An organization's account is for all bots, and one the person may not manage shows no changes.
  */
 @Composable
 private fun AccountCard(model: AppsViewModel, account: AppAccount, app: CatalogApp?, bots: List<ChatRow>, onKeyFormFor: () -> Unit) {
@@ -409,6 +409,8 @@ private fun AccountCard(model: AppsViewModel, account: AppAccount, app: CatalogA
     val appName = app?.name ?: account.name
     // A Microsoft account is chosen, checked and removed in the web app; here it only signs in again.
     val microsoft = account.kind == AccountKind.MICROSOFT
+    // The server refuses every change to who uses an organization's: it is for all bots.
+    val choosesBots = !microsoft && !account.organization
     // An older server takes a client only on the web.
     val needsClient = account.status == AccountStatus.NEEDS_CLIENT && state.redirectUri != null
     val fix: (() -> Unit)? = when {
@@ -434,7 +436,8 @@ private fun AccountCard(model: AppsViewModel, account: AppAccount, app: CatalogA
                 Text(account.name, color = colors.foreground, style = Nadi2Theme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 AccountStatusLine(account.status, account.toolCount)
             }
-            if (desktop && !microsoft) BotsMenuButton(model, account, bots, botsOpen, onOpen = { botsOpen = it })
+            if (desktop && choosesBots) BotsMenuButton(model, account, bots, botsOpen, onOpen = { botsOpen = it })
+            else if (desktop && !microsoft) Text(botsWords(account, bots), color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1)
             if (fix != null) {
                 Nadi2Button(
                     stringResource(if (account.kind == AccountKind.KEY) Res.string.app_update_key else Res.string.account_sign_in),
@@ -454,14 +457,16 @@ private fun AccountCard(model: AppsViewModel, account: AppAccount, app: CatalogA
         if (!desktop && !microsoft) {
             HorizontalDivider(Modifier.padding(start = Nadi2Spacing.lg), thickness = 0.5.dp, color = colors.border)
             Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = stringResource(Res.string.account_bots_label)) { botsOpen = true }
+                Modifier.fillMaxWidth().then(if (choosesBots) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(Res.string.account_bots_label)) { botsOpen = true } else Modifier)
                     .heightIn(min = 48.dp).padding(horizontal = Nadi2Spacing.lg),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(stringResource(Res.string.account_bots_label), Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.body)
                 Text(botsWords(account, bots), color = colors.mutedForeground, style = Nadi2Theme.type.body, maxLines = 1)
-                Spacer(Modifier.width(6.dp))
-                Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
+                if (choosesBots) {
+                    Spacer(Modifier.width(6.dp))
+                    Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
+                }
             }
         }
         AccountWorksIn(model, account)
@@ -470,7 +475,7 @@ private fun AccountCard(model: AppsViewModel, account: AppAccount, app: CatalogA
             Text(note, Modifier.fillMaxWidth().padding(horizontal = if (desktop) 14.dp else Nadi2Spacing.lg, vertical = 10.dp), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
         }
     }
-    if (!desktop && botsOpen) BotsSheet(model, account, appName, bots) { botsOpen = false }
+    if (!desktop && botsOpen && choosesBots) BotsSheet(model, account, appName, bots) { botsOpen = false }
     if (renaming) {
         NameDialog(
             title = stringResource(Res.string.account_rename_title),
