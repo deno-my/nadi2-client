@@ -223,7 +223,7 @@ class VoiceAskUiTest {
 
     @Test
     fun whatWentWrongIsSaidUnderTheWords() = both {
-        for ((error, text) in listOf(Nadi2Error.Http(402, "No", "VOICE_OUT_OF_CREDIT") to "There is no credit left for the voice.", Nadi2Error.Http(408, "No", "TRANSCRIPTION_TIMED_OUT") to "Transcription request timed out.")) {
+        for ((error, text) in listOf(Nadi2Error.Http(402, "No", "VOICE_OUT_OF_CREDIT") to "Your voice provider is out of credit.", Nadi2Error.Http(408, "No", "TRANSCRIPTION_TIMED_OUT") to "Transcription request timed out.")) {
             voice.answer = Nadi2Result.Failure(error)
             listens()
             press("Send")
