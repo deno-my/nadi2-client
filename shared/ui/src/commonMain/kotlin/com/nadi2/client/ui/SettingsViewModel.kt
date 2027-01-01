@@ -10,6 +10,7 @@ import com.nadi2.client.data.settings.ChatChoices
 import com.nadi2.client.data.settings.ListDensity
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.affiliate_title
 import com.nadi2.client.ui.resources.memory_provider
 import com.nadi2.client.ui.resources.settings_account
 import com.nadi2.client.ui.resources.settings_activity_log
@@ -104,6 +105,7 @@ enum class SettingsPage(val title: StringResource, val icon: ImageVector, val gr
     UPDATES(Res.string.updates_title, Nadi2Icons.CloudDownload, SettingsGroup.DEVICE),
     ORGANIZATION(Res.string.settings_people, Nadi2Icons.Users, SettingsGroup.ORGANIZATION),
     BILLING(Res.string.settings_billing, Nadi2Icons.CreditCard, SettingsGroup.ORGANIZATION),
+    AFFILIATE(Res.string.affiliate_title, Nadi2Icons.Gift, SettingsGroup.ORGANIZATION),
     STORAGE(Res.string.settings_storage, Nadi2Icons.HardDrive, SettingsGroup.ORGANIZATION),
     ACTIVITY_LOG(Res.string.settings_activity_log, Nadi2Icons.ScrollText, SettingsGroup.ORGANIZATION),
 
@@ -115,7 +117,7 @@ enum class SettingsPage(val title: StringResource, val icon: ImageVector, val gr
 val ListedSettingsPages: List<SettingsPage> = SettingsPage.entries - SettingsPage.ACCOUNT
 
 /** The sections only some servers or some apps have; [SettingsUiState.served] are those shown. */
-val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.ORGANIZATION, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.COMPUTERS, SettingsPage.STORAGE, SettingsPage.ACTIVITY_LOG, SettingsPage.IMPORT, SettingsPage.UPDATES)
+val ServedSettingsPages: Set<SettingsPage> = setOf(SettingsPage.APPROVALS, SettingsPage.VAULT, SettingsPage.ORGANIZATION, SettingsPage.MEMORY, SettingsPage.VOICE, SettingsPage.COMPUTERS, SettingsPage.AFFILIATE, SettingsPage.STORAGE, SettingsPage.ACTIVITY_LOG, SettingsPage.IMPORT, SettingsPage.UPDATES)
 
 /** A page over General, or over Appearance and language. A computer has only the licences; it chooses the others in their rows. */
 enum class GeneralPage { LANGUAGE, TIME_ZONE, LICENCES }

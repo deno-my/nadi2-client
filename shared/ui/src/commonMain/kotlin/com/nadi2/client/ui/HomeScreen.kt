@@ -1847,6 +1847,11 @@ private fun HomeContent(
         organizations = organizations,
         providers = connect.repository,
         onArtifacts = { destination = Destination.ARTIFACTS },
+        onCreditAdded = {
+            billing.load()
+            noticesModel.checkCredit()
+            usage.readLimits()
+        },
         open = destination == Destination.SETTINGS,
     )
     LaunchedEffect(settingsAreas) { settingsModel.serve(settingsAreas.keys) }

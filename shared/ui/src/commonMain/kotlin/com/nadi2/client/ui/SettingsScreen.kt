@@ -243,7 +243,10 @@ fun SettingsScreen(models: SettingsModels, spaceId: String?, onClose: () -> Unit
             billing = SettingsPages(billingPageTitle(billingState), billingState.page, if (billingState.page != BillingPage.PLAN) ({ billing.back() }) else null) {
                 BillingPageContent(billing, billingState, models.showCredit, state.account.email.orEmpty(), onClose)
             },
-            area = areaPage?.let { pages -> SettingsPages(pages.last().title, pages.last().id, if (pages.size > 1) ({ area.back() }) else null, pages.last().content) },
+            area = areaPage?.let { pages ->
+                val page = pages.last()
+                SettingsPages(page.title, page.id, if (pages.size > 1) ({ area.back() }) else null, page.subtitle, if (page.wide) SettingsPageWidth.Wide else SettingsPageWidth.Max, page.content)
+            },
         )
         area?.Questions()
         if (shown == SettingsPage.MODELS && providersState.atRoot) KeepOwnNotice(spaceModels, spaceModelsState, Modifier.align(Alignment.BottomCenter))
@@ -271,7 +274,7 @@ fun SignOutQuestion(viewModel: SettingsViewModel, state: SettingsUiState) {
 }
 
 /** A section which has pages of its own: the shown one's title, and back to the one before. */
-class SettingsPages(val title: String, val page: Any, val onBack: (() -> Unit)?, val content: @Composable () -> Unit)
+class SettingsPages(val title: String, val page: Any, val onBack: (() -> Unit)?, val subtitle: String? = null, val max: Dp = SettingsPageWidth.Max, val content: @Composable () -> Unit)
 
 /** A computer's Settings page: the section chosen in [SettingsSectionsSidebar], under its name. */
 @Composable
@@ -299,7 +302,7 @@ fun SettingsContent(
     /** Under the title of General. */
     subtitle: String? = null,
 ) {
-    val ownPages: @Composable (SettingsPages) -> Unit = { key(it.page) { DesktopSettingsPage(it.title, modifier, it.onBack) { it.content() } } }
+    val ownPages: @Composable (SettingsPages) -> Unit = { key(it.page) { DesktopSettingsPage(it.title, modifier, it.onBack, it.subtitle, it.max) { it.content() } } }
     val accountState by account.state.collectAsStateWithLifecycle()
     val sharingTitle = stringResource(Res.string.sharing_title)
     val sharing = account.sharing?.takeIf { accountState.step == AccountStep.Sharing }?.let { SettingsPages(sharingTitle, AccountStep.Sharing, { account.close() }) { AiSharingPage(it) } }

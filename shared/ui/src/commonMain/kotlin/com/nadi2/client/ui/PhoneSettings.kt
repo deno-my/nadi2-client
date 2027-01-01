@@ -254,7 +254,9 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
             )
             if (usageState.page == UsagePage.CREDIT) add(creditPage)
         }
-        areaPages != null -> for (page in areaPages) add(PhonePage(page.id) { SheetPage(page.title, onBack = back, onClose = close) { page.content() } })
+        areaPages != null -> for (page in areaPages) add(
+            PhonePage(page.id) { if (page.fills) SheetFrame(page.title, onBack = back, onClose = close) { page.content() } else SheetPage(page.title, onBack = back, onClose = close) { page.content() } },
+        )
     }
 }
 

@@ -130,6 +130,8 @@ internal fun ProviderField(
     enabled: Boolean = true,
     failed: Boolean = false,
     number: Boolean = false,
+    /** A number that can have a decimal point, such as an amount. */
+    decimal: Boolean = false,
     /** Takes the cursor when its page opens. */
     focuses: Boolean = false,
     /** Plain words, such as a name, which the keyboard may capitalize and correct. */
@@ -175,7 +177,7 @@ internal fun ProviderField(
                     state, input, enabled = enabled, textStyle = style,
                     inputTransformation = inputTransformation,
                     keyboardOptions = if (words) KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ime)
-                    else KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = if (number) KeyboardType.Number else KeyboardType.Ascii, imeAction = ime),
+                    else KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = if (decimal) KeyboardType.Decimal else if (number) KeyboardType.Number else KeyboardType.Ascii, imeAction = ime),
                     onKeyboardAction = action, lineLimits = TextFieldLineLimits.SingleLine, interactionSource = interaction, cursorBrush = SolidColor(colors.link),
                 )
             }
