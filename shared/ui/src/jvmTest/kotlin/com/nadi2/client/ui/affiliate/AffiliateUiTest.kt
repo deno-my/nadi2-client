@@ -41,6 +41,7 @@ class AffiliateUiTest {
     fun resetMain() = Dispatchers.resetMain()
 
     private fun server(without: Set<ServerRoute> = emptySet(), affiliate: String = ""","affiliate":true""") = FakeHome(without).apply {
+        answer("/me", """{"ticketBoardEnabled":false,"userId":"u","email":"aina@example.com","name":"Aina Rahman","spaceId":"home","needsModel":false,"canChooseHostComputer":false,"sandboxProvider":"","avatarStyle":"robot","billingEnabled":true}""")
         answer("/billing/plan", """{"access":true,"state":"active","canManage":true$affiliate}""")
         answer("/organizations", """{"activeOrganizationId":"o1","organizations":[{"id":"o1","name":"Aina","defaultSpaceId":"home","spaceIds":["home"],"canManage":true,"role":"owner","memberCount":1}]}""")
         answer("/affiliate", overview())
@@ -82,6 +83,20 @@ class AffiliateUiTest {
                 assertFalse(shows("Invite a friend") || shows("Invite friends"))
             }
             assertFalse(fake.asked.any { it.startsWith("/affiliate") })
+        }
+    }
+
+    @Test
+    fun thereIsNoPageUntilItIsKnownWhoseItIs() {
+        val fake = server()
+        val me = fake.answers.getValue("/me")
+        fake.answers["/me"] = { 503 to "" }
+        fake.open(Nadi2FormFactor.DESKTOP, chat = null, shown = "General", destination = Destination.SETTINGS) {
+            waitUntil(timeoutMillis = 10_000) { "/billing/plan" in fake.asked }
+            waitForIdle()
+            assertFalse(shows("Affiliate"))
+            fake.answers["/me"] = me
+            waitFor("Affiliate")
         }
     }
 
@@ -175,7 +190,6 @@ class AffiliateUiTest {
     }
 
     private fun lossy() = server().apply {
-        answer("/me", """{"ticketBoardEnabled":false,"userId":"u","email":"aina@example.com","name":"Aina Rahman","spaceId":"home","needsModel":false,"canChooseHostComputer":false,"sandboxProvider":"","avatarStyle":"robot","billingEnabled":true}""")
         answers["/affiliate/cash-out"] = {
             if (sentTo("/affiliate/cash-out").size < 2) 502 to "" else 200 to """{"id":"p2","number":"P-1002","createdAt":"2026-12-30T04:00:00.000Z","type":"bank","amountCents":4250,"bonusCents":0,"totalCents":4250,"status":"processing"}"""
         }

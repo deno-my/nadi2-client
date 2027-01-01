@@ -131,9 +131,10 @@ internal fun rememberSettingsAreas(
         }
     }
     if (affiliate != null) LaunchedEffect(affiliate, open) { affiliate.check() }
-    val offered = affiliate?.state?.collectAsStateWithLifecycle()?.value?.offered == true
-    // Whose the payouts are has to be known before the session may end.
-    if (offered && payouts != null) LaunchedEffect(payouts) { payouts.know { session.appApi().me().getOrNull()?.userId } }
+    val has = affiliate?.state?.collectAsStateWithLifecycle()?.value?.offered == true
+    // Whose the payouts are is known before there is a page to make one on, as the session may end at any time.
+    val offered = has && payouts?.owner != null
+    if (has && payouts != null) LaunchedEffect(payouts) { payouts.know { session.appApi().me().getOrNull()?.userId } }
     val lookOf: (String) -> String? = remember(store) { { id -> store.state.value.list.botRow(id)?.color } }
     val updates = LocalAppUpdates.current
     return remember(voice, routes, memoryProvider, provides, approvals, vault, activityLog, accountModel, updates, computers, more, organizationModel, organization.active == null, storage, affiliate, offered) {

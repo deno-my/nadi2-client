@@ -1,5 +1,8 @@
 package com.nadi2.client.ui.affiliate
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.nadi2.client.data.affiliate.AffiliateApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +19,7 @@ class Payouts(private val scope: CoroutineScope = CoroutineScope(SupervisorJob()
     private val all = mutableMapOf<String?, PayoutForms>()
 
     /** The person's id, once the server said it. */
-    var owner: String? = null
+    var owner: String? by mutableStateOf(null)
         private set
 
     /** One was sent and may have gone through. */
