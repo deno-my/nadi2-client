@@ -28,8 +28,8 @@ struct Item {
 #[derive(Default)]
 struct Tree {
     items: Vec<Item>,
-    /// How long the app takes for each question.
-    delay: Duration,
+    /// A clock that only its looks move on, by so much each. Without one it goes by the real clock.
+    clock: Option<(Cell<Instant>, Duration)>,
     /// How many questions it answers before it gives its pages.
     bare_for: Cell<usize>,
     valued: RefCell<Vec<usize>>,
@@ -160,7 +160,9 @@ impl Source for Tree {
     type Item = usize;
 
     fn look(&self, at: &usize) -> Result<Thing<usize>, Trouble> {
-        std::thread::sleep(self.delay);
+        if let Some((clock, each)) = &self.clock {
+            clock.set(clock.get() + *each);
+        }
         self.looks.set(self.looks.get() + 1);
         let item = &self.items[*at];
         let is_bare = item.role == PAGE && self.looks.get() <= self.bare_for.get();
@@ -188,6 +190,13 @@ impl Source for Tree {
         self.valued.borrow_mut().push(*at);
         self.items[*at].value.clone()
     }
+
+    fn now(&self) -> Instant {
+        match &self.clock {
+            Some((clock, _)) => clock.get(),
+            None => Instant::now(),
+        }
+    }
 }
 
 fn names(found: &Findings<usize>) -> Vec<&str> {
@@ -202,11 +211,11 @@ fn said(found: &Findings<usize>) -> Vec<&str> {
     found.texts.iter().map(|t| t.text.as_str()).collect()
 }
 
-/// With its result, and how long it took.
+/// With its result, and how long it took by the tree's clock.
 fn timed(what: &str, tree: &Tree) -> (Findings<usize>, Duration) {
-    let started = Instant::now();
+    let started = tree.now();
     let found = tree.read();
-    let took = started.elapsed();
+    let took = tree.now() - started;
     let (looks, controls) = (tree.looks.get(), found.controls.len());
     println!(
         "{what}: {took:?}, {looks} looks, {controls} controls, {} texts, left out {:?}",
@@ -329,11 +338,12 @@ fn a_huge_page_gives_what_is_on_the_screen_first_and_says_that_it_was_cut() {
 #[test]
 fn a_slow_page_ends_in_time_with_what_is_on_the_screen() {
     let mut tree = Tree::shop(2_000, 5);
-    tree.delay = Duration::from_millis(4);
+    let look = Duration::from_millis(4);
+    tree.clock = Some((Cell::new(Instant::now()), look));
     let (found, took) = timed("slow page", &tree);
     assert!(found.left_out.contains(&LeftOut::Time));
     assert!(names(&found).contains(&"Tool 0") && names(&found).contains(&"INV-0"));
-    assert!(took < LIMITS.time + Duration::from_millis(300), "{took:?}");
+    assert!(took <= LIMITS.time + look, "{took:?}");
 }
 
 #[test]

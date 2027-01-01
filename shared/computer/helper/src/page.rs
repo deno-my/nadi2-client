@@ -84,6 +84,11 @@ pub trait Source {
 
     /// Never called for a thing that is `secure`.
     fn value(&self, item: &Self::Item) -> String;
+
+    /// The clock the time limits go by. A test has one of its own.
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
 }
 
 /// A window around its web pages.
@@ -121,7 +126,7 @@ fn add(to: &mut Vec<LeftOut>, what: LeftOut) {
 
 /// Looks for the web pages of a window, level by level, and does not go into them.
 pub fn around<S: Source>(source: &S, root: S::Item, limits: &Limits) -> Around<S::Item> {
-    let started = Instant::now();
+    let started = source.now();
     // The rest is for the page.
     let until = started + limits.time / 2;
     let mut found = Around {
@@ -134,7 +139,7 @@ pub fn around<S: Source>(source: &S, root: S::Item, limits: &Limits) -> Around<S
     let mut queue = VecDeque::from([(root, 0, None)]);
     let mut looks = 0;
     while let Some((item, depth, missed)) = queue.pop_front() {
-        if Instant::now() >= until {
+        if source.now() >= until {
             add(&mut found.left_out, LeftOut::Time);
             break;
         }
@@ -230,12 +235,13 @@ pub fn read<S: Source>(
         left_out: around.left_out,
     };
     // The browser's controls may not take the time of the page.
-    let half = Instant::now() + until.saturating_duration_since(Instant::now()) / 2;
+    let now = source.now();
+    let half = now + until.saturating_duration_since(now) / 2;
     for (item, thing) in around.others {
         if !is_interactive_role(&thing.role) && !thing.secure {
             continue;
         }
-        if Instant::now() >= half {
+        if source.now() >= half {
             add(&mut reader.left_out, LeftOut::Time);
             break;
         }
@@ -351,7 +357,7 @@ impl<S: Source> Reader<'_, S> {
 
     /// Whether there is time and room to look at one more thing.
     fn may_look(&mut self) -> bool {
-        let why = if Instant::now() >= self.until {
+        let why = if self.source.now() >= self.until {
             LeftOut::Time
         } else if self.looks >= self.limits.looks
             || self.controls.len() >= self.most && self.chars >= self.limits.text
