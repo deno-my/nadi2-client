@@ -2,6 +2,7 @@ package com.nadi2.client.data.spaces
 
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.getOrNull
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -11,11 +12,13 @@ import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlinx.coroutines.test.runTest
 
 class SpacesApiTest {
     private val sent = mutableListOf<String>()
     private var answer = "{}"
+    private var status = HttpStatusCode.OK
 
     private val api = AppApiSpaces { space ->
         AppApiTransport(
@@ -23,7 +26,7 @@ class SpacesApiTest {
             engine = MockEngine { request ->
                 val body = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
                 sent += "${request.headers["x-nadi2-space-id"]}: ${request.method.value} ${request.url.encodedPathAndQuery.removePrefix("/api/app")} $body".trim()
-                respond(answer, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                respond(answer, status, headersOf(HttpHeaders.ContentType, "application/json"))
             },
         )
     }
@@ -44,6 +47,36 @@ class SpacesApiTest {
         answer = """{"ok":true}"""
         api.allow("s2", items.take(1))
         assertEquals("""s2: POST /space-items {"spaceId":"s2","items":[{"kind":"skill","id":"k1"}]}""", sent.last())
+    }
+
+    @Test
+    fun addingSendsWhatTheSpaceAlreadyHas() = runTest {
+        answer = """[{"kind":"skill","id":"k1","name":"House style","availability":{"allSpaces":true}},{"kind":"install","id":"p1","name":"pdf","availability":{"allSpaces":false,"spaceIds":["s2","s3"]}},
+            {"kind":"mcpServer","id":"m1","name":"Stock","availability":{"allSpaces":false,"spaceIds":["s1"]}},{"kind":"skill","id":"m1","name":"Other","availability":{"allSpaces":false,"spaceIds":["s1"]}}]"""
+        val stock = SpaceItem(SpaceItem.MCP_SERVER, "m1", "Stock")
+        val now = api.addTo("s2", stock).getOrNull()!!
+        assertEquals(
+            listOf("s2: GET /space-items", """s2: POST /space-items {"spaceId":"s2","items":[{"kind":"skill","id":"k1"},{"kind":"install","id":"p1"},{"kind":"mcpServer","id":"m1"}]}"""),
+            sent,
+        )
+        assertEquals(SpaceItem.Availability(false, listOf("s1", "s2")), now.single { it.same(stock) }.availability)
+        assertEquals(listOf("s1"), now.last().availability.spaceIds, "a skill with the same id stays as it is")
+    }
+
+    @Test
+    fun nothingIsSentWhenWhatTheSpaceHasCannotBeRead() = runTest {
+        status = HttpStatusCode.InternalServerError
+        assertIs<Nadi2Result.Failure>(api.addTo("s2", SpaceItem(SpaceItem.MCP_SERVER, "m1", "Stock")))
+        assertEquals(1, sent.size)
+        assertEquals("s2: GET /space-items", sent.single())
+    }
+
+    @Test
+    fun nothingIsSentForWhatIsGoneOrAlreadyThere() = runTest {
+        answer = """[{"kind":"skill","id":"k1","name":"House style","availability":{"allSpaces":true}}]"""
+        assertIs<Nadi2Result.Failure>(api.addTo("s2", SpaceItem(SpaceItem.MCP_SERVER, "m1", "Stock")))
+        assertIs<Nadi2Result.Success<*>>(api.addTo("s2", SpaceItem(SpaceItem.SKILL, "k1", "House style")))
+        assertEquals(listOf("s2: GET /space-items", "s2: GET /space-items"), sent)
     }
 
     @Test

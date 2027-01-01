@@ -1,6 +1,8 @@
 package com.nadi2.client.data.spaces
 
 import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.core.AppMessages
+import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import io.ktor.http.encodeURLPathPart
@@ -27,12 +29,21 @@ data class SpaceItem(
     @Serializable
     data class Availability(val allSpaces: Boolean = false, val spaceIds: List<String> = emptyList())
 
+    /** Whether it works in the space [spaceId]. */
+    fun worksIn(spaceId: String): Boolean = availability.allSpaces || spaceId in availability.spaceIds
+
+    /** Whether [other] is the same thing, whatever its name and its spaces are now. */
+    fun same(other: SpaceItem): Boolean = kind == other.kind && id == other.id
+
     companion object {
         const val SKILL = "skill"
         const val PLUGIN = "install"
         const val MCP_SERVER = "mcpServer"
     }
 }
+
+/** These with [item] in exactly [spaceIds]. */
+private fun List<SpaceItem>.with(spaceIds: List<String>, item: SpaceItem) = map { if (it.same(item)) it.copy(availability = SpaceItem.Availability(allSpaces = false, spaceIds)) else it }
 
 /** Managing spaces. */
 interface SpacesApi {
@@ -47,6 +58,21 @@ interface SpacesApi {
 
     /** Makes exactly [items] usable in a space. */
     suspend fun allow(spaceId: String, items: List<SpaceItem>): Nadi2Result<Unit>
+
+    /**
+     * Makes [item] usable in a space too, and answers the choices there are now. Everything the space
+     * already has is sent along, as [allow] replaces the whole choice, so nothing is sent when that
+     * cannot be read.
+     */
+    suspend fun addTo(spaceId: String, item: SpaceItem): Nadi2Result<List<SpaceItem>> {
+        val all = when (val read = items(spaceId)) {
+            is Nadi2Result.Success -> read.value
+            is Nadi2Result.Failure -> return read
+        }
+        val now = all.firstOrNull { it.same(item) } ?: return Nadi2Result.Failure(Nadi2Error.Http(404, AppMessages.PLUGIN_GONE))
+        if (now.worksIn(spaceId)) return Nadi2Result.Success(all)
+        return allow(spaceId, all.filter { it.worksIn(spaceId) } + now).map { all.with(now.availability.spaceIds + spaceId, now) }
+    }
 
     /** Which of the person's settings the space has of its own, such as [OWN_VAULT]; it follows the account in the rest. */
     suspend fun ownSettings(spaceId: String): Nadi2Result<List<String>>
