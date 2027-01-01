@@ -454,7 +454,7 @@ class PluginsUiTest {
             onNode(worksIn("quote-writer")).performClick()
             onNodeWithText("Choose Spaces").performClick()
             waitUntilExactlyOneExists(hasText("Where quote-writer works"), wait)
-            onNodeWithText("It will not work in Spaces you make later. Choose All Spaces for that.").assertExists()
+            onNodeWithText("It will not be added to Spaces you make later. Choose All Spaces for that.").assertExists()
             onNode(hasText("School") and isToggleable()).performClick()
             onNodeWithText("Save").performClick()
             waitUntil(timeoutMillis = wait) { server.placed().size == 3 }
