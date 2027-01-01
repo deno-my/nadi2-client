@@ -209,7 +209,7 @@ internal fun BoardNotes(model: BoardsViewModel, state: BoardsState, board: Board
 
 /** The view of an open board, or what stands in its place while there is nothing to show in it. */
 @Composable
-internal fun BoardViewContent(model: BoardsViewModel, state: BoardsState, board: Board, view: BoardView, search: TextFieldState, bots: ArtifactBots, day: LocalDate, onDay: (LocalDate) -> Unit, modifier: Modifier, onStatus: (String?) -> Unit = {}) {
+internal fun BoardViewContent(model: BoardsViewModel, state: BoardsState, board: Board, view: BoardView, search: TextFieldState, bots: ArtifactBots, day: LocalDate, onDay: (LocalDate) -> Unit, modifier: Modifier, beside: BesideChat? = null, onStatus: (String?) -> Unit = {}) {
     val desktop = Nadi2Theme.isDesktop
     val read = state.items[board.id]
     val all = remember(state, board.id) { state.itemsOf(board.id) }
@@ -227,12 +227,13 @@ internal fun BoardViewContent(model: BoardsViewModel, state: BoardsState, board:
         onAdd = { name -> board.nameColumn?.let { model.add(board.id, ItemChange(JsonObject(mapOf(it.id to JsonPrimitive(name))))) } },
         onDelete = { model.question = BoardsQuestion.DeleteItem(ItemPlace(board.id, it.id)) },
         onStatus = onStatus,
+        beside = beside,
     )
     Box(modifier.fillMaxSize()) {
         when {
             all.isEmpty() && read?.loaded != true && read?.error != null -> RetryLine(stringResource(Res.string.boards_items_failed), model::refresh)
             all.isEmpty() && read?.loaded != true -> Spinner()
-            items.isEmpty() && query.isNotEmpty() -> Text(stringResource(Res.string.boards_no_item_match, query), Modifier.padding(horizontal = if (desktop) PageInset else 20.dp, vertical = 20.dp), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.body)
+            items.isEmpty() && query.isNotEmpty() -> Text(stringResource(Res.string.boards_no_item_match, query), Modifier.padding(horizontal = if (desktop) shown.inset else 20.dp, vertical = 20.dp), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.body)
             // A Kanban and a calendar show their columns and days, and a computer's table the row to add with.
             all.isEmpty() && (view == BoardView.LIST || view == BoardView.TABLE && !(desktop && canEdit)) ->
                 EmptyState(stringResource(Res.string.boards_empty), if (canEdit) stringResource(Res.string.boards_empty_line) else "", Modifier.align(Alignment.Center), board.symbol, compact = true)
@@ -495,14 +496,21 @@ internal fun BackTo(name: String?, onBack: () -> Unit) = Row(verticalAlignment =
 }
 
 @Composable
-private fun PageTitle(title: String, detail: String? = null) = Row(Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
-    Line(title, Nadi2Theme.type.largeTitle, Nadi2Theme.colors.foreground, Modifier.weight(1f, fill = false).semantics { heading() })
+internal fun PageTitle(title: String, detail: String? = null, /** Leads from the name to the other boards. */ onPick: (() -> Unit)? = null) = Row(Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
+    if (onPick == null) Line(title, Nadi2Theme.type.largeTitle, Nadi2Theme.colors.foreground, Modifier.weight(1f, fill = false).semantics { heading() })
+    else Row(
+        Modifier.weight(1f, fill = false).clip(RoundedCornerShape(Nadi2Radius.inset)).clickable(onClickLabel = stringResource(Res.string.dock_pick), role = Role.DropdownList, onClick = onPick).semantics { heading() },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Line(title, Nadi2Theme.type.largeTitle, Nadi2Theme.colors.foreground, Modifier.weight(1f, fill = false))
+        Nadi2Icon(Nadi2Icons.ChevronDown, 20.dp, Nadi2Theme.colors.mutedForeground)
+    }
     if (detail != null) Text(detail, Modifier.padding(start = Nadi2Spacing.sm, bottom = 4.dp), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary, maxLines = 1)
 }
 
 /** One row of a phone's card: a tile, a name with a line under it, and a chevron. */
 @Composable
-private fun TileRow(icon: ImageVector, title: String, line: String?, small: Boolean, first: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun TileRow(icon: ImageVector, title: String, line: String?, small: Boolean, first: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, /** For a row that is picked and leads nowhere: whether it is. */ picked: Boolean? = null, onClick: () -> Unit) {
     val colors = Nadi2Theme.colors
     if (!first) HorizontalDivider(Modifier.padding(start = 68.dp), Nadi2Layout.hairline, colors.border)
     Row(
@@ -514,7 +522,11 @@ private fun TileRow(icon: ImageVector, title: String, line: String?, small: Bool
             Line(title, Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium), colors.foreground)
             if (line != null) Line(line, if (small) Nadi2Theme.type.caption else Nadi2Theme.type.secondary, colors.mutedForeground)
         }
-        Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
+        when (picked) {
+            null -> Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
+            true -> Nadi2Icon(Nadi2Icons.Check, 18.dp, colors.link)
+            false -> Unit
+        }
     }
 }
 
@@ -607,16 +619,19 @@ private fun WaysToBegin(model: BoardsViewModel, bots: ArtifactBots, onAsk: (Chat
     }
 }
 
-/** An open board on a phone, with what can always be done on it in reach of the thumb. */
+/** A board over its chat on a phone: the chat's name, the way back to it, and the way to the other boards. */
+internal class OverChat(val from: String, val onBack: () -> Unit, val onPick: () -> Unit, val beside: BesideChat, val search: TextFieldState)
+
+/** An open board on a phone, with what can always be done on it in reach of the thumb. [over] a chat its bot is a step back, and not asked from here. */
 @Composable
-private fun PhoneBoard(model: BoardsViewModel, boardId: String, bots: ArtifactBots, onAsk: (ChatRow, String) -> Unit) {
+internal fun PhoneBoard(model: BoardsViewModel, boardId: String, bots: ArtifactBots, onAsk: ((ChatRow, String) -> Unit)?, over: OverChat? = null) {
     val state by model.state.collectAsState()
     // It is drawn once more as it slides away after it was deleted.
     var last by remember { mutableStateOf(state.board(boardId)) }
     val board = (state.board(boardId) ?: last ?: return).also { last = it }
     val items = remember(state, boardId) { state.itemsOf(boardId) }
     val view = model.view(board, items, phone = true)
-    val search = rememberTextFieldState()
+    val search = over?.search ?: rememberTextFieldState()
     var searching by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val today = boardWords().today
@@ -626,21 +641,22 @@ private fun PhoneBoard(model: BoardsViewModel, boardId: String, bots: ArtifactBo
     LaunchedEffect(searching) { if (searching) focus.requestFocus() }
     Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(leading = { BackTo(stringResource(Res.string.boards_title)) { model.back() } }, trailing = {
+            TopBar(leading = { if (over != null) BackTo(over.from, over.onBack) else BackTo(stringResource(Res.string.boards_title)) { model.back() } }, trailing = {
                 Nadi2IconButton(if (searching) Nadi2Icons.X else Nadi2Icons.Search, if (searching) stringResource(Res.string.boards_search_close) else searchIn, {
                     searching = !searching
                     if (!searching) search.clearText()
                 })
                 BoardMore(model, state, board)
             })
-            PageTitle(board.name, board.count?.let { pluralStringResource(Res.plurals.boards_items, it, it) })
+            PageTitle(board.name, board.count?.let { pluralStringResource(Res.plurals.boards_items, it, it) }, over?.onPick)
             if (searching) SearchField(search, Modifier.padding(horizontal = Nadi2Spacing.lg, vertical = 4.dp).focusRequester(focus), placeholder = searchIn, onClear = { search.clearText() })
             ViewTabs(board.viewsFor(items), view, { model.setView(board.id, it) })
             BoardNotes(model, state, board, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = 10.dp))
-            BoardViewContent(model, state, board, view, search, bots, day, { day = it }, Modifier.weight(1f)) { status = it }
+            BoardViewContent(model, state, board, view, search, bots, day, { day = it }, Modifier.weight(1f), over?.beside) { status = it }
             val canEdit = model.canEdit(board, state)
-            if (canEdit || bots.rows.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = Nadi2Spacing.lg, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (bots.rows.isNotEmpty()) AskButton(board, bots, onAsk, Modifier.weight(1f))
+            val asks = onAsk != null && bots.rows.isNotEmpty()
+            if (canEdit || asks) Row(Modifier.fillMaxWidth().padding(horizontal = Nadi2Spacing.lg, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (asks) AskButton(board, bots, onAsk, Modifier.weight(1f))
                 if (canEdit) Nadi2Button(stringResource(Res.string.item_new), { model.question = BoardsQuestion.NewItem(board.id, status.takeIf { view == BoardView.KANBAN }, day.takeIf { view == BoardView.CALENDAR }) }, Modifier.weight(1f), icon = Nadi2Icons.Plus)
             }
         }

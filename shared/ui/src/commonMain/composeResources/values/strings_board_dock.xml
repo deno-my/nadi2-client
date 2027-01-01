@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A board beside a chat, or over it on a phone. Malay is in values-ms. No em dashes or middle dots in copy. -->
+<resources>
+    <string name="dock_open">Open board</string>
+    <string name="dock_open_named">Open the board %1$s</string>
+    <string name="dock_close">Close board</string>
+    <string name="dock_pick">Choose another board</string>
+    <string name="dock_back">Back to the board</string>
+    <string name="dock_tabs">Open beside the chat</string>
+    <string name="dock_gone">This board can't be opened</string>
+    <string name="dock_gone_line">It was deleted, or you can't see it any more. Choose another board above, or close this.</string>
+    <string name="dock_gone_line_phone">It was deleted, or you can't see it any more. Choose another board above, or go back to the chat.</string>
+    <string name="dock_resize">Resize the chat. Double-click to reset its width.</string>
+    <plurals name="dock_changed">
+        <item quantity="one">%1$d item changed</item>
+        <item quantity="other">%1$d items changed</item>
+    </plurals>
+</resources>

@@ -2,6 +2,7 @@ package com.nadi2.client.ui.boards
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
@@ -21,6 +22,7 @@ import com.nadi2.client.ui.AppCommands
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.FixedDates
 import com.nadi2.client.ui.HomeScreen
+import com.nadi2.client.ui.pages.LocalPageWeb
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.withSystemDates
@@ -80,6 +82,14 @@ internal class BoardsServer(private val missing: Boolean = false) {
     private val spaces = HashMap<String, String>()
     private val pins = LinkedHashSet<String>()
     private val events = CopyOnWriteArrayList<ByteChannel>()
+    private val chatEvents = CopyOnWriteArrayList<ByteChannel>()
+
+    /** The messages of each chat, by its bot, as the server writes them. */
+    val talks = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** The saved pages, by their ids. */
+    val pages = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private var seq = 100L
     private var made = 0
 
     fun board(id: String, name: String, space: String = "home", fields: String = CUSTOMER_FIELDS, icon: String? = null) = apply {
@@ -98,6 +108,35 @@ internal class BoardsServer(private val missing: Boolean = false) {
             if (item.getValue("id").jsonPrimitive.content != id) item else JsonObject(item + ("values" to JsonObject(item.getValue("values").jsonObject + values.associate { it.first to JsonPrimitive(it.second) })))
         }
     }
+
+    /** The bot of a chat changes [values] of an item, or adds it, [at] this moment, as it does with a call of its own, and the app hears of it. */
+    fun works(board: String, id: String, vararg values: Pair<String, String>, at: String = "2027-01-12T02:00:00.000Z", run: String = "r1", bot: String = "writer", ends: Boolean = false) {
+        synchronized(this) {
+            val before = items.getValue(board).firstOrNull { it.getValue("id").jsonPrimitive.content == id }
+            val item = before ?: JsonObject(record(id, board, JsonObject(emptyMap())) + mapOf("createdByBotId" to JsonPrimitive(bot), "createdAt" to JsonPrimitive(at)))
+            val after = JsonObject(item + mapOf("updatedAt" to JsonPrimitive(at), "values" to JsonObject(item.getValue("values").jsonObject + values.associate { it.first to JsonPrimitive(it.second) })))
+            items[board] = listOf(after) + (items.getValue(board) - listOfNotNull(before).toSet())
+        }
+        val call = "call-$seq"
+        chat("agent.tool.called", """{"name":"save_collection","executionId":"$call"}""", run, bot, at)
+        chat("agent.tool.completed", """{"name":"save_collection","executionId":"$call","durationMs":20,"outcome":"succeeded"}""", run, bot, at)
+        if (ends) chat("run.completed", "{}", run, bot, at)
+        tell()
+    }
+
+    /** What the open chat hears. */
+    fun chat(type: String, payload: String, run: String = "r1", bot: String = "writer", at: String = "2027-01-12T02:00:00.000Z") = runBlocking {
+        val now = seq++
+        for (channel in chatEvents) runCatching {
+            channel.writeStringUtf8("data: {\"id\":\"e$now\",\"seq\":$now,\"type\":\"$type\",\"spaceId\":\"home\",\"threadId\":\"t\",\"botId\":\"$bot\",\"runId\":\"$run\",\"createdAt\":\"$at\",\"payload\":$payload}\n\n")
+            channel.flush()
+        }
+    }
+
+    /** Whether a chat is open and hears what is said. */
+    val isHeard: Boolean get() = chatEvents.isNotEmpty()
+
+    fun remove(board: String) = synchronized(this) { boards.remove(board) }
 
     /** When items are made, on the server's clock. */
     var madeAt = "2027-01-08T03:00:00.000Z"
@@ -147,8 +186,9 @@ internal class BoardsServer(private val missing: Boolean = false) {
             path == "spaces" -> respond("""{"current":{"id":"$here","name":"Home","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[${space("home", "Home", "writer")},${space("work", "Work", "clerk")}]}""", HttpStatusCode.OK, json)
             path == "me" -> respond("""{"ticketBoardEnabled":false,"userId":"me","email":"aina@example.com","name":"Aina","spaceId":"home","needsModel":false,"canChooseHostComputer":false,"sandboxProvider":"","avatarStyle":"robot","billingEnabled":false}""", HttpStatusCode.OK, json)
             path == "openapi.json" -> respond(ServerRoute.entries.groupBy { it.path }.entries.joinToString(",", """{"paths":{""", "}}") { (at, routes) -> routes.joinToString(",", "\"$at\":{", "}") { "\"${it.method.lowercase()}\":{}" } }, HttpStatusCode.OK, json)
-            path.endsWith("events") -> respond(ByteChannel().also { events += it }, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
-            path == "thread" -> respond("""{"thread":{"id":"t"},"messages":[],"olderCursor":null}""", HttpStatusCode.OK, json)
+            path.endsWith("events") -> respond(ByteChannel().also { (if (path.startsWith("thread")) chatEvents else events) += it }, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            path == "thread" -> respond("""{"threadId":"t","botId":"${request.url.parameters["botId"]}","userId":"me","cursor":5,"messages":[${talks[request.url.parameters["botId"]].orEmpty()}],"olderCursor":null,"activeRuns":[]}""", HttpStatusCode.OK, json)
+            path.startsWith("pages/") && pages[path.removePrefix("pages/")] != null -> respond(pages.getValue(path.removePrefix("pages/")), HttpStatusCode.OK, json)
             else -> {
                 val (status, answer) = synchronized(this@BoardsServer) { answer(path, here, post, body, request.url.parameters["limit"]) } ?: (404 to """{"code":"NOT_FOUND","status":404,"message":"Not found"}""")
                 respond(answer, HttpStatusCode.fromValue(status), json)
@@ -221,7 +261,7 @@ internal fun boardsApp(server: BoardsServer, phone: Boolean = false, preferences
             setContent {
                 Nadi2Theme(darkTheme = dark, formFactor = if (phone) Nadi2FormFactor.TOUCH else Nadi2FormFactor.DESKTOP) {
                     FixedDates {
-                        CompositionLocalProvider(LocalBoardsClock provides { now }) {
+                        CompositionLocalProvider(LocalBoardsClock provides { now }, LocalPageWeb provides { _, modifier, _, _ -> Text("the page itself", modifier) }) {
                             Box(Modifier.requiredSize(width.dp, 844.dp)) {
                                 HomeScreen(session, session.state.value as SessionState.SignedIn, preferences = preferences, commands = commands.apply { signedIn = true }, initialDestination = destination, offlineDisk = offlineDisk)
                             }

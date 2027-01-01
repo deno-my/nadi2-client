@@ -235,6 +235,8 @@ private fun Exchange(panel: AnswerPanel, talk: AnswerPanel.Talk, modifier: Modif
                             is ChatRowItem.Working -> Box(Modifier.fillMaxWidth().pulledUp(Nadi2Theme.dimens.messageGap - WorkingGap).heightIn(min = workingRowHeight()), Alignment.CenterStart) {
                                 WorkingRows(row.bots, header, emptyMap())
                             }
+                            // No chat is beside this panel for a board to open at.
+                            is ChatRowItem.Changed -> Unit
                             is ChatRowItem.Live -> LiveReply(row.run, header, emptyMap())
                             is ChatRowItem.Failed -> FailedReply(row.failure, RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } }, botName = bot.name)
                             is ChatRowItem.Item -> (row.item as? ChatItem.Call)?.let { CallCard(it.call, bot.name, wide = false) } ?: (row.item as? ChatItem.Message)?.let { item ->

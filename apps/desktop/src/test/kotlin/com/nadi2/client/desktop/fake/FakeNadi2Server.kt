@@ -291,11 +291,42 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
     /** Tells the lists to load again, as the real server does when a chat is read. */
     suspend fun rosterChanged() = tell("""{"type":"roster"}""")
 
+    /** Tells the app that a board changed. */
+    suspend fun boardsChanged() = tell("""{"type":"collections"}""")
+
     private suspend fun tell(news: String) {
         for (channel in listening) runCatching {
             channel.writeStringUtf8("data: $news\n\n")
             channel.flush()
         }.onFailure { listening -= channel }
+    }
+
+    /** Tells the open chat of [botId] what happens in a run. */
+    private suspend fun hear(key: String, botId: String, runId: String, type: String, payload: String, n: Long = seq.incrementAndGet()) {
+        val event = """{"id":"e$n","spaceId":"personal","threadId":"t","botId":"$botId","seq":$n,"type":"$type","runId":"$runId",""" +
+            """"createdAt":"${Clock.System.now()}","payload":$payload}"""
+        val channel = streams[key] ?: return
+        if (channel.isClosedForWrite) return
+        writing.withLock {
+            channel.writeStringUtf8("event: message\ndata: $event\n\n")
+            channel.flush()
+        }
+    }
+
+    /** Whether the app listens to the chat of [botId]. */
+    fun hears(botId: String): Boolean = streams[chatKey(botId, null)]?.isClosedForWrite == false
+
+    /** The bot changes something on a board in its run [runId] with [change], after it looked, and says it does [words]. The run goes on. */
+    suspend fun changesBoard(botId: String, runId: String, words: String, change: () -> Unit) {
+        val key = chatKey(botId, null)
+        for ((tool, does) in listOf<Pair<String, () -> Unit>>("read_collection" to {}, "save_collection" to change)) {
+            val call = "x-${seq.get()}"
+            hear(key, botId, runId, "agent.tool.called", """{"name":"$tool","executionId":"$call"}""")
+            does()
+            hear(key, botId, runId, "agent.tool.completed", """{"name":"$tool","executionId":"$call","durationMs":20,"outcome":"succeeded"}""")
+        }
+        hear(key, botId, runId, "thread.progress", """{"text":${JsonPrimitive(words)},"activity":true}""")
+        boardsChanged()
     }
 
     private fun chatKey(botId: String?, groupId: String?) = groupId?.let { "g:$it" } ?: "b:$botId"
@@ -662,14 +693,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 val head = Json.parseToJsonElement("""{"id":${said["messageId"]},"threadId":"t",$by"seq":$n,"createdAt":"${Clock.System.now()}"}""").jsonObject
                 written.merge(key, listOf(JsonObject(said + head))) { before, new -> before + new }
             }
-            val event = """{"id":"e$n","spaceId":"personal","threadId":"t","botId":"$botId","seq":$n,"type":"$type","runId":"$runId",""" +
-                """"createdAt":"${Clock.System.now()}","payload":$payload}"""
-            val channel = streams[key] ?: return
-            if (channel.isClosedForWrite) return
-            writing.withLock {
-                channel.writeStringUtf8("event: message\ndata: $event\n\n")
-                channel.flush()
-            }
+            hear(key, botId, runId, type, payload, n)
         }
         val passages = (sent["replyQuotes"] as? JsonArray).orEmpty().map { it.jsonObject }
         // As the real server keeps them: a passage's words under another name, or without them what is answered.

@@ -48,6 +48,9 @@ class PageHost(private val reads: PageReads) {
     internal var desk: PageDesk? by mutableStateOf(null)
         private set
 
+    /** The open page's name: as it is now once it was read, and before that as what opened it said. */
+    internal val shownTitle: String get() = (page as? Nadi2Result.Success)?.value?.title ?: request?.title.orEmpty()
+
     /** The open page and what it asks for; null until it is read. */
     internal var talk: PageTalk? by mutableStateOf(null)
         private set

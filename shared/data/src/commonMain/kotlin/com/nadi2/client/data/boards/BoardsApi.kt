@@ -76,9 +76,9 @@ class BoardsApi(private val transport: AppApiTransport) {
     /** Puts the board away with its items. The server keeps them, and takes its pin off. */
     suspend fun archive(boardId: String): Nadi2Result<Unit> = post("${path(boardId)}/archive", JsonElement.serializer()) { put("archived", true) }.map { }
 
-    /** The newest [MAX_ITEMS] items, the last changed first. */
-    suspend fun items(boardId: String): Nadi2Result<List<BoardItem>> =
-        transport.get("${path(boardId)}/records", listOf("limit" to MAX_ITEMS.toString()), ListSerializer(BoardItem.serializer()))
+    /** The newest [limit] items, the last changed first. */
+    suspend fun items(boardId: String, limit: Int = MAX_ITEMS): Nadi2Result<List<BoardItem>> =
+        transport.get("${path(boardId)}/records", listOf("limit" to limit.toString()), ListSerializer(BoardItem.serializer()))
 
     /** Changes the item [itemId], or makes one where that is null: with a [key] only one, however often it is sent. */
     suspend fun save(boardId: String, itemId: String?, change: ItemChange, key: ItemKey? = null): Nadi2Result<BoardItem> =

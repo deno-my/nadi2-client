@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -136,7 +137,7 @@ internal fun MonthBoard(shown: ShownBoard, modifier: Modifier = Modifier) {
     val undated = remember(shown.board, shown.items, words) { shown.board.withoutDate(shown.items, words.zone) }
     val shape = RoundedCornerShape(Nadi2Radius.card)
     Column(modifier.fillMaxSize()) {
-        MonthBar(month, words, { month = it.firstOfMonth }, Modifier.padding(start = PageInset, end = PageInset, top = 16.dp, bottom = 12.dp)) {
+        MonthBar(month, words, { month = it.firstOfMonth }, Modifier.padding(start = shown.inset, end = shown.inset, top = 16.dp, bottom = 12.dp)) {
             if (undated.isNotEmpty()) Box {
                 var open by remember { mutableStateOf(false) }
                 Nadi2Button(pluralStringResource(Res.plurals.board_undated_count, undated.size, undated.size), { open = true }, variant = ButtonVariant.GHOST, ink = colors.mutedForeground, plain = true)
@@ -148,7 +149,7 @@ internal fun MonthBoard(shown: ShownBoard, modifier: Modifier = Modifier) {
                 }
             }
         }
-        Column(Modifier.weight(1f).fillMaxWidth().padding(start = PageInset, end = PageInset, bottom = 20.dp).clip(shape).hairline(colors.cardOutline, shape)) {
+        Column(Modifier.weight(1f).fillMaxWidth().padding(start = shown.inset, end = shown.inset, bottom = if (shown.beside == null) 20.dp else 16.dp).clip(shape).hairline(colors.cardOutline, shape)) {
             Row(Modifier.fillMaxWidth().background(colors.muted).height(32.dp), verticalAlignment = Alignment.CenterVertically) {
                 for (day in weeks.first()) Line(words.labels.weekdayShort(day.dayOfWeek), Nadi2Theme.type.caption.copy(fontWeight = FontWeight.Medium), colors.mutedForeground, Modifier.weight(1f).padding(horizontal = 10.dp))
             }
@@ -342,8 +343,10 @@ internal fun MonthDays(
 /** A board as a list. */
 @Composable
 internal fun BoardList(shown: ShownBoard, modifier: Modifier = Modifier) {
-    val side = if (Nadi2Theme.isDesktop) PageInset - 20.dp else 0.dp
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = if (Nadi2Theme.isDesktop) 12.dp else 4.dp, bottom = 12.dp)) {
+    val side = if (Nadi2Theme.isDesktop) (shown.inset - 20.dp).coerceAtLeast(0.dp) else 0.dp
+    val list = rememberLazyListState()
+    ShowsChanged(shown.beside) { itemId, still -> shown.items.indexOfFirst { it.id == itemId }.takeIf { it >= 0 }?.let { list.showWhole(it, still) } }
+    LazyColumn(modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = side, end = side, top = if (Nadi2Theme.isDesktop) 12.dp else 4.dp, bottom = 12.dp)) {
         itemsIndexed(shown.items, key = { _, item -> item.id }) { at, item -> ListRow(shown, item, first = at == 0, dated = true) }
     }
 }

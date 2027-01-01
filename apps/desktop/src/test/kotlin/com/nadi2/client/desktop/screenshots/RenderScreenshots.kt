@@ -592,6 +592,9 @@ fun main(args: Array<String>) {
             boardsShots(server, phone, dark, home = { destination -> Home(destination) }) { one ->
                 add(Shot(one.name, device, dark, { server.spacesServed.get() > 0 }, one.setup, one.interact, edgeToEdge = phone, window = if (phone) null else one.window) { if (one.malay) InMalay(one.content) else one.content() })
             }
+            boardDockShots(server, phone, dark, home = { start, kept -> Home(start = start, kept = kept) }) { one ->
+                add(Shot(one.name, device, dark, { server.spacesServed.get() > 0 }, one.setup, one.interact, edgeToEdge = phone, window = if (phone) null else one.window) { if (one.malay) InMalay(one.content) else one.content() })
+            }
             if (!phone) for ((screen, chat) in listOf("full-list" to LIST_CHAT, "full-list-rich" to LIST_RICH_CHAT)) add(
                 Shot(screen, device, dark, { loaded() && server.threadsServed.get() > 0 }, { server.fullList(); server.thread = chat.json() }, {}, window = LAPTOP_WINDOW) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) },
             )
@@ -1651,11 +1654,16 @@ internal fun Home(
     commands: AppCommands = remember { AppCommands() },
     sale: PlanSale = PlanSale.Browser,
     offlineDisk: OfflineDisk? = null,
+    /** What the device kept from before. */
+    kept: Map<String, String> = emptyMap(),
     chatPane: (@Composable () -> Unit)? = null,
 ) {
     val session = remember { server.session(signedIn = true) }
     val signedIn = session.state.value as SessionState.SignedIn
-    val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)).also { it.setString(AppSettingsStore.KEY_DENSITY, density.name) } }
+    val preferences = remember { InMemoryLocalPreferences(mapOf(SidebarViewModel.KEY_EXPANDED to listOpen)).also {
+        it.setString(AppSettingsStore.KEY_DENSITY, density.name)
+        kept.forEach(it::setString)
+    } }
     Box {
         HomeScreen(session, signedIn, social = EveryWayIn, settings = remember { AppSettingsStore(preferences, null) }, initialDestination = destination, chatPane = chatPane, chatPaneHeader = chatPaneHeader, preferences = preferences, start = start, sale = sale, commands = commands, offlineDisk = offlineDisk)
         AiConsentQuestion(session.consent)

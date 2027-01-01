@@ -199,7 +199,7 @@ class SplitEnd(
 )
 
 /** The invisible strip around a split panel's divider that the pointer drags. */
-private val DividerHitWidth = 8.dp
+internal val DividerHitWidth = 8.dp
 
 /**
  * One rounded panel of the computer's window holding two panes: [left], a 1 point line, and
@@ -307,7 +307,7 @@ fun splitRightPaneStart(leftWidth: Dp, windowWidth: Dp, leftShown: Float): Dp =
  * [fromEnd]; [clamp] keeps a dragged width in range.
  */
 @Composable
-private fun DividerHandle(
+internal fun DividerHandle(
     width: Dp,
     fromEnd: Boolean,
     clamp: (Dp) -> Dp,

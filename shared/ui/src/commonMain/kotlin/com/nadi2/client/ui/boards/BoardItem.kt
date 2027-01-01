@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.said
 import com.nadi2.client.data.boards.Board
@@ -145,24 +147,62 @@ fun BoardItemPane(model: BoardsViewModel, place: ItemPlace, bots: ArtifactBots, 
                 return@Column
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 9.dp)) {
-                NotSavedNote(model, state, place, Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp))
-                Column(Modifier.padding(horizontal = 20.dp)) {
-                    for (column in board.columns) if (column != board.nameColumn) key(column.id) { StoredValue(model, state, board, item, place, column, words, canEdit) }
-                    CalendarDate(board, item, words)
-                }
-                val links = state.linksOf(item)
-                LinksFailed(model, state, item, place)
-                if (!links.isNullOrEmpty()) {
-                    HorizontalDivider(Modifier.padding(top = 10.dp), Nadi2Layout.hairline, colors.paneDivider)
-                    Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                        Text(stringResource(Res.string.item_links), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold))
-                        LinkedItems(links, state.boards) { model.openItem(ItemPlace(it.boardId, it.itemId)) }
-                    }
-                }
+                ItemValues(model, state, board, item, place, words, canEdit) { model.openItem(ItemPlace(it.boardId, it.itemId)) }
             }
             AddedLine(item, bots, personId, words, Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
         }
     }
+}
+
+/** What an item has under its name on a computer, and what it is linked with. */
+@Composable
+private fun ItemValues(model: BoardsViewModel, state: BoardsState, board: Board, item: BoardItem, place: ItemPlace, words: BoardWords, canEdit: Boolean, /** Free at both ends of the line over the links. */ lineInset: Dp = 0.dp, onLink: (ItemLink) -> Unit) {
+    val colors = Nadi2Theme.colors
+    NotSavedNote(model, state, place, Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp))
+    Column(Modifier.padding(horizontal = 20.dp)) {
+        for (column in board.columns) if (column != board.nameColumn) key(column.id) { StoredValue(model, state, board, item, place, column, words, canEdit) }
+        CalendarDate(board, item, words)
+    }
+    val links = state.linksOf(item)
+    LinksFailed(model, state, item, place)
+    if (links.isNullOrEmpty()) return
+    HorizontalDivider(Modifier.padding(horizontal = lineInset).padding(top = 10.dp), Nadi2Layout.hairline, colors.paneDivider)
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+        Text(stringResource(Res.string.item_links), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold))
+        LinkedItems(links, state.boards, onLink)
+    }
+}
+
+/** An item in the panel beside a chat, in the board's place. The panel's bar leads back to the board. */
+@Composable
+internal fun DockedItem(model: BoardsViewModel, place: ItemPlace, bots: ArtifactBots, personId: String?) {
+    val state by model.state.collectAsState()
+    val words = boardWords()
+    val board = state.board(place.boardId)
+    val item = state.item(place.boardId, place.itemId)
+    if (board == null || item == null) return Missing(state, place)
+    val canEdit = model.canEdit(item, board, state)
+    key(place) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.widthIn(max = DockedItemWidth + 40.dp).fillMaxWidth().padding(top = 28.dp, bottom = 12.dp)) {
+                Box(Modifier.padding(horizontal = 20.dp).padding(bottom = 9.dp)) { ItemName(model, board, item, place, canEdit, words) }
+                // Back from a linked item is the one it was opened from.
+                ItemValues(model, state, board, item, place, words, canEdit, lineInset = 20.dp) { model.openItem(ItemPlace(it.boardId, it.itemId), over = true) }
+                AddedLine(item, bots, personId, words, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+            }
+        }
+    }
+}
+
+/** An item's words stay this narrow in a wide panel. */
+private val DockedItemWidth = 600.dp
+
+/** What can be done with the item open at [place], where the person may change it. */
+@Composable
+internal fun ItemMenuFor(model: BoardsViewModel, state: BoardsState, place: ItemPlace) {
+    val board = state.board(place.boardId) ?: return
+    val item = state.item(place.boardId, place.itemId) ?: return
+    if (model.canEdit(item, board, state)) ItemMenu(model, place)
 }
 
 /** An item that fills a phone's screen. */

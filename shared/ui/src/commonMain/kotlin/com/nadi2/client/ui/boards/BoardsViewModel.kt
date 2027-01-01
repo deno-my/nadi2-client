@@ -73,10 +73,12 @@ class BoardsViewModel(
     private val preferences: LocalPreferences,
     private val spaceId: String?,
     /** Something was changed by a bot or on another device. */
-    changes: Flow<Unit> = emptyFlow(),
+    private val changes: Flow<Unit> = emptyFlow(),
     /** Where the work runs; the view model's own scope unless a test gives one. */
     scope: CoroutineScope? = null,
     private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
+    /** The Boards screen's own, for the boards beside a chat. */
+    private val screen: BoardsViewModel? = null,
 ) : ViewModel() {
     private val work: CoroutineScope = scope ?: viewModelScope
     val state: StateFlow<BoardsState> = store.state
@@ -101,9 +103,14 @@ class BoardsViewModel(
     var question: BoardsQuestion? by mutableStateOf(null)
 
     /** The server takes changes to boards. */
-    var takesChanges: Boolean by mutableStateOf(true)
+    var takesChanges: Boolean
+        get() = screen?.takesChanges ?: takes
+        set(value) {
+            takes = value
+        }
+    private var takes by mutableStateOf(true)
 
-    private val views = mutableStateMapOf<String, BoardView>()
+    private val views: MutableMap<String, BoardView> = screen?.views ?: mutableStateMapOf()
     private var kept = false
 
     /** The page is on screen; away from it nothing is read, as coming back reads everything. */
@@ -137,14 +144,29 @@ class BoardsViewModel(
         work.launch { read() }
     }
 
+    /**
+     * The same boards to open beside a chat: with the same items and views, and a board and an item of its own.
+     * The Boards screen does not hear which. A board that is gone stays open there, so that the chat can say so.
+     */
+    fun besideChat(scope: CoroutineScope): BoardsViewModel = BoardsViewModel(store, preferences, spaceId, changes, scope, zone, screen = this)
+
+    /** Learns which boards there are, where that is not known. */
+    fun know() {
+        if (state.value.loaded) return
+        work.launch {
+            store.showKept()
+            store.load()
+        }
+    }
+
     private suspend fun read() {
         store.load()
         val now = state.value
         if (now.loaded) {
-            boardId?.let { if (now.board(it) == null) leave() }
+            boardId?.let { if (now.board(it) == null && screen == null) leave() }
             openItems = openItems.filter { now.board(it.boardId) != null }
         }
-        (listOfNotNull(boardId) + openItems.map { it.boardId }).distinct().forEach { store.loadItems(it) }
+        (listOfNotNull(boardId) + openItems.map { it.boardId }).distinct().filter { !now.loaded || now.board(it) != null }.forEach { store.loadItems(it) }
         openItems.lastOrNull()?.let { store.loadLinks(it.boardId, it.itemId) }
     }
 
@@ -169,8 +191,16 @@ class BoardsViewModel(
         making = false
         if (boardId != id) openItems = emptyList()
         boardId = id
-        preferences.setString(lastKey, id)
+        // Beside a chat a board is read once it shows.
+        if (screen != null && !shown) return
+        if (screen == null) preferences.setString(lastKey, id)
         work.launch { store.loadItems(id) }
+    }
+
+    /** Opens the board [id] with [item], or with none. */
+    fun show(id: String, item: ItemPlace?) {
+        open(id)
+        if (item == null) openItems = emptyList() else openItem(item)
     }
 
     /** One step back on a phone: from an item, a board or the ways to begin one. False at the boards themselves. */

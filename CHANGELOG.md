@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- On a Mac, a board can stand beside a chat. When a bot changes a board, a small row in the chat names it, and "Open board" opens it there. Each chat remembers its board until you close it. Its name leads to the other boards of the Space, full size opens it in Boards with the same card, and a page opened in the same chat is a tab next to it. The board follows the bot to the card it changes, but never while you are using it. On an iPhone the board opens over the chat. The line between a chat and a board or page can be dragged.
 - On a computer, Pages is a place in the icon bar, under Bots. It lists the pages your bots and groups made in the Space that shows, pinned ones first, each with its icon, its maker and the time. Search them by title, and read one beside the list with all it can do in a chat. The menu of a row can share, pin and delete a page. Shows once the server can. iPad stays as it was.
 - On an iPhone, Pages is in the row at the bottom, after Bots. "This Space" has the pages your bots and groups made there, pinned ones first, and "Shared with me" has the pages other people shared with you, which show in every Space. Search either, tap a page to read it full screen, and hold one of your own to share, pin or delete it. Android phones and narrow windows on a computer have the same. Shows once the server can.
 - On a Mac, Point and Ask has the microphone of the message box: in the question box after you mark an area, and in "Ask more" under the answer. Press it and talk. X throws it away, Stop puts the words in the box, and Send writes them down and sends them, with the pictures of the area. The bot gets text, never a recording. Closing the box, or choosing another bot, ends the recording and sends nothing.
@@ -237,6 +238,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- On a computer, the bar of a chat ends where a page beside it begins, and the page's own bar starts at the top.
 - On a computer, "Shared with me" is a place of its own under the line of the icon bar, because what others share with you is in no Space. Artifacts there has files only.
 - On an iPhone, "Shared with me" moved from Artifacts to Pages, and Artifacts has files only.
 - With two or more Spaces, their tabs stay on every page of a Space on a Mac and an iPad: Bots, Artifacts, Boards, Plugins, Usage and Space settings. A tab changes the Space and keeps the page. They are at the top of the window, and the open chat's name and buttons are a bar on the chat. With one Space there are no tabs, as before.

@@ -175,6 +175,10 @@ import com.nadi2.client.ui.artifacts.PhoneArtifactViewer
 import com.nadi2.client.ui.artifacts.PhoneArtifactsContent
 import com.nadi2.client.ui.artifacts.PhoneArtifactsPage
 import com.nadi2.client.ui.artifacts.PhoneBotArtifactsPage
+import com.nadi2.client.ui.boards.ChatDocks
+import com.nadi2.client.ui.boards.ChatWidthModel
+import com.nadi2.client.ui.boards.DockPlace
+import com.nadi2.client.ui.boards.LocalDockPlace
 import com.nadi2.client.ui.boards.PhoneBoards
 import com.nadi2.client.ui.bots.BotStates
 import com.nadi2.client.ui.bots.FollowBots
@@ -940,6 +944,15 @@ private fun HomeContent(
         )
     }
     val boardsState = boards.state.collectAsState()
+    val docks = viewModel(key = "docks-$artifactsSpace") { ChatDocks(boards, preferences) }
+    val besideWidth = viewModel(key = "dock-width") { ChatWidthModel(preferences) }
+    val dockBots = rememberUpdatedState(artifactBots)
+    val dockPlace = remember(docks, besideWidth, account.id) {
+        DockPlace(docks, artifactsSpace, besideWidth, dockBots, account.id, onFullSize = { boardId, item ->
+            boards.show(boardId, item)
+            destination = Destination.BOARDS
+        })
+    }
     val boardsNeedList by remember(boards) { derivedStateOf { boards.needsList(boardsState.value) } }
     // Collapses or expands the list of the shown place. None where there is no such list, or it has to stay.
     val toggleSidebar: (() -> Unit)? = when (destination) {
@@ -1132,7 +1145,7 @@ private fun HomeContent(
         }
     }
     val chat: @Composable (ChatRow, Boolean) -> Unit = { row, wide ->
-        askingLinks { CompositionLocalProvider(LocalOpenMeeting provides openMeetingFromChat, LocalNeedsYou provides needsYou) { key(cleared) { OpenChat(
+        askingLinks { CompositionLocalProvider(LocalOpenMeeting provides openMeetingFromChat, LocalNeedsYou provides needsYou, LocalDockPlace provides dockPlace) { key(cleared) { OpenChat(
             session, signedIn, row, wide,
             inbox = store,
             unreadElsewhere = unreadElsewhere,
@@ -1912,7 +1925,8 @@ private fun HomeContent(
             // A page a link named opens a moment after the one before it closed, and counts from the start.
             val page = linkedPage?.page ?: pages?.request
             val pageChat = remember(page, shownChat == null) { shownChat.takeIf { page != null } }
-            val chatBeside = botComputers.beside?.key ?: pageChat
+            val boardChat = shownChat.takeIf { readingArchived == null && panel == null && open?.let(dockPlace::of)?.boardId != null }
+            val chatBeside = botComputers.beside?.key ?: pageChat ?: boardChat
             val chatListShown = sidebar.shownBeside(chatBeside, windowWidth, sidebarState.expanded) { listFitsBesideOpenChat(windowWidth, splitWidthsState.widthOf(SplitScreen.BOTS)) }
             // An item linked from another board opens over the same open board.
             val boardItem = boards.openItems.lastOrNull()
@@ -2117,7 +2131,10 @@ private fun HomeContent(
                                 val listOffline = if (state.offline) ListOffline(state.trying) { scope.launch { store.refresh(userInitiated = true) } } else null
                                 // The bar of a call stands on the message box where there is one.
                                 val hasBox = recorder?.page == null && (readingArchived != null || open != null && (questions == null || teamChat == null) && (!needsYouOpen || needsYou == null))
-                                Column { if (stripTabs != null && chatTitle != null) ChatBar(chatButtons, chatTitle)
+                                val chatBar: (@Composable () -> Unit)? = if (stripTabs != null && chatTitle != null) ({ ChatBar(chatButtons, chatTitle) }) else null
+                                // An open chat has it over itself alone while a board or a page is beside it.
+                                val barInChat = recorder?.page == null && readingArchived == null && open != null
+                                Column { if (!barInChat) chatBar?.invoke()
                                 CallBarUnder(Modifier.weight(1f).fillMaxWidth(), shown = !hasBox) { room -> Box(room) { CompositionLocalProvider(LocalListOffline provides listOffline) { when {
                                     recorder?.page != null -> meetingPage(true)
                                     readingArchived != null -> askingLinks { CompositionLocalProvider(LocalOpenMeeting provides openMeeting) { OpenChat(
@@ -2137,7 +2154,7 @@ private fun HomeContent(
                                     ) } }
                                     questions != null && teamChat != null -> TeamChatQuestionsPane(questions, teamChat!!)
                                     needsYouOpen && needsYou != null -> needsYouPane()
-                                    open != null -> chat(open, true)
+                                    open != null -> CompositionLocalProvider(LocalChatBar provides chatBar) { chat(open, true) }
                                     chatPane != null -> chatPane()
                                     else -> ChatPane(
                                         empty = state.empty || !allChats && !state.loading && state.list.spaces.size > 1 && space?.rows.orEmpty().isEmpty(),

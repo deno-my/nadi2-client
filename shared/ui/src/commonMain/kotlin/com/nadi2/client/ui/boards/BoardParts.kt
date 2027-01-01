@@ -305,12 +305,12 @@ internal fun linkOf(type: ColumnType?, value: String): String? {
 
 /** The views of a board as tabs, drawn as the Spaces' tabs are; [end] stands at the end of the row. */
 @Composable
-internal fun ViewTabs(views: List<BoardView>, selected: BoardView, onSelect: (BoardView) -> Unit, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) {
+internal fun ViewTabs(views: List<BoardView>, selected: BoardView, onSelect: (BoardView) -> Unit, modifier: Modifier = Modifier, /** The space at the sides on a computer. */ inset: Dp = PageInset, end: @Composable RowScope.() -> Unit = {}) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val label = stringResource(Res.string.boards_views)
     Box(modifier.fillMaxWidth().height(if (desktop) 40.dp else Nadi2Layout.touchTarget)) {
-        Row(Modifier.fillMaxWidth().fillMaxHeight().padding(start = if (desktop) 19.dp else 6.dp, end = if (desktop) 28.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().fillMaxHeight().padding(start = if (desktop) inset - 9.dp else 6.dp, end = if (!desktop) 6.dp else if (inset < PageInset) 12.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup().semantics { contentDescription = label }) {
                 for (view in views) {
                     val on = view == selected
@@ -346,8 +346,8 @@ internal fun Line(text: String, style: TextStyle, color: Color, modifier: Modifi
 
 /** The bot that added an item; nothing for a person or a bot that is not in this Space. */
 @Composable
-internal fun AddedBy(item: BoardItem, bots: ArtifactBots, size: Dp) {
-    bots[item.createdByBotId]?.let { BotAvatar(it.color, it.id, size) }
+internal fun AddedBy(item: BoardItem, bots: ArtifactBots, size: Dp, working: Boolean = false) {
+    bots[item.createdByBotId]?.let { BotAvatar(it.color, it.id, size, working = working) }
 }
 
 /** The date of an item with its icon: red once it has passed. */
@@ -377,7 +377,7 @@ internal fun BoardWords.fact(item: BoardItem, board: Board): String? {
 
 /** An item on the Kanban. */
 @Composable
-internal fun ItemCard(item: BoardItem, board: Board, words: BoardWords, bots: ArtifactBots, modifier: Modifier = Modifier, selected: Boolean = false, notSaved: Boolean = false) {
+internal fun ItemCard(item: BoardItem, board: Board, words: BoardWords, bots: ArtifactBots, modifier: Modifier = Modifier, selected: Boolean = false, notSaved: Boolean = false, /** The bot that added it is still at work. */ working: Boolean = false) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     val type = Nadi2Theme.type
@@ -396,7 +396,7 @@ internal fun ItemCard(item: BoardItem, board: Board, words: BoardWords, bots: Ar
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.weight(1f)) { if (notSaved) NotSaved(small) else DateLine(item, board, words, small, if (desktop) 12.dp else 15.dp) }
-            AddedBy(item, bots, if (desktop) 18.dp else 22.dp)
+            AddedBy(item, bots, if (desktop) 18.dp else 22.dp, working)
         }
     }
 }

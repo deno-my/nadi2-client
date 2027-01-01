@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
@@ -32,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +70,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.boards.Board
@@ -134,7 +138,12 @@ internal class ShownBoard(
     val onDelete: (BoardItem) -> Unit,
     /** Hears which status a phone shows, as a new item starts with it. */
     val onStatus: (String?) -> Unit = {},
+    /** The board is open beside a chat or over it. */
+    val beside: BesideChat? = null,
 ) {
+    /** The space at the sides on a computer. */
+    val inset: Dp get() = if (beside == null) PageInset else PanelInset
+
     /** A required status cannot be taken away. */
     val movesToNone: Boolean get() = board.statusColumn?.required != true
 }
@@ -176,6 +185,9 @@ internal val ColumnGap = 8.dp
 /** The narrowest a column gets before the Kanban scrolls sideways. */
 private val ColumnMin = 148.dp
 
+/** The same beside a chat, where the last column is cut instead and says that there is more. */
+private val PanelColumnMin = 264.dp
+
 /** The card that is being dragged: where it is, and over which column. */
 @Stable
 private class CardDrag {
@@ -199,13 +211,27 @@ internal fun KanbanBoard(shown: ShownBoard, modifier: Modifier = Modifier) {
     val drag = remember(shown.board.id) { CardDrag() }
     val scroll = rememberScrollState()
     val origin = remember { arrayOf(Rect.Zero) }
+    val lists = remember(shown.board.id) { HashMap<String?, LazyListState>() }
     drag.columns.keys.retainAll(groups.map { it.choice?.id }.toSet())
     ScrollsAtEdges(drag, scroll) { origin[0] }
     BoxWithConstraints(modifier.fillMaxSize().onGloballyPositioned { origin[0] = it.boundsInRoot() }) {
-        val room = maxWidth - PageInset * 2
-        val width = ((room - ColumnGap * (groups.size - 1)) / groups.size.coerceAtLeast(1)).coerceAtLeast(ColumnMin)
-        Row(Modifier.fillMaxSize().horizontalScroll(scroll).padding(horizontal = PageInset, vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(ColumnGap)) {
-            for (group in groups) KanbanColumn(shown, group, drag, Modifier.width(width))
+        val beside = shown.beside
+        val inset = shown.inset
+        val room = maxWidth - inset * 2
+        val width = ((room - ColumnGap * (groups.size - 1)) / groups.size.coerceAtLeast(1)).coerceAtLeast(if (beside == null) ColumnMin else PanelColumnMin)
+        val across = with(LocalDensity.current) { Pair((width + ColumnGap).roundToPx(), inset.roundToPx()) }
+        ShowsChanged(beside) { itemId, still ->
+            val (group, at) = groups.placeOf(itemId) ?: return@ShowsChanged
+            val (step, side) = across
+            val start = step * group
+            // All of the column, with the space beside it where that fits too.
+            val end = start + step + side - scroll.viewportSize
+            val to = if (scroll.value > start) start else if (scroll.value < end) minOf(end, start) else scroll.value
+            if (to != scroll.value) if (still) scroll.scrollTo(to) else scroll.animateScrollTo(to)
+            lists[groups[group].choice?.id]?.showWhole(at, still)
+        }
+        Row(Modifier.fillMaxSize().horizontalScroll(scroll).padding(start = inset, end = inset, top = if (beside == null) 20.dp else 14.dp, bottom = if (beside == null) 20.dp else 16.dp), horizontalArrangement = Arrangement.spacedBy(ColumnGap)) {
+            for (group in groups) KanbanColumn(shown, group, drag, lists, Modifier.width(width))
         }
         drag.item?.let { item ->
             val density = LocalDensity.current
@@ -238,9 +264,11 @@ private fun ScrollsAtEdges(drag: CardDrag, scroll: ScrollState, bounds: () -> Re
 }
 
 @Composable
-private fun KanbanColumn(shown: ShownBoard, group: StatusGroup, drag: CardDrag, modifier: Modifier) {
+private fun KanbanColumn(shown: ShownBoard, group: StatusGroup, drag: CardDrag, lists: MutableMap<String?, LazyListState>, modifier: Modifier) {
     val colors = Nadi2Theme.colors
     val id = group.choice?.id
+    val list = rememberLazyListState()
+    SideEffect { lists[id] = list }
     val name = group.choice?.label ?: stringResource(Res.string.board_no_status)
     val status = shown.board.statusColumn
     val held = drag.item
@@ -269,7 +297,7 @@ private fun KanbanColumn(shown: ShownBoard, group: StatusGroup, drag: CardDrag, 
         if (target) Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(44.dp).dashed(colors.link), contentAlignment = Alignment.Center) {
             Line(stringResource(Res.string.board_move_here, name), Nadi2Theme.type.caption.copy(fontWeight = FontWeight.Medium), colors.link)
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(group.items, key = { it.id }) { item -> DraggedCard(shown, item, drag) }
         }
     }
@@ -282,7 +310,7 @@ private fun DraggedCard(shown: ShownBoard, item: BoardItem, drag: CardDrag) {
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val lifted = drag.item?.id == item.id
     val drags = shown.canEdit && Nadi2Theme.isDesktop
-    val card = @Composable { ItemCard(item, shown.board, shown.words, shown.bots, selected = item.id == shown.openItem, notSaved = item.id in shown.notSaved) }
+    val card = @Composable { ItemCard(item, shown.board, shown.words, shown.bots, selected = item.id == shown.openItem, notSaved = item.id in shown.notSaved, working = item.id in shown.beside?.adding.orEmpty()) }
     Box(
         Modifier
             .onGloballyPositioned { place[0] = it }
@@ -330,6 +358,12 @@ internal fun PhoneKanban(shown: ShownBoard, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val still = LocalReduceMotion.current
     val haptics = LocalHaptics.current
+    val lists = remember(shown.board.id) { HashMap<String?, LazyListState>() }
+    ShowsChanged(shown.beside) { itemId, instant ->
+        val (group, at) = groups.placeOf(itemId) ?: return@ShowsChanged
+        if (group != pager.currentPage) if (instant) pager.scrollToPage(group) else pager.animateScrollToPage(group)
+        lists[groups[group].choice?.id]?.showWhole(at, instant)
+    }
     Column(modifier.fillMaxSize()) {
         StatusPills(shown.board, groups, pager.targetPage.coerceIn(groups.indices)) { at ->
             haptics.perform(HapticMoment.SELECTION)
@@ -341,7 +375,7 @@ internal fun PhoneKanban(shown: ShownBoard, modifier: Modifier = Modifier) {
             HorizontalPager(
                 pager, Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Nadi2Spacing.lg, end = peek), pageSpacing = 10.dp,
                 pageSize = PageSize.Fill, beyondViewportPageCount = 1, key = { at -> groups.getOrNull(at)?.choice?.let { "choice ${it.id}" } ?: "none" }, verticalAlignment = Alignment.Top,
-            ) { at -> groups.getOrNull(at)?.let { StatusPage(shown, it) } }
+            ) { at -> groups.getOrNull(at)?.let { StatusPage(shown, it, lists) } }
         }
     }
 }
@@ -371,11 +405,13 @@ private fun StatusPills(board: Board, groups: List<StatusGroup>, selected: Int, 
 }
 
 @Composable
-private fun StatusPage(shown: ShownBoard, group: StatusGroup) {
+private fun StatusPage(shown: ShownBoard, group: StatusGroup, lists: MutableMap<String?, LazyListState>) {
+    val list = rememberLazyListState()
+    SideEffect { lists[group.choice?.id] = list }
     val name = group.choice?.label ?: stringResource(Res.string.board_no_status)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(group.items, key = { it.id }) { item ->
-            val card = @Composable { ItemCard(item, shown.board, shown.words, shown.bots, notSaved = item.id in shown.notSaved) }
+            val card = @Composable { ItemCard(item, shown.board, shown.words, shown.bots, notSaved = item.id in shown.notSaved, working = item.id in shown.beside?.adding.orEmpty()) }
             Box(Modifier.clip(RoundedCornerShape(Nadi2Radius.card)).opensItem(shown, item, moves = true, preview = card)) { card() }
         }
         if (shown.canEdit) item("add") { AddTo(group.choice, name) { shown.onNew(group.choice?.id) } }

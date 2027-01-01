@@ -3,10 +3,14 @@ package com.nadi2.client.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -57,6 +61,7 @@ import com.nadi2.client.data.thread.PictureApi
 import com.nadi2.client.data.thread.PinsStore
 import com.nadi2.client.data.thread.SideChatsStore
 import com.nadi2.client.data.thread.SlashAction
+import com.nadi2.client.data.thread.ThreadState
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.ThreadStores
 import com.nadi2.client.data.thread.sideChatStart
@@ -67,6 +72,18 @@ import com.nadi2.client.data.voice.VoiceApi
 import com.nadi2.client.ui.apps.LocalAppCards
 import com.nadi2.client.ui.apps.LocalChatBot
 import com.nadi2.client.ui.apps.toastText
+import com.nadi2.client.ui.boards.BoardsDialogs
+import com.nadi2.client.ui.boards.ChatBoards
+import com.nadi2.client.ui.boards.ChatDock
+import com.nadi2.client.ui.boards.ChatWidthModel
+import com.nadi2.client.ui.boards.DockPlace
+import com.nadi2.client.ui.boards.DockTab
+import com.nadi2.client.ui.boards.DockTabs
+import com.nadi2.client.ui.boards.DockedBoard
+import com.nadi2.client.ui.boards.LocalDockPlace
+import com.nadi2.client.ui.boards.PhoneDockedBoard
+import com.nadi2.client.ui.boards.PhoneItemPage
+import com.nadi2.client.ui.boards.ReadsBoards
 import com.nadi2.client.ui.bots.FollowBots
 import com.nadi2.client.ui.artifacts.ArtifactNotice
 import com.nadi2.client.ui.calls.LocalCalls
@@ -79,6 +96,7 @@ import com.nadi2.client.ui.cards.HelperPane
 import com.nadi2.client.ui.cards.NewRoutine
 import com.nadi2.client.ui.cards.OpenHelper
 import com.nadi2.client.ui.components.LocalTextSelecting
+import com.nadi2.client.ui.components.overKeyboard
 import com.nadi2.client.ui.offline.LocalOfflineFill
 import com.nadi2.client.ui.offline.LocalOfflineStore
 import com.nadi2.client.ui.computers.ComputerPane
@@ -91,10 +109,12 @@ import com.nadi2.client.ui.pages.LocalAllPagePreviews
 import com.nadi2.client.ui.pages.LocalOpenPage
 import com.nadi2.client.ui.pages.LocalPageHost
 import com.nadi2.client.ui.pages.LocalPagePreviews
+import com.nadi2.client.ui.pages.PageHost
 import com.nadi2.client.ui.pages.PageMinWidth
 import com.nadi2.client.ui.pages.PageRequest
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.bot_model
+import com.nadi2.client.ui.resources.dock_resize
 import com.nadi2.client.ui.speech.Dictation
 import com.nadi2.client.ui.speech.LocalSpeechSpeed
 import com.nadi2.client.ui.speech.LocalSystemSpeech
@@ -219,6 +239,11 @@ internal fun OpenChat(
         )
         val pages = LocalPageHost.current
         DisposableEffect(pages) { onDispose { pages?.chatLeft(row.key) } }
+        // A board beside the chat, which shares the panel with a page.
+        val dockPlace = LocalDockPlace.current.takeIf { readOnlyBanner == null }
+        val dock = dockPlace?.of(row)
+        LaunchedEffect(dock, store) { dock?.follow(store.state.map { it.boardCalls }) }
+        LaunchedEffect(dock, pages?.request) { dock?.tab = if (pages?.request != null) DockTab.PAGE else DockTab.BOARD }
         val sideChats = remember(ServerRoute.SIDE_CHATS in routes) {
             row.target.botId?.takeIf { ServerRoute.SIDE_CHATS in routes && readOnlyBanner == null }
                 ?.let { SideChatHost(SideChatsStore(ChatApi(session.appTransport { row.spaceId }), it)) }
@@ -298,8 +323,11 @@ internal fun OpenChat(
         var showMessage by remember { mutableStateOf<String?>(null) }
         val thread by store.state.collectAsState()
         val helper = openHelper?.let { thread.helper(it.messageId, it.agentId) }
+        val boardOver = dock?.takeIf { !wide && it.over && it.boardId != null }
+        // A window made narrow keeps the board it shows, over the chat.
+        LaunchedEffect(dock, wide) { if (wide && dock?.boardId != null) dock.over = true }
         // Only the pages with a message box have the call's bar on it.
-        val coversChat = !wide && helper != null
+        val coversChat = !wide && (helper != null || boardOver != null)
         DisposableEffect(calls, coversChat) {
             calls?.chatCovered = coversChat
             onDispose { calls?.chatCovered = false }
@@ -328,6 +356,16 @@ internal fun OpenChat(
                 SideChatPane(session, signedIn, row, open, sideChats!!, sideDraft(open.id), wide, narrow, offers, routes, knownBots, onAddCredit, onResubscribe, onOpenBot, chooseModel = onOpenProfile?.let { { _: String? -> it() } }, onConnectModel, onAddRoutine, onOpenPlace, sideJump?.takeIf { it.sideChatId == open.id }, onJumpHandled = { sideJump = null })
             }
         }
+        val openBoard: (String) -> Unit = { id ->
+            if (wide) {
+                sideChats?.close()
+                computers?.close()
+                openHelper = null
+                onSideChat()
+            }
+            dock?.open(id)
+        }
+        val chatBar = LocalChatBar.current
         val openPage: ((String, String) -> Unit)? = if (pages != null && canReadPages) ({ id, title -> pages.open(PageRequest(id, title, row.spaceId)) }) else null
         val allPreviews = LocalAllPagePreviews.current
         val previews = remember(allPreviews) { allPreviews?.let { ChatPagePreviews(it, row.spaceId) } }
@@ -337,13 +375,25 @@ internal fun OpenChat(
                 val sideBeside = wide && !pageBeside && sideOpen != null
                 val helperBeside = wide && !pageBeside && !sideBeside && helper != null
                 val computerBeside = wide && !pageBeside && !sideBeside && !helperBeside && computerOpen
+                // All else takes the board's place for as long as it is open.
+                val boardBeside = wide && dock?.boardId != null && !sideBeside && !helperBeside && !computerBeside && !profileOpen && computers?.chatShown != true
+                val panelBeside = pageBeside || boardBeside
                 // A live page lies over all the app draws, also over a computer that has the whole window.
                 val overWindow = computers?.full == true
                 val besideFull = computers?.chatShown == true
-                val beside = pageBeside || sideBeside || helperBeside || computerBeside || besideFull
+                val beside = panelBeside || sideBeside || helperBeside || computerBeside || besideFull
                 val fits = if (besideFull) true else if (computerBeside) computerFitsBesideChat(maxWidth) else maxWidth >= ChatWidthBesidePage + PageMinWidth
-                val chatWidth = if (computerBeside && !besideFull) chatWidthBesideComputer(maxWidth) else ChatWidthBesidePage
+                val roomWidth = maxWidth
+                val widest = (maxWidth - Nadi2Layout.hairline - PageMinWidth).coerceAtLeast(ChatWidthModel.Min)
+                val chatWidth = when {
+                    computerBeside && !besideFull -> chatWidthBesideComputer(maxWidth)
+                    panelBeside && dockPlace != null -> dockPlace.width.width.coerceIn(ChatWidthModel.Min, widest)
+                    else -> ChatWidthBesidePage
+                }
+                // Beside a board or a page the chat's bar ends at the line between them, and the panel's own begins at the top.
+                val barOnChat = panelBeside && !besideFull && fits
                 val place = remember(row, store, features) { if (readOnlyBanner != null || features.isEmpty()) null else ChatPlace(row, store, features) }
+                val chatBoards = remember(dock, boardBeside, openBoard) { dock?.let { ChatBoards(it, shownBeside = boardBeside, openBoard) } }
                 val main: @Composable () -> Unit = {
                     CompositionLocalProvider(LocalChatPlace provides place) {
                         val chatDraft = draft ?: remember { ChatDraft() }
@@ -356,6 +406,7 @@ internal fun OpenChat(
                                 pins = pins,
                                 canStopHelpers = ServerRoute.STOP_HELPER in routes,
                                 onOpenHelper = { openHelper = it },
+                                boards = chatBoards,
                                 replyRequest = replyTo,
                                 onReplyHandled = { replyTo = null },
                                 onOpenBot = onOpenBot,
@@ -386,31 +437,52 @@ internal fun OpenChat(
                         }
                     }
                 }
-                if (wide) {
+                if (wide) Column(Modifier.fillMaxSize()) { if (!barOnChat) chatBar?.invoke()
+                Box(Modifier.weight(1f).fillMaxWidth()) {
                     Row(Modifier.fillMaxSize()) {
-                        // On a computer the window's top strip shows the chat's name.
-                        Box(if ((pageBeside || computerBeside || besideFull) && fits) Modifier.width(chatWidth) else Modifier.weight(1f)) { main() }
+                        // On a computer the window's top strip shows the chat's name, or a bar over the chat.
+                        Column(if ((panelBeside || computerBeside || besideFull) && fits) Modifier.width(chatWidth) else Modifier.weight(1f)) {
+                            if (barOnChat) chatBar?.invoke()
+                            Box(Modifier.weight(1f)) { main() }
+                        }
                         if (beside && fits) {
                             Box(Modifier.width(Nadi2Layout.hairline).fillMaxHeight().background(Nadi2Theme.colors.paneDivider))
                             if (sideBeside) Box(Modifier.width(ChatWidthBesidePage)) { sideChat(sideOpen!!, true) }
                             else if (helperBeside) Box(Modifier.width(ChatWidthBesidePage)) { helperPane(helper!!, openHelper!!) }
                             else if (computerBeside || besideFull) Spacer(Modifier.weight(1f))
-                            else if (!pages!!.fullSize && !overWindow) NoticedPage(pages, Modifier.weight(1f))
-                            else Spacer(Modifier.weight(1f))
+                            else ChatPanel(dock, dockPlace, pages, thread, overWindow, Modifier.weight(1f))
                         }
                     }
+                    if (panelBeside && !besideFull && fits && dockPlace != null) DividerHandle(
+                        chatWidth, fromEnd = false, clamp = { it.coerceIn(ChatWidthModel.Min, widest) }, Res.string.dock_resize,
+                        dockPlace.width::drag, dockPlace.width::commit, dockPlace.width::reset, Modifier.offset(x = chatWidth + Nadi2Layout.hairline / 2 - DividerHitWidth / 2),
+                    )
                     // With no room beside the chat, the page or side chat covers it.
                     if (sideBeside && !fits) sideChat(sideOpen!!, false)
                     if (helperBeside && !fits) helperPane(helper!!, openHelper!!)
                     // One place for both, so that its screen stays connected as the window or the chat list changes the room.
-                    if (computerBeside && !computers.full) ComputerPane(computers, row, if (fits) Modifier.align(Alignment.CenterEnd).width(maxWidth - chatWidth - Nadi2Layout.hairline) else Modifier)
-                    if (pageBeside && !fits && !pages!!.fullSize && !overWindow) NoticedPage(pages, Modifier.fillMaxSize())
-                } else {
+                    if (computerBeside && !computers.full) ComputerPane(computers, row, if (fits) Modifier.align(Alignment.CenterEnd).width(roomWidth - chatWidth - Nadi2Layout.hairline) else Modifier)
+                    if (panelBeside && !fits) ChatPanel(dock, dockPlace, pages, thread, overWindow, Modifier.fillMaxSize())
+                } } else {
                     PhonePages(
-                        listOfNotNull(PhonePage("chat") { main() }, sideOpen?.let { open -> PhonePage("side-${open.id}") { sideChat(open, false) } }, helper?.let { PhonePage("helper") { helperPane(it, openHelper ?: return@PhonePage) } }),
-                        onBack = { if (helper != null) openHelper = null else sideChats?.close() },
+                        listOfNotNull(PhonePage("chat") { main() }, sideOpen?.let { open -> PhonePage("side-${open.id}") { sideChat(open, false) } }, helper?.let { PhonePage("helper") { helperPane(it, openHelper ?: return@PhonePage) } }) + boardOver?.let { over ->
+                            listOf(PhonePage("board") { PhoneDockedBoard(over, dockPlace, thread, row.name) }) + over.model.openItems.map { place ->
+                                PhonePage("item ${place.boardId} ${place.itemId}") { Box(Modifier.background(Nadi2Theme.colors.background).overKeyboard().navigationBarsPadding()) { PhoneItemPage(over.model, place, dockPlace.bots, dockPlace.personId) } }
+                            }
+                        }.orEmpty(),
+                        onBack = {
+                            when {
+                                boardOver != null -> if (!boardOver.model.openItems.isEmpty()) boardOver.model.closeItem() else boardOver.close()
+                                helper != null -> openHelper = null
+                                else -> sideChats?.close()
+                            }
+                        },
                         swipes = LocalTextSelecting.current?.on != true,
                     )
+                }
+                if (boardOver != null) {
+                    ReadsBoards(boardOver.model)
+                    BoardsDialogs(boardOver.model)
                 }
                 // "Linear is connected. Nadi can use it now.", after a card's sign-in.
                 if (appCards != null) {
@@ -420,6 +492,21 @@ internal fun OpenChat(
             }
         }
     }
+}
+
+/** The bar on top of the open chat, with its name and buttons, where the window's strip does not have them. */
+internal val LocalChatBar = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
+
+/** What is open beside the chat on a computer: its board, a page, or the one of both whose tab is chosen. */
+@Composable
+private fun ChatPanel(dock: ChatDock?, place: DockPlace?, pages: PageHost?, thread: ThreadState, overWindow: Boolean, modifier: Modifier) {
+    val board = dock?.takeIf { it.boardId != null }
+    val page = pages?.takeIf { it.request != null }
+    if (page != null && (board == null || board.tab == DockTab.PAGE)) {
+        // A live page lies over all else, so there is only one of it.
+        if (page.fullSize || overWindow) Spacer(modifier)
+        else NoticedPage(page, modifier, closes = board == null, tabs = board?.let { { room -> DockTabs(it, page, room) } })
+    } else if (board != null && place != null) DockedBoard(board, place, thread, page, modifier)
 }
 
 /** A side chat beside [row]'s chat: a chat of its own with the same bot, which asks the question it was opened with. */

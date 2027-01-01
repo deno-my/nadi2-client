@@ -5,6 +5,7 @@ import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import com.nadi2.client.data.offline.KeptValue
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -59,6 +60,8 @@ data class BoardsState(
     val readOnly: Set<String> = emptySet(),
     /** The ids the server gave new items, by the ones they had here. */
     private val given: Map<String, String> = emptyMap(),
+    /** When the server dated what was last saved here, by the item's id. */
+    private val saves: Map<String, String> = emptyMap(),
 ) {
     fun board(id: String?): Board? = boards.firstOrNull { it.id == id }
 
@@ -92,6 +95,11 @@ data class BoardsState(
     fun isCut(boardId: String): Boolean = items[boardId]?.items.orEmpty().size >= BoardsApi.MAX_ITEMS
 
     internal fun gave(own: String, id: String) = copy(given = given + (own to id))
+
+    internal fun saves(item: BoardItem) = if (item.updatedAt == null) this else copy(saves = saves + (item.id to item.updatedAt))
+
+    /** The last change of [item] was made in this app. */
+    internal fun savedHere(item: BoardItem): Boolean = item.updatedAt != null && saves[item.id] == item.updatedAt
 }
 
 /** What came of saving the columns of a board. */
@@ -173,6 +181,25 @@ class BoardsStore(private val api: BoardsApi, private val kept: ((name: String) 
             )
         }
         if (read is Nadi2Result.Success) keepItems(boardId)
+    }
+
+    /**
+     * What each of [calls] changed, for those that can be told: the newest items of every board are looked at, and a
+     * call changes one board only, so one that fits several is left out. Null when a board could not be read.
+     */
+    suspend fun changesOf(calls: List<BoardCall>): List<BoardChange>? {
+        // The bot may have just made the board.
+        load()
+        val now = state.value
+        if (now.unavailable) return emptyList()
+        if (!now.loaded || now.error != null) return null
+        val newest = coroutineScope {
+            now.boards.chunked(READS_AT_ONCE).flatMap { some -> some.map { board -> async { board.id to api.items(board.id, BoardCall.MOST_ITEMS) } }.awaitAll() }
+        }.map { (id, read) -> id to ((read as? Nadi2Result.Success)?.value ?: return null) }
+        return calls.mapNotNull { call ->
+            val (boardId, items) = newest.map { (id, items) -> id to items.changedBy(listOf(call), state.value) }.singleOrNull { it.second.isNotEmpty() } ?: return@mapNotNull null
+            BoardChange(call.runId, boardId, items.map { it.id }.toSet())
+        }
     }
 
     private fun keepItems(boardId: String) = kept?.invoke(boardId)?.keep(ListSerializer(BoardItem.serializer()), state.value.items[boardId]?.items.orEmpty())
@@ -306,7 +333,7 @@ class BoardsStore(private val api: BoardsApi, private val kept: ((name: String) 
                 boards = if (sent.isNew && before.items.none { it.id == item.id }) s.boards.map { if (it.id == sent.boardId) it.copy(count = (it.count ?: 0) + 1) else it } else s.boards,
                 unsaved = rest,
                 links = if (links == null) s.links else s.links + (item.id to links),
-            ).let { if (sent.isNew) it.gave(sent.itemId, item.id) else it }
+            ).saves(item).let { if (sent.isNew) it.gave(sent.itemId, item.id) else it }
         }
         keepItems(sent.boardId)
     }
@@ -344,6 +371,8 @@ class BoardsStore(private val api: BoardsApi, private val kept: ((name: String) 
 
     private companion object {
         const val BOARDS = "all"
+
+        const val READS_AT_ONCE = 4
 
         /** The app's own ids are also keys, which a search of the items reads: without vowels and digits they are never a word or a number. */
         const val OWN_LETTERS = "bcdfghjklmnpqrstvwxz"

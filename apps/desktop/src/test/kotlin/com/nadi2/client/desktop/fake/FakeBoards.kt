@@ -118,6 +118,73 @@ class FakeBoards(private val malay: Boolean = false, empty: Boolean = false, /**
         pins += listOf("customers", "tasks")
     }
 
+    /** The posts a shop plans with its bots, on the first of January 2027, and its other boards. */
+    fun withPosts() = apply {
+        val name = ""","primary":true,"required":true"""
+        val channels = listOf("Instagram", "LinkedIn", "YouTube", "X", "TikTok")
+        board(
+            "posts", say("Nadi Bot posts", "Siaran Nadi Bot"), "megaphone", field("title", say("Title", "Tajuk"), "text", name),
+            field("status", "Status", "select", ""","options":${choices("idea" to ("Idea" to "gray"), "draft" to (say("Draft", "Draf") to "blue"), "scheduled" to (say("Scheduled", "Dijadualkan") to "orange"), "posted" to (say("Posted", "Disiarkan") to "green"))}"""),
+            field("channel", say("Channel", "Saluran"), "select", ""","options":${choices(*channels.map { it.lowercase() to (it to if (it == "TikTok") "blue" else null) }.toTypedArray())}"""),
+            field("date", say("Post date", "Tarikh siaran"), "date"), field("video", "Video", "url"), field("caption", say("Caption", "Kapsyen"), "text"), field("notes", say("Notes", "Nota"), "text"),
+        )
+        fun post(status: String, en: String, ms: String, channel: String, date: String? = null, bot: String? = null, vararg more: Pair<String, Any?>) =
+            item("posts", bot, "title" to say(en, ms), "status" to status, "channel" to channel.lowercase(), "date" to date, *more)
+        val social = FakeBots.TRAVEL
+        val writer = FakeBots.WRITER
+        post("idea", "Five things a bot does before breakfast", "Lima perkara bot buat sebelum sarapan", "Instagram", bot = social)
+        post("idea", "How we name our bots", "Cara kami menamakan bot", "LinkedIn")
+        post("idea", "Boards in 30 seconds", "Papan dalam 30 saat", "YouTube", bot = social)
+        post("idea", "A day without meetings", "Sehari tanpa mesyuarat", "LinkedIn")
+        post("idea", "Meet the bot that plans dinner", "Kenali bot yang merancang makan malam", "Instagram", bot = writer)
+        post("idea", "Before and after: one messy inbox", "Sebelum dan selepas: peti masuk bersepah", "X")
+        post("idea", "Questions from our first users", "Soalan pengguna pertama kami", "TikTok")
+        post("idea", "What our bots got wrong in 2026", "Kesilapan bot kami pada 2026", "LinkedIn", bot = social)
+        post(
+            "draft", "Launch day clip", "Klip hari pelancaran", "TikTok", bot = social, more = arrayOf(
+                "video" to "example.com/clips/launch-day",
+                "caption" to say("It is here. Your bots can now keep a board with you, card by card. Watch one plan a whole week of posts while you finish your coffee.", "Sudah tiba. Bot anda kini boleh mengurus papan bersama anda, kad demi kad."),
+                "notes" to say("Cut to 24 seconds. Keep the first three seconds without words.", "Potong kepada 24 saat. Tiga saat pertama tanpa perkataan."),
+            ),
+        )
+        post("draft", "New year, cleaner inbox", "Tahun baharu, peti masuk kemas", "Instagram", "2027-01-06", writer)
+        post("draft", "Three prompts for a better Monday", "Tiga arahan untuk Isnin yang lebih baik", "X", "2027-01-11", social)
+        post("draft", "How a bot gets its face", "Bagaimana bot mendapat wajahnya", "Instagram", "2027-01-12")
+        post("draft", "From voice note to task list", "Daripada nota suara kepada senarai tugas", "TikTok", "2027-01-13", social)
+        post("draft", "Why small teams like boards", "Mengapa pasukan kecil suka papan", "LinkedIn", "2027-01-14")
+        post("draft", "Tip: pin the chats you use most", "Petua: sematkan chat yang kerap digunakan", "X", "2027-01-15", writer)
+        post("scheduled", "Meet the office cat", "Kenali kucing pejabat", "Instagram", "2027-01-04", social)
+        post("scheduled", "Tip: send a voice note instead", "Petua: hantar nota suara", "X", "2027-01-05", social)
+        post("scheduled", "Customer question of the week", "Soalan pelanggan minggu ini", "LinkedIn", "2027-01-07")
+        post("scheduled", "Weekend reading list", "Senarai bacaan hujung minggu", "LinkedIn", "2027-01-09", writer)
+        post("posted", "Happy new year from all of us", "Selamat tahun baharu daripada kami", "Instagram", "2027-01-01", social)
+        post("posted", "Our year in ten pictures", "Tahun kami dalam sepuluh gambar", "Instagram", "2026-12-31", social)
+        post("posted", "Thank you, 2026", "Terima kasih, 2026", "LinkedIn", "2026-12-30")
+        post("posted", "How to share a page", "Cara berkongsi halaman", "X", "2026-12-29", writer)
+        post("posted", "Holiday hours", "Waktu cuti", "Instagram", "2026-12-24")
+        post("posted", "Three boards we use daily", "Tiga papan yang kami guna setiap hari", "LinkedIn", "2026-12-22", social)
+        post("posted", "A tour of the new chat list", "Lawatan senarai chat baharu", "YouTube", "2026-12-21")
+        post("posted", "Ask a bot to read it aloud", "Minta bot membacanya", "TikTok", "2026-12-18")
+        post("posted", "Meet the team", "Kenali pasukan kami", "Instagram", "2026-12-16")
+        post("posted", "Hello, world", "Helo, dunia", "X", "2026-12-15")
+        for ((id, called, icon, count) in listOf(
+            listOf("todo", say("Tasks", "Tugas"), "list-checks", "10"), listOf("testings", say("Testings", "Ujian"), "", "15"), listOf("costs", say("Expenses", "Perbelanjaan"), "receipt", "8"),
+            listOf("trip", say("Trip to Penang", "Ke Pulau Pinang"), "calendar", "6"), listOf("sellers", say("Suppliers", "Pembekal"), "truck", "5"), listOf("reading", say("Reading list", "Senarai bacaan"), "", "12"),
+        )) {
+            board(id, called, icon, field("name", say("Name", "Nama"), "text", name))
+            for (n in 1..count.toInt()) item(id, null, "name" to if (n > 1) "$called $n" else if (id == "todo") say("Approve the launch clip", "Luluskan klip pelancaran") else say("Play the clip on an old phone", "Mainkan klip pada telefon lama"))
+        }
+        pins += listOf("posts", "todo")
+    }
+
+    /** As when a bot changes an item, at [at]. */
+    @Synchronized
+    fun changeByBot(board: String, item: String, at: String, vararg values: Pair<String, String>) {
+        val before = items.getValue(board).first { it.id == item }
+        val after = JsonObject(before + mapOf("values" to JsonObject(before.getValue("values").jsonObject + values.associate { it.first to JsonPrimitive(it.second) }), "updatedAt" to JsonPrimitive(at)))
+        items[board] = listOf(after) + (items.getValue(board) - before)
+    }
+
     /** A board made with "Blank board", under the icon's name the app stores for it. */
     fun withBlankBoard() = apply { board("ideas", "Shop ideas", "square-kanban", field("title", "Name", "text", ""","primary":true,"required":true"""), field("notes", "Notes", "text")) }
 
@@ -193,6 +260,7 @@ class FakeBoards(private val malay: Boolean = false, empty: Boolean = false, /**
         fun link(direction: String, of: JsonObject, on: String, title: String) =
             """{"fieldId":"customer","direction":"$direction","recordId":"${of.id}","collectionId":"$on","collectionName":"${boards.first { it.id == on }.getValue("name").jsonPrimitive.content}","title":"$title"}"""
         return when {
+            item == LAUNCH_CLIP -> listOf("todo", "testings").joinToString(",", "[", "]") { id -> items.getValue(id).first().let { link("outgoing", it, id, it.getValue("values").jsonObject.getValue("name").jsonPrimitive.content) } }
             board == "customers" && item == aina -> tasks.joinToString(",", "[", "]") { link("incoming", it, "tasks", it.getValue("values").jsonObject.getValue("task").jsonPrimitive.content) }
             board == "tasks" && tasks.any { it.id == item } && aina != null -> "[${link("outgoing", items.getValue("customers").first { it.id == aina }, "customers", "Aina Rashid")}]"
             else -> "[]"
@@ -213,5 +281,10 @@ class FakeBoards(private val malay: Boolean = false, empty: Boolean = false, /**
     private fun pin(at: Int, id: String): String {
         val board = boards.first { it.id == id }
         return """{"id":"pin-$id","pageId":null,"collectionId":"$id","position":$at,"createdAt":"2027-01-03T02:00:00.000Z","page":null,"collection":{"id":"$id","name":${board["name"]},"icon":${board["icon"]},"iconColor":null,"kind":null}}"""
+    }
+
+    companion object {
+        /** The item of [withPosts] that a bot moves. */
+        const val LAUNCH_CLIP = "posts-9"
     }
 }
