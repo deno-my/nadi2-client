@@ -1,0 +1,169 @@
+package com.nadi2.client.data.watch
+
+import com.nadi2.client.api.app.ThreadsGetResponse
+import com.nadi2.client.data.thread.toChatMessage
+import com.nadi2.client.data.thread.transcriptView
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/*
+ * A chat as the Watch gets it: the last messages as plain words, and the one request it may answer.
+ * A request goes to the Watch only when all there is to know about it fits there. Any other shows as
+ * "answer this on your iPhone", and nothing of it is sent.
+ */
+
+internal const val ALLOW = "allow"
+internal const val DENY = "deny"
+private val APPROVAL_IDS = setOf(ALLOW, DENY, "always")
+
+/** What answers on the iPhone alone. */
+internal val PHONE_PROMPT = WatchPrompt(WatchPromptKind.PHONE, "", options = emptyList())
+
+/** What a question can carry that the Watch has no place for. */
+private val PHONE_ONLY = listOf("receipt", "instructionUpdate", "settingsUpdate", "credential", "oneTimeCode", "loginFields", "routineUpdate")
+
+/**
+ * All that a permission can carry and still show on the Watch. A permission with anything else says
+ * more on the iPhone than here (who an email goes to, what a command does, what the bot read before),
+ * so it goes there. That holds for what a later server adds, too.
+ */
+private val APPROVAL_FIELDS = setOf(
+    "kind", "text", "detail", "detailFormat", "actions", "approvalEffectId", "status", "input",
+    // These are about "Always allow", which the Watch does not offer.
+    "standingAllowed", "ruleDraft", "existingRule", "site", "anySite",
+    // How the card is kept and read aloud, not what it asks.
+    "staysOpen", "narrationBefore",
+)
+
+private const val MOST_OPTIONS = 12
+private const val PROMPT_BYTES = 8_192
+private const val MESSAGES = 16
+private const val MESSAGE_LENGTH = 1_000
+
+/** Under the 64 KB a Watch message carries, with room for what else is in the answer. */
+private const val THREAD_BYTES = 40_000
+private val WORKING = setOf("queued", "leased", "running")
+private val MARKDOWN_ESCAPE = Regex("""\\([\\`*_\[\]<>~|])""")
+
+private fun JsonObject.text(name: String) = (this[name] as? JsonPrimitive)?.contentOrNull
+
+private fun JsonObject.has(name: String) = this[name].let { it != null && it !is JsonNull }
+
+private val ThreadsGetResponse.MessagesItem.cards: List<JsonObject> get() = blocks.filterIsInstance<JsonObject>()
+
+/** The first request of a bot's message that nobody answered: an answer goes to that one. */
+internal val ThreadsGetResponse.MessagesItem.pendingAsk: JsonObject?
+    get() = cards.takeIf { role == "bot" }?.firstOrNull { it.text("kind") == "ask" && it.text("status") != "answered" }
+
+private val ThreadsGetResponse.MessagesItem.waitsOnPhone: Boolean
+    get() = role == "bot" && cards.any {
+        when (it.text("kind")) {
+            "mcp_approval" -> it.text("status") in setOf(null, "pending")
+            "tool_question" -> it.text("status") == "pending"
+            else -> false
+        }
+    }
+
+/** [block] as the Watch shows it, or [PHONE_PROMPT]. */
+internal fun watchPrompt(block: JsonObject): WatchPrompt {
+    val title = block.text("text").orEmpty()
+    val detail = block.text("detail")?.takeIf { it.isNotBlank() }
+    val options = when (val actions = block["actions"]) {
+        null, JsonNull -> emptyList()
+        is JsonArray -> actions.map { a ->
+            val action = a as? JsonObject
+            WatchOption(action?.text("id") ?: return PHONE_PROMPT, action.text("label") ?: return PHONE_PROMPT, action.text("outcome"))
+        }
+        else -> return PHONE_PROMPT
+    }
+    val ids = options.map { it.id }.toSet()
+    if (PHONE_ONLY.any(block::has) || block.text("input") !in setOf(null, "text") || options.size > MOST_OPTIONS || options.size != ids.size) return PHONE_PROMPT
+    val effect = block.text("approvalEffectId")
+    val prompt = if (effect != null) {
+        // The server shortens what is long with an ellipsis, and a permission is given only to what shows in full.
+        if (title.isBlank() || detail == null || '…' in title || '…' in detail || block.text("detailFormat") == "code") return PHONE_PROMPT
+        if (ALLOW !in ids || DENY !in ids || !APPROVAL_IDS.containsAll(ids) || block.any { (name, _) -> name !in APPROVAL_FIELDS && block.has(name) }) return PHONE_PROMPT
+        WatchPrompt(WatchPromptKind.APPROVAL, title.replace(MARKDOWN_ESCAPE, "$1"), detail, options.filter { it.id == ALLOW || it.id == DENY }, effect)
+    } else {
+        if (title.isBlank() && detail == null) return PHONE_PROMPT
+        WatchPrompt(WatchPromptKind.QUESTION, title, detail, options)
+    }
+    return prompt.takeIf { bytesOf(WatchPrompt.serializer(), it) <= PROMPT_BYTES } ?: PHONE_PROMPT
+}
+
+/** Whether [answer] is one this request takes: a button it shows, or for a question without buttons any words. */
+internal fun WatchPrompt.takes(answer: String): Boolean = when (kind) {
+    WatchPromptKind.PHONE -> false
+    WatchPromptKind.APPROVAL -> options.any { it.id == answer }
+    WatchPromptKind.QUESTION -> options.isEmpty() || options.any { it.id == answer }
+}
+
+/** Whether [message] waits for an answer of [userId]'s, and not of another person in the chat. */
+internal fun ThreadsGetResponse.waitsFor(userId: String, message: ThreadsGetResponse.MessagesItem): Boolean =
+    activeRuns.orEmpty().any { it.id == message.runId && it.userId == userId && it.status == "waiting_input" }
+
+internal val ThreadsGetResponse.botWorking: Boolean get() = activeRuns.orEmpty().any { it.status in WORKING }
+
+/** What was said, with questions that were answered. */
+private val ThreadsGetResponse.MessagesItem.words: String
+    get() = cards.mapNotNull { block ->
+        when (block.text("kind")) {
+            "text" -> block.text("text")
+            "ask" -> block.text("text")?.takeIf { block.text("status") == "answered" && block.text("input") != "secret" }
+            else -> null
+        }?.takeIf { it.isNotBlank() }
+    }.joinToString("\n\n")
+
+/** What a question of this message was answered with, when that is not a message of its own. */
+private val ThreadsGetResponse.MessagesItem.cardAnswer: String?
+    get() {
+        val ask = cards.lastOrNull { it.text("kind") == "ask" && it.text("status") == "answered" } ?: return null
+        if (ask.has("approvalEffectId") || ask.has("answerMessageId") || ask.text("dismissed") == "true" || ask.text("input") == "secret") return null
+        val answer = ask.text("answer")?.takeIf { it.isNotBlank() } ?: return null
+        return (ask["actions"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().firstOrNull { it.text("id") == answer }?.text("label") ?: answer
+    }
+
+/** The last messages the iPhone's chat shows, and every request that waits, as many as fit. */
+internal fun ThreadsGetResponse.watchMessages(userId: String): List<WatchMessage> {
+    val triggers = (listOfNotNull(run?.let { it.id to it.trigger }) + activeRuns.orEmpty().map { it.id to it.trigger }).toMap()
+    val shown = transcriptView(messages.map { it.toChatMessage() }, triggers, userId).messages.mapTo(HashSet()) { it.id }
+    val names = members.orEmpty().associate { it.botId to it.name }
+    val visible = messages.filter { it.id in shown }.flatMap { message ->
+        val ask = message.pendingAsk?.takeIf { waitsFor(userId, message) }?.let(::watchPrompt)
+        val own = activeRuns.orEmpty().any { it.id == message.runId && it.userId == userId }
+        val prompt = ask ?: PHONE_PROMPT.takeIf { own && message.waitsOnPhone }
+        val words = message.words
+        if (words.isEmpty() && prompt == null) return@flatMap emptyList()
+        val byUser = message.role == "user"
+        val mine = byUser && message.author.let { it == null || it.id == userId }
+        val said = WatchMessage(
+            message.id, mine,
+            author = message.author?.name?.takeIf { byUser && !mine },
+            text = words.cut(MESSAGE_LENGTH),
+            prompt = prompt,
+            bot = message.botId?.takeIf { groupId != null && message.role == "bot" }?.let(names::get),
+            seq = message.seq,
+        )
+        // An answer given on the card itself is no message, so it is added in its place. In a group nobody can tell whose it was.
+        val answer = message.cardAnswer.takeIf { groupId == null } ?: return@flatMap listOf(said)
+        listOf(said, WatchMessage("${message.id}-answer", fromUser = true, text = answer.cut(MESSAGE_LENGTH)))
+    }
+    var left = THREAD_BYTES
+    val kept = HashSet<String>()
+    for (message in visible.asReversed().filter { it.prompt != null } + visible.takeLast(MESSAGES).asReversed().filter { it.prompt == null }) {
+        val size = bytesOf(WatchMessage.serializer(), message) + 1
+        if (size > left) continue
+        left -= size
+        kept += message.id
+    }
+    return visible.filter { it.id in kept }
+}
+
+/** At most [length] characters, with an ellipsis where it was cut, and no half of an emoji. */
+internal fun String.cut(length: Int): String =
+    if (this.length <= length) this else take(length - 1).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it } + "…"
+
+internal fun <T> bytesOf(serializer: kotlinx.serialization.KSerializer<T>, value: T): Int = WatchJson.encodeToString(serializer, value).encodeToByteArray().size
