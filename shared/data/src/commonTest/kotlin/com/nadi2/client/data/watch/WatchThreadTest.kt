@@ -43,6 +43,17 @@ class WatchThreadTest {
             "payment" to approval(""","receipt":{"total":"RM 20"}"""),
             "command" to approval(""","detailFormat":"code""""),
             "command with a purpose" to approval(""","commandPurpose":"Cleans up""""),
+            "command among other values" to approval(title = "Allow Shell?", detail = "Cleans up\\nCommand: rm -rf x"),
+            "a rule for a command" to approval(""","ruleDraft":{"toolName":"shell","command":"ls"}"""),
+            "a file of the person's own computer" to approval(""","detailFormat":"text","ruleDraft":{"toolName":"copy","deviceId":"d1","path":"/Users/a/x"}"""),
+            "a private file" to approval(""","existingRule":"sensitive_file""""),
+            "a lasting rule" to prompt(""""text":"Always allow this?","detail":"Now: asks","approvalEffectId":"e1","actions":[{"id":"allow","label":"Apply now"},{"id":"deny","label":"Deny"}]"""),
+            "a whole Space" to prompt(""""text":"Use Notes?","detail":"x","approvalEffectId":"e1","actions":[{"id":"allow","label":"Allow in this space"},{"id":"deny","label":"Deny"}]"""),
+            "a new Space" to prompt(""""text":"New?","detail":"x","approvalEffectId":"e1","actions":[{"id":"allow","label":"Allow","outcome":"created"},{"id":"deny","label":"Deny"}]"""),
+            "several answers to tick" to prompt(""""text":"Which?","multiple":true,"actions":[{"id":"a","label":"1"},{"id":"b","label":"2"}]"""),
+            "a question with what a later server adds" to prompt(""""text":"Which?","riskNote":"Careful""""),
+            "a permission whose name is no word" to prompt(""""text":"Go?","detail":"x","approvalEffectId":{},$allowDeny"""),
+            "a detail that is no word" to prompt(""""text":"Go?","detail":["x"]"""),
             "shortened title" to approval(title = "Add this ev…"),
             "shortened detail" to approval(detail = "Dinner with…"),
             "no detail" to approval(detail = " "),
@@ -100,6 +111,17 @@ class WatchThreadTest {
         val ask = message("m1", "bot", """{"kind":"ask","text":"Which hotel?","status":"pending"}""", ""","runId":"r1"""")
         val nobody = run("r1", "waiting_input").replace(""""userId":"me",""", "")
         assertEquals(WatchPromptKind.QUESTION, thread(listOf(ask), nobody).watchMessages("me").single().prompt?.kind)
+    }
+
+    @Test
+    fun aQuestionAboutAPictureGoesToTheIPhone() {
+        val ask = """{"kind":"ask","text":"Shall I post this?"}"""
+        val ofRun = ""","runId":"r1""""
+        fun asked(vararg before: String) = thread(listOf(*before, message("m5", "bot", ask, ofRun)), run("r1", "waiting_input")).watchMessages("me").last().prompt
+        for (kind in listOf("image", "file", "page")) assertEquals(PHONE_PROMPT, asked(message("m4", "bot", """{"kind":"$kind"}""", ofRun)), kind)
+        assertEquals(PHONE_PROMPT, thread(listOf(message("m5", "bot", """{"kind":"image"},$ask""", ofRun)), run("r1", "waiting_input")).watchMessages("me").single().prompt)
+        assertEquals(WatchPromptKind.QUESTION, asked(message("m3", "bot", """{"kind":"image"}""", ofRun), message("m4", "user", text("Nice")))?.kind, "one from before the person spoke")
+        assertEquals(WatchPromptKind.QUESTION, asked(message("m4", "bot", text("Done"), ofRun))?.kind)
     }
 
     @Test

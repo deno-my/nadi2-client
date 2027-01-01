@@ -22,8 +22,13 @@ private val APPROVAL_IDS = setOf(ALLOW, DENY, "always")
 /** What answers on the iPhone alone. */
 internal val PHONE_PROMPT = WatchPrompt(WatchPromptKind.PHONE, "", options = emptyList())
 
-/** What a question can carry that the Watch has no place for. */
-private val PHONE_ONLY = listOf("receipt", "instructionUpdate", "settingsUpdate", "credential", "oneTimeCode", "loginFields", "routineUpdate")
+/**
+ * All that a question can carry and still show on the Watch. One with anything else, such as a login
+ * or several answers to tick, has a form of its own on the iPhone.
+ */
+private val QUESTION_FIELDS = setOf(
+    "kind", "text", "detail", "detailFormat", "detailMarkdown", "actions", "status", "input", "staysOpen", "narrationBefore",
+)
 
 /**
  * All that a permission can carry and still show on the Watch. A permission with anything else says
@@ -33,10 +38,22 @@ private val PHONE_ONLY = listOf("receipt", "instructionUpdate", "settingsUpdate"
 private val APPROVAL_FIELDS = setOf(
     "kind", "text", "detail", "detailFormat", "actions", "approvalEffectId", "status", "input",
     // These are about "Always allow", which the Watch does not offer.
-    "standingAllowed", "ruleDraft", "existingRule", "site", "anySite",
+    "standingAllowed", "ruleDraft", "site", "anySite",
     // How the card is kept and read aloud, not what it asks.
     "staysOpen", "narrationBefore",
 )
+
+/** A button with other words does more than allow this once: it saves a rule or makes a Space. */
+private val ALLOW_LABELS = setOf("Allow", "Allow once")
+
+/** Marks the draft of a rule for a command, or for the person's own computer. */
+private val COMPUTER_RULE = listOf("command", "cwd", "path", "deviceId")
+
+/** How the server writes a command among the other values, in a permission it does not mark as code. */
+private val COMMAND_LINE = Regex("""(^|\n)(Command|Script|Code): """)
+
+/** What the iPhone shows and the Watch leaves out. A question after one of these is often about it. */
+private val SEEN_ON_PHONE = setOf("image", "file", "page", "chart", "products", "card", "app")
 
 private const val MOST_OPTIONS = 12
 private const val PROMPT_BYTES = 8_192
@@ -51,6 +68,9 @@ private val MARKDOWN_ESCAPE = Regex("""\\([\\`*_\[\]<>~|])""")
 private fun JsonObject.text(name: String) = (this[name] as? JsonPrimitive)?.contentOrNull
 
 private fun JsonObject.has(name: String) = this[name].let { it != null && it !is JsonNull }
+
+/** Whether [name] holds something other than words, which [text] would pass over. */
+private fun JsonObject.garbles(name: String) = has(name) && (this[name] as? JsonPrimitive)?.isString != true
 
 private val ThreadsGetResponse.MessagesItem.cards: List<JsonObject> get() = blocks.filterIsInstance<JsonObject>()
 
@@ -69,6 +89,7 @@ private val ThreadsGetResponse.MessagesItem.waitsOnPhone: Boolean
 
 /** [block] as the Watch shows it, or [PHONE_PROMPT]. */
 internal fun watchPrompt(block: JsonObject): WatchPrompt {
+    if (listOf("text", "detail", "detailFormat", "input", "approvalEffectId").any(block::garbles)) return PHONE_PROMPT
     val title = block.text("text").orEmpty()
     val detail = block.text("detail")?.takeIf { it.isNotBlank() }
     val options = when (val actions = block["actions"]) {
@@ -80,15 +101,17 @@ internal fun watchPrompt(block: JsonObject): WatchPrompt {
         else -> return PHONE_PROMPT
     }
     val ids = options.map { it.id }.toSet()
-    if (PHONE_ONLY.any(block::has) || block.text("input") !in setOf(null, "text") || options.size > MOST_OPTIONS || options.size != ids.size) return PHONE_PROMPT
+    if (block.text("input") !in setOf(null, "text") || options.size > MOST_OPTIONS || options.size != ids.size) return PHONE_PROMPT
     val effect = block.text("approvalEffectId")
     val prompt = if (effect != null) {
         // The server shortens what is long with an ellipsis, and a permission is given only to what shows in full.
         if (title.isBlank() || detail == null || '…' in title || '…' in detail || block.text("detailFormat") == "code") return PHONE_PROMPT
+        if (COMMAND_LINE.containsMatchIn(detail) || (block["ruleDraft"] as? JsonObject)?.let { COMPUTER_RULE.any(it::has) } == true) return PHONE_PROMPT
+        if (options.any { it.id == ALLOW && (it.label !in ALLOW_LABELS || it.outcome != null) }) return PHONE_PROMPT
         if (ALLOW !in ids || DENY !in ids || !APPROVAL_IDS.containsAll(ids) || block.any { (name, _) -> name !in APPROVAL_FIELDS && block.has(name) }) return PHONE_PROMPT
         WatchPrompt(WatchPromptKind.APPROVAL, title.replace(MARKDOWN_ESCAPE, "$1"), detail, options.filter { it.id == ALLOW || it.id == DENY }, effect)
     } else {
-        if (title.isBlank() && detail == null) return PHONE_PROMPT
+        if (title.isBlank() && detail == null || block.keys.any { it !in QUESTION_FIELDS && block.has(it) }) return PHONE_PROMPT
         WatchPrompt(WatchPromptKind.QUESTION, title, detail, options)
     }
     return prompt.takeIf { bytesOf(WatchPrompt.serializer(), it) <= PROMPT_BYTES } ?: PHONE_PROMPT
@@ -108,6 +131,13 @@ private fun ThreadsGetResponse.runOf(userId: String, message: ThreadsGetResponse
 /** Whether [message] waits for an answer of [userId]'s, and not of another person in the chat. */
 internal fun ThreadsGetResponse.waitsFor(userId: String, message: ThreadsGetResponse.MessagesItem): Boolean =
     runOf(userId, message)?.status == "waiting_input"
+
+/** The request of [message] that waits for [userId], as the Watch shows it. Null when none does. */
+internal fun ThreadsGetResponse.promptFor(userId: String, message: ThreadsGetResponse.MessagesItem): WatchPrompt? {
+    val ask = message.pendingAsk?.takeIf { waitsFor(userId, message) } ?: return null
+    val before = messages.takeWhile { it.id != message.id }.takeLastWhile { it.role == "bot" && it.runId == message.runId }
+    return if ((before + message).any { m -> m.cards.any { it.text("kind") in SEEN_ON_PHONE } }) PHONE_PROMPT else watchPrompt(ask)
+}
 
 internal val ThreadsGetResponse.botWorking: Boolean get() = activeRuns.orEmpty().any { it.status in WORKING }
 
@@ -136,8 +166,7 @@ internal fun ThreadsGetResponse.watchMessages(userId: String): List<WatchMessage
     val shown = transcriptView(messages.map { it.toChatMessage() }, triggers, userId).messages.mapTo(HashSet()) { it.id }
     val names = members.orEmpty().associate { it.botId to it.name }
     val visible = messages.filter { it.id in shown }.flatMap { message ->
-        val ask = message.pendingAsk?.takeIf { waitsFor(userId, message) }?.let(::watchPrompt)
-        val prompt = ask ?: PHONE_PROMPT.takeIf { message.waitsOnPhone && runOf(userId, message) != null }
+        val prompt = promptFor(userId, message) ?: PHONE_PROMPT.takeIf { message.waitsOnPhone && runOf(userId, message) != null }
         val words = message.words
         if (words.isEmpty() && prompt == null) return@flatMap emptyList()
         val byUser = message.role == "user"

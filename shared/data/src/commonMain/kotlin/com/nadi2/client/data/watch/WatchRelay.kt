@@ -338,7 +338,7 @@ class WatchRelay(
             val thread = read()
             val message = thread.messages.firstOrNull { it.id == messageId } ?: throw WatchRefusal(WatchFailure.REJECTED)
             val runId = message.runId
-            val prompt = message.pendingAsk?.takeIf { thread.waitsFor(userId, message) }?.let(::watchPrompt)
+            val prompt = thread.promptFor(userId, message)
             if (prompt == null && shown != null && message.tookAnswer(text, shown)) return WatchReply()
             if (runId == null || prompt == null || prompt != shown || !prompt.takes(text)) throw WatchRefusal(WatchFailure.REJECTED)
             val answered = within(WRITE_TIME) { api(spaceId, scope).threadsAnswer(ThreadsAnswerRequest(botId = botId, groupId = groupId, runId = runId, messageId = message.id, answer = text)) }
