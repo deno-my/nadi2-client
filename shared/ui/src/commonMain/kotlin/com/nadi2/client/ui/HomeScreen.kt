@@ -1900,9 +1900,9 @@ private fun HomeContent(
     })
     val chatSearch = rememberTextFieldState()
     // Only a person with several Spaces reads the name of one.
-    val named = remember(state.list.spaces, space?.spaceId, organization.list) {
+    val named = remember(state.list.spaces, space?.spaceId, organization.list, routes) {
         val all = state.list.spaces.map { SpaceName(it.spaceId, it.title, it.icon) }
-        all.firstOrNull { it.id == space?.spaceId }?.takeIf { all.size > 1 }?.let { NamedSpaces(it, all, organization.list.active(it.id)?.name) }
+        all.firstOrNull { it.id == space?.spaceId }?.takeIf { all.size > 1 }?.let { NamedSpaces(it, all, organization.list.active(it.id)?.name, chooses = ServerRoute.PLACE_PLUGIN in routes) }
     }
     CompositionLocalProvider(LocalSpaceName provides space?.title?.takeIf { state.list.spaces.size > 1 }, LocalNamedSpaces provides named) { BoxWithConstraints(Modifier.fillMaxSize().endsTextSelection(selecting)) {
         val expanded = WindowWidthClass.of(maxWidth) == WindowWidthClass.EXPANDED

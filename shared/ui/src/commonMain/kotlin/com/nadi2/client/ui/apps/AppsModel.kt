@@ -16,6 +16,7 @@ import com.nadi2.client.data.apps.LoopbackReturn
 import com.nadi2.client.data.apps.MoreApp
 import com.nadi2.client.data.apps.MoreAppAccount
 import com.nadi2.client.data.apps.MoreAppsStore
+import com.nadi2.client.data.apps.PluginRow
 import com.nadi2.client.data.apps.ServerAccess
 import com.nadi2.client.data.apps.ServerClient
 import kotlinx.coroutines.CoroutineScope
@@ -73,7 +74,7 @@ class AppsViewModel(
     val skills = SkillsModel(store.api.skills, work)
 
     /** In which Spaces the person's plugins work. */
-    val places = PluginPlaces(spaces, work) { work.launch { readAll() } }
+    val places = PluginPlaces(spaces, work, readAgain = { work.launch { readAll() } }, onLeft = { closes(it) })
 
     private val mutableTab = MutableStateFlow(AppsTab.ALL)
     val tab: StateFlow<AppsTab> = mutableTab.asStateFlow()
@@ -148,6 +149,12 @@ class AppsViewModel(
         places.reload()
         work.launch { more.refresh() }
         work.launch { channels.refresh() }
+    }
+
+    /** Closes the page of a plugin that no longer works in the Space that shows. */
+    private fun closes(left: PluginRow) {
+        val key = open.value ?: return
+        if (key == left.opens || listOf(ACCOUNT_PREFIX, SKILL_PREFIX).any { key.startsWith(it) && left.has(key.removePrefix(it)) }) open(null)
     }
 
     private suspend fun readAll() {

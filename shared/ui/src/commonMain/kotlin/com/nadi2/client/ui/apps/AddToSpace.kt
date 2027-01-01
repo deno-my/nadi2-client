@@ -117,7 +117,7 @@ internal fun AddToSpaceDialog(model: AppsViewModel) {
     }
     ConfirmDialog(
         stringResource(Res.string.place_add_title, row.name, name), listOfNotNull(who, keeps).joinToString(" "), stringResource(Res.string.place_add),
-        onConfirm = { model.places.add(row) }, onDismiss = { model.places.ask(null) },
+        onConfirm = { model.places.add(row, alone = spaces.chooses) }, onDismiss = { model.places.ask(null) },
     )
 }
 

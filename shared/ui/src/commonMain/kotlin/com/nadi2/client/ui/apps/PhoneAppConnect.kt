@@ -227,7 +227,7 @@ fun PhoneAppPage(model: AppsViewModel, key: String, bots: List<ChatRow>, onBack:
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Nadi2Spacing.lg).padding(top = 12.dp, bottom = 40.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
-                ) { SkillBody(model.skills, skill, bots, header = true, onClosed = onBack) }
+                ) { SkillBody(model.skills, skill, bots, header = true, onClosed = onBack, where = { SkillWorksIn(model, it) }) }
             } else if (subject != null) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Nadi2Spacing.lg).padding(top = 12.dp, bottom = 40.dp)) {
                     AppPageBody(model, subject, bots, onOpenUrl = { runCatching { uri.openUri(it) } }, header = true, keyForm = keyForm, onKeyForm = { keyForm = it })
@@ -367,7 +367,7 @@ private fun PhonePlugins(model: AppsViewModel, bots: List<ChatRow>, query: Strin
         itemsIndexed(here, key = { _, row -> "in ${row.key}" }) { index, row ->
             GroupedRow(index, here.lastIndex) {
                 PhonePluginRow(row, pluginLine(row, bots), fill = lit(model, row).fill, onClick = row.opens?.let { key -> { model.openPlugin(key) } }) {
-                    if (spaces == null) Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, Nadi2Theme.colors.faintForeground) else row.place?.let { PlaceText(it, spaces) }
+                    if (spaces == null) Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, Nadi2Theme.colors.faintForeground) else WorksIn(model, row, spaces)
                 }
             }
         }

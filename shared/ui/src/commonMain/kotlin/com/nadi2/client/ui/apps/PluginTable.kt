@@ -91,7 +91,7 @@ internal fun PluginTables(model: AppsViewModel, bots: List<ChatRow>, query: Stri
                 Box(Modifier.width(columns.bots).padding(end = Nadi2Spacing.sm)) {
                     if (row.needs != null) NeedsLine(row.needs!!, Nadi2Theme.type.control) else CellText(botsWords(row, bots).orEmpty(), Nadi2Theme.colors.foreground)
                 }
-                if (spaces != null) Box(Modifier.width(columns.where).padding(end = Nadi2Spacing.sm)) { row.place?.let { PlaceText(it, spaces) } }
+                if (spaces != null) Box(Modifier.width(columns.where).padding(end = Nadi2Spacing.sm)) { WorksIn(model, row, spaces) }
                 Row(Modifier.width(columns.end), Arrangement.End) { Nadi2Icon(Nadi2Icons.ChevronRight, 14.dp, Nadi2Theme.colors.faintForeground) }
             } else if (words.isEmpty()) Text(stringResource(Res.string.plugins_empty_in, spaces!!.shown.name), color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.control)
             if (elsewhere.isNotEmpty()) {

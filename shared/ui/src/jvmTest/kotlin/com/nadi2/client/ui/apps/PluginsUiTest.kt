@@ -14,9 +14,15 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isOn
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -32,6 +38,7 @@ import com.nadi2.client.data.apps.AppsApi
 import com.nadi2.client.data.apps.AppsStore
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.spaces.AppApiSpaces
+import com.nadi2.client.ui.components.DROPDOWN_TAG
 import com.nadi2.client.ui.components.MenuHost
 import com.nadi2.client.ui.components.MenuLayer
 import com.nadi2.client.ui.components.LocalMenuHost
@@ -88,6 +95,9 @@ class PluginsUiTest {
         /** Holds a change back until the test lets it go. */
         @Volatile var held: CompletableDeferred<Unit>? = null
 
+        /** Holds the next answer of where things work back, as it was when it was asked for. */
+        @Volatile var heldRead: CompletableDeferred<Unit>? = null
+
         private fun chosen(space: String, body: String) {
             val ids = Regex("\"id\":\"(\\w+)\"").findAll(body).map { it.groupValues[1] }.toSet()
             items = items!!.map { if (it.id in ids && it.spaces.isNotEmpty() && space !in it.spaces) Item(it.kind, it.id, it.name, *it.spaces, space) else it }
@@ -105,6 +115,12 @@ class PluginsUiTest {
                     held?.await()
                     refuses?.let { return@MockEngine respond("""{"message":"Something the server says","code":"CONFLICT","status":${it.value}}""", it, json) }
                     if (path == "/space-items") chosen(space, body)
+                    else {
+                        val ids = Regex("\"spaceIds\":\\[(.*?)]").find(body)!!.groupValues[1].split(',').map { it.trim('"') }
+                        val all = "\"allSpaces\":true" in body
+                        items = items!!.map { if ("\"id\":\"${it.id}\"" in body) Item(it.kind, it.id, it.name, *(if (all) emptyList() else ids).toTypedArray()) else it }
+                        return@MockEngine respond("""{"allSpaces":$all,"spaceIds":[${ids.joinToString(",") { "\"$it\"" }}]}""", HttpStatusCode.OK, json)
+                    }
                     return@MockEngine respond("""{"ok":true}""", HttpStatusCode.OK, json)
                 }
                 val answer = when {
@@ -113,6 +129,10 @@ class PluginsUiTest {
                     path == "/skills/library" -> """{"skills":[${if (space == "work") """{"id":"k1","name":"quote-writer","kind":"yours","botIds":["b2"]}""" else ""}],"ready":[],"taught":[]}"""
                     path == "/space-items" -> items?.joinToString(",", "[", "]") { it.json() }
                     else -> null
+                }
+                if (path == "/space-items") heldRead?.let {
+                    heldRead = null
+                    it.await()
                 }
                 if (answer != null) respond(answer, HttpStatusCode.OK, json) else respond("""{"message":"Not found","code":"NOT_FOUND","status":404}""", HttpStatusCode.NotFound, json)
             },
@@ -128,8 +148,8 @@ class PluginsUiTest {
 
     private val bots = listOf("b1" to "Nadi", "b2" to "Proposal writer").map { (id, name) -> ChatRow(id, ChatRow.Kind.BOT, name, "", null, "#F97316", emptyList(), pinned = false, unread = false) }
 
-    private fun named(name: String = "Work", organization: String? = "Rahman Studio") = listOf(SpaceName("personal", "Personal", Nadi2Icons.UserRound), SpaceName("work", name, Nadi2Icons.LayoutGrid), SpaceName("school", "School", Nadi2Icons.LayoutGrid))
-        .let { NamedSpaces(it[1], it, organization) }
+    private fun named(name: String = "Work", organization: String? = "Rahman Studio", chooses: Boolean = false) = listOf(SpaceName("personal", "Personal", Nadi2Icons.UserRound), SpaceName("work", name, Nadi2Icons.LayoutGrid), SpaceName("school", "School", Nadi2Icons.LayoutGrid))
+        .let { NamedSpaces(it[1], it, organization, chooses) }
 
     private fun ComposeUiTest.show(server: Server, form: Nadi2FormFactor, spaces: NamedSpaces? = named(), fontScale: Float = 1f): AppsViewModel {
         val model = server.model().apply { showTab(AppsTab.CONNECTED) }
@@ -305,6 +325,156 @@ class PluginsUiTest {
         waitUntilExactlyOneExists(hasText("Another plugin there is already called GitHub."), wait)
         onNodeWithText("Not in Work").assertExists()
         onNodeWithText("Add to Work").assertIsEnabled()
+    }
+
+    /** The button that says where [name] works. */
+    private fun worksIn(name: String) = hasContentDescription("$name, Works in, ", substring = true) and hasClickAction()
+
+    private fun Server.placed() = requests.filter { "POST /space-items/set" in it }
+
+    @Test
+    fun withoutTheRouteWhereItWorksIsOnlySaid() {
+        for (form in both) runComposeUiTest {
+            show(Server(), form)
+            waitUntilExactlyOneExists(hasText("Linear"), wait)
+            onNode(worksIn("Linear")).assertDoesNotExist()
+            onNodeWithText("Linear").performClick()
+            waitUntilExactlyOneExists(if (form == Nadi2FormFactor.DESKTOP) hasText("Works in") and hasAnyAncestor(hasTestTag(CONNECT_SHEET_TAG)) else hasText("Works in"), wait)
+            assertEquals(0, onAllNodes(hasText("Choose Spaces")).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
+    fun eachChoiceIsSentFromASpaceItWorksIn() {
+        for (form in both) runComposeUiTest {
+            val server = Server()
+            show(server, form, named(chooses = true))
+            waitUntilExactlyOneExists(worksIn("quote-writer"), wait)
+            onNode(worksIn("quote-writer")).performClick()
+            onNode(hasText("Only Work") and isSelected()).assertExists()
+            onNode(hasText("All Spaces") and hasAnyAncestor(hasTestTag(DROPDOWN_TAG))).performClick()
+            waitUntil("it is in every Space", wait) { onAllNodes(hasContentDescription("quote-writer, Works in, All Spaces")).fetchSemanticsNodes().isNotEmpty() }
+            waitUntil("the button can be pressed again", wait) { onAllNodes(worksIn("quote-writer") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals("""work: POST /space-items/set {"kind":"skill","id":"k1","allSpaces":true,"spaceIds":["work"]}""", server.placed().last())
+
+            onNode(worksIn("quote-writer")).performClick()
+            onNode(hasText("Only Work") and hasAnyAncestor(hasTestTag(DROPDOWN_TAG))).performClick()
+            waitUntil("it is only here", wait) { onAllNodes(hasContentDescription("quote-writer, Works in, Only Work") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals("""work: POST /space-items/set {"kind":"skill","id":"k1","allSpaces":false,"spaceIds":["work"]}""", server.placed().last())
+
+            onNode(worksIn("quote-writer")).performClick()
+            onNodeWithText("Choose Spaces").performClick()
+            waitUntilExactlyOneExists(hasText("Where quote-writer works"), wait)
+            onNodeWithText("It will not work in Spaces you make later. Choose All Spaces for that.").assertExists()
+            onNode(hasText("School") and isToggleable()).performClick()
+            onNodeWithText("Save").performClick()
+            waitUntil(timeoutMillis = wait) { server.placed().size == 3 }
+            assertEquals("""work: POST /space-items/set {"kind":"skill","id":"k1","allSpaces":false,"spaceIds":["work","school"]}""", server.placed().last())
+        }
+    }
+
+    @Test
+    fun noSpaceAtAllCannotBeSaved() {
+        for (form in both) runComposeUiTest {
+            val server = Server()
+            show(server, form, named(chooses = true))
+            for ((name, how) in listOf("quote-writer" to "To remove it everywhere, remove the skill.", "Price list" to "To remove it everywhere, disconnect it.")) {
+                waitUntilExactlyOneExists(worksIn(name), wait)
+                onNode(worksIn(name)).performClick()
+                onNodeWithText("Choose Spaces").performClick()
+                waitUntilExactlyOneExists(hasText("Where $name works"), wait)
+                while (onAllNodes(isToggleable() and isOn()).fetchSemanticsNodes().isNotEmpty()) onAllNodes(isToggleable() and isOn())[0].performClick()
+                onNodeWithText(how).assertExists()
+                onNodeWithText("Save").assertIsNotEnabled()
+                onNode(hasText("Work") and isToggleable()).performClick()
+                onNodeWithText("Save").assertIsEnabled().performClick()
+                waitUntil(timeoutMillis = wait) { onAllNodes(hasText("Where $name works")).fetchSemanticsNodes().isEmpty() }
+            }
+            // The skill was only in Work, so nothing changed for it.
+            waitUntil(timeoutMillis = wait) { server.placed().size == 1 }
+        }
+    }
+
+    @Test
+    fun leavingThisSpaceMovesTheRowAndClosesItsPage() {
+        for (form in both) runComposeUiTest {
+            val server = Server()
+            server.accounts["school"] = account("m2", null, "Price list")
+            val model = show(server, form, named(chooses = true))
+            waitUntilExactlyOneExists(worksIn("Price list"), wait)
+            runOnIdle { model.openPlugin("account:m2") }
+            val row = if (form == Nadi2FormFactor.DESKTOP) worksIn("Price list") and hasAnyAncestor(hasTestTag(CONNECT_SHEET_TAG)) else hasText("Works in") and hasClickAction()
+            waitUntilExactlyOneExists(row, wait)
+            onNode(row).performClick()
+            onNodeWithText("Choose Spaces").performClick()
+            waitUntilExactlyOneExists(hasText("Where Price list works"), wait)
+            onNode(hasText("Work") and isToggleable()).performClick()
+            onNodeWithText("Save").performClick()
+            waitUntil(timeoutMillis = wait) { model.open.value == null }
+            assertEquals("""work: POST /space-items/set {"kind":"mcpServer","id":"m2","allSpaces":false,"spaceIds":["school"]}""", server.placed().last())
+            waitUntil("it can be added back", wait) { onAllNodes(hasContentDescription("Add Price list to Work")).fetchSemanticsNodes().isNotEmpty() }
+            onNode(worksIn("Price list")).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aRefusalPutsTheOldChoiceBack() = runComposeUiTest {
+        val server = Server().apply { refuses = HttpStatusCode.Conflict; held = CompletableDeferred() }
+        show(server, Nadi2FormFactor.TOUCH, named(chooses = true))
+        waitUntilExactlyOneExists(worksIn("quote-writer"), wait)
+        onNode(worksIn("quote-writer")).performClick()
+        onNode(hasText("All Spaces") and hasAnyAncestor(hasTestTag(DROPDOWN_TAG))).performClick()
+        waitUntil("the choice shows at once", wait) { onAllNodes(hasContentDescription("quote-writer, Works in, All Spaces")).fetchSemanticsNodes().isNotEmpty() }
+        server.held!!.complete(Unit)
+        waitUntilExactlyOneExists(hasText("Another plugin there is already called quote-writer."), wait)
+        onNode(hasContentDescription("quote-writer, Works in, Only Work")).assertExists()
+    }
+
+    @Test
+    fun anAnswerFromBeforeAChangeDoesNotUndoIt() = runComposeUiTest {
+        val server = Server()
+        val model = show(server, Nadi2FormFactor.TOUCH, named(chooses = true))
+        waitUntilExactlyOneExists(worksIn("quote-writer"), wait)
+        val old = CompletableDeferred<Unit>()
+        server.heldRead = old
+        model.places.reload()
+        waitUntil(timeoutMillis = wait) { server.heldRead == null }
+        onNode(worksIn("quote-writer")).performClick()
+        onNode(hasText("All Spaces") and hasAnyAncestor(hasTestTag(DROPDOWN_TAG))).performClick()
+        waitUntil(timeoutMillis = wait) { server.placed().size == 1 && model.places.state.value.changing.isEmpty() }
+        waitForIdle()
+        val reads = server.count("work: GET /space-items")
+        old.complete(Unit)
+        waitUntil(timeoutMillis = wait) { server.count("work: GET /space-items") > reads }
+        waitForIdle()
+        assertTrue(model.places.state.value.items!!.single { it.id == "k1" }.availability.allSpaces)
+    }
+
+    @Test
+    fun aSpaceTheListDoesNotHaveStaysChosen() = runComposeUiTest {
+        val server = Server(items = listOf(Item("skill", "k1", "quote-writer", "work", "elsewhere")))
+        show(server, Nadi2FormFactor.DESKTOP, named(chooses = true))
+        waitUntilExactlyOneExists(hasContentDescription("quote-writer, Works in, 2 Spaces"), wait)
+        onNode(worksIn("quote-writer")).performClick()
+        onNodeWithText("Choose Spaces").performClick()
+        waitUntilExactlyOneExists(hasText("Where quote-writer works"), wait)
+        onNode(hasText("Personal") and isToggleable()).performClick()
+        onNodeWithText("Save").performClick()
+        waitUntil(timeoutMillis = wait) { server.placed().isNotEmpty() }
+        assertTrue("\"spaceIds\":[\"personal\",\"work\",\"elsewhere\"]" in server.placed().single())
+    }
+
+    @Test
+    fun addingUsesTheRouteForOnePlugin() = runComposeUiTest {
+        val server = Server()
+        show(server, Nadi2FormFactor.DESKTOP, named(chooses = true))
+        waitUntilExactlyOneExists(hasText("GitHub") and hasText("App"), wait)
+        onNodeWithText("Add to Work").performClick()
+        waitUntilExactlyOneExists(hasText("Add GitHub to Work?"))
+        confirm()
+        waitUntil(timeoutMillis = wait) { server.placed().isNotEmpty() }
+        assertEquals("""personal: POST /space-items/set {"kind":"mcpServer","id":"m3","allSpaces":false,"spaceIds":["personal","work"]}""", server.placed().single())
+        assertEquals(0, server.requests.count { "POST /space-items {" in it })
     }
 
     private companion object {

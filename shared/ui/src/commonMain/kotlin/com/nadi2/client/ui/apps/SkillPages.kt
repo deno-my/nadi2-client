@@ -130,7 +130,7 @@ internal fun skillLine(skill: LibrarySkill): String = skill.line?.takeIf { it.is
 
 /** One skill: its bots, when they use it, where it is from and its SKILL.md. */
 @Composable
-internal fun ColumnScope.SkillBody(model: SkillsModel, skill: SkillSubject, bots: List<ChatRow>, header: Boolean, onClosed: () -> Unit) {
+internal fun ColumnScope.SkillBody(model: SkillsModel, skill: SkillSubject, bots: List<ChatRow>, header: Boolean, onClosed: () -> Unit, where: @Composable (LibrarySkill) -> Unit = {}) {
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
     val desktop = Nadi2Theme.isDesktop
@@ -163,6 +163,7 @@ internal fun ColumnScope.SkillBody(model: SkillsModel, skill: SkillSubject, bots
         val ids = bots.map { it.id }
         val access = BotAccess(allBots = own.botIds.containsAll(ids), botIds = own.botIds)
         BotAccessSection(access, bots) { next -> model.setBots(own, if (next.allBots) ids else next.botIds) }
+        where(own)
     }
     state.refused?.let { ErrorLine(it) }
     val about = own?.description.orEmpty()

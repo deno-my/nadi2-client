@@ -464,6 +464,7 @@ private fun AccountCard(model: AppsViewModel, account: AppAccount, app: CatalogA
                 Nadi2Icon(Nadi2Icons.ChevronRight, 16.dp, colors.faintForeground)
             }
         }
+        AccountWorksIn(model, account)
         if (note != null) {
             HorizontalDivider(thickness = 0.5.dp, color = if (desktop) colors.cardOutline else colors.border)
             Text(note, Modifier.fillMaxWidth().padding(horizontal = if (desktop) 14.dp else Nadi2Spacing.lg, vertical = 10.dp), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)

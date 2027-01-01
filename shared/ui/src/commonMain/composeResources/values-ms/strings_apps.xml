@@ -269,4 +269,11 @@
     <string name="place_add_keeps">Ia terus berfungsi dalam %1$s.</string>
     <string name="place_added">%1$s kini berfungsi dalam %2$s.</string>
     <string name="place_name_taken">Plugin lain di situ sudah bernama %1$s.</string>
+    <string name="plugins_intro_pick">Plugin anda. Pilih Ruang tempat setiap satu berfungsi.</string>
+    <string name="place_choose">Pilih Ruang</string>
+    <string name="place_choose_title">Tempat %1$s berfungsi</string>
+    <string name="place_choose_later">Ia tidak akan berfungsi dalam Ruang yang anda buat kemudian. Pilih Semua Ruang untuk itu.</string>
+    <string name="place_choose_none">Untuk membuangnya di semua tempat, putuskan sambungannya.</string>
+    <string name="place_choose_none_skill">Untuk membuangnya di semua tempat, buang skill ini.</string>
+    <string name="place_together">Berfungsi dalam Ruang yang sama: %1$s.</string>
 </resources>

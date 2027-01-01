@@ -58,7 +58,12 @@ data class PluginRow(
     val opens: String? = null,
     /** Only chosen bots use it, so that none has it in a Space it is added to. Null while that is not known. */
     val chosenBots: Boolean? = null,
-)
+    /** The ids of the skills and accounts it is, which all follow it. */
+    val parts: List<String> = emptyList(),
+) {
+    /** Whether the skill or account [id] is this, or came with it. */
+    fun has(id: String): Boolean = item?.id == id || id in parts
+}
 
 /** The plugins of the Space that shows, and the person's others. */
 data class PluginList(val here: List<PluginRow>, val elsewhere: List<PluginRow>)
@@ -171,7 +176,7 @@ private class PluginJoin(
                 all.all { it.kind == AccountKind.MICROSOFT || it.organization } -> PluginPlace.ThisSpace
                 else -> null
             },
-            item = item, opens = opens, chosenBots = item?.let { all.none { it.allBots } },
+            item = item, opens = opens, chosenBots = item?.let { all.none { it.allBots } }, parts = all.map { it.id },
         )
     }
 
@@ -179,7 +184,7 @@ private class PluginJoin(
 
     private fun skill(skill: LibrarySkill, item: SpaceItem?) = PluginRow(
         item?.id ?: skill.id, PluginKind.SKILL, skill.name, mark = skill.mark, bots = botsOfSkills(listOf(skill)),
-        place = if (!known) null else if (skill.organization) PluginPlace.Organization else item?.let(::place), item = item, opens = "skill:${skill.id}", chosenBots = item?.let { false },
+        place = if (!known) null else if (skill.organization) PluginPlace.Organization else item?.let(::place), item = item, opens = "skill:${skill.id}", chosenBots = item?.let { false }, parts = listOf(skill.id),
     )
 
     private fun botsOfSkills(all: List<LibrarySkill>): PluginBots {
@@ -200,7 +205,7 @@ private class PluginJoin(
             bots = if (bots.isEmpty()) null else PluginBots(bots.any { it.every }, bots.flatMap { it.ids }.distinct()), needs = parts.accounts.firstOrNull { it.needsYou }?.status,
             place = place(item), item = item,
             opens = parts.skills.firstOrNull()?.let { "skill:${it.id}" } ?: parts.accounts.firstOrNull()?.let { account -> apps.app(account.appId)?.id ?: "account:${account.id}" },
-            chosenBots = if (parts.accounts.isEmpty()) false.takeIf { parts.skills.isNotEmpty() } else parts.accounts.none { it.allBots },
+            chosenBots = if (parts.accounts.isEmpty()) false.takeIf { parts.skills.isNotEmpty() } else parts.accounts.none { it.allBots }, parts = parts.ids,
         )
     }
 

@@ -54,6 +54,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -121,6 +122,7 @@ import com.nadi2.client.ui.resources.rail_connect
 import com.nadi2.client.ui.resources.place_name_taken
 import com.nadi2.client.ui.resources.plugins_added_tab
 import com.nadi2.client.ui.resources.plugins_intro
+import com.nadi2.client.ui.resources.plugins_intro_pick
 import com.nadi2.client.ui.resources.plugins_search
 import com.nadi2.client.ui.resources.skills_search
 import com.nadi2.client.ui.resources.skills_search_in
@@ -303,7 +305,8 @@ private fun Header(model: AppsViewModel, state: AppsState, bots: List<ChatRow>, 
         }
         if (tab == AppsTab.CONNECTED && category == null) {
             Spacer(Modifier.height(10.dp))
-            Text(stringResource(Res.string.plugins_intro), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+            val picks = LocalNamedSpaces.current?.chooses == true && model.knowsPlaces()
+            Text(stringResource(if (picks) Res.string.plugins_intro_pick else Res.string.plugins_intro), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
         }
         if (tab == AppsTab.ALL && category == null) {
             Spacer(Modifier.height(10.dp))
@@ -589,9 +592,11 @@ private fun SkillSheet(model: AppsViewModel, skill: SkillSubject, bots: List<Cha
         }
         if (skill.own == null) AddSkillButton(model.skills, skill)
     }) {
-        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) { SkillBody(model.skills, skill, bots, header = false, onClosed = onClose) }
+        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) { SkillBody(model.skills, skill, bots, header = false, onClosed = onClose, where = { SkillWorksIn(model, it) }) }
     }
 }
+
+internal const val CONNECT_SHEET_TAG = "connect sheet"
 
 /** A sheet over the computer's App Connect: [head] beside the close button, and what scrolls under it. */
 @Composable
@@ -610,7 +615,7 @@ private fun ConnectSheet(onClose: () -> Unit, head: @Composable RowScope.() -> U
     ) {
         val shape = RoundedCornerShape(Nadi2Radius.dialog)
         Column(
-            Modifier.padding(28.dp).widthIn(max = 640.dp).fillMaxWidth().clip(shape).background(colors.dialog).hairline(colors.border, shape)
+            Modifier.testTag(CONNECT_SHEET_TAG).padding(28.dp).widthIn(max = 640.dp).fillMaxWidth().clip(shape).background(colors.dialog).hairline(colors.border, shape)
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {
             Row(Modifier.fillMaxWidth().padding(start = 26.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.Top) {

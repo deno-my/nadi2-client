@@ -31,6 +31,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -41,7 +42,13 @@ class PluginSpaces(val spaceId: String, val api: SpacesApi, val appsIn: (spaceId
 class SpaceName(val id: String, val name: String, val icon: ImageVector)
 
 /** The person's Spaces, for the pages of App Connect. [organization] is the one the Space that shows is in. */
-class NamedSpaces(val shown: SpaceName, val all: List<SpaceName>, val organization: String? = null)
+class NamedSpaces(
+    val shown: SpaceName,
+    val all: List<SpaceName>,
+    val organization: String? = null,
+    /** The server lets the person choose where a plugin works. */
+    val chooses: Boolean = false,
+)
 
 /** The Spaces there are to name; null for a person with one, who never reads of Spaces. */
 val LocalNamedSpaces = compositionLocalOf<NamedSpaces?> { null }
@@ -76,10 +83,15 @@ class PluginPlaces internal constructor(
     private val work: CoroutineScope,
     /** Reads what the Space has again, once something was put in it or taken out. */
     private val readAgain: () -> Unit,
+    /** A plugin stopped working in the Space that shows. */
+    private val onLeft: (PluginRow) -> Unit = {},
 ) {
     private val mutableState = MutableStateFlow(PluginPlacesState(read = spaces == null))
     val state: StateFlow<PluginPlacesState> = mutableState.asStateFlow()
     val spaceId: String? get() = spaces?.spaceId
+
+    /** How many changes were begun, so that an answer from before one is told apart. */
+    private var changes = 0
 
     fun reload() {
         work.launch { load() }
@@ -87,27 +99,70 @@ class PluginPlaces internal constructor(
 
     suspend fun load() {
         if (spaces == null) return
-        val items = spaces.api.items(spaces.spaceId).getOrNull()
+        var items: List<SpaceItem>?
+        while (true) {
+            val before = changes
+            items = spaces.api.items(spaces.spaceId).getOrNull()
+            if (before == changes && state.value.changing.isEmpty()) break
+            // What was read while the person changed something may be from before that.
+            state.first { it.changing.isEmpty() }
+        }
         // What was read before stays when it cannot be read again.
         mutableState.update { it.copy(read = true, items = items ?: it.items) }
-        if (items != null) ask(items)
+        items?.let { ask(it) }
     }
 
     fun ask(row: PluginRow?) = mutableState.update { it.copy(adding = row) }
 
     fun dismissProblem() = mutableState.update { it.copy(problem = null) }
 
-    /** Adds [row] to the Space that shows. It keeps working where it does. */
-    fun add(row: PluginRow) {
+    /** Adds [row] to the Space that shows. It keeps working where it does. [alone] is whether the server takes it by itself. */
+    fun add(row: PluginRow, alone: Boolean = false) {
         ask(null)
         val item = row.item ?: return
         change(row) {
-            spaces!!.api.addTo(spaces.spaceId, item).map { now ->
+            spaces!!.api.addTo(spaces.spaceId, item, alone).map { now ->
                 mutableState.update { it.copy(items = now, added = row) }
                 light(row)
             }
         }
     }
+
+    /**
+     * Makes [row] work in [spaceIds], or in every Space with null. The choice shows at once and goes
+     * back when the server refuses it. Only a plugin that leaves the Space that shows waits for the
+     * answer, as its row goes.
+     */
+    fun place(row: PluginRow, spaceIds: List<String>?) {
+        val item = row.item ?: return
+        val before = item.availability
+        val here = spaces?.spaceId ?: return
+        // For every Space the server still wants one named, which it is then kept in.
+        val where = if (spaceIds == null) SpaceItem.Availability(true, before.spaceIds.ifEmpty { listOf(here) }) else SpaceItem.Availability(false, spaceIds)
+        if (!where.allSpaces && where.spaceIds.isEmpty()) return
+        val stays = where.allSpaces || here in where.spaceIds
+        change(row) {
+            if (stays) keep(item, where)
+            val from = if (item.worksIn(here)) here else before.spaceIds.first()
+            when (val answer = spaces.api.place(from, item, where)) {
+                is Nadi2Result.Success -> {
+                    keep(item, answer.value)
+                    if (!item.copy(availability = answer.value).worksIn(here)) {
+                        onLeft(row)
+                        // Its kind and picture are now read from where it still works.
+                        state.value.items?.let { ask(it) }
+                    }
+                    Nadi2Result.Success(Unit)
+                }
+                is Nadi2Result.Failure -> {
+                    if (stays) keep(item, before)
+                    answer
+                }
+            }
+        }
+    }
+
+    private fun keep(item: SpaceItem, where: SpaceItem.Availability) = mutableState.update { state -> state.copy(items = state.items?.map { if (it.same(item)) it.copy(availability = where) else it }) }
 
     private fun light(row: PluginRow) {
         work.launch {
@@ -119,6 +174,7 @@ class PluginPlaces internal constructor(
     /** Runs [block] once for [row], however often it is pressed, and says why when it is refused. */
     private fun change(row: PluginRow, block: suspend () -> Nadi2Result<Unit>) {
         if (spaces == null || row.key in state.value.changing) return
+        changes++
         mutableState.update { it.copy(changing = it.changing + row.key, problem = null) }
         work.launch {
             try {

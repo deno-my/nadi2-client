@@ -19,6 +19,7 @@ class SpacesApiTest {
     private val sent = mutableListOf<String>()
     private var answer = "{}"
     private var status = HttpStatusCode.OK
+    private val answers = mutableMapOf<String, String>()
 
     private val api = AppApiSpaces { space ->
         AppApiTransport(
@@ -26,7 +27,7 @@ class SpacesApiTest {
             engine = MockEngine { request ->
                 val body = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
                 sent += "${request.headers["x-nadi2-space-id"]}: ${request.method.value} ${request.url.encodedPathAndQuery.removePrefix("/api/app")} $body".trim()
-                respond(answer, status, headersOf(HttpHeaders.ContentType, "application/json"))
+                respond(answers[request.url.encodedPath.removePrefix("/api/app")] ?: answer, status, headersOf(HttpHeaders.ContentType, "application/json"))
             },
         )
     }
@@ -77,6 +78,23 @@ class SpacesApiTest {
         assertIs<Nadi2Result.Failure>(api.addTo("s2", SpaceItem(SpaceItem.MCP_SERVER, "m1", "Stock")))
         assertIs<Nadi2Result.Success<*>>(api.addTo("s2", SpaceItem(SpaceItem.SKILL, "k1", "House style")))
         assertEquals(listOf("s2: GET /space-items", "s2: GET /space-items"), sent)
+    }
+
+    @Test
+    fun onePluginIsPlacedByItself() = runTest {
+        val stock = SpaceItem(SpaceItem.MCP_SERVER, "m1", "Stock", SpaceItem.Availability(false, listOf("s1")))
+        answer = """{"allSpaces":true,"spaceIds":["s1"]}"""
+        assertEquals(SpaceItem.Availability(true, listOf("s1")), api.place("s1", stock, SpaceItem.Availability(true, listOf("s1"))).getOrNull())
+        assertEquals("""s1: POST /space-items/set {"kind":"mcpServer","id":"m1","allSpaces":true,"spaceIds":["s1"]}""", sent.last())
+    }
+
+    @Test
+    fun addingAloneIsSentFromASpaceItWorksInAndNamesNothingElse() = runTest {
+        answers["/space-items/set"] = """{"allSpaces":false,"spaceIds":["s1","s2"]}"""
+        answer = """[{"kind":"skill","id":"k1","name":"House style","availability":{"allSpaces":true}},{"kind":"mcpServer","id":"m1","name":"Stock","availability":{"allSpaces":false,"spaceIds":["s1"]}}]"""
+        val now = api.addTo("s2", SpaceItem(SpaceItem.MCP_SERVER, "m1", "Stock"), alone = true).getOrNull()!!
+        assertEquals(listOf("s2: GET /space-items", """s1: POST /space-items/set {"kind":"mcpServer","id":"m1","allSpaces":false,"spaceIds":["s1","s2"]}"""), sent)
+        assertEquals(listOf("s1", "s2"), now.last().availability.spaceIds)
     }
 
     @Test
