@@ -457,7 +457,7 @@ class PagesPlaceUiTest {
     fun aPhoneHasNoPagesAndSharedIsStillInArtifacts() = server("Personal", "Work").home(touch, Destination.CHATS, shown = "Personal bot", size = onPhone) {
         val row = onAllNodes(isSelectable() and hasAnyAncestor(hasContentDescription("Main sections"))).fetchSemanticsNodes()
             .sortedBy { it.boundsInRoot.left }.map { it.config[SemanticsProperties.Text].single().text }
-        assertEquals(listOf<String>("Bots", "Artifacts", "Boards", "Plugins", "Settings"), row)
+        assertEquals(listOf<String>("Bots", "Boards", "Plugins", "Artifacts", "Settings"), row)
         assertFalse(shows("Shared with me"))
         for (link in listOf<String>("nadi2://shared-pages", "nadi2://pages")) {
             assertTrue(commands.openLink(link))
