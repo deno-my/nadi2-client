@@ -55,6 +55,9 @@ enum class SplitScreen(val preferenceKey: String, val defaultWidth: Dp, val endP
     /** Every board beside the open one, and its open item at the right. */
     BOARDS("split.boards.leftWidth", BoardsSidebarWidth, "split.boards.itemWidth", 360.dp),
 
+    /** The list of pages beside the open one: the Space's own, or those shared with the person. */
+    PAGES("split.pages.leftWidth", SidebarWidth),
+
     /** The Settings sections beside the section's page. */
     SETTINGS("split.settings.leftWidth", SectionsSidebarWidth),
 

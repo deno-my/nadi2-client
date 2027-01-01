@@ -5,12 +5,16 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.ui.resources.needs_you
 import com.nadi2.client.ui.needsyou.NeedsYouDot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +46,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -57,6 +66,8 @@ import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.boards_title
 import com.nadi2.client.ui.resources.account_menu
+import com.nadi2.client.ui.resources.page_pins_title
+import com.nadi2.client.ui.resources.page_shared_tab
 import com.nadi2.client.ui.resources.place_bots
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_connect
@@ -97,6 +108,7 @@ data class RailItem(val destination: Destination, val label: StringResource, val
 /** The icon bar's top group, in order. New places go here. */
 val RailTopItems: List<RailItem> = listOf(
     RailItem(Destination.CHATS, Res.string.place_bots, Nadi2Icons.Bot),
+    RailItem(Destination.PAGES, Res.string.page_pins_title, Nadi2Icons.FileText),
     RailItem(Destination.ARTIFACTS, Res.string.rail_artifacts, Nadi2Icons.Layers),
     RailItem(Destination.BOARDS, Res.string.boards_title, Nadi2Icons.ClipboardList),
     RailItem(Destination.CONNECT, Res.string.rail_connect, Nadi2Icons.Blocks),
@@ -106,7 +118,17 @@ val RailTopItems: List<RailItem> = listOf(
 
 /** The icon bar's bottom group, above the profile avatar. */
 val RailBottomItems: List<RailItem> = listOf(
+    RailItem(Destination.SHARED_PAGES, Res.string.page_shared_tab, Nadi2Icons.Inbox),
     RailItem(Destination.SETTINGS, Res.string.settings_title, Nadi2Icons.Settings),
+)
+
+/** The places of pages, which only a computer has, and only with a server that lists them. */
+internal val PagePlaces: Set<Destination> = setOf(Destination.PAGES, Destination.SHARED_PAGES)
+
+/** Those of [PagePlaces] that a server with [routes] has something for. */
+internal fun pagePlacesOn(routes: Set<ServerRoute>): Set<Destination> = if (ServerRoute.READ_PAGE !in routes) emptySet() else setOfNotNull(
+    Destination.PAGES.takeIf { ServerRoute.PAGES in routes },
+    Destination.SHARED_PAGES.takeIf { ServerRoute.PAGE_REVIEWS in routes },
 )
 
 /** The icon [destination] has on a computer: the icon bar's, or the person's for the profile, which is not in it. */
@@ -115,7 +137,7 @@ val Destination.railIcon: ImageVector
 
 /** The default width of the second sidebar (the split panel's left pane) for [destination], or zero when it has none. */
 fun secondSidebarWidth(destination: Destination): Dp = when (destination) {
-    Destination.CHATS -> SidebarWidth
+    Destination.CHATS, Destination.PAGES, Destination.SHARED_PAGES -> SidebarWidth
     Destination.BOARDS -> BoardsSidebarWidth
     Destination.USAGE, Destination.SPACE_SETTINGS, Destination.SETTINGS -> SectionsSidebarWidth
     else -> 0.dp
@@ -176,11 +198,11 @@ fun WindowStrip(
  * The computer's left icon bar, under the top strip. It always stays, and has icons only: each
  * place names itself in a tooltip. First come the places of the Space that shows ([RailTopItems]).
  * At the bottom, under a short line, is what is the person's in every Space: a ring for each linked AI
- * subscription ([LimitRingButton]), Settings and the profile avatar, which opens the account menu.
- * The chosen place gets a rounded fill.
+ * subscription ([LimitRingButton]), what others shared, Settings and the profile avatar, which opens the
+ * account menu. The chosen place gets a rounded fill. The places in [hidden] are left out.
  */
 @Composable
-fun AppRail(selected: Destination, account: Account, onSelect: (Destination) -> Unit, modifier: Modifier = Modifier, usage: UsageUiState = UsageUiState(), menu: AccountMenuActions = AccountMenuActions(), /** A card waits for the person in any Space: Chats has the red dot. */ needsYou: Boolean = false) {
+fun AppRail(selected: Destination, account: Account, onSelect: (Destination) -> Unit, modifier: Modifier = Modifier, usage: UsageUiState = UsageUiState(), menu: AccountMenuActions = AccountMenuActions(), /** A card waits for the person in any Space: Chats has the red dot. */ needsYou: Boolean = false, hidden: Set<Destination> = emptySet()) {
     val colors = Nadi2Theme.colors
     val railLabel = stringResource(Res.string.rail_label)
     Column(
@@ -192,7 +214,7 @@ fun AppRail(selected: Destination, account: Account, onSelect: (Destination) -> 
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs),
         ) {
-            RailTopItems.forEach { item -> RailButton(item, item.destination == selected, needsYou && item.destination == Destination.CHATS) { onSelect(item.destination) } }
+            RailTopItems.filter { it.destination !in hidden }.forEach { item -> RailButton(item, item.destination == selected, needsYou && item.destination == Destination.CHATS) { onSelect(item.destination) } }
         }
         Column(
             Modifier.padding(top = Nadi2Spacing.xs),
@@ -202,7 +224,7 @@ fun AppRail(selected: Destination, account: Account, onSelect: (Destination) -> 
             // The places above are of the Space that shows, and what is under the line is the person's in all of them.
             Box(Modifier.padding(bottom = 5.dp).size(width = 20.dp, height = 1.dp).background(colors.input))
             for (plan in usage.limits) if (plan.windows.isNotEmpty()) key(plan.credentialId) { LimitRingButton(plan, menu.onUsage) }
-            RailBottomItems.forEach { item -> RailButton(item, item.destination == selected) { onSelect(item.destination) } }
+            RailBottomItems.filter { it.destination !in hidden }.forEach { item -> RailButton(item, item.destination == selected) { onSelect(item.destination) } }
             LocalAppUpdates.current?.let { UpdateRailButton(it) }
             ProfileButton(account, usage, menu)
         }
@@ -248,6 +270,7 @@ private fun RailButton(item: RailItem, selected: Boolean, needsYou: Boolean = fa
                 .size(RailButtonSize)
                 .clip(RoundedCornerShape(Nadi2Radius.inset))
                 .background(if (selected) colors.railAccent else if (hovered) colors.accent else Color.Transparent)
+                .keyboardOutline(interaction, RoundedCornerShape(Nadi2Radius.inset))
                 .hoverable(interaction)
                 .selectable(selected, interaction, indication = null, role = Role.Tab, onClick = onClick)
                 .semantics {
@@ -285,4 +308,16 @@ private fun ProfileButton(account: Account, usage: UsageUiState, menu: AccountMe
         ) { PersonAvatar(account.displayName, 26.dp, picture = account.pictureUrl) }
     }
     AccountMenu(open, account, usage, menu) { open = false }
+}
+
+/** An outline while the keyboard is on it. A press gives it the focus too, and gets none. */
+@Composable
+internal fun Modifier.keyboardOutline(interaction: InteractionSource, shape: Shape): Modifier {
+    val focused by interaction.collectIsFocusedAsState()
+    var pressed by remember { mutableStateOf(false) }
+    LaunchedEffect(focused) { if (!focused) pressed = false }
+    val watched = pointerInput(Unit) {
+        awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) pressed = true }
+    }
+    return if (focused && !pressed) watched.border(2.dp, Nadi2Theme.colors.link, shape) else watched
 }

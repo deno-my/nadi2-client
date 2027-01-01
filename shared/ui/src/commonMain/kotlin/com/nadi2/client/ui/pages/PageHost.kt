@@ -78,6 +78,9 @@ class PageHost(private val reads: PageReads) {
     /** Opened once the page is there. */
     private var next: PagePanelPart? = null
 
+    /** Another that shows pages from the same place, with what was read of them. */
+    internal fun another(): PageHost = PageHost(reads)
+
     fun open(page: PageRequest, beside: Any? = null) = open(page, beside, then = null)
 
     internal fun open(page: PageRequest, beside: Any? = null, then: PagePanelPart?) {

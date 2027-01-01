@@ -133,14 +133,18 @@ private fun SharedPageRow(page: SharedPage, selected: Boolean, onClick: () -> Un
 
 /** The open shared page beside its list on a computer. */
 @Composable
-internal fun SharedPagePane(shared: SharedPagesModel, modifier: Modifier = Modifier) {
+internal fun SharedPagePane(shared: SharedPagesModel, modifier: Modifier = Modifier) = PageBesideList(shared.host, modifier)
+
+/** The page open in [host], beside a list that stands apart from the chats. At full size it is over the whole window, and not here. */
+@Composable
+internal fun PageBesideList(host: PageHost, modifier: Modifier = Modifier) {
     val window = LocalPageHost.current
-    DisposableEffect(window, shared) {
-        window?.guest = shared.host
+    DisposableEffect(window, host) {
+        window?.guest = host
         onDispose {
             window?.guest = null
-            shared.host.fullSize = false
+            host.fullSize = false
         }
     }
-    if (shared.host.request != null && !shared.host.fullSize) NoticedPage(shared.host, modifier, closes = false)
+    if (host.request != null && !host.fullSize) NoticedPage(host, modifier, closes = false)
 }

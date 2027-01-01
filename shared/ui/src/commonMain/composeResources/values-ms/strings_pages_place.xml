@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Space's pages on a computer: the list, and what stands beside it. No em dashes or middle dots in copy. -->
+<resources>
+    <string name="pages_search">Cari halaman</string>
+    <string name="pages_search_in">Cari halaman dalam %1$s</string>
+    <string name="pages_none">Belum ada halaman</string>
+    <string name="pages_none_in">Belum ada halaman dalam %1$s</string>
+    <string name="pages_none_text">Halaman yang dibina oleh bot anda, seperti papan pemuka, penjejak dan pelan, terkumpul di sini.</string>
+    <string name="pages_no_match">Tiada halaman yang sepadan dengan “%1$s”.</string>
+    <string name="pages_load_failed">Halaman tidak dapat dimuatkan.</string>
+    <string name="pages_choose">Pilih halaman</string>
+    <string name="pages_gone">Halaman ini telah dipadam, atau anda tidak boleh membukanya.</string>
+    <string name="pages_delete_text">Pautan kongsinya tidak lagi berfungsi dan kadnya dalam chat menunjukkan ia telah dipadam. Anda tidak boleh membuat asal.</string>
+    <string name="pages_delete_failed">Halaman tidak dapat dipadam. Cuba lagi.</string>
+    <string name="pages_shared_note">Halaman ini datang daripada orang lain dan ditunjukkan dalam setiap Ruang.</string>
+</resources>

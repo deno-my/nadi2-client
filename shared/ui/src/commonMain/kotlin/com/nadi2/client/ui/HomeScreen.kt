@@ -262,9 +262,15 @@ import com.nadi2.client.ui.pages.PagePins
 import com.nadi2.client.ui.pages.PagePreviews
 import com.nadi2.client.ui.pages.PageReads
 import com.nadi2.client.ui.pages.PageRequest
+import com.nadi2.client.ui.pages.PagesPane
+import com.nadi2.client.ui.pages.PagesSidebar
 import com.nadi2.client.ui.pages.PinnedPagesSection
+import com.nadi2.client.ui.pages.SharedPagePane
+import com.nadi2.client.ui.pages.SharedPagesSidebar
+import com.nadi2.client.ui.pages.pagesPlace
 import com.nadi2.client.ui.pages.rememberHiddenWebs
 import com.nadi2.client.ui.pages.rememberPagePreviewRenderer
+import com.nadi2.client.ui.pages.sharedPages
 import com.nadi2.client.ui.photo.BotPhotos
 import com.nadi2.client.ui.photo.LocalBotPhotos
 import com.nadi2.client.ui.phone.PhoneSystemLinks
@@ -288,6 +294,8 @@ import com.nadi2.client.ui.resources.group_deleted
 import com.nadi2.client.ui.resources.group_settings
 import com.nadi2.client.ui.resources.group_too_few_bots
 import com.nadi2.client.ui.resources.home_all_spaces
+import com.nadi2.client.ui.resources.page_pins_title
+import com.nadi2.client.ui.resources.page_shared_tab
 import com.nadi2.client.ui.resources.place_bots
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_connect
@@ -352,16 +360,22 @@ import org.jetbrains.compose.resources.stringResource
  */
 enum class Destination(val title: StringResource) {
     CHATS(Res.string.place_bots),
+
+    /** The pages of the shown Space. On a computer only. */
+    PAGES(Res.string.page_pins_title),
     ARTIFACTS(Res.string.rail_artifacts),
     BOARDS(Res.string.boards_title),
     USAGE(Res.string.rail_usage),
     CONNECT(Res.string.rail_connect),
     SPACE_SETTINGS(Res.string.space_settings),
+
+    /** The pages others shared with the person, which are of no Space. On a computer only: a phone has them in Artifacts. */
+    SHARED_PAGES(Res.string.page_shared_tab),
     SETTINGS(Res.string.settings_title),
     ;
 
-    /** On a computer, has a second sidebar beside the icon bar: the chat list, the boards, or the pages of Usage or of settings. */
-    val hasSecondSidebar: Boolean get() = this == CHATS || this == BOARDS || this == USAGE || this == SPACE_SETTINGS || this == SETTINGS
+    /** On a computer, has a second sidebar beside the icon bar: the chat list, the pages, the boards, or the pages of Usage or of settings. */
+    val hasSecondSidebar: Boolean get() = this == CHATS || this == PAGES || this == SHARED_PAGES || this == BOARDS || this == USAGE || this == SPACE_SETTINGS || this == SETTINGS
 }
 
 /**
@@ -727,6 +741,8 @@ private fun HomeContent(
     val sidebarState by sidebar.state.collectAsStateWithLifecycle()
     val boardsSidebar = viewModel(key = "boards-sidebar") { SidebarViewModel(preferences, SidebarViewModel.KEY_BOARDS_EXPANDED) }
     val boardsSidebarState by boardsSidebar.state.collectAsStateWithLifecycle()
+    val pagesSidebar = viewModel(key = "pages-sidebar") { SidebarViewModel(preferences, SidebarViewModel.KEY_PAGES_EXPANDED) }
+    val pagesSidebarState by pagesSidebar.state.collectAsStateWithLifecycle()
     val settingsSidebar = viewModel(key = "settings-sidebar") { SidebarViewModel(preferences, SidebarViewModel.KEY_SETTINGS_EXPANDED) }
     val settingsSidebarState by settingsSidebar.state.collectAsStateWithLifecycle()
     val splitWidths = viewModel { SplitWidthsViewModel(preferences) }
@@ -923,6 +939,7 @@ private fun HomeContent(
     val toggleSidebar: (() -> Unit)? = when (destination) {
         Destination.CHATS -> sidebar::toggle
         Destination.BOARDS -> if (boardsNeedList) null else boardsSidebar::toggle
+        Destination.PAGES, Destination.SHARED_PAGES -> pagesSidebar::toggle
         Destination.SETTINGS, Destination.SPACE_SETTINGS -> settingsSidebar::toggle
         else -> null
     }
@@ -1057,6 +1074,9 @@ private fun HomeContent(
     // The open chat's pinned messages: on a computer their button is in the window's top strip.
     var chatPins by remember { mutableStateOf<PinsStore?>(null) }
     val canReadPages = ServerRoute.READ_PAGE in routes
+    val pagePlaces = if (desktop) pagePlacesOn(routes) else emptySet()
+    // A link may have asked for one before the server said that it has none.
+    LaunchedEffect(destination, routes) { if (destination in PagePlaces && destination !in pagePlaces && routes.isNotEmpty()) destination = Destination.ARTIFACTS }
     // The routine a skill's card asked for, which its bot's profile opens.
     var newRoutine by remember { mutableStateOf<Pair<String, NewRoutine>?>(null) }
     var joining by remember { mutableStateOf<InviteLink?>(null) }
@@ -1505,6 +1525,8 @@ private fun HomeContent(
                 openArchived()
             }
             AppPlace.ARTIFACTS -> destination = Destination.ARTIFACTS
+            AppPlace.PAGES -> destination = if (desktop) Destination.PAGES else Destination.ARTIFACTS
+            AppPlace.SHARED_PAGES -> destination = if (desktop) Destination.SHARED_PAGES else Destination.ARTIFACTS
             AppPlace.APPS -> destination = Destination.CONNECT
             AppPlace.USAGE -> destination = Destination.USAGE
             AppPlace.SETTINGS -> destination = Destination.SETTINGS
@@ -1590,7 +1612,7 @@ private fun HomeContent(
                 // The open chat opens its find bar; with none open, Command-F searches the list.
                 AppCommand.FindInChat -> if (destination != Destination.CHATS || openChat == null) searchChats()
                 // From a place without a list to collapse this leads to the chat list, open.
-                AppCommand.ToggleSidebar -> if (destination == Destination.CHATS || wide && (destination == Destination.BOARDS || destination == Destination.SETTINGS || destination == Destination.SPACE_SETTINGS)) {
+                AppCommand.ToggleSidebar -> if (destination == Destination.CHATS || wide && (destination == Destination.BOARDS || destination in PagePlaces || destination == Destination.SETTINGS || destination == Destination.SPACE_SETTINGS)) {
                     currentToggleSidebar?.invoke()
                 } else {
                     destination = Destination.CHATS
@@ -1883,12 +1905,14 @@ private fun HomeContent(
             val boardsShown = boardsSidebar.shownBeside(boards.boardId.takeIf { boardItem != null }, windowWidth, boardsSidebarState.expanded || boardsNeedList) {
                 listFitsBesideBoardItem(windowWidth, splitWidthsState.widthOf(SplitScreen.BOARDS), splitWidthsState.endWidthOf(SplitScreen.BOARDS))
             }
+            val pagesShown by animateFloatAsState(if (pagesSidebarState.expanded) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "pages")
             val settingsShown by animateFloatAsState(if (settingsSidebarState.expanded) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "settings sections")
             val splitScreen = when (destination) {
                 Destination.CHATS -> SplitScreen.BOTS
                 Destination.SETTINGS, Destination.SPACE_SETTINGS -> SplitScreen.SETTINGS
                 Destination.USAGE -> SplitScreen.USAGE
                 Destination.BOARDS -> SplitScreen.BOARDS
+                Destination.PAGES, Destination.SHARED_PAGES -> SplitScreen.PAGES
                 else -> null
             }
             // In the full window the chat stands beside the computer. It stays the same one here, and all else makes way.
@@ -1897,6 +1921,7 @@ private fun HomeContent(
                 besideFull -> 0f
                 splitScreen == SplitScreen.BOTS -> chatListShown
                 splitScreen == SplitScreen.BOARDS -> boardsShown
+                splitScreen == SplitScreen.PAGES -> pagesShown
                 splitScreen == SplitScreen.SETTINGS -> settingsShown
                 else -> 1f
             }
@@ -1939,6 +1964,7 @@ private fun HomeContent(
                     titleStart = RailWidth + rightPaneStart + Nadi2Spacing.md,
                     sidebarOpen = when (destination) {
                         Destination.BOARDS -> boardsSidebarState.expanded
+                        Destination.PAGES, Destination.SHARED_PAGES -> pagesSidebarState.expanded
                         Destination.SETTINGS, Destination.SPACE_SETTINGS -> settingsSidebarState.expanded
                         else -> sidebarState.expanded
                     },
@@ -1946,7 +1972,7 @@ private fun HomeContent(
                     trailing = { if (stripTabs == null) chatButtons() },
                     tabs = when {
                         stripTabs == null -> null
-                        destination == Destination.SETTINGS -> ({ StripTitle(Nadi2Icons.CircleUser, stringResource(Res.string.settings_your_account)) })
+                        destination == Destination.SETTINGS || destination == Destination.SHARED_PAGES -> ({ StripTitle(Nadi2Icons.CircleUser, stringResource(Res.string.settings_your_account)) })
                         // What is found is of every Space, so no tab is true for it.
                         destination == Destination.CHATS && !showArchived && chatSearch.text.isNotBlank() -> ({ StripTitle(Nadi2Icons.Search, stringResource(Res.string.home_all_spaces)) })
                         else -> stripTabs
@@ -1956,6 +1982,7 @@ private fun HomeContent(
                 Row(Modifier.weight(1f).fillMaxWidth().overKeyboard().padding(end = gap, bottom = gap)) {
                     if (besideFull) Spacer(Modifier.width(gap)) else AppRail(
                         needsYou = anySpaceNeedsYou,
+                        hidden = PagePlaces - pagePlaces,
                         selected = destination,
                         account = account,
                         onSelect = {
@@ -1965,6 +1992,7 @@ private fun HomeContent(
                             // Each place with a list brings it back, and never hides it.
                             if (it == Destination.CHATS) sidebar.setExpanded(true)
                             if (it == Destination.BOARDS) boardsSidebar.setExpanded(true)
+                            if (it in PagePlaces) pagesSidebar.setExpanded(true)
                             if (it == Destination.SETTINGS || it == Destination.SPACE_SETTINGS) settingsSidebar.setExpanded(true)
                         },
                         usage = usageState,
@@ -2110,6 +2138,12 @@ private fun HomeContent(
                                 } } } } }
                             },
                         )
+                        destination == Destination.PAGES -> pagesPlace(space?.spaceId.takeIf { destination in pagePlaces }).let { place ->
+                            split(SplitScreen.PAGES, page, null, { PagesSidebar(place, space?.rows.orEmpty()) }, { CallBarUnder { PagesPane(place, it) } })
+                        }
+                        destination == Destination.SHARED_PAGES -> sharedPages().let { shared ->
+                            split(SplitScreen.PAGES, page, null, { SharedPagesSidebar(shared) }, { CallBarUnder { room -> shared?.let { SharedPagePane(it, room) } } })
+                        }
                         destination == Destination.ARTIFACTS -> CallBarUnder(page.panel()) { ArtifactsPage(artifacts, artifactBots, onOpenBot = openBotOfArtifact, modifier = it, canDeleteMany = ServerRoute.REMOVE_ARTIFACTS in routes) }
                         destination == Destination.BOARDS -> split(
                             SplitScreen.BOARDS,
@@ -2157,6 +2191,12 @@ private fun HomeContent(
                 }
             }
         } else {
+            // A computer's window made narrow is laid out as a phone, which has these in Artifacts.
+            LaunchedEffect(destination) {
+                if (destination !in PagePlaces) return@LaunchedEffect
+                pages?.desk?.takeIf { it.reviews }?.shared?.chosen = destination == Destination.SHARED_PAGES
+                destination = Destination.ARTIFACTS
+            }
             // Each page keeps clear of the status bar and the keyboard by itself, so its background reaches the edges, and has the call's bar at its end.
             fun page(id: Any, content: @Composable () -> Unit) = PhonePage(id) { CallBarUnder(side = 12.dp) { room -> Box(room.safeDrawingPadding()) { content() } } }
             val topAndSides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)

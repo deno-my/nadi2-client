@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Space's pages on a computer: the list, and what stands beside it. Malay is in values-ms. No em dashes or middle dots in copy. -->
+<resources>
+    <string name="pages_search">Search pages</string>
+    <string name="pages_search_in">Search pages in %1$s</string>
+    <string name="pages_none">No pages yet</string>
+    <string name="pages_none_in">No pages in %1$s yet</string>
+    <string name="pages_none_text">Pages your bots build, like dashboards, trackers and plans, collect here.</string>
+    <string name="pages_no_match">No pages match “%1$s”.</string>
+    <string name="pages_load_failed">Could not load the pages.</string>
+    <string name="pages_choose">Choose a page</string>
+    <string name="pages_gone">This page was deleted, or you can't open it.</string>
+    <string name="pages_delete_text">Its shared link stops working and its cards in chat show it as deleted. You can't undo this.</string>
+    <string name="pages_delete_failed">Could not delete the page. Try again.</string>
+    <string name="pages_shared_note">These pages come from other people and show in every Space.</string>
+</resources>

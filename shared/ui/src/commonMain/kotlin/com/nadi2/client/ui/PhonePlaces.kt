@@ -40,8 +40,8 @@ import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Theme
 import org.jetbrains.compose.resources.stringResource
 
-/** The places of the shown Space on a phone, in the order of a computer's icon bar. Its Usage is in its settings there. */
-internal val PhonePlaces: List<RailItem> = RailTopItems.filter { it.destination != Destination.USAGE }
+/** The places of the shown Space on a phone, in the order of a computer's icon bar, which alone has Pages. Its Usage is in its settings there. */
+internal val PhonePlaces: List<RailItem> = RailTopItems.filter { it.destination != Destination.USAGE && it.destination != Destination.PAGES }
 
 /**
  * A phone's row of places, at the bottom of the screen: an icon over its name, and the chosen one in a
