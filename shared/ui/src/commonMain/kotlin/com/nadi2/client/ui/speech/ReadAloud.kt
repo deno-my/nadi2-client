@@ -78,9 +78,11 @@ class ReadAloud(
         }
         problem = null
         messageId = id
+        val dictating = microphone.user.value == MicrophoneUser.DICTATION
         reading = scope.launch {
             val call = launch {
-                microphone.user.first { it == MicrophoneUser.CALL }
+                // Dictation that begins outside this chat must not hear it either.
+                microphone.user.first { it == MicrophoneUser.CALL || it == MicrophoneUser.DICTATION && !dictating }
                 stop()
             }
             val failure = read(text, botId)

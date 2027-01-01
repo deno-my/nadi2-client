@@ -299,12 +299,12 @@ private fun AskMore(panel: AnswerPanel) {
     val shape = RoundedCornerShape(22.dp)
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(panel) { focus.requestFocus() }
+    LaunchedEffect(panel, writing.dictates) { focus.requestFocus() }
     Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp).fillMaxWidth().background(colors.popover, shape).border(Nadi2Layout.hairline, colors.glassStroke, shape)) {
-        Row(Modifier.padding(start = 14.dp, end = 7.dp, top = 7.dp, bottom = 7.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
-            QuestionField(
+        Row(Modifier.padding(start = if (writing.dictates) 10.dp else 14.dp, end = 7.dp, top = 7.dp, bottom = 7.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
+            Asking(writing, panel::send) { QuestionField(
                 writing, stringResource(Res.string.pointask_ask_more),
-                Modifier.weight(1f).padding(vertical = 5.dp).focusRequester(focus).onPreviewKeyEvent { event ->
+                Modifier.fillMaxWidth().padding(vertical = 5.dp).focusRequester(focus).onPreviewKeyEvent { event ->
                     // While an input method writes, its keys are its own.
                     if (event.type != KeyEventType.KeyDown || event.isMetaPressed || event.isCtrlPressed || event.isAltPressed || writing.text.composition != null) return@onPreviewKeyEvent false
                     when (event.key) {
@@ -315,10 +315,9 @@ private fun AskMore(panel: AnswerPanel) {
                     true
                 },
                 maxLines = 4,
-            )
-            Send(writing, panel::send)
+            ) }
         }
-        (writing.sending as? PointSending.Failed)?.let { NotSent(it) }
+        BelowWords(writing)
     }
 }
 

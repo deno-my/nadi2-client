@@ -38,6 +38,7 @@ import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.approvals.AppApiApprovals
 import com.nadi2.client.data.apps.AppsApi
+import com.nadi2.client.data.auth.AiConsent
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.bots.BotRepository
@@ -97,6 +98,8 @@ import com.nadi2.client.ui.resources.bot_model
 import com.nadi2.client.ui.speech.Dictation
 import com.nadi2.client.ui.speech.LocalSpeechSpeed
 import com.nadi2.client.ui.speech.LocalSystemSpeech
+import com.nadi2.client.ui.speech.SystemSpeech
+import com.nadi2.client.ui.speech.VoiceRecorder
 import com.nadi2.client.ui.speech.LocalVoiceRecorder
 import com.nadi2.client.ui.speech.ReadAloud
 import com.nadi2.client.ui.speech.ReadNewReplies
@@ -247,7 +250,7 @@ internal fun OpenChat(
         val dictation = if (readOnlyBanner != null) null else rememberDictation(session, routes, scope, row)
         val botId = row.target.botId
         if (readAloud != null && botId != null && bots != null && readOnlyBanner == null) {
-            ReadNewReplies(store.state, readAloud, botId, { dictation?.active == true || MicrophoneTurn.device.user.value.let { it == MicrophoneUser.MEETING || it == MicrophoneUser.CALL } }) { bots.profile(botId).getOrNull()?.settings?.autoSpeak == true }
+            ReadNewReplies(store.state, readAloud, botId, { dictation?.active == true || MicrophoneTurn.device.user.value.let { it == MicrophoneUser.MEETING || it == MicrophoneUser.CALL || it == MicrophoneUser.DICTATION } }) { bots.profile(botId).getOrNull()?.settings?.autoSpeak == true }
         }
         var openHelper by remember { mutableStateOf<OpenHelper?>(null) }
         // The computer of the chat's bot, which opens in the same place as a page.
@@ -523,21 +526,28 @@ private fun WithBotModels(
 @Composable
 private fun rememberDictation(session: SessionManager, routes: Set<ServerRoute>, scope: CoroutineScope, row: ChatRow): Dictation? {
     val speech = LocalSystemSpeech.current
-    val transcribes = recordingAvailable && ServerRoute.TRANSCRIBE in routes
-    if (speech == null && !transcribes) return null
     val language by rememberUpdatedState(LocalAppLanguage.current)
     val recorder = LocalVoiceRecorder.current
-    val dictation = remember(row.key, transcribes, speech) {
-        val transport = session.appTransport { row.spaceId }
-        val voice = VoiceApi(transport)
-        Dictation(
-            scope, ready = { if (transcribes) voice.settingsInUse().map { it.transcribe } else Nadi2Result.Success(false) }, consent = { session.consent.check(transport, row.spaceId, "POST", "/voice/transcribe", JsonObject(emptyMap())) },
-            transcribe = { voice.transcribe(it, language.substringBefore('-')) }, recorder, speech, { language },
-        )
-    }
+    val dictation = remember(row.key, transcribes(routes), speech) { dictationIn(row.spaceId, session, routes, scope, recorder, speech, { language }) } ?: return null
     DisposableEffect(dictation) { onDispose { dictation.leave() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { dictation.leave() }
     return dictation
+}
+
+private fun transcribes(routes: Set<ServerRoute>) = recordingAvailable && ServerRoute.TRANSCRIBE in routes
+
+/** Writes down what is said for a chat of the Space [spaceId]; null where nothing can. What it has to ask goes to [consent]. */
+internal fun dictationIn(
+    spaceId: String?, session: SessionManager, routes: Set<ServerRoute>, scope: CoroutineScope, recorder: VoiceRecorder, speech: SystemSpeech?, language: () -> String, consent: AiConsent = session.consent,
+): Dictation? {
+    val transcribes = transcribes(routes)
+    if (speech == null && !transcribes) return null
+    val transport = session.appTransport { spaceId }
+    val voice = VoiceApi(transport)
+    return Dictation(
+        scope, ready = { if (transcribes) voice.settingsInUse().map { it.transcribe } else Nadi2Result.Success(false) }, consent = { consent.check(transport, spaceId, "POST", "/voice/transcribe", JsonObject(emptyMap())) },
+        transcribe = { voice.transcribe(it, language().substringBefore('-')) }, recorder, speech, language,
+    )
 }
 
 /** Reads the chat's messages aloud while it is open, where the server speaks and this device plays it. */

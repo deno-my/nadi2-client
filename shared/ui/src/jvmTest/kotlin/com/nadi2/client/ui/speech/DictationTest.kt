@@ -41,13 +41,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 
 /** A microphone that hears [level] until it is stopped. */
-private class FakeRecorder(private val allowed: Boolean = true, private val level: Float = 0.5f) : VoiceRecorder {
+internal class FakeRecorder(private val allowed: Boolean = true, private val level: Float = 0.5f) : VoiceRecorder {
     var open = false
     var asked = 0
 
@@ -147,6 +149,46 @@ class DictationTest {
         dictation.finish()
         assertEquals(listOf("Hello there."), words)
         assertNull(turn.user.value)
+    }
+
+    @Test
+    fun onlyOneOfTwoPlacesListens() {
+        val turn = MicrophoneTurn()
+        val recorders = List(2) { FakeRecorder() }
+        val (chat, box) = recorders.map { Dictation(scope, { Nadi2Result.Success(true) }, { null }, { Nadi2Result.Success("Hello there.") }, it, turn = turn) }
+        chat.start { words += it }
+        box.start { words += it }
+        assertEquals(DictationProblem.InUse, box.problem)
+        assertFalse(box.active || recorders[1].open)
+        assertTrue(chat.active && recorders[0].open, "the first goes on")
+        chat.cancel()
+        box.start { words += it }
+        assertTrue(box.active && recorders[1].open)
+        chat.cancel()
+        assertEquals(MicrophoneUser.DICTATION, turn.user.value, "it still has it")
+        box.finish()
+        assertEquals(listOf("Hello there."), words)
+        assertNull(turn.user.value)
+    }
+
+    @Test
+    fun wordsThatComeAfterItWasThrownAwayGoNowhere() {
+        val first = CompletableDeferred<Unit>()
+        var asked = 0
+        val dictation = dictation(FakeRecorder()) {
+            val number = ++asked
+            if (number == 1) withContext(NonCancellable) { first.await() }
+            Nadi2Result.Success("number $number")
+        }
+        dictation.start { words += it }
+        dictation.finish { words += "sent" }
+        dictation.cancel()
+        dictation.start { words += it }
+        first.complete(Unit)
+        assertEquals(emptyList(), words)
+        assertEquals(Dictation.Status.LISTENING, dictation.status, "the next one goes on")
+        dictation.finish()
+        assertEquals(listOf("number 2"), words)
     }
 
     @Test
