@@ -45,9 +45,11 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executor
+import javax.swing.SwingUtilities
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -57,7 +59,8 @@ import kotlin.test.assertTrue
 /** The apps beyond the catalog and the chat apps, in Plugins. */
 @OptIn(ExperimentalTestApi::class)
 class MoreAppsUiTest {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** On the window's thread, as in the app. From another one a list could change while it is being laid out. */
+    private val scope = CoroutineScope(SupervisorJob() + Executor { SwingUtilities.invokeLater(it) }.asCoroutineDispatcher())
 
     @AfterTest
     fun stop() = scope.cancel()
@@ -201,7 +204,9 @@ class MoreAppsUiTest {
         waitUntilExactlyOneExists(hasText("Airtable"), wait)
         assertTrue(server.requests.count { it == "GET /apps/more" } == 1)
         onNode(hasScrollToIndexAction()).performScrollToIndex(60)
-        waitUntil(timeoutMillis = wait) { server.requests.count { it == "GET /apps/more" } == 2 }
+        // The first of the next apps: the list has them only after the request was counted.
+        waitUntilExactlyOneExists(hasText("App number 61"), wait)
+        assertEquals(2, server.requests.count { it == "GET /apps/more" })
         onNode(hasScrollToIndexAction()).performScrollToIndex(89)
         waitUntilExactlyOneExists(hasText("App number 90"), wait)
     }
