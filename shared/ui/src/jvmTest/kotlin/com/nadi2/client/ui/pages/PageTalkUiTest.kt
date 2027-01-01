@@ -513,15 +513,14 @@ class PageTalkUiTest {
     }
 
     @Test
-    fun artifactsShowsWhatOthersShared() {
+    fun whatOthersSharedHasAPlaceOfItsOwn() {
         val server = server().apply {
             answer("/page-reviews", """{"items":[{"id":"k1","title":"Kitchen plan and costs","owner":"Farid Hassan","updatedAt":"2026-12-25T01:00:00.000Z","comments":3},{"id":"k2","title":"Weekly plan","owner":"Mei Ling"}],"nextCursor":null}""")
             answer("/page-reviews/k1", """{"id":"k1","title":"Kitchen plan and costs","html":"<p>Oak</p>","document":"$document","currentVersion":2,"version":2,"owner":false,"canRequestRevision":false}""")
             answer("/page-reviews/k1/comments", """{"items":[],"nextCursor":null}""")
         }
         val web = FakeWeb()
-        server.open(Nadi2FormFactor.DESKTOP, chat = null, shown = "Shared with me", destination = Destination.ARTIFACTS, around = web.around) {
-            onNodeWithText("Shared with me").performClick()
+        server.open(Nadi2FormFactor.DESKTOP, chat = null, shown = "Shared with me", destination = Destination.SHARED_PAGES, around = web.around) {
             waitFor("Shared by Farid Hassan")
             waitUntil(timeoutMillis = 10_000) { web.showing != null }
             assertFalse(shows("Share page") || shows("Close page") || shows("Pin page"), "it is someone else's")

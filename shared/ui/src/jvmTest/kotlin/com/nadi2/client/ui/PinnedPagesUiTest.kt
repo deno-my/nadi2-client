@@ -3,6 +3,7 @@ package com.nadi2.client.ui
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -57,7 +58,7 @@ class PinnedPagesUiTest {
     @Test
     fun aPinnedPageOpensBesideTheChatItWasMadeInAndIsUnpinnedFromItsMenu() = server().open(Nadi2FormFactor.DESKTOP) {
         waitFor("Weekly plan")
-        assertTrue(shows("Pages"))
+        assertTrue(hasSection())
         onNodeWithText("Weekly plan").performClick()
         waitFor("Unpin page")
         onAllNodesWithContentDescription("Close page").onFirst().performClick()
@@ -68,7 +69,7 @@ class PinnedPagesUiTest {
         assertTrue(shows("Share…"))
         onNodeWithText("Unpin").performClick()
         waitGone("Weekly plan")
-        assertFalse(shows("Pages"), "a section without pages is not there")
+        assertFalse(hasSection(), "a section without pages is not there")
         assertEquals(emptyList(), pinned)
     }
 
@@ -82,6 +83,9 @@ class PinnedPagesUiTest {
         waitForIdle()
         assertEquals(listOf("p1", "p2"), pinned.toList())
     }
+
+    /** The section's title in words; the icon of the place has only a name. */
+    private fun ComposeUiTest.hasSection() = onAllNodesWithText("Pages").fetchSemanticsNodes().isNotEmpty()
 
     private fun ComposeUiTest.openFromChat() = onNodeWithText("Penang weekend").performClick()
 
@@ -117,7 +121,7 @@ class PinnedPagesUiTest {
             openFromChat()
             waitFor("Close page")
             waitForIdle()
-            assertFalse(shows("Weekly plan") || shows("Pages") || shows("Pin page"))
+            assertFalse(shows("Weekly plan") || hasSection() || shows("Pin page"))
             assertTrue("/sidebar-pins" !in server.asked)
         }
     }

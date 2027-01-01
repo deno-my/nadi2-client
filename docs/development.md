@@ -274,6 +274,8 @@ The control address is a small program of your own beside the server. It takes `
 
 `RealGroupsTest` does the same for group chats, with other devices and people signed in beside the app: making, changing and deleting a group, two changes at once, a shared Space, which bots a message wakes, search, and the chat menu. It needs only the first address, as it makes all it needs through the App API, and a server with the scripted runtime (`AGENT_RUNTIME=scripted`), whose bots answer without a model: `NADI2_TEST_SERVER=http://127.0.0.1:3390 ./gradlew :shared:ui:jvmTest --tests '*RealGroupsTest'`. With `NADI2_TEST_OLD_SERVER` set to a server without the routes that change groups, on the same database and with the same secrets, it also checks that a group can only be read there. `NADI2_TEST_SHOTS` works here too.
 
+`RealPagesTest` does the same for the Pages place on a computer: the lists of two Spaces, the next pages, search, pin and delete. It needs both addresses; its control address takes `/page {email, spaceId, botId, title, text, icon, iconColor, minutesAgo}`, which saves a page as a bot would.
+
 To see the Mac app itself on such a server, give the demo its address and an app token of a test account: `NADI2_DEMO_SERVER=http://127.0.0.1:3390 NADI2_DEMO_TOKEN=<token> ./gradlew :apps:desktop:runDemo`.
 
 Settings has the Computers page only in a packaged app (`createDistributable`), and only with a server that has `POST /devices/pair`.
