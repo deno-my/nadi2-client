@@ -15,7 +15,7 @@ import com.nadi2.client.data.affiliate.DUITNOW
 import kotlin.time.Instant
 
 internal val someOverview = AffiliateOverview(
-    "aina24", "https://nadi.example/?ref=aina24", availableCents = 4_250, onHoldCents = 1_200, terms = AffiliateTerms(2_000, 500, 12), holdDays = 30,
+    "aina24", "https://nadi.example/?ref=aina24", availableCents = 4_250, onHoldCents = 1_200, terms = AffiliateTerms(1_500, 500, 12), holdDays = 30,
     credit = AffiliateOverview.Credit(500, 1_000), cashOut = AffiliateOverview.CashOut(2_500, listOf(AffiliateOverview.Bank("maybank", "Maybank"), AffiliateOverview.Bank("cimb", "CIMB Bank"), AffiliateOverview.Bank(DUITNOW, "DuitNow ID"))),
 )
 
@@ -60,7 +60,7 @@ internal class FakeAffiliate(var overview: AffiliateOverview = someOverview) : A
     }
 
     override suspend fun referrals(cursor: String?) = Nadi2Result.Success(AffiliatePage(listOf(AffiliateReferral("K7", "Mei L.", at, "pro")))).also { lists++ }
-    override suspend fun earnings(cursor: String?) = Nadi2Result.Success(AffiliatePage(listOf(AffiliateEarning("e1", at, AffiliatePerson("K7", "Mei L."), "plan", "pro", "month", "available", amountCents = 400)))).also { lists++ }
+    override suspend fun earnings(cursor: String?) = Nadi2Result.Success(AffiliatePage(listOf(AffiliateEarning("e1", at, AffiliatePerson("K7", "Mei L."), "plan", "pro", "month", "available", amountCents = 300)))).also { lists++ }
     override suspend fun payouts(cursor: String?) = Nadi2Result.Success(AffiliatePage(emptyList<AffiliatePayout>())).also { lists++ }
     override suspend fun convert(amountCents: Long, requestId: String) = move(amountCents, requestId, null)
     override suspend fun cashOut(amountCents: Long, requestId: String, to: BankAccount) = move(amountCents, requestId, "${to.bankId} ${to.accountName} ${to.accountNumber}")

@@ -76,7 +76,7 @@ internal fun money(cents: Long): String = (if (cents < 0) "−$" else "$") + "${
 /** Without the cents when there are none, as a minimum reads: "$5". */
 internal fun shortMoney(cents: Long): String = if (cents % 100 == 0L) money(cents).removeSuffix(".00") else money(cents)
 
-/** "20%", "2.5%" or "0.25%" from hundredths of a percent. */
+/** "15%", "2.5%" or "0.25%" from hundredths of a percent. */
 internal fun percent(bps: Int): String {
     val part = (bps % 100).toString().padStart(2, '0').trimEnd('0')
     return "${bps / 100}" + (if (part.isEmpty()) "" else ".$part") + "%"

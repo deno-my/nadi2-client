@@ -49,12 +49,12 @@ class AffiliateApiTest {
     fun readsTheWholeOverview() = runTest {
         val overview = api(
             """{"code":"aina24","url":"https://nadi.example/?ref=aina24","codeChangeAt":"2027-01-20T00:00:00.000Z","availableCents":4250,"onHoldCents":1200,
-                "nextRelease":{"at":"2027-01-10T00:00:00.000Z","amountCents":400},"open":true,"terms":{"planRateBps":2000,"topupRateBps":500,"earningMonths":12},"holdDays":30,
+                "nextRelease":{"at":"2027-01-10T00:00:00.000Z","amountCents":300},"open":true,"terms":{"planRateBps":1500,"topupRateBps":500,"earningMonths":12},"holdDays":30,
                 "credit":{"minimumCents":500,"bonusBps":1000},"cashOut":{"minimumCents":2500,"banks":[{"id":"maybank","name":"Maybank"}]},"addCodeUntil":"2027-02-01T00:00:00.000Z"}""",
         ).overview().getOrNull()!!
         assertEquals(Instant.parse("2027-01-20T00:00:00Z"), overview.codeChangeAt)
-        assertEquals(AffiliateOverview.Release(Instant.parse("2027-01-10T00:00:00Z"), 400), overview.nextRelease)
-        assertEquals(AffiliateTerms(2000, 500, 12), overview.terms)
+        assertEquals(AffiliateOverview.Release(Instant.parse("2027-01-10T00:00:00Z"), 300), overview.nextRelease)
+        assertEquals(AffiliateTerms(1500, 500, 12), overview.terms)
         assertEquals(listOf(AffiliateOverview.Bank("maybank", "Maybank")), overview.cashOut?.banks)
         assertEquals(Instant.parse("2027-02-01T00:00:00Z"), overview.addCodeUntil)
         assertTrue(overview.canConvert && overview.canCashOut)
@@ -84,7 +84,7 @@ class AffiliateApiTest {
         assertEquals(listOf("pro", null), referrals.items.map { it.plan })
 
         val earning = api(
-            """{"items":[{"id":"e1","paidAt":"2026-12-28T00:00:00.000Z","person":{"id":"K7","name":"Mei L."},"kind":"plan","plan":"pro","interval":"month","status":"used","releasesAt":null,"paymentCents":2000,"amountCents":400,"unusedCents":0,"payouts":["P-1001"]},
+            """{"items":[{"id":"e1","paidAt":"2026-12-28T00:00:00.000Z","person":{"id":"K7","name":"Mei L."},"kind":"plan","plan":"pro","interval":"month","status":"used","releasesAt":null,"paymentCents":2000,"amountCents":300,"unusedCents":0,"payouts":["P-1001"]},
                 {"id":"e2","paidAt":"2026-12-28T00:00:00.000Z","person":{"id":"K7","name":"Mei L."},"kind":"topup","status":"available","amountCents":100}],"nextCursor":null}""",
         ).earnings("c2").getOrNull()!!
         assertNull(earning.nextCursor)

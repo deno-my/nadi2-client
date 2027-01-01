@@ -1,7 +1,7 @@
 package com.nadi2.client.desktop.fake
 
-/** The affiliate program of [FakeAccount], with the made-up people and amounts of the mockups. */
-class FakeAffiliate(private val availableCents: Int = 2_500, private val open: Boolean = true, private val canAddCode: Boolean = false, private val empty: Boolean = false) {
+/** The affiliate program of [FakeAccount], with the made-up people of the mockups. What they earned is at the rates in the overview. */
+class FakeAffiliate(private val availableCents: Int = 2_000, private val open: Boolean = true, private val canAddCode: Boolean = false, private val empty: Boolean = false) {
     fun answer(path: String): FakeAccount.Answer? = when (path) {
         "/api/app/affiliate", "/api/app/affiliate/code" -> ok(overview())
         "/api/app/affiliate/referrals" -> ok(page(REFERRALS))
@@ -16,8 +16,8 @@ class FakeAffiliate(private val availableCents: Int = 2_500, private val open: B
 
     private fun page(items: List<String>) = """{"items":[${if (empty) "" else items.joinToString(",")}],"nextCursor":null}"""
 
-    private fun overview() = """{"code":"sample24","url":"https://nadi.bot/sign-up?ref=sample24","codeChangeAt":null,"availableCents":$availableCents,"onHoldCents":${if (empty) 0 else 2_900},
-        "nextRelease":${if (empty) "null" else """{"at":"2027-01-24T04:00:00.000Z","amountCents":2000}"""},"open":$open,"terms":{"planRateBps":2000,"topupRateBps":500,"earningMonths":12},"holdDays":45,
+    private fun overview() = """{"code":"sample24","url":"https://nadi.bot/sign-up?ref=sample24","codeChangeAt":null,"availableCents":$availableCents,"onHoldCents":${if (empty) 0 else 2_300},
+        "nextRelease":${if (empty) "null" else """{"at":"2027-01-24T04:00:00.000Z","amountCents":1500}"""},"open":$open,"terms":{"planRateBps":1500,"topupRateBps":500,"earningMonths":12},"holdDays":45,
         "credit":{"minimumCents":500,"bonusBps":1000},"cashOut":{"minimumCents":2000,"banks":[{"id":"maybank","name":"Maybank"},{"id":"cimb","name":"CIMB Bank"},{"id":"public-bank","name":"Public Bank"},{"id":"duitnow","name":"DuitNow ID"}]},
         "addCodeUntil":${if (canAddCode) "\"2027-01-09T04:00:00.000Z\"" else "null"}}"""
 
@@ -39,16 +39,17 @@ class FakeAffiliate(private val availableCents: Int = 2_500, private val open: B
             referral("M4QX", "dani****", "2026-10-02", "standard"), referral("7K2F", "aina****", "2026-09-09", "max"),
         )
         val EARNINGS = listOf(
-            earning("2026-12-31", "farh****", "9TRB", "pro", "on_hold", 400, "2027-02-14"),
+            earning("2026-12-31", "farh****", "9TRB", "pro", "on_hold", 300, "2027-02-14"),
             earning("2026-12-28", "dani****", "M4QX", null, "on_hold", 500, "2027-02-11"),
-            earning("2026-12-10", "aina****", "7K2F", "max", "on_hold", 2_000, "2027-01-24"),
-            earning("2026-11-10", "aina****", "7K2F", "max", "available", 2_000),
+            earning("2026-12-10", "aina****", "7K2F", "max", "on_hold", 1_500, "2027-01-24"),
+            earning("2026-11-10", "aina****", "7K2F", "max", "available", 1_500),
             earning("2026-11-05", "dani****", "M4QX", null, "available", 500),
             earning("2026-11-02", "sitn****", "C8WD", "pro", "refunded", 0),
-            earning("2026-10-10", "aina****", "7K2F", "max", "used", 2_000, payout = "P-1002"),
+            earning("2026-10-10", "aina****", "7K2F", "max", "used", 1_500, payout = "P-1002"),
             earning("2026-10-03", "dani****", "M4QX", null, "used", 500, payout = "P-1002"),
-            earning("2026-09-10", "aina****", "7K2F", "max", "used", 2_000, payout = "P-1001"),
+            earning("2026-09-12", "aina****", "7K2F", null, "used", 500, payout = "P-1001"),
+            earning("2026-09-10", "aina****", "7K2F", "max", "used", 1_500, payout = "P-1001"),
         )
-        val PAYOUTS = listOf(payout("P-1002", "2026-11-26", "credit", 2_500, 250), payout("P-1001", "2026-10-28", "bank", 2_000, 0, """{"name":"Maybank","last4":"0042"}"""))
+        val PAYOUTS = listOf(payout("P-1002", "2026-11-26", "credit", 2_000, 200), payout("P-1001", "2026-10-28", "bank", 2_000, 0, """{"name":"Maybank","last4":"0042"}"""))
     }
 }

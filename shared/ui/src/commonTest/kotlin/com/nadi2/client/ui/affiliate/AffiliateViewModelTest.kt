@@ -412,6 +412,6 @@ class AffiliateViewModelTest {
     fun amountsAndSharesReadAsPeopleWriteThem() {
         assertEquals(listOf("$0.05", "$5.00", "$1234.50"), listOf(5L, 500L, 123_450L).map(::money))
         assertEquals(listOf("$5", "$5.50"), listOf(500L, 550L).map(::shortMoney))
-        assertEquals(listOf("20%", "2.5%", "0.25%"), listOf(2_000, 250, 25).map(::percent))
+        assertEquals(listOf("15%", "2.5%", "0.25%"), listOf(1_500, 250, 25).map(::percent))
     }
 }
