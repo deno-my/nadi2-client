@@ -156,12 +156,13 @@ private fun AmountField(form: PayoutForm, state: PayoutFormState, overview: Affi
 @Composable
 private fun BankFields(form: PayoutForm, state: PayoutFormState, banks: List<AffiliateOverview.Bank>) {
     val sendTo = stringResource(Res.string.affiliate_send_to)
-    val choose = stringResource(Res.string.affiliate_choose_bank)
     val duitnow = state.bankId == DUITNOW
     LaunchedEffect(form) { snapshotFlow { form.accountNumber.text.toString() }.drop(1).collect { form.numberEdited() } }
     LabelledField(sendTo) {
-        val options = banks.map { SelectOption(it.id, it.name) }
-        SelectField(sendTo, if (state.bankId.isEmpty()) listOf(SelectOption("", choose)) + options else options, state.bankId, form::chooseBank, enabled = !state.locked, search = stringResource(Res.string.affiliate_search_bank))
+        SelectField(
+            sendTo, banks.map { SelectOption(it.id, it.name) }, state.bankId, form::chooseBank, enabled = !state.locked,
+            search = stringResource(Res.string.affiliate_search_bank), hint = stringResource(Res.string.affiliate_choose_bank),
+        )
     }
     val name = stringResource(Res.string.affiliate_account_name)
     LabelledField(name) {

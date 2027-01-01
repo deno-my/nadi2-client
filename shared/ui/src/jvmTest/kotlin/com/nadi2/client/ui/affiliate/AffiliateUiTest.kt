@@ -143,6 +143,9 @@ class AffiliateUiTest {
                 assertFalse(enabled("Cash out"))
                 type("Amount", "25.5")
                 press("Choose your bank")
+                waitFor("DuitNow ID")
+                // It says what to do in the field, and is no choice in the menu.
+                assertEquals(1, onAllNodesWithText("Choose your bank").fetchSemanticsNodes().size)
                 press("Maybank", last = true)
                 type("Account name", "Aina Rahman")
                 type("Account number", "0012345678")

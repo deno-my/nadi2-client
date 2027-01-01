@@ -248,15 +248,17 @@ internal data class SelectOption(val value: String, val label: String, val detai
 
 /**
  * A field whose value comes from a menu; a long menu can be searched, with [search] in its empty search
- * field. With [blankWhenEmpty] it draws no word for an empty [value], which the menu still offers.
+ * field. With [blankWhenEmpty] it draws no word for an empty [value], which the menu still offers. Until
+ * one of [options] is chosen it says [hint], which the menu does not offer.
  */
 @Composable
-internal fun SelectField(label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, mono: Boolean = false, search: String = stringResource(Res.string.models_search), blankWhenEmpty: Boolean = false) {
+internal fun SelectField(label: String, options: List<SelectOption>, value: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, mono: Boolean = false, search: String = stringResource(Res.string.models_search), blankWhenEmpty: Boolean = false, hint: String? = null) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     var open by remember { mutableStateOf(false) }
     val query = rememberTextFieldState()
-    val shown = options.firstOrNull { it.value == value } ?: SelectOption(value, value)
+    val chosen = options.firstOrNull { it.value == value }
+    val shown = chosen ?: SelectOption(value, hint ?: value)
     val style = if (mono) monoField() else Nadi2Theme.type.body
     Box(modifier) {
         FieldBox(
@@ -271,7 +273,7 @@ internal fun SelectField(label: String, options: List<SelectOption>, value: Stri
                 },
             focused = false, failed = false, enabled = enabled,
         ) {
-            Text(if (blankWhenEmpty && value.isEmpty()) AnnotatedString("") else shown.text(), Modifier.weight(1f), color = colors.foreground, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (blankWhenEmpty && value.isEmpty()) AnnotatedString("") else shown.text(), Modifier.weight(1f), color = if (chosen == null && hint != null) colors.mutedForeground else colors.foreground, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Nadi2Icon(Nadi2Icons.ChevronDown, if (desktop) 15.dp else 18.dp, colors.mutedForeground)
         }
         SelectMenu(open, query, options, value, onSelect, onClose = { open = false }, search, style)
