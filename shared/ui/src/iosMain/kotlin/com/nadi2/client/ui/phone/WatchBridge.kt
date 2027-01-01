@@ -31,10 +31,8 @@ import kotlinx.coroutines.launch
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import platform.Foundation.NSData
-import platform.Foundation.NSLocale
+import platform.Foundation.NSUserDefaults
 import platform.Foundation.create
-import platform.Foundation.currentLocale
-import platform.Foundation.languageCode
 import platform.posix.memcpy
 
 /**
@@ -47,7 +45,7 @@ object WatchBridge {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
     private val session by lazy { SiriSession(SessionTokenStore(KeychainSecureStore()), defaultConfig(), { UserDefaultsLocalPreferences().string(SPACE_KEY)?.ifEmpty { null } }) }
     private val photos = BotPhotos { path -> session.transport(null)?.bytes(path) ?: Nadi2Result.Failure(Nadi2Error.Unauthorized()) }
-    private val relay by lazy { WatchRelay(session, WatchDrawings(photos, Dispatchers.Main, ::drawn, ::encoded), { NSLocale.currentLocale.languageCode }) }
+    private val relay by lazy { WatchRelay(session, WatchDrawings(photos, Dispatchers.Main, ::drawn, ::encoded), ::language) }
     private var leave: ((WatchNotice) -> Unit)? = null
     private var telling: Job? = null
     private var roster = Uuid.random().toString()
@@ -98,6 +96,9 @@ object WatchBridge {
 
     private fun encoded(image: androidx.compose.ui.graphics.ImageBitmap, png: Boolean): ByteArray? =
         Image.makeFromBitmap(image.asSkiaBitmap()).encodeToData(if (png) EncodedImageFormat.PNG else EncodedImageFormat.JPEG, JPEG_QUALITY)?.bytes
+
+    /** The one chosen in the app, which it keeps here, or else the iPhone's. */
+    private fun language(): String? = (NSUserDefaults.standardUserDefaults.stringArrayForKey("AppleLanguages")?.firstOrNull() as? String)?.substringBefore('-')
 
     private fun NSData.copied() = ByteArray(length.toInt()).also { copy -> if (copy.isNotEmpty()) copy.usePinned { memcpy(it.addressOf(0), bytes, length) } }
 

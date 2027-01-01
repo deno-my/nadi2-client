@@ -113,8 +113,8 @@ class WatchRelay(
             WatchAction.THREAD -> chat.thread(reads = request.version != null).also { check(scope) }
             WatchAction.WAIT -> chat.wait()
             WatchAction.TRANSCRIBE -> (receive(request, scope, chat)?.let { WatchReply(text = chat.transcribe(it)) } ?: WatchReply()).also { check(scope) }
-            WatchAction.SEND -> chat.send(words(request), nonce(request))
-            WatchAction.ANSWER -> chat.answer(words(request), request.messageId, request.prompt)
+            WatchAction.SEND -> chat.send(words(request), nonce(request), scope)
+            WatchAction.ANSWER -> chat.answer(words(request), request.messageId, request.prompt, scope)
             else -> throw WatchRefusal(WatchFailure.REJECTED)
         }
     }
@@ -135,6 +135,9 @@ class WatchRelay(
     }
 
     private suspend fun api(spaceId: String?): Nadi2AppApi = session.api(spaceId) ?: throw WatchRefusal(WatchFailure.SIGN_IN)
+
+    /** For a change: as whoever asked for it, also when somebody else signed in meanwhile. The token is read first, so it is the one that was checked. */
+    private suspend fun api(spaceId: String, scope: String): Nadi2AppApi = api(spaceId).also { check(scope) }
 
     private fun words(request: WatchRequest): String =
         request.text?.trim()?.takeIf { it.isNotEmpty() && it.encodeToByteArray().size <= WORDS_BYTES } ?: throw WatchRefusal(WatchFailure.REJECTED)
@@ -320,8 +323,8 @@ class WatchRelay(
             return WatchReply(changed = true.takeIf { changed == true })
         }
 
-        suspend fun send(text: String, nonce: String): WatchReply =
-            when (val sent = within(WRITE_TIME) { api(spaceId).threadsSend(ThreadsSendRequest(botId = botId, groupId = groupId, text = text, clientNonce = nonce)) }) {
+        suspend fun send(text: String, nonce: String, scope: String): WatchReply =
+            when (val sent = within(WRITE_TIME) { api(spaceId, scope).threadsSend(ThreadsSendRequest(botId = botId, groupId = groupId, text = text, clientNonce = nonce)) }) {
                 is Nadi2Result.Success -> WatchReply(seq = sent.value.seq)
                 is Nadi2Result.Failure -> throw written(sent.error, WatchFailure.SEND_UNCONFIRMED, WatchFailure.SEND_REJECTED)
             }
@@ -330,7 +333,7 @@ class WatchRelay(
          * Reads the request again and answers it only while it is the one the Watch [shown]: one that
          * changed, or that was never one for the Watch, is refused.
          */
-        suspend fun answer(text: String, messageId: String?, shown: WatchPrompt?): WatchReply {
+        suspend fun answer(text: String, messageId: String?, shown: WatchPrompt?, scope: String): WatchReply {
             val userId = me()
             val thread = read()
             val message = thread.messages.firstOrNull { it.id == messageId } ?: throw WatchRefusal(WatchFailure.REJECTED)
@@ -338,7 +341,7 @@ class WatchRelay(
             val prompt = message.pendingAsk?.takeIf { thread.waitsFor(userId, message) }?.let(::watchPrompt)
             if (prompt == null && shown != null && message.tookAnswer(text, shown)) return WatchReply()
             if (runId == null || prompt == null || prompt != shown || !prompt.takes(text)) throw WatchRefusal(WatchFailure.REJECTED)
-            val answered = within(WRITE_TIME) { api(spaceId).threadsAnswer(ThreadsAnswerRequest(botId = botId, groupId = groupId, runId = runId, messageId = message.id, answer = text)) }
+            val answered = within(WRITE_TIME) { api(spaceId, scope).threadsAnswer(ThreadsAnswerRequest(botId = botId, groupId = groupId, runId = runId, messageId = message.id, answer = text)) }
             if (answered is Nadi2Result.Failure) throw written(answered.error, WatchFailure.ANSWER_UNCONFIRMED, WatchFailure.REJECTED)
             return WatchReply()
         }

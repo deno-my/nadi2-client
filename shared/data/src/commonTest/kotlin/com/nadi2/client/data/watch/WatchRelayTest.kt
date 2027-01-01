@@ -332,6 +332,19 @@ class WatchRelayTest {
         assertEquals(1, phone.server.paths(answer).size)
     }
 
+    @Test
+    fun anAnswerIsNotGivenForWhoeverSignedInMeanwhile() = runTest {
+        val phone = signedIn()
+        val scope = phone.scope()
+        phone.server.routes["/api/app/thread"] = {
+            phone.signIn("another")
+            respond(chatWith(asks(eventCard), runs = waiting), HttpStatusCode.OK, FakeThreadServer.JSON)
+        }
+        val request = WatchRequest(WatchAction.ANSWER, scope, writer, text = "allow", nonce = nonce, messageId = "m5", prompt = eventPrompt)
+        assertEquals(WatchFailure.RELOAD, phone.ask(request).error)
+        assertEquals(emptyList(), phone.server.paths(answer))
+    }
+
     // Sending
 
     @Test
