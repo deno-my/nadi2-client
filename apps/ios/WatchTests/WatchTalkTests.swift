@@ -385,6 +385,38 @@ final class WatchTalkTests: XCTestCase {
         XCTAssertTrue(denied)
     }
 
+    func testLeavingALostAnswerReadsAnewAlsoWhenTheReadUnderWayIsCancelled() async {
+        let (watch, talk, request) = await asked()
+        watch.phone.refusals[.answer] = [.answerUnconfirmed]
+        await talk.answer(request, "allow")
+        watch.phone.delays[.thread] = .milliseconds(80)
+        let before = watch.phone.count(.thread)
+        let reading = Task { await talk.refresh() }
+        _ = await soon { watch.phone.count(.thread) > before }
+        talk.forgetAnswer()
+        // Its own refresh finds the one under way.
+        try? await Task.sleep(for: .milliseconds(20))
+        watch.phone.delays[.thread] = nil
+        reading.cancel()
+        let free = await soon { talk.answering(request) == .no }
+        XCTAssertTrue(free)
+    }
+
+    func testAWaitOfTheOneBeforeSignsNobodyOut() async {
+        let watch = Watch()
+        let talk = await watch.talk()
+        watch.phone.delays[.wait] = .milliseconds(80)
+        watch.phone.refusals[.wait] = [.signIn]
+        let following = Task { await talk.follow() }
+        _ = await soon { watch.phone.count(.wait) == 1 }
+        await watch.home.heard(WatchNews([WatchContext.identityRevision: "a"]), active: false)
+        await watch.home.heard(WatchNews([WatchContext.identityRevision: "b"]), active: false)
+        await watch.home.load()
+        await following.value
+        XCTAssertNil(watch.home.failure)
+        XCTAssertEqual(watch.home.rows.count, 2)
+    }
+
     func testAChatOfTheOneBeforeSignsNobodyOut() async {
         let watch = Watch()
         let talk = await watch.talk()

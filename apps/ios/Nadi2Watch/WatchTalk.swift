@@ -76,7 +76,7 @@ final class WatchTalk {
         repeat {
             readAgain = false
             await read()
-        } while readAgain && !Task.isCancelled
+        } while readAgain  // Also when the one who asked first is gone: another may wait for this.
     }
 
     private func read() async {

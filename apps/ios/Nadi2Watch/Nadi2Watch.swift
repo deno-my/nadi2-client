@@ -98,7 +98,8 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
         Task {
             await home.heard(news, active: active)
             // More may be on its way, such as a sign-out. `handle` ends the wait for it.
-            if !WCSession.default.hasContentPending { finish() }
+            let session = WCSession.default
+            if session.activationState == .activated, !session.hasContentPending { finish() }
             if reachable, active, home.scope == nil || home.failure != nil { await home.load() }
         }
     }
