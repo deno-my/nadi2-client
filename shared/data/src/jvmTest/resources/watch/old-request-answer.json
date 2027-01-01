@@ -1,0 +1,29 @@
+{
+  "action" : "answer",
+  "chat" : {
+    "id" : "b1",
+    "kind" : "bot",
+    "name" : "Writer",
+    "spaceId" : "s1"
+  },
+  "messageId" : "m5",
+  "nonce" : "5B2B7C7E-8B8C-4B77-8F5B-0D6B8A2E9F42",
+  "prompt" : {
+    "approvalEffectId" : "e1",
+    "detail" : "Dinner with Aina\nFriday, 7:00 PM",
+    "kind" : "approval",
+    "options" : [
+      {
+        "id" : "allow",
+        "label" : "Allow"
+      },
+      {
+        "id" : "deny",
+        "label" : "Deny"
+      }
+    ],
+    "title" : "Add this event?"
+  },
+  "scope" : "0E3A54B1-63A7-4B6E-9C0E-6D9F8B1C2A11",
+  "text" : "allow"
+}

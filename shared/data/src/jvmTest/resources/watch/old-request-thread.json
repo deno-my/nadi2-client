@@ -1,0 +1,11 @@
+{
+  "action" : "thread",
+  "chat" : {
+    "id" : "g1",
+    "kind" : "group",
+    "name" : "Trip",
+    "spaceId" : "s1"
+  },
+  "includeVoiceStatus" : true,
+  "scope" : "0E3A54B1-63A7-4B6E-9C0E-6D9F8B1C2A11"
+}
