@@ -89,7 +89,6 @@ import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.auth.SocialSignIn
 import com.nadi2.client.data.billing.AppApiBilling
-import com.nadi2.client.data.billing.Referral
 import com.nadi2.client.data.billing.creditBalance
 import com.nadi2.client.data.boards.BoardsApi
 import com.nadi2.client.data.boards.BoardsStore
@@ -1768,14 +1767,6 @@ private fun HomeContent(
             }
         }
     }
-    // The person's link for a friend, read again each time the place that offers it opens.
-    var referral by remember { mutableStateOf<Referral?>(null) }
-    var inviting by remember { mutableStateOf(false) }
-    val readReferral: () -> Unit = {
-        if (ServerRoute.REFERRAL in routes) scope.launch { (AppApiBilling(session.appTransport()).referral() as? Nadi2Result.Success)?.let { referral = it.value } }
-    }
-    LaunchedEffect(routes, destination == Destination.SETTINGS) { readReferral() }
-    val invite: (() -> Unit)? = if (referral != null) ({ inviting = true }) else null
     val designRequest = stringResource(Res.string.settings_style_request)
     SideEffect {
         openDesigner[0] = { botId ->
@@ -2023,13 +2014,11 @@ private fun HomeContent(
                         menu = AccountMenuActions(
                             onOpen = {
                                 usage.readLimits()
-                                readReferral()
                                 scope.launch { organizations.load() }
                             },
                             organizations = organization.choices,
                             organization = organization.active,
                             onOrganization = organizations::switch,
-                            onInvite = invite,
                             onCredit = {
                                 settingsModel.openPage(SettingsPage.BILLING)
                                 destination = Destination.SETTINGS
@@ -2037,10 +2026,6 @@ private fun HomeContent(
                             onUsage = {
                                 usage.turnTo(UsagePage.ACTIVITY)
                                 destination = Destination.USAGE
-                            },
-                            onSettings = {
-                                if (destination != Destination.SETTINGS) settingsModel.openPage(SettingsPage.GENERAL)
-                                destination = Destination.SETTINGS
                             },
                             onSignOut = settingsModel::requestSignOut,
                         ),
@@ -2367,7 +2352,7 @@ private fun HomeContent(
                 // A finger from the edge is the mouse of a computer the person controls.
                 swipes = !selecting.on && botComputers.open?.let { botComputers.of(it).state.collectAsState().value.controls } != true && (pages?.request == null || phonePages.last().id != open?.key),
             )
-            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels, organizations = organizations, onUsage = openUsage)
+            val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, areas = settingsAreas, ownModels = ownModels, organizations = organizations, onUsage = openUsage)
             if (destination == Destination.SETTINGS) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = leave)
             // Before the app is left, the system's back leads to the bots.
             SystemBack(enabled = phonePages.size == 1 && place != Destination.CHATS && destination == place) { destination = Destination.CHATS }
@@ -2420,7 +2405,6 @@ private fun HomeContent(
             organizations.enter(it)
         }, onDismiss = { joining = null })
     }
-    referral?.takeIf { inviting }?.let { InviteFriend(it, onDismiss = { inviting = false }) }
     ZoneDialog(notices, noticesModel::switchZone, noticesModel::keepZone)
     deleting?.let { row ->
         DeleteBotDialog(

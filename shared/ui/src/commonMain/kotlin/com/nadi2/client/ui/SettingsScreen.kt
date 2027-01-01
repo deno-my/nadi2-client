@@ -164,8 +164,6 @@ class SettingsModels(
     val usage: UsageViewModel,
     /** Billing leads to every change of the credit. */
     val showCredit: () -> Unit,
-    /** Opens the invitation for a friend; null while there is nobody to invite. */
-    val onInvite: (() -> Unit)? = null,
     /** The sections of [ServedSettingsPages] this server has. */
     val areas: Map<SettingsPage, SettingsArea> = emptyMap(),
     /** Every bot and routine with a model of its own, under Models. */

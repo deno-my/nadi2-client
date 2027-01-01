@@ -24,13 +24,11 @@ import com.nadi2.client.ui.components.Nadi2Dropdown
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.billing_credit
-import com.nadi2.client.ui.resources.invite_open
 import com.nadi2.client.ui.resources.limit_month
 import com.nadi2.client.ui.resources.limit_name
 import com.nadi2.client.ui.resources.limit_session
 import com.nadi2.client.ui.resources.limit_week
 import com.nadi2.client.ui.resources.settings_sign_out
-import com.nadi2.client.ui.resources.settings_title
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
@@ -43,17 +41,14 @@ class AccountMenuActions(
     val onOpen: () -> Unit = {},
     val onCredit: () -> Unit = {},
     val onUsage: () -> Unit = {},
-    val onSettings: () -> Unit = {},
     val onSignOut: () -> Unit = {},
-    /** Null while there is nobody to invite. */
-    val onInvite: (() -> Unit)? = null,
     /** The organizations to choose from, and the one in use. */
     val organizations: List<Organization> = emptyList(),
     val organization: Organization? = null,
     val onOrganization: (Organization) -> Unit = {},
 )
 
-/** The computer's account menu: who is signed in, what is left to use, Settings and Sign out. */
+/** The computer's account menu: who is signed in, what is left to use, and Sign out. Settings has its own button over the avatar. */
 @Composable
 internal fun AccountMenu(open: Boolean, account: Account, usage: UsageUiState, actions: AccountMenuActions, onDismiss: () -> Unit) = Nadi2Dropdown(open, onDismiss, minWidth = 268.dp) {
     val colors = Nadi2Theme.colors
@@ -74,9 +69,7 @@ internal fun AccountMenu(open: Boolean, account: Account, usage: UsageUiState, a
         MenuLine()
         LimitRows(usage, then(actions.onCredit), then(actions.onUsage), Modifier.padding(horizontal = 2.dp))
     }
-    DropdownChoice(stringResource(Res.string.settings_title), Nadi2Icons.Settings, startsGroup = true, onClick = then(actions.onSettings))
-    actions.onInvite?.let { DropdownChoice(stringResource(Res.string.invite_open), Nadi2Icons.Gift, onClick = then(it)) }
-    DropdownChoice(stringResource(Res.string.settings_sign_out), Nadi2Icons.LogOut, onClick = then(actions.onSignOut))
+    DropdownChoice(stringResource(Res.string.settings_sign_out), Nadi2Icons.LogOut, startsGroup = true, onClick = then(actions.onSignOut))
 }
 
 /** There is a balance or a linked subscription to show. */
