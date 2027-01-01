@@ -39,7 +39,8 @@ class DevToolsTest {
         assertEquals("", withoutDebug(File(root, IPHONE.first { "SoundCheck" in it }).readText()).lines().filterNot { it.startsWith("//") }.joinToString("").trim())
         val project = File(root, "apps/ios/Nadi2.xcodeproj/project.pbxproj").readText()
         val configurations = Regex("isa = XCBuildConfiguration;[\\s\\S]*?name = (\\w+);").findAll(project).toList()
-        assertEquals(10, configurations.size)
+        // Two for the project and two for each target: the app, its three extensions, the Watch app and its watch face.
+        assertEquals(14, configurations.size)
         for (configuration in configurations.filter { it.groupValues[1] == "Release" }) {
             assertFalse(Regex("SWIFT_ACTIVE_COMPILATION_CONDITIONS|OTHER_SWIFT_FLAGS|\\bDEBUG\\b").containsMatchIn(configuration.value))
         }
