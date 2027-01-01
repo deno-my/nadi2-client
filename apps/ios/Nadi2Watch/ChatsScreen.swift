@@ -112,7 +112,8 @@ private struct ChatRowView: View {
             }
             .foregroundStyle(Ink.bad)
         case .working: Text("Working").words(12.5).foregroundStyle(Ink.text).lineLimit(1)
-        default: if !row.preview.isEmpty { Text(row.preview).words(12.5).foregroundStyle(Ink.muted).lineLimit(1) }
+        // Not the last message, which can be a permission.
+        default: EmptyView()
         }
     }
 }

@@ -26,6 +26,7 @@ struct WatchChatRow: Codable, Identifiable, Equatable {
     }
 
     let chat: WatchChat
+    /// Not shown: an iPhone app before this one may send the words of a permission here.
     let preview: String
     let updatedAt: String
     var color: String?

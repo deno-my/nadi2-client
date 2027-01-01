@@ -37,11 +37,11 @@ class WatchThreadTest {
         val cards = mapOf(
             "a plain one" to approval(),
             "a built-in connector" to card("Allow Gmail create label → Trips?", "Title: Trips", ""","standingAllowed":true,"ruleDraft":{"toolName":"gmail-create-label"}"""),
-            "a charge in a built-in connector" to card("Allow Stripe create payment intent → 2000?", "Amount: 2000\nCurrency: myr", ""","standingAllowed":true,"ruleDraft":{"toolName":"stripe_create_payment_intent"}"""),
+            "a charge in a built-in connector" to card("Allow Stripe create payment intent → 2000?", "Amount: 2000\\nCurrency: myr", ""","standingAllowed":true,"ruleDraft":{"toolName":"stripe_create_payment_intent"}"""),
             "an MCP server" to card("Allow Notes add?", "Text: Hi", ""","standingAllowed":true,"ruleDraft":{"toolName":"mcp__notes__add"}"""),
             "an MCP server when rules do not apply" to card("Allow Notes add?", "Text: Hi", ""","standingAllowed":false"""),
             "a third-party connector" to card("Allow Airtable create record?", "Table: Guests", ""","ruleDraft":{"toolName":"AIRTABLE_CREATE_RECORD"}"""),
-            "several actions of one" to card("Allow Trello add card, Trello pay?", "Trello add card\nName: A\n\nTrello pay\nAmount: 5"),
+            "several actions of one" to card("Allow Trello add card, Trello pay?", "Trello add card\\nName: A\\n\\nTrello pay\\nAmount: 5"),
             "an installed app" to card("Allow Create order?", "Item: 7", ""","ruleDraft":{"toolName":"installed__i1__create_order"}"""),
             "one that takes the name of a built-in tool" to card("Allow Feedback?", "Kind: bug", ""","ruleDraft":{"toolName":"feedback"}"""),
             "a website" to card("Fetch a.test?", "GET https://a.test/", ""","site":"a.test","anySite":true"""),

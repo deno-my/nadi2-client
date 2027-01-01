@@ -64,6 +64,7 @@ internal enum class WatchDoing {
 @Serializable
 internal class WatchChatRow(
     val chat: WatchChat,
+    /** Always empty. The Watch app before this one needs it. */
     val preview: String,
     /** ISO 8601. */
     val updatedAt: String,

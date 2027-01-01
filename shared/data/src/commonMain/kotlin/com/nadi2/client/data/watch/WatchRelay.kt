@@ -186,8 +186,8 @@ class WatchRelay(
             val colors = looks.colors(row)
             WatchChatRow(
                 WatchChat(row.kind.watch, row.id, row.name.cut(NAME_LENGTH), row.spaceId),
-                // While a bot waits, the last message can be a permission, of which nothing goes to the Watch. It shows what the bot does instead.
-                preview = if (row.waiting || row.working) "" else row.preview.cut(PREVIEW_LENGTH),
+                // The last message can be a permission, of which nothing goes to the Watch, and the server does not say when it is.
+                preview = "",
                 updatedAt = (row.updatedAt ?: Instant.fromEpochSeconds(0)).toString(),
                 color = colors.face,
                 avatar = pictures[row.look],
@@ -437,7 +437,6 @@ class WatchRelay(
         const val BOTS = 100
         const val PICTURES_BEFORE = 16
         const val NAME_LENGTH = 60
-        const val PREVIEW_LENGTH = 100
         const val NO_PLAN = "SUBSCRIPTION_REQUIRED"
 
         /** Together under the half minute iOS gives the app in the background. */

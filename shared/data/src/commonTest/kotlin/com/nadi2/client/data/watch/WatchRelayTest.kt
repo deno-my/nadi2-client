@@ -342,16 +342,21 @@ class WatchRelayTest {
         assertEquals(emptyList(), phone.server.paths(answer))
     }
 
-    /** The server's preview is the last message's words, which can be those of a permission. */
+    /** The server's preview can be the title of a permission, also after the bot was stopped, and nothing says so. */
     @Test
-    fun theListHasNoWordsOfWhatABotWaitsFor() = runTest {
+    fun theListHasNoWordsOfAPermission() = runTest {
         val phone = signedIn()
-        for (status in listOf("waiting_input", "queued", "running")) {
-            phone.server.json("/api/app/spaces", spaces(space("s1", "Work", bot("b1", "Writer", status, preview = "Allow Stripe charge?"))))
-            assertEquals("", phone.list().chats!!.single().preview, status)
+        val asked = "Allow Stripe charge?"
+        // A server that does not say what goes on in a group.
+        val group = """{"id":"g1","spaceId":"s1","name":"Trip","pinned":false,"sectionId":null,"unread":false,"preview":"$asked","updatedAt":"2027-01-01T02:00:00.000Z","members":[]}"""
+        for (status in listOf("waiting_input", "running", "idle")) {
+            phone.server.json("/api/app/spaces", spaces(space("s1", "Work", bot("b1", "Writer", status, preview = asked)).replace("\"groups\":[]", "\"groups\":[$group]")))
+            for (version in listOf(WATCH_VERSION, null)) {
+                val list = phone.list(version = version)
+                assertEquals(setOf("Writer", "Trip"), list.chats?.map { it.chat.name }?.toSet())
+                assertTrue("Stripe" !in WatchJson.encodeToString(WatchReply.serializer(), list), status)
+            }
         }
-        phone.server.json("/api/app/spaces", spaces(space("s1", "Work", bot("b1", "Writer", preview = "Done"))))
-        assertEquals("Done", phone.list().chats!!.single().preview)
     }
 
     @Test

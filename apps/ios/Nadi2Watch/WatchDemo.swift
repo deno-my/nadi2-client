@@ -49,8 +49,8 @@ final class WatchDemo: WatchPhone {
 
     private func words(_ english: String, _ inMalay: String) -> String { malay ? inMalay : english }
 
-    private func row(_ id: String, _ name: String, _ minutes: Int, _ preview: String, _ bubble: String, _ ink: String = "#FFFFFF", doing: WatchChatRow.Doing = .quiet, unread: Bool = false, kind: WatchChat.Kind = .bot) -> WatchChatRow {
-        var row = WatchChatRow(chat: WatchChat(kind: kind, id: id, name: name, spaceId: "s1"), preview: preview, updatedAt: Date.now.addingTimeInterval(TimeInterval(-60 * minutes)).ISO8601Format())
+    private func row(_ id: String, _ name: String, _ minutes: Int, _ bubble: String, _ ink: String = "#FFFFFF", doing: WatchChatRow.Doing = .quiet, unread: Bool = false, kind: WatchChat.Kind = .bot) -> WatchChatRow {
+        var row = WatchChatRow(chat: WatchChat(kind: kind, id: id, name: name, spaceId: "s1"), preview: "", updatedAt: Date.now.addingTimeInterval(TimeInterval(-60 * minutes)).ISO8601Format())
         row.doing = doing
         row.unread = unread
         row.color = bubble
@@ -69,15 +69,15 @@ final class WatchDemo: WatchPhone {
         switch scene {
         case "empty": []
         case "spaces", "picker": [
-            row("researcher", "Sources", 28, words("Found 3 more", "Jumpa 3 lagi"), "#2677CC", unread: true),
-            row("budget", "Invoices", 39, words("2 are open", "2 belum dibayar"), "#43AF62", "#0B0B0F"),
+            row("researcher", "Sources", 28, "#2677CC", unread: true),
+            row("budget", "Invoices", 39, "#43AF62", "#0B0B0F"),
         ]
         default: [
-            row("nadi", "Nadi", 1, "", "#D86C2A", "#0B0B0F", doing: .working),
-            row("travel", "Travel", 11, "", "#8463C8", doing: .needsYou),
-            row("writer", "Writer", 57, words("Note is ready", "Nota sudah siap"), "#8A694A", unread: true),
-            row("budget", "Budget", 90, words("All on budget", "Semua ikut bajet"), "#43AF62", "#0B0B0F"),
-            row("trip", words("Trip", "Percutian"), 120, words("Booked", "Ditempah"), "#5C5C5C", kind: .group),
+            row("nadi", "Nadi", 1, "#D86C2A", "#0B0B0F", doing: .working),
+            row("travel", "Travel", 11, "#8463C8", doing: .needsYou),
+            row("writer", "Writer", 57, "#8A694A", unread: true),
+            row("budget", "Budget", 90, "#43AF62", "#0B0B0F"),
+            row("trip", words("Trip", "Percutian"), 120, "#5C5C5C", kind: .group),
         ]
         }
     }
