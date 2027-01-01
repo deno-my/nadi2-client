@@ -15,6 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Whether someone is signed in, and to which server. */
@@ -70,6 +71,17 @@ class SessionManager(
 
     /** Asks before what the person writes or says goes to an outside service. */
     val consent: AiConsent = AiConsent()
+
+    private val mutableVoiceChanges = MutableStateFlow(0)
+
+    /** Goes up each time the person changed what speaks. What was asked of the voice before has to be asked again. */
+    val voiceChanges: StateFlow<Int> = mutableVoiceChanges.asStateFlow()
+
+    /** Another service may get what is said and read aloud from now on. */
+    fun voiceChanged() {
+        consent.forget()
+        mutableVoiceChanges.update { it + 1 }
+    }
 
     /** The server in use, signed in or not. */
     val config: Nadi2Config

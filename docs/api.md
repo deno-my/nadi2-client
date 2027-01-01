@@ -187,8 +187,10 @@ approvals routes take the one that applies in the Space.
 
 Some things have only one copy, for the account and every Space, also on a Space's page:
 
-- Connections and their keys. `POST /voice/disconnect` takes a `scope` for its answer alone: it removes the key from
-  the account and from every Space. `POST /models/credentials/{credentialId}/remove` does the same for a model provider.
+- Connections and their keys. `POST /voice/use` switches between the saved ones, and with a null `provider` to the
+  server's own voice, which only the account can use. It neither takes nor removes a key. `POST /voice/disconnect`
+  takes a `scope` for its answer alone: it removes the key from the account and from every Space.
+  `POST /models/credentials/{credentialId}/remove` does the same for a model provider.
 - `/approvals/spending-limit`, `/approvals/payments` and `/approvals/uses`, and rules for one computer.
 
 The models page of a Space asks `GET /approvals/mode` without a `scope`, as the Space can still follow the account's

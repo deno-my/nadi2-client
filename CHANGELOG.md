@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Settings, Voice lists "Nadi Bot - Free" also while a voice provider of your own is connected, so you can go back to it. It asks before your provider is disconnected.
+- Settings, Voice lists "Nadi Bot - Free" also while a voice provider of your own is connected. Picking it, or a provider whose key is saved, switches at once: the keys stay saved, and a provider comes back with the voice and model you chose for it. Only Disconnect removes a key, and it still asks.
 - A connected app's own card, such as a player for speech it made, is a small closed row in the chat with the app and what it did. Press it to use the card there, and again to close it. Nothing of the app loads before that. On iPhone, Android and Macs with Apple silicon.
 - A group in the chat list has the menu a bot has: pin, move to a section, snooze, export, clear and delete, and on an iPhone the swipes. On a computer it can be dragged into another section. Only who may delete a group can clear it, and in a shared Space the question says that it is for everyone. Pin and Delete show once the server can.
 - Group settings: press a group's name, or the button at the right of the window, to rename it, add and take out bots, or delete it after a question. When its bots were changed elsewhere meanwhile, it says so and shows them as they are now. Delete is there only for who may do it. Shows once the server can; until then the bots can be read.

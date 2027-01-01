@@ -546,7 +546,9 @@ private fun rememberReadAloud(session: SessionManager, routes: Set<ServerRoute>,
     if (!speechPlaybackAvailable || ServerRoute.SPEAK !in routes) return null
     val speed = LocalSpeechSpeed.current
     val aloud = remember(sideThreadId) { ReadAloud(ChatApi(session.appTransport(sideThreadId) { row.spaceId }), scope, speed::value) }
-    LaunchedEffect(aloud) { aloud.check(row.id.takeIf { row.kind == ChatRow.Kind.BOT }) }
+    // On a phone Settings lies over the chat, which stays as it is.
+    val voiceChanges by session.voiceChanges.collectAsStateWithLifecycle()
+    LaunchedEffect(aloud, voiceChanges) { aloud.check(row.id.takeIf { row.kind == ChatRow.Kind.BOT }) }
     DisposableEffect(aloud) { onDispose { aloud.stop() } }
     return aloud
 }
