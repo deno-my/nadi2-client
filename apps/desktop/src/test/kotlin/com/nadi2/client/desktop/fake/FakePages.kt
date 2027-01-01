@@ -31,6 +31,44 @@ class FakePages {
     @Volatile
     var onAsked: (path: String, body: String) -> Unit = { _, _ -> }
 
+    /** The pages kept over the chats, by their ids. They are first in the list of pages too. */
+    @Volatile
+    var pinned: List<String> = emptyList()
+
+    private class Listed(val id: String, val en: String, val ms: String, val icon: String, val color: String, val minutes: Long, val botId: String? = null, val groupId: String? = null)
+
+    private fun inSpace(space: String?): List<Listed> = when (space) {
+        null, "personal" -> listOf(
+            Listed("page-weekend", "Penang weekend", "Penang weekend", "sun", "orange", 5, groupId = FakeNadi2Server.TRIP),
+            Listed("page-meals", "Weekly meals", "Menu mingguan", "calendar", "green", 26 * 60, groupId = "Family"),
+            Listed("page-budget", "House budget", "Bajet rumah", "coins", "teal", 2 * 60, FakeBots.NADI),
+            Listed("page-hotels", "Hotel shortlist", "Senarai pendek hotel", "list-checks", "indigo", 27 * 60, groupId = FakeNadi2Server.TRIP),
+            Listed("page-packing", "Packing list", "Senarai barang", "luggage", "blue", 28 * 60, FakeBots.TRAVEL),
+            Listed("page-sleep", "Sleep and light", "Tidur dan cahaya", "moon", "purple", 3 * 24 * 60, FakeBots.RESEARCHER),
+            Listed("page-langkawi", "Langkawi ideas", "Idea Langkawi", "sparkles", "pink", 3 * 24 * 60 + 90, FakeBots.TRAVEL),
+            Listed("page-ipoh", "Ipoh by train", "Ke Ipoh dengan kereta api", "train-front", "gray", 4 * 24 * 60, FakeBots.TRAVEL),
+            Listed("page-january", "January calendar", "Kalendar Januari", "calendar", "yellow", 8 * 24 * 60, FakeBots.NADI),
+            Listed("page-flights", "Flight prices", "Harga penerbangan", "chart-column", "red", 10 * 24 * 60, FakeBots.TRAVEL),
+        )
+        "work" -> listOf(
+            Listed("page-suppliers", "Supplier prices", "Harga pembekal", "truck", "gray", 50, "work-bot-0"),
+            Listed("page-hiring", "Hiring plan", "Pelan pengambilan", "users", "indigo", 25 * 60, "work-bot-2"),
+        )
+        else -> emptyList()
+    }
+
+    /** The pages of [space] with [query] in their title: the pinned ones, then the newest. */
+    fun list(space: String?, query: String?): String = inSpace(space).filter { say(it.en, it.ms).contains(query.orEmpty(), ignoreCase = true) }
+        .sortedWith(compareBy({ pinned.indexOf(it.id).let { at -> if (at < 0) Int.MAX_VALUE else at } }, { it.minutes }))
+        .joinToString(",", """{"items":[""", """],"nextCursor":null}""") {
+            """{"id":"${it.id}","title":${JsonPrimitive(say(it.en, it.ms))},"botId":${it.botId?.let(::JsonPrimitive)},"groupId":${it.groupId?.let(::JsonPrimitive)},"visibility":"private","spaceWide":false,
+                "currentVersion":3,"pinned":${it.id in pinned},"chatPinned":false,"icon":"${it.icon}","iconColor":"${it.color}","createdAt":"${ago(it.minutes + 60)}","updatedAt":"${ago(it.minutes)}"}"""
+        }
+
+    private fun pins() = inSpace(null).filter { it.id in pinned }.sortedBy { pinned.indexOf(it.id) }.joinToString(",", "[", "]") {
+        """{"id":"pin-${it.id}","pageId":"${it.id}","page":{"id":"${it.id}","title":${JsonPrimitive(say(it.en, it.ms))}}}"""
+    }
+
     private val people = linkedMapOf<String, Pair<String, String?>>()
 
     fun reset() {
@@ -39,6 +77,7 @@ class FakePages {
         commented = false
         headings = true
         people.clear()
+        pinned = emptyList()
     }
 
     /** Shares the page with two people. */
@@ -58,7 +97,11 @@ class FakePages {
         val parts = path.split('/')
         if (post) onAsked(path, body)
         return when {
-            path == "sidebar-pins" && !post -> "[]"
+            path == "sidebar-pins" -> {
+                if (post) pinned = pinned - sent("pageId") + sent("pageId")
+                pins()
+            }
+            path == "sidebar-pins/remove" -> """{"ok":true}""".also { pinned = pinned - sent("pageId") }
             path == "page-reviews" -> shared()
             path == "thread/reply-page" -> """{"pageId":"page-reply"}"""
             parts[0] == "page-reviews" -> when (parts.getOrNull(2)) {
@@ -75,7 +118,7 @@ class FakePages {
                 "drafts" -> if (post) """{"version":4}""" else """{"html":${JsonPrimitive(document().replace("5:30 PM", "4:45 PM"))}}"""
                 else -> """{"ok":true}"""
             }
-            parts[0] != "pages" -> null
+            parts[0] != "pages" || parts.size == 1 -> null
             parts.size == 2 -> """{${page(parts[1])},"botId":"${FakeBots.TRAVEL}","groupId":null,"visibility":"$visibility","abilities":["ask"],"canRequestRevision":true,"openComments":${if (commented) 2 else 0}}"""
             parts[2] == "visibility" -> {
                 if (post) {
