@@ -5,6 +5,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.nadi2.client.ui.FakeHome
 import com.nadi2.client.ui.shows
@@ -55,6 +56,9 @@ class SpaceWordsUiTest {
             waitFor("No boards in Work yet")
             press("Plugins")
             waitFor("Search plugins in Work")
+            onNodeWithText("Added  0").performClick()
+            waitFor("No plugins in Work yet")
+            assertTrue(shows("Connect an app, or add a skill or an MCP server. Your bots in Work can then use it."))
         }
     }
 
@@ -84,6 +88,10 @@ class SpaceWordsUiTest {
             waitFor("Your boards will be listed here.")
             press("Plugins")
             waitFor("Search apps")
+            onNodeWithText("Added  0").performClick()
+            waitFor("No plugins yet")
+            assertTrue(shows("Search plugins"))
+            assertTrue(shows("Connect an app, or add a skill or an MCP server. Your bots can then use it."))
         }
     }
 }

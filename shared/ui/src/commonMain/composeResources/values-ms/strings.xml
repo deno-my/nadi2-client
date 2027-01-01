@@ -87,6 +87,7 @@
     <string name="error_file_read">Fail ini tidak dapat dibaca.</string>
     <string name="error_file_save">Fail ini tidak dapat disimpan.</string>
     <string name="error_app_not_listed">Apl ini tiada dalam katalog.</string>
+    <string name="error_plugin_gone">Plugin ini sudah tiada.</string>
     <string name="error_no_sign_in_page">Apl ini tidak dapat membuka halaman log masuk di sini.</string>
     <string name="error_microsoft">Log masuk Microsoft tidak selesai.</string>
     <string name="error_browser">Pelayar tidak dapat dibuka.</string>

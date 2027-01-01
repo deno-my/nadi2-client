@@ -54,6 +54,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -96,7 +97,6 @@ import com.nadi2.client.ui.resources.app_connected_for_bot
 import com.nadi2.client.ui.resources.app_connected_toast
 import com.nadi2.client.ui.resources.app_sign_in_cancelled
 import com.nadi2.client.ui.resources.apps_all
-import com.nadi2.client.ui.resources.apps_connected_tab
 import com.nadi2.client.ui.resources.apps_count
 import com.nadi2.client.ui.resources.apps_intro
 import com.nadi2.client.ui.resources.apps_intro_short
@@ -119,6 +119,12 @@ import com.nadi2.client.ui.resources.custom_add_from_github
 import com.nadi2.client.ui.resources.custom_add_server
 import com.nadi2.client.ui.resources.custom_add_skill
 import com.nadi2.client.ui.resources.rail_connect
+import com.nadi2.client.ui.resources.place_moved
+import com.nadi2.client.ui.resources.place_name_taken
+import com.nadi2.client.ui.resources.plugins_added_tab
+import com.nadi2.client.ui.resources.plugins_intro
+import com.nadi2.client.ui.resources.plugins_intro_pick
+import com.nadi2.client.ui.resources.plugins_search
 import com.nadi2.client.ui.resources.skills_search
 import com.nadi2.client.ui.resources.skills_search_in
 import com.nadi2.client.ui.said
@@ -136,8 +142,8 @@ private val CardGap = 14.dp
 
 /**
  * The computer's App Connect: one page across the panel beside the icon bar. The header has the
- * title, All apps and Connected, and the search; under it each category's first row of cards
- * with See all, or the Connected table. A card opens the app in a sheet over the page.
+ * title, Added and All apps, and the search; under it each category's first row of cards
+ * with See all, or the tables of what was added. A card opens the app in a sheet over the page.
  */
 @Composable
 fun AppConnectPage(model: AppsViewModel, bots: List<ChatRow>, modifier: Modifier = Modifier) {
@@ -167,13 +173,13 @@ fun AppConnectPage(model: AppsViewModel, bots: List<ChatRow>, modifier: Modifier
                     }
                 }
             }
-            Header(model, state, tab, search, shownCategory?.name, shownCategory?.let { c -> state.catalog?.apps?.count { it.category == c.id } })
+            Header(model, state, bots, tab, search, shownCategory?.name, shownCategory?.let { c -> state.catalog?.apps?.count { it.category == c.id } })
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     !state.ready && state.error != null -> LoadFailed(model, Modifier.align(Alignment.Center))
                     !state.ready -> Spinner()
                     tab == AppsTab.SKILLS && shownCategory == null -> SkillCards(model, query)
-                    tab == AppsTab.CONNECTED && shownCategory == null -> ConnectedTable(model, state, bots, query, onBrowse = { model.showTab(AppsTab.ALL) })
+                    tab == AppsTab.CONNECTED && shownCategory == null -> PluginTables(model, bots, query, onBrowse = { model.showTab(AppsTab.ALL) })
                     tab == AppsTab.MORE && more.offered && shownCategory == null -> {
                         val list = if (query.isBlank()) more.all else more.found
                         if (list?.empty == true) NoMatch(query, Modifier.align(Alignment.Center)) else CardGrid(model, emptyList(), list, header = false)
@@ -191,6 +197,7 @@ fun AppConnectPage(model: AppsViewModel, bots: List<ChatRow>, modifier: Modifier
         val toastText = toastText(model)
         ArtifactNotice(toastText.first, toastText.second, Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp))
         AddCustomDialogs(model)
+        AddToSpaceDialog(model)
         open?.let { key -> state.subject(key) }?.let { subject ->
             AppSheet(model, subject, bots, onClose = { model.open(null) })
         }
@@ -244,6 +251,7 @@ internal fun ReadsAppsOnOpen(model: AppsViewModel) {
         model.recheck()
         onPauseOrDispose { }
     }
+    ReadsPlacesAgain(model)
 }
 
 /** The line shown for a moment, and how to dismiss it: a connect, a check, a cancelled sign-in or a refusal. */
@@ -259,6 +267,16 @@ internal fun toastText(model: AppsViewModel): Pair<String?, () -> Unit> {
     if (mine != null) return mine to model::dismissToast
     val more by model.more.state.collectAsState()
     val channels by model.channels.state.collectAsState()
+    val places by model.places.state.collectAsState()
+    when (val problem = places.problem) {
+        is PlaceProblem.NameTaken -> return stringResource(Res.string.place_name_taken, problem.name) to model::dismissNotice
+        is PlaceProblem.Moved -> {
+            val from = LocalNamedSpaces.current?.all?.firstOrNull { it.id == problem.from }?.name
+            return (if (from != null) stringResource(Res.string.place_moved, problem.name, from) else said(problem.message)) to model::dismissNotice
+        }
+        is PlaceProblem.Said -> return said(problem.message) to model::dismissNotice
+        null -> Unit
+    }
     val notice = when (val n = state.notice ?: more.notice ?: channels.notice) {
         AppsNotice.SignInCancelled -> stringResource(Res.string.app_sign_in_cancelled)
         is AppsNotice.Refused -> said(n.message)
@@ -268,7 +286,7 @@ internal fun toastText(model: AppsViewModel): Pair<String?, () -> Unit> {
 }
 
 @Composable
-private fun Header(model: AppsViewModel, state: AppsState, tab: AppsTab, search: TextFieldState, category: String?, categoryCount: Int?) {
+private fun Header(model: AppsViewModel, state: AppsState, bots: List<ChatRow>, tab: AppsTab, search: TextFieldState, category: String?, categoryCount: Int?) {
     val colors = Nadi2Theme.colors
     Column(Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = if (category != null) 6.dp else PanelTitleTop, bottom = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -278,7 +296,7 @@ private fun Header(model: AppsViewModel, state: AppsState, tab: AppsTab, search:
                 if (categoryCount != null) Text(pluralStringResource(Res.plurals.apps_count, categoryCount, categoryCount), color = colors.mutedForeground, style = Nadi2Theme.type.body)
             }
             Box(Modifier.weight(1f).padding(end = Nadi2Spacing.lg)) {
-                if (category == null) AppsTabs(model, state, Modifier.widthIn(min = if (state.takesServers) 330.dp else 236.dp))
+                if (category == null) AppsTabs(model, state, bots, Modifier.widthIn(min = if (state.takesServers) 330.dp else 236.dp))
             }
             SearchField(
                 search, Modifier.widthIn(max = 330.dp),
@@ -290,6 +308,11 @@ private fun Header(model: AppsViewModel, state: AppsState, tab: AppsTab, search:
                 AddCustomButton(model)
             }
         }
+        if (tab == AppsTab.CONNECTED && category == null) {
+            Spacer(Modifier.height(10.dp))
+            val picks = LocalNamedSpaces.current?.chooses == true && model.knowsPlaces()
+            Text(stringResource(if (picks) Res.string.plugins_intro_pick else Res.string.plugins_intro), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+        }
         if (tab == AppsTab.ALL && category == null) {
             Spacer(Modifier.height(10.dp))
             // An app beyond the catalog is for every bot, and a chat app for one.
@@ -299,23 +322,25 @@ private fun Header(model: AppsViewModel, state: AppsState, tab: AppsTab, search:
     }
 }
 
-/** What the search field of All apps, or of Skills, says. */
+/** What the search field of each tab says. */
 @Composable
-internal fun appsSearchWords(tab: AppsTab): String =
-    if (tab == AppsTab.SKILLS) spaceWords(Res.string.skills_search, Res.string.skills_search_in) else spaceWords(Res.string.apps_search, Res.string.apps_search_space)
+internal fun appsSearchWords(tab: AppsTab): String = when (tab) {
+    AppsTab.SKILLS -> spaceWords(Res.string.skills_search, Res.string.skills_search_in)
+    AppsTab.CONNECTED -> spaceWords(Res.string.plugins_search, Res.string.apps_search_space)
+    AppsTab.ALL, AppsTab.MORE -> spaceWords(Res.string.apps_search, Res.string.apps_search_space)
+}
 
-/** All apps, Connected with their number, and Skills and More apps where the server has them. Long words make the row scroll. */
+/** Added with how many there are, All apps, and Skills and More apps where the server has them. Long words make the row scroll. */
 @Composable
-internal fun AppsTabs(model: AppsViewModel, state: AppsState, modifier: Modifier) {
+internal fun AppsTabs(model: AppsViewModel, state: AppsState, bots: List<ChatRow>, modifier: Modifier) {
     val tab by model.tab.collectAsState()
     val more by model.more.state.collectAsState()
-    val channels by model.channels.state.collectAsState()
-    val connected = state.accounts.mapNotNull { it.appId }.distinct().size + state.custom.size +
-        more.accounts.distinctBy { it.appId }.size + channels.channels.channels.count { it.linked }
+    val added = stringResource(Res.string.plugins_added_tab)
+    val count = pluginListOf(model, bots)?.here?.size
     SegmentedControl(
         listOfNotNull(
+            Segment(AppsTab.CONNECTED, if (count != null) "$added  $count" else added),
             Segment(AppsTab.ALL, stringResource(Res.string.apps_all)),
-            Segment(AppsTab.CONNECTED, "${stringResource(Res.string.apps_connected_tab)}  $connected"),
             Segment(AppsTab.SKILLS, stringResource(Res.string.apps_skills_tab)).takeIf { state.takesServers },
             Segment(AppsTab.MORE, stringResource(Res.string.apps_more_tab)).takeIf { more.offered },
         ),
@@ -572,9 +597,11 @@ private fun SkillSheet(model: AppsViewModel, skill: SkillSubject, bots: List<Cha
         }
         if (skill.own == null) AddSkillButton(model.skills, skill)
     }) {
-        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) { SkillBody(model.skills, skill, bots, header = false, onClosed = onClose) }
+        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) { SkillBody(model.skills, skill, bots, header = false, onClosed = onClose, where = { SkillWorksIn(model, it) }) }
     }
 }
+
+internal const val CONNECT_SHEET_TAG = "connect sheet"
 
 /** A sheet over the computer's App Connect: [head] beside the close button, and what scrolls under it. */
 @Composable
@@ -593,7 +620,7 @@ private fun ConnectSheet(onClose: () -> Unit, head: @Composable RowScope.() -> U
     ) {
         val shape = RoundedCornerShape(Nadi2Radius.dialog)
         Column(
-            Modifier.padding(28.dp).widthIn(max = 640.dp).fillMaxWidth().clip(shape).background(colors.dialog).hairline(colors.border, shape)
+            Modifier.testTag(CONNECT_SHEET_TAG).padding(28.dp).widthIn(max = 640.dp).fillMaxWidth().clip(shape).background(colors.dialog).hairline(colors.border, shape)
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {
             Row(Modifier.fillMaxWidth().padding(start = 26.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.Top) {

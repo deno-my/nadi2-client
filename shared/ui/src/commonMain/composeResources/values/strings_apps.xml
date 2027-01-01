@@ -2,12 +2,10 @@
 <!-- Plugins: the catalog, one app's page, its accounts, a bot's apps and the chat card. Malay is in values-ms. No em dashes or middle dots in copy. -->
 <resources>
     <string name="apps_all">All apps</string>
-    <string name="apps_connected_tab">Connected</string>
     <string name="apps_search">Search apps</string>
     <string name="apps_search_in">Search %1$s</string>
     <string name="apps_search_space">Search plugins in %1$s</string>
     <string name="skills_search_in">Search skills in %1$s</string>
-    <string name="connected_empty_in">Nothing connected in %1$s yet</string>
     <string name="apps_intro">Connect the apps your bots use. You sign in on the app's own page, then choose which bots can use it.</string>
     <string name="apps_see_all">See all</string>
     <plurals name="apps_count">
@@ -87,10 +85,6 @@
         <item quantity="one">Connected, %1$d tool</item>
         <item quantity="other">Connected, %1$d tools</item>
     </plurals>
-    <plurals name="account_tools">
-        <item quantity="one">%1$d tool</item>
-        <item quantity="other">%1$d tools</item>
-    </plurals>
     <string name="account_status_needs_sign_in">Needs sign-in</string>
     <string name="account_status_not_working">Not working</string>
     <string name="account_status_off">Turned off</string>
@@ -120,25 +114,9 @@
     <string name="bots_title">Bots that can use %1$s</string>
     <string name="bots_all">All bots</string>
     <string name="bots_all_text">With All bots on, bots you make later can use it too.</string>
+    <string name="bots_all_text_in">With All bots on, bots you make later in %1$s can use it too.</string>
 
-    <string name="connected_apps">Apps</string>
-    <string name="connected_summary">%1$s, %2$s</string>
-    <plurals name="connected_accounts">
-        <item quantity="one">%1$d account</item>
-        <item quantity="other">%1$d accounts</item>
-    </plurals>
-    <string name="connected_col_app">App</string>
-    <string name="connected_col_account">Account</string>
-    <string name="connected_col_status">Status</string>
-    <string name="connected_col_bots">Bots</string>
-    <string name="connected_col_tools">Tools</string>
-    <string name="connected_custom">Custom</string>
     <string name="connected_custom_server">Custom server</string>
-    <string name="connected_custom_note">Custom servers are added and edited in the web app. Here you can choose their bots or disconnect them.</string>
-    <string name="connected_custom_row">Custom server, added in the web app</string>
-    <string name="connected_one_all">1 account, all bots</string>
-    <string name="connected_empty">Nothing connected yet</string>
-    <string name="connected_empty_text">Apps you connect show here, with the bots that can use them.</string>
     <string name="connected_browse">Browse apps</string>
     <string name="custom_add">Add custom</string>
     <string name="custom_add_server">Custom MCP server</string>
@@ -248,4 +226,57 @@
     <string name="channel_install_elsewhere">To add a %1$s workspace, open Plugins on a Mac or on the web.</string>
     <string name="channel_install_browser">Finish adding the %1$s workspace there. This page updates when you are done.</string>
     <string name="channel_disconnect_text">Your bots stop answering in this workspace. The conversations it brought in stay in Nadi Bot.</string>
+
+    <!-- The list of what was added, and the Spaces each one works in. -->
+    <string name="plugins_added_tab">Added</string>
+    <string name="plugins_search">Search plugins</string>
+    <string name="plugins_intro">Your plugins, and the bots that can use them.</string>
+    <string name="plugins_in">In %1$s</string>
+    <string name="plugins_not_in">Not in %1$s</string>
+    <string name="plugins_col_name">Name</string>
+    <string name="plugins_col_kind">Kind</string>
+    <string name="plugins_col_bots">Bots</string>
+    <string name="plugins_col_bots_in">Bots in %1$s</string>
+    <string name="plugins_works_in">Works in</string>
+    <string name="plugin_kind_skill">Skill</string>
+    <string name="plugin_kind_server">MCP server</string>
+    <string name="plugin_kind_plugin">Plugin</string>
+    <plurals name="plugin_skills">
+        <item quantity="one">%1$d skill</item>
+        <item quantity="other">%1$d skills</item>
+    </plurals>
+    <string name="plugin_line">%1$s, %2$s</string>
+    <string name="plugin_line_all_bots">all bots</string>
+    <string name="plugin_line_no_bots">no bots</string>
+    <string name="place_all">All Spaces</string>
+    <string name="place_only">Only %1$s</string>
+    <string name="place_two">%1$s and %2$s</string>
+    <plurals name="place_count">
+        <item quantity="one">%1$d Space</item>
+        <item quantity="other">%1$d Spaces</item>
+    </plurals>
+    <string name="place_from">From %1$s</string>
+    <string name="place_organization">Organization</string>
+    <string name="plugins_empty">No plugins yet</string>
+    <string name="plugins_empty_in">No plugins in %1$s yet</string>
+    <string name="plugins_empty_text">Connect an app, or add a skill or an MCP server. Your bots can then use it.</string>
+    <string name="plugins_empty_text_in">Connect an app, or add a skill or an MCP server. Your bots in %1$s can then use it.</string>
+    <string name="place_add">Add</string>
+    <string name="place_add_to">Add to %1$s</string>
+    <string name="place_add_title">Add %1$s to %2$s?</string>
+    <string name="place_add_said">Add %1$s to %2$s</string>
+    <string name="place_add_all_bots">All your bots in %1$s can use it.</string>
+    <string name="place_add_choose_bots">After you add it, check which bots in %1$s can use it.</string>
+    <string name="place_add_keeps">It keeps working in %1$s.</string>
+    <string name="place_added">%1$s works in %2$s now.</string>
+    <string name="place_name_taken">Another plugin there is already called %1$s.</string>
+    <string name="place_moved">%1$s no longer works in %2$s.</string>
+    <string name="plugins_intro_pick">Your plugins. Pick the Spaces each one works in.</string>
+    <string name="place_choose">Choose Spaces</string>
+    <string name="place_choose_title">Where %1$s works</string>
+    <string name="place_choose_later">It will not be added to Spaces you make later. Choose All Spaces for that.</string>
+    <string name="place_choose_none">To remove it everywhere, disconnect it.</string>
+    <string name="place_choose_none_skill">To remove it everywhere, remove the skill.</string>
+    <string name="place_choose_none_plugin">To remove it everywhere, remove the plugin.</string>
+    <string name="place_together">Works in the same Spaces: %1$s.</string>
 </resources>

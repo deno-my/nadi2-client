@@ -117,7 +117,7 @@ fun BotAppsContent(model: AppsViewModel, botId: String, botName: String, bots: L
                                     account.allBots -> Text(onForAll, color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
                                 }
                             }
-                            com.nadi2.client.ui.components.Nadi2Switch(account.usableBy(botId), { on -> model.setForBot(account, botId, on, everyBot) })
+                            com.nadi2.client.ui.components.Nadi2Switch(account.usableBy(botId), { on -> model.setForBot(account, botId, on, everyBot) }, enabled = !account.organization)
                         }
                     }
                 }

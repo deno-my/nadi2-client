@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Plugins has one list of what you added, in the tab "Added": apps, then skills, then MCP servers, each with the bots that can use it. With several Spaces it says where each plugin works. Plugins you have only in other Spaces are listed below, and "Add to" puts one in the Space that shows after a short question.
+- Choose where a plugin works, from its row or its page: in all Spaces, only in the one that shows, or in the ones you tick. Shows once the server can.
 - On a computer, Pages is a place in the icon bar, under Bots. It lists the pages your bots and groups made in the Space that shows, pinned ones first, each with its icon, its maker and the time. Search them by title, and read one beside the list with all it can do in a chat. The menu of a row can share, pin and delete a page. Shows once the server can. iPad stays as it was.
 - On an iPhone, Pages is in the row at the bottom, after Bots. "This Space" has the pages your bots and groups made there, pinned ones first, and "Shared with me" has the pages other people shared with you, which show in every Space. Search either, tap a page to read it full screen, and hold one of your own to share, pin or delete it. Android phones and narrow windows on a computer have the same. Shows once the server can.
 - On a Mac, Point and Ask has the microphone of the message box: in the question box after you mark an area, and in "Ask more" under the answer. Press it and talk. X throws it away, Stop puts the words in the box, and Send writes them down and sends them, with the pictures of the area. The bot gets text, never a recording. Closing the box, or choosing another bot, ends the recording and sends nothing.
@@ -311,6 +313,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The bots of a server your organization shares are only shown, as it is for all bots and the server refuses every change. It was offered as a choice that always failed.
 - Settings, Voice calls the voice that comes with Nadi Bot "Nadi Bot - Free" and says that it is free on every plan. It said that the voice uses your credit, which it never does. When your own voice provider runs out of credit, the app says that it is the provider's.
 - A page a bot or you link to by its title in a message opens in the app when pressed, on every device: in a bot's chat, a group, what bots say to each other, and the Point and Ask answer. It has the page's icon, as in the web app, and never goes to the browser. Short lines, such as a quote, a pin or a search result, show the title.
 - On a Mac, a second Nadi Bot icon no longer appears in the menu bar when macOS refuses the app's notifications. News is then not shown as a notification at all, and the unread count stays on the Dock icon and in the menu bar.

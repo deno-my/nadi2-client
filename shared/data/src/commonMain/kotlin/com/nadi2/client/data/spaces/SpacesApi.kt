@@ -1,6 +1,8 @@
 package com.nadi2.client.data.spaces
 
 import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.core.AppMessages
+import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import io.ktor.http.encodeURLPathPart
@@ -8,8 +10,10 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -27,12 +31,21 @@ data class SpaceItem(
     @Serializable
     data class Availability(val allSpaces: Boolean = false, val spaceIds: List<String> = emptyList())
 
+    /** Whether it works in the space [spaceId]. */
+    fun worksIn(spaceId: String): Boolean = availability.allSpaces || spaceId in availability.spaceIds
+
+    /** Whether [other] is the same thing, whatever its name and its spaces are now. */
+    fun same(other: SpaceItem): Boolean = kind == other.kind && id == other.id
+
     companion object {
         const val SKILL = "skill"
         const val PLUGIN = "install"
         const val MCP_SERVER = "mcpServer"
     }
 }
+
+/** These with [item] in exactly [spaceIds]. */
+private fun List<SpaceItem>.with(spaceIds: List<String>, item: SpaceItem) = map { if (it.same(item)) it.copy(availability = SpaceItem.Availability(allSpaces = false, spaceIds)) else it }
 
 /** Managing spaces. */
 interface SpacesApi {
@@ -47,6 +60,35 @@ interface SpacesApi {
 
     /** Makes exactly [items] usable in a space. */
     suspend fun allow(spaceId: String, items: List<SpaceItem>): Nadi2Result<Unit>
+
+    /**
+     * Makes [item] usable in a space too, and answers the choices there are now. Everything the space
+     * already has is sent along, as [allow] replaces the whole choice, so nothing is sent when that
+     * cannot be read. With [alone], on a server with [com.nadi2.client.data.ServerRoute.PLACE_PLUGIN],
+     * only [item] is sent, so that what someone changes elsewhere at that moment stays.
+     */
+    suspend fun addTo(spaceId: String, item: SpaceItem, alone: Boolean = false): Nadi2Result<List<SpaceItem>> {
+        val all = when (val read = items(spaceId)) {
+            is Nadi2Result.Success -> read.value
+            is Nadi2Result.Failure -> return read
+        }
+        val now = all.firstOrNull { it.same(item) } ?: return Nadi2Result.Failure(Nadi2Error.Http(404, AppMessages.PLUGIN_GONE))
+        if (now.worksIn(spaceId)) return Nadi2Result.Success(all)
+        if (alone) {
+            val where = SpaceItem.Availability(allSpaces = false, now.availability.spaceIds + spaceId)
+            // The server finds it only from a space it is in.
+            val from = now.availability.spaceIds.firstOrNull() ?: spaceId
+            return place(from, now, where).map { said -> all.map { if (it.same(item)) it.copy(availability = said) else it } }
+        }
+        return allow(spaceId, all.filter { it.worksIn(spaceId) } + now).map { all.with(now.availability.spaceIds + spaceId, now) }
+    }
+
+    /**
+     * Makes [item] work in [where], and answers where it works now. [spaceId] is a space it already
+     * works in. Even for all spaces the server wants one of them named. Only on a server with
+     * [com.nadi2.client.data.ServerRoute.PLACE_PLUGIN].
+     */
+    suspend fun place(spaceId: String, item: SpaceItem, where: SpaceItem.Availability): Nadi2Result<SpaceItem.Availability>
 
     /** Which of the person's settings the space has of its own, such as [OWN_VAULT]; it follows the account in the rest. */
     suspend fun ownSettings(spaceId: String): Nadi2Result<List<String>>
@@ -115,6 +157,16 @@ class AppApiSpaces(private val transportIn: (spaceId: String?) -> AppApiTranspor
             put("items", chosen)
         }
         return transportIn(spaceId).send("POST", "/space-items", emptyList(), body, JsonObject.serializer(), JsonElement.serializer()).map { }
+    }
+
+    override suspend fun place(spaceId: String, item: SpaceItem, where: SpaceItem.Availability): Nadi2Result<SpaceItem.Availability> {
+        val body = buildJsonObject {
+            put("kind", item.kind)
+            put("id", item.id)
+            put("allSpaces", where.allSpaces)
+            put("spaceIds", JsonArray(where.spaceIds.map(::JsonPrimitive)))
+        }
+        return transportIn(spaceId).send("POST", "/space-items/set", emptyList(), body, JsonObject.serializer(), SpaceItem.Availability.serializer())
     }
 
     override suspend fun ownSettings(spaceId: String) = transportIn(spaceId).get("/space-settings", emptyList(), ListSerializer(String.serializer()))

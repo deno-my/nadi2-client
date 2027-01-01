@@ -30,6 +30,8 @@ class FakeAccount(
     private val balance: Double? = null,
     /** The person's picture, as a `data:` address. */
     var image: String? = null,
+    /** What its first organization is called. */
+    var organizationName: String = "Aina",
     /** It is in two organizations, whose chats it reads together. */
     var unifiedInbox: Boolean = false,
     /** Personal is in one organization and the other spaces in a second, shown one at a time. */
@@ -103,7 +105,7 @@ class FakeAccount(
             ok(planJson())
         }
         "/api/app/invitations/i1" -> ok("""{"organizationName":"Mei's bakery","inviterName":"Mei Tan"}""")
-        "/api/app/organizations" -> ok("""{"activeOrganizationId":"o1","organizations":[${organization("o1", "Aina", "personal")}${if (unifiedInbox || twoOrganizations) "," + organization("o2", "Acme", "work", unread = true) else ""}]}""")
+        "/api/app/organizations" -> ok("""{"activeOrganizationId":"o1","organizations":[${organization("o1", organizationName, "personal")}${if (unifiedInbox || twoOrganizations) "," + organization("o2", "Acme", "work", unread = true) else ""}]}""")
         "/api/app/me/preferences" -> {
             body.text("timezone")?.let { timeZone = it }
             ok(meJson())
