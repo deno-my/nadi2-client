@@ -96,6 +96,13 @@ class WatchThreadTest {
     }
 
     @Test
+    fun aRunThatNamesNobodyIsThePersonsOwnAsOnTheIPhone() {
+        val ask = message("m1", "bot", """{"kind":"ask","text":"Which hotel?","status":"pending"}""", ""","runId":"r1"""")
+        val nobody = run("r1", "waiting_input").replace(""""userId":"me",""", "")
+        assertEquals(WatchPromptKind.QUESTION, thread(listOf(ask), nobody).watchMessages("me").single().prompt?.kind)
+    }
+
+    @Test
     fun cardsWithTheirOwnScreenGoToTheIPhone() {
         for (card in listOf("""{"kind":"mcp_approval"}""", """{"kind":"mcp_approval","status":"pending"}""", """{"kind":"tool_question","status":"pending"}""")) {
             val waits = thread(listOf(message("m1", "bot", card, ""","runId":"r1"""")), run("r1", "waiting_input"))

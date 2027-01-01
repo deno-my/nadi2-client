@@ -101,9 +101,13 @@ internal fun WatchPrompt.takes(answer: String): Boolean = when (kind) {
     WatchPromptKind.QUESTION -> options.isEmpty() || options.any { it.id == answer }
 }
 
+/** Whether the run of [message] is [userId]'s. One that names nobody is, as in the iPhone's chat. */
+private fun ThreadsGetResponse.runOf(userId: String, message: ThreadsGetResponse.MessagesItem) =
+    activeRuns.orEmpty().firstOrNull { it.id == message.runId && (it.userId == null || it.userId == userId) }
+
 /** Whether [message] waits for an answer of [userId]'s, and not of another person in the chat. */
 internal fun ThreadsGetResponse.waitsFor(userId: String, message: ThreadsGetResponse.MessagesItem): Boolean =
-    activeRuns.orEmpty().any { it.id == message.runId && it.userId == userId && it.status == "waiting_input" }
+    runOf(userId, message)?.status == "waiting_input"
 
 internal val ThreadsGetResponse.botWorking: Boolean get() = activeRuns.orEmpty().any { it.status in WORKING }
 
@@ -133,8 +137,7 @@ internal fun ThreadsGetResponse.watchMessages(userId: String): List<WatchMessage
     val names = members.orEmpty().associate { it.botId to it.name }
     val visible = messages.filter { it.id in shown }.flatMap { message ->
         val ask = message.pendingAsk?.takeIf { waitsFor(userId, message) }?.let(::watchPrompt)
-        val own = activeRuns.orEmpty().any { it.id == message.runId && it.userId == userId }
-        val prompt = ask ?: PHONE_PROMPT.takeIf { own && message.waitsOnPhone }
+        val prompt = ask ?: PHONE_PROMPT.takeIf { message.waitsOnPhone && runOf(userId, message) != null }
         val words = message.words
         if (words.isEmpty() && prompt == null) return@flatMap emptyList()
         val byUser = message.role == "user"
