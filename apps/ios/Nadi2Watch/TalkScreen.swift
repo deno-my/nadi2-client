@@ -76,6 +76,11 @@ struct TalkScreen: View {
                 .modifier(EndFirst())
                 // The anchor counts for what is there first, which would be the wait for the chat.
                 .id(talk.loaded)
+                .task(id: talk.loaded) {
+                    // The anchor misses when the button below finds its place only after the words did.
+                    try? await Task.sleep(for: .milliseconds(50))
+                    place.scrollTo(Self.end, anchor: .bottom)
+                }
                 .onChange(of: newest) { withAnimation { place.scrollTo(Self.end, anchor: .bottom) } }
                 .foot {
                     Button { listening = true } label: {

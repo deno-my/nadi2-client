@@ -87,7 +87,7 @@ private struct ChatRowView: View {
             ChatFace(home: home, row: row, side: 34 * k, working: row.doing == .working, behind: Ink.bubble)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    Text(row.chat.name).words(14, .semibold).foregroundStyle(Ink.text).lineLimit(1)
+                    Text(row.chat.name).words(14, .semibold).foregroundStyle(Ink.text).lineLimit(1).minimumScaleFactor(0.85).layoutPriority(1)
                     if row.unread == true { Circle().fill(Ink.unread).frame(width: 7, height: 7).accessibilityLabel("New") }
                     Spacer(minLength: 2)
                     if let date = WatchDate.parse(row.updatedAt) { Text(WatchDate.label(date)).words(11).foregroundStyle(Ink.muted).fixedSize() }

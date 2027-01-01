@@ -151,8 +151,16 @@ private struct ChatComplicationAvatar: View {
     /// Tinted faces draw a picture by its opacity, so an opaque one shows as a solid disc of the tint.
     /// Its brightness as opacity keeps the picture recognizable in the tint.
     @ViewBuilder private func picture(_ image: Image) -> some View {
-        if renderingMode == .fullColor { image.scaledToFill() }
-        else {
+        if renderingMode == .fullColor {
+            if family == .accessoryCircular {
+                ZStack {
+                    AccessoryWidgetBackground()
+                    image.scaledToFit().scaleEffect(0.8)
+                }
+            } else {
+                image.scaledToFill()
+            }
+        } else {
             image.scaledToFill().luminanceToAlpha()
                 .background(AccessoryWidgetBackground())
         }
