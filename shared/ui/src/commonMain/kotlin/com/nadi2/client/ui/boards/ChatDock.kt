@@ -1,6 +1,7 @@
 package com.nadi2.client.ui.boards
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -141,17 +142,24 @@ class ChatWidthModel(private val preferences: LocalPreferences) : ViewModel() {
     }
 }
 
-/** The boards an open chat can have beside it, and what the home does for them. */
+/**
+ * The boards an open chat can have beside it, and what the home does for them. One for as long as the Space shows:
+ * a new one would draw the whole open chat again.
+ */
+@Stable
 internal class DockPlace(
     private val docks: ChatDocks?,
     /** The Space whose boards these are. */
     private val spaceId: String?,
     val width: ChatWidthModel,
-    val bots: ArtifactBots,
+    /** Changes with every message in the Space, so only what draws a bot may read it. */
+    shownBots: State<ArtifactBots>,
     val personId: String?,
     /** Opens the Boards screen with this board, and with this item open when there is one. */
     val onFullSize: (boardId: String, item: ItemPlace?) -> Unit,
 ) {
+    val bots: ArtifactBots by shownBots
+
     /** The board of [chat]; null where it is in another Space than these boards, as for a moment when the Space changes. */
     fun of(chat: ChatRow): ChatDock? = docks?.takeIf { spaceId != null && (chat.spaceId == null || chat.spaceId == spaceId) }?.of(chat)
 }

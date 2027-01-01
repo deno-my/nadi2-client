@@ -940,10 +940,13 @@ private fun HomeContent(
     val boardsState = boards.state.collectAsState()
     val docks = viewModel(key = "docks-$artifactsSpace") { ChatDocks(boards, preferences) }
     val besideWidth = viewModel(key = "dock-width") { ChatWidthModel(preferences) }
-    val dockPlace = DockPlace(docks, artifactsSpace, besideWidth, artifactBots, account.id, onFullSize = { boardId, item ->
-        boards.show(boardId, item)
-        destination = Destination.BOARDS
-    })
+    val dockBots = rememberUpdatedState(artifactBots)
+    val dockPlace = remember(docks, besideWidth, account.id) {
+        DockPlace(docks, artifactsSpace, besideWidth, dockBots, account.id, onFullSize = { boardId, item ->
+            boards.show(boardId, item)
+            destination = Destination.BOARDS
+        })
+    }
     val boardsNeedList by remember(boards) { derivedStateOf { boards.needsList(boardsState.value) } }
     // Collapses or expands the list of the shown place. None where there is no such list, or it has to stay.
     val toggleSidebar: (() -> Unit)? = when (destination) {

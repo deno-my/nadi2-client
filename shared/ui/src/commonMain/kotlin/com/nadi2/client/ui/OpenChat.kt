@@ -393,6 +393,7 @@ internal fun OpenChat(
                 // Beside a board or a page the chat's bar ends at the line between them, and the panel's own begins at the top.
                 val barOnChat = panelBeside && !besideFull && fits
                 val place = remember(row, store, features) { if (readOnlyBanner != null || features.isEmpty()) null else ChatPlace(row, store, features) }
+                val chatBoards = remember(dock, boardBeside, openBoard) { dock?.let { ChatBoards(it, shownBeside = boardBeside, openBoard) } }
                 val main: @Composable () -> Unit = {
                     CompositionLocalProvider(LocalChatPlace provides place) {
                         val chatDraft = draft ?: remember { ChatDraft() }
@@ -405,7 +406,7 @@ internal fun OpenChat(
                                 pins = pins,
                                 canStopHelpers = ServerRoute.STOP_HELPER in routes,
                                 onOpenHelper = { openHelper = it },
-                                boards = dock?.let { ChatBoards(it, shownBeside = boardBeside, openBoard) },
+                                boards = chatBoards,
                                 replyRequest = replyTo,
                                 onReplyHandled = { replyTo = null },
                                 onOpenBot = onOpenBot,
