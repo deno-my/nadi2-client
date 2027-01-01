@@ -5,7 +5,6 @@ struct TalkScreen: View {
     let home: WatchHome
     @Bindable var talk: WatchTalk
     let ear: WatchEar
-    @Environment(\.scenePhase) private var phase
     @State private var listening = false
     @State private var asking = false
     /// The request that opened by itself. Gone back from, it opens again only when tapped.
@@ -27,8 +26,6 @@ struct TalkScreen: View {
                     .screenTitle(name: talk.chat.name)
                 }
             }
-            // Anew when the iPhone is found again, and not only after the next try.
-            .task(id: [phase == .active, home.phone.reachable]) { if phase == .active { await talk.follow() } }
             .onChange(of: talk.request?.id, initial: true) { _, request in
                 guard let request else { return asking = false }
                 if request != opened, home.listensIn == nil, !listening { show(request) }
@@ -96,7 +93,7 @@ struct TalkScreen: View {
     private static let end = "end"
 
     /// Changes with what stands last in the chat.
-    private var newest: [String] { [talk.messages.last?.id, talk.outgoing.last.map { $0.id.uuidString }, talk.botWorking ? "working" : nil].map { $0 ?? "" } }
+    private var newest: [String] { [talk.messages.last?.id, talk.outgoing.last.map { "\($0.id) \($0.state) \($0.text != nil)" }, talk.botWorking ? "working" : nil].map { $0 ?? "" } }
 }
 
 extension WatchFailure: Identifiable {

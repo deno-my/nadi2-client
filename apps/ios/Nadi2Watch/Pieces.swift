@@ -118,6 +118,8 @@ struct WideButton: ButtonStyle {
         configuration.label
             .words(15, kind == .option ? .medium : .semibold)
             .multilineTextAlignment(kind == .option ? .leading : .center)
+            // A word that is a little too long gets smaller before it breaks.
+            .lineLimit(kind == .option ? nil : 1).minimumScaleFactor(kind == .option ? 1 : 0.6)
             .padding(.horizontal, (kind == .option ? 13 : 8) * k)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, minHeight: (kind == .option ? 36 : 38) * k, alignment: kind == .option ? .leading : .center)

@@ -72,8 +72,11 @@ object WatchBridge {
         tell()
     }
 
-    /** Somebody signed out. */
-    internal fun signedOut() = tell()
+    /** Somebody signed out. A Watch that waits for news of a chat hears it at once. */
+    internal fun signedOut() {
+        endWait()
+        tell()
+    }
 
     private fun tell() {
         // Changes come in bursts, and the Watch reads only the last.

@@ -4,6 +4,7 @@ import SwiftUI
 struct ChatsScreen: View {
     let home: WatchHome
     let ear: WatchEar
+    @Environment(\.scenePhase) private var phase
     @State private var choosing = false
     /// At the start the iPhone is often found only a moment later.
     @State private var starting = true
@@ -17,6 +18,8 @@ struct ChatsScreen: View {
                 }
         }
         .sheet(isPresented: $choosing) { SpacesScreen(home: home) }
+        // Here, since a chat's own screen counts as gone while a request stands on top of it. Anew when the iPhone is found again.
+        .task(id: "\(home.open?.key ?? "") \(phase == .active) \(home.phone.reachable)") { if phase == .active { await home.talk?.follow() } }
         .task {
             try? await Task.sleep(for: .seconds(1))
             starting = false
