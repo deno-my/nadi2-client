@@ -59,9 +59,11 @@ Build the whole app for the simulator, signed to run locally (no team needed):
 ```sh
 cd apps/ios
 xcodebuild -project Nadi2.xcodeproj -scheme Nadi2 -configuration Debug \
-  -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+  -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath build/DerivedData CODE_SIGN_IDENTITY=- build
 ```
+
+Do not add `-sdk`: it would count for the Watch app inside too, which needs its own. Xcode also needs the watchOS platform, see [Apple Watch](#apple-watch).
 
 Keep the signing. A build made with `CODE_SIGNING_ALLOWED=NO` has no entitlements, so the simulator Keychain refuses to store the sign-in and the app shows "Could not save your sign-in on this device". CI builds that way because it only checks that the app compiles.
 
@@ -79,6 +81,26 @@ Only Apple silicon simulators are supported. The Intel simulator target is not b
 The Xcode project is a small hand-written `project.pbxproj`. If you change settings in Xcode, check the diff before committing and leave out personal settings such as your team ID. Files under `xcuserdata/` are ignored.
 
 Besides the app it has three extensions: `Nadi2Notifications`, `Nadi2Widgets` (widgets and Live Activities) and `Nadi2Share` (the share sheet). `Shared/AppGroup.swift` is compiled into the app and the last two: the folder they share, and the types of the Live Activities. The extensions have no strings or pictures of their own; they use the app's, in the language chosen in the app. `NADI_APP_GROUP` in the build settings names its App Group, one for Debug and one for Release. The identifiers are in [releasing.md](releasing.md).
+
+### Apple Watch
+
+`Nadi2Watch` is the Watch app, inside the iPhone app, and `Nadi2WatchComplications` its bots on the watch face, inside the Watch app. They need watchOS 10. The Watch has no sign-in of its own: it asks the iPhone over WatchConnectivity, and the iPhone answers with the app's session.
+
+- `Shared/WatchExchange.swift` and `data/watch/WatchExchange.kt` are the same messages in Swift and Kotlin. Both are tested with the samples in `shared/data/src/jvmTest/resources/watch`, some of which the Watch app before this one wrote. New fields are optional, because the two apps are not always updated together.
+- `WatchRelay` answers the Watch. It decides which requests can be answered there; the others say to open the iPhone. `WatchLink.swift` hands it the messages.
+- `WatchHome` and `WatchTalk` hold what the Watch shows. They and `WatchNote` need no Watch, so they are tested on a Mac: `cd apps/ios && swift test`.
+
+Xcode needs the watchOS platform: `xcodebuild -downloadPlatform watchOS`. Build the Watch app alone, and look at a screen with made-up chats and no iPhone. `WATCH_DEMO` is one of the scenes in `WatchDemo.swift`, which only a Debug build has, and the drawing test saves the bots' pictures:
+
+```sh
+./gradlew :shared:ui:jvmTest --tests '*WatchDrawingsTest'
+cd apps/ios
+xcodebuild -project Nadi2.xcodeproj -target Nadi2Watch -configuration Debug -sdk watchsimulator \
+  ARCHS=arm64 SYMROOT=$PWD/build/watch OBJROOT=$PWD/build/watch/obj CODE_SIGN_IDENTITY=- build
+xcrun simctl install <watch> build/watch/Debug-watchsimulator/Nadi2Watch.app
+SIMCTL_CHILD_WATCH_DEMO=approval SIMCTL_CHILD_WATCH_DEMO_PICTURES=$PWD/../../shared/ui/build/watch \
+  xcrun simctl launch <watch> com.nadi2.app.dev.watchkitapp -AppleLanguages '(ms)'
+```
 
 ## macOS desktop (primary)
 
@@ -300,7 +322,7 @@ Run every test on every target available on your machine:
 
 | Job | Runner | What it checks |
 | --- | --- | --- |
-| `apple` | macOS | iOS simulator framework link, the Xcode shell built for the simulator without signing, the computer helper (format, Clippy, tests), the programs for the Mac's own apps, speech and the sound of a call, `:shared:computer:test`, that no release holds the tools for developers, and the macOS desktop app (compile and `createDistributable`) |
+| `apple` | macOS | iOS simulator framework link, the Xcode shell and the Watch app built for the simulator without signing, the Watch tests that need no Watch, the computer helper (format, Clippy, tests), the programs for the Mac's own apps, speech and the sound of a call, `:shared:computer:test`, that no release holds the tools for developers, and the macOS desktop app (compile and `createDistributable`) |
 | `jvm-android-web` | Ubuntu | Shared and CLI tests, Android debug build, desktop compile, Wasm compile |
 
 `.github/workflows/dco.yml` runs the `dco` job, which checks that every commit in a pull request is signed off.

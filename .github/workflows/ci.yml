@@ -36,8 +36,16 @@ jobs:
         working-directory: apps/ios
         run: >
           xcodebuild -project Nadi2.xcodeproj -scheme Nadi2 -configuration Debug
-          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
+          -destination 'generic/platform=iOS Simulator'
           -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build
+
+      # The iPhone app above holds the Watch app too. This one builds it alone.
+      - name: Build the Apple Watch app for the simulator and test what needs no Watch
+        working-directory: apps/ios
+        run: |
+          xcodebuild -project Nadi2.xcodeproj -target Nadi2Watch -configuration Debug -sdk watchsimulator \
+            ARCHS=arm64 SYMROOT=$PWD/build/watch OBJROOT=$PWD/build/watch/obj CODE_SIGNING_ALLOWED=NO build
+          swift test
 
       - name: Check the computer helper
         working-directory: shared/computer/helper
