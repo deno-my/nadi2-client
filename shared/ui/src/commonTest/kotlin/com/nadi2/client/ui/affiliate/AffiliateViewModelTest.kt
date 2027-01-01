@@ -231,6 +231,22 @@ class AffiliateViewModelTest {
     }
 
     @Test
+    fun aPageSlidingOutSendsNothingMore() = runTest {
+        val model = model()
+        val sent = model.opened(PayoutKind.CREDIT, "10")
+        val seen = model.state.value.overview!!
+        sent.send(seen)
+        // The second tap lands on the page that is going, which still knows the balance of before.
+        sent.send(seen)
+        assertEquals(1, server.moves.size)
+        val closed = model.opened(PayoutKind.BANK, "25")
+        model.back()
+        closed.send(seen)
+        assertEquals(1, server.moves.size)
+        assertEquals("", closed.accountNumber.text.toString())
+    }
+
+    @Test
     fun eachOpeningIsAPlaceOfItsOwn() = runTest {
         val model = model()
         model.opened(PayoutKind.BANK)

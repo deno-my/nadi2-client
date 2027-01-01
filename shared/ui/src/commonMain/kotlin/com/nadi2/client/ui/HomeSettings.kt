@@ -85,7 +85,8 @@ internal fun rememberSettingsAreas(
     /** The sections features bring. */
     more: Map<SettingsPage, SettingsArea>,
     organizations: Organizations,
-    payouts: Payouts,
+    /** Null while it is not known whose are in doubt, so that none is made a second time. */
+    payouts: Payouts?,
     /** Where a model can be shared from. */
     providers: ProviderRepository,
     onArtifacts: () -> Unit,
@@ -122,7 +123,7 @@ internal fun rememberSettingsAreas(
     // Each organization has an owner's page of its own, and what is asked there stays in it whatever is chosen next.
     // Before it is known which one shows there is no page, so that a form never changes under what it sent.
     val unknown = organization.active == null && ServerRoute.CREATE_ORGANIZATION in routes
-    val affiliate = if (ServerRoute.AFFILIATE !in routes || unknown) null else organization.active.let { of ->
+    val affiliate = if (ServerRoute.AFFILIATE !in routes || unknown || payouts == null) null else organization.active.let { of ->
         viewModel(key = "affiliate-${of?.id}") {
             val transport = session.appTransport { of?.home }
             val api = AppApiAffiliate(transport)
@@ -131,6 +132,8 @@ internal fun rememberSettingsAreas(
     }
     if (affiliate != null) LaunchedEffect(affiliate, open) { affiliate.check() }
     val offered = affiliate?.state?.collectAsStateWithLifecycle()?.value?.offered == true
+    // Whose the payouts are has to be known before the session may end.
+    if (offered && payouts != null) LaunchedEffect(payouts) { payouts.know { session.appApi().me().getOrNull()?.userId } }
     val lookOf: (String) -> String? = remember(store) { { id -> store.state.value.list.botRow(id)?.color } }
     val updates = LocalAppUpdates.current
     return remember(voice, routes, memoryProvider, provides, approvals, vault, activityLog, accountModel, updates, computers, more, organizationModel, organization.active == null, storage, affiliate, offered) {

@@ -97,6 +97,9 @@ class SignUpCodeTest {
         me = Nadi2Result.Success("someone@x.test")
         assertNull(code.add(server) { me })
         assertEquals(emptyList(), server.added)
+        // They sign out again, and it still waits for whom it is for.
+        code.clearTheirs()
+        assertEquals("farid20", code.typed)
         // The address is not kept as it is.
         assertEquals(false, preferences.string("affiliate.signup.for").orEmpty().let { it.isEmpty() || "farah" in it })
         me = Nadi2Result.Failure(Nadi2Error.Network("gone"))
@@ -118,6 +121,14 @@ class SignUpCodeTest {
         assertEquals("farid20", code.typed)
         code.keep("farid20", 30, null)
         code.clearUnclaimed()
+        assertEquals("", code.typed)
+    }
+
+    @Test
+    fun aCodeThatStillWaitsGoesWithItsAccount() = runTest {
+        code.keep("farid20", 30, "farah@x.test")
+        assertEquals(SignUpCodeAnswer.Later, code.add(Server(Nadi2Result.Failure(Nadi2Error.Network("gone")))) { me })
+        code.clearTheirs()
         assertEquals("", code.typed)
     }
 

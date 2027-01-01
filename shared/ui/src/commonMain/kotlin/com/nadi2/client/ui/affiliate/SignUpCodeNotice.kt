@@ -52,7 +52,7 @@ internal fun SignUpCodeNotice(session: SessionManager, preferences: LocalPrefere
     var answer by remember { mutableStateOf<SignUpCodeAnswer?>(null) }
     LaunchedEffect(kept) { answer = addSignUpCode(kept, AppApiAffiliate(session.appTransport()), { session.appApi().me().map { it.email } }) }
     // It is not for who signs in here next.
-    DisposableEffect(kept) { onDispose { if ((session.state.value as? SessionState.SignedOut)?.refused == false) kept.clear() } }
+    DisposableEffect(kept) { onDispose { if ((session.state.value as? SessionState.SignedOut)?.refused == false) kept.clearTheirs() } }
     val dismiss = { answer = null }
     ArtifactNotice(if (answer == SignUpCodeAnswer.Added) stringResource(Res.string.signup_code_added) else null, dismiss, modifier)
     (answer as? SignUpCodeAnswer.Refused)?.let { refused -> Nadi2Dialog(dismiss) { SignUpCodeRefused(refused, dismiss) } }

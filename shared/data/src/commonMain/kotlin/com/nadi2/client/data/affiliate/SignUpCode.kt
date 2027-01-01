@@ -43,6 +43,13 @@ class SignUpCode(private val preferences: LocalPreferences, private val now: () 
 
     fun clear() = listOf(CODE, DAYS, UNTIL, FOR).forEach { preferences.setString(it, "") }
 
+    /** The account [add] was last asked for signed out. The code of someone else who signed up here stays. */
+    fun clearTheirs() {
+        if (preferences.string(FOR).orEmpty() in setOf("", asked)) clear()
+    }
+
+    private var asked: String? = null
+
     /** Nobody came back from Apple or Google, so there is no account the code could be for. */
     fun clearUnclaimed() {
         if (preferences.string(FOR).isNullOrEmpty()) clear()
@@ -58,6 +65,7 @@ class SignUpCode(private val preferences: LocalPreferences, private val now: () 
     suspend fun add(api: AffiliateApi, email: suspend () -> Nadi2Result<String>): SignUpCodeAnswer? {
         val kept = typed.ifEmpty { return null }
         val theirs = mark(email().getOrNull() ?: return SignUpCodeAnswer.Later)
+        asked = theirs
         when (preferences.string(FOR).orEmpty()) {
             "" -> preferences.setString(FOR, theirs)
             theirs -> Unit

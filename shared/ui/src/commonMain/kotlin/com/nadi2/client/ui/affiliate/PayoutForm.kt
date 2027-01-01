@@ -32,6 +32,8 @@ data class PayoutFormState(
     val bankId: String = "",
     /** The number typed cannot be one of the chosen bank. */
     val wrongNumber: Boolean = false,
+    /** It is done or was closed, and sends nothing more. Its page can still be pressed while it slides out. */
+    val over: Boolean = false,
 ) {
     val locked: Boolean get() = sending || unconfirmedCents != null
 }
@@ -74,7 +76,7 @@ class PayoutForm(
     /** All that is needed was filled in. */
     fun ready(overview: AffiliateOverview): Boolean {
         val now = state.value
-        if (now.sending) return false
+        if (now.sending || now.over) return false
         if (now.unconfirmedCents != null) return true
         if (cents(overview) == null) return false
         return kind == PayoutKind.CREDIT || now.bankId.isNotEmpty() && accountName.text.trim().length >= 2 && accountNumber.text.isNotBlank()
@@ -96,9 +98,7 @@ class PayoutForm(
             when {
                 answer is Nadi2Result.Success -> {
                     unconfirmed = null
-                    mutableState.value = PayoutFormState()
-                    accountName.clearText()
-                    accountNumber.clearText()
+                    end()
                     onSettled(this@PayoutForm, true)
                 }
                 answer is Nadi2Result.Failure && answer.error.leavesOpen(again) -> {
@@ -112,6 +112,13 @@ class PayoutForm(
                 }
             }
         }
+    }
+
+    /** Lets go of the bank account, and of ever sending again. */
+    fun end() {
+        mutableState.value = PayoutFormState(over = true)
+        accountName.clearText()
+        accountNumber.clearText()
     }
 
     /**

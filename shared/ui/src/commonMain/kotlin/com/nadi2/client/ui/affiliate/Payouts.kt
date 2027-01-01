@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 
 /**
  * The payout forms of one signed-in person, by organization. The home starts over when another organization
@@ -13,6 +14,20 @@ import kotlinx.coroutines.cancel
  */
 class Payouts(private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) {
     private val all = mutableMapOf<String?, PayoutForms>()
+
+    /** The person's id, once the server said it. */
+    var owner: String? = null
+        private set
+
+    /** One was sent and may have gone through. */
+    val inDoubt: Boolean get() = all.values.any { it.unsettled.isNotEmpty() }
+
+    suspend fun know(ask: suspend () -> String?) {
+        while (owner == null) {
+            owner = ask()
+            if (owner == null) delay(5_000)
+        }
+    }
 
     /** Those of [organizationId]. [api] has to stay in that organization, whichever is chosen later. */
     fun of(organizationId: String?, api: () -> AffiliateApi): PayoutForms = all.getOrPut(organizationId) { PayoutForms(api(), scope) }
@@ -35,12 +50,16 @@ class PayoutForms(private val api: AffiliateApi, private val scope: CoroutineSco
     val unsettled: Set<PayoutKind> get() = forms.filterValues { it.state.value.locked }.keys.toSet()
 
     /** The form that still waits, or else a new one with [amount] in it. */
-    fun open(kind: PayoutKind, amount: String): PayoutForm =
-        forms[kind]?.takeIf { it.state.value.locked } ?: PayoutForm(kind, api, scope, amount, onSettled = ::settled).also { forms[kind] = it }
+    fun open(kind: PayoutKind, amount: String): PayoutForm {
+        forms[kind]?.let(::close)
+        return forms.getOrPut(kind) { PayoutForm(kind, api, scope, amount, onSettled = ::settled) }
+    }
 
     /** [form] was closed. */
     fun close(form: PayoutForm) {
-        if (forms[form.kind] === form && !form.state.value.locked) forms.remove(form.kind)
+        if (form.state.value.locked) return
+        form.end()
+        if (forms[form.kind] === form) forms.remove(form.kind)
     }
 
     fun closeAll() = forms.values.toList().forEach(::close)

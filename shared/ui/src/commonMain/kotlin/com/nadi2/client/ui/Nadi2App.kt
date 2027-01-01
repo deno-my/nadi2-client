@@ -175,7 +175,10 @@ fun Nadi2App(
         session.state.collect {
             commands.signedIn = it !is SessionState.SignedOut
             if (it !is SessionState.SignedOut) return@collect
-            if (!it.refused) keeper.drop()
+            if (!it.refused) {
+                keeper.drop()
+                keeper.payouts.drop()
+            }
             // The next person to sign in here may have a new account.
             preferences.setBoolean(ONBOARDED, false)
             preferences.setString(LAST_CHAT_KEY, "")

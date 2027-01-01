@@ -442,11 +442,14 @@ fun HomeScreen(
     }
     // What waits in the composers outlives a look into another organization.
     val drafts = remember(signedIn) { keeper.drafts(scope) { row -> appApiFileUploader(session.appTransport { row.spaceId }) } }
-    val payouts = remember(signedIn) { keeper.payouts() }
+    // Null until it is known whose the ones in doubt are. There is no Affiliate page meanwhile.
+    var payouts by remember(signedIn) { mutableStateOf(keeper.payouts.open(signedIn)) }
+    LaunchedEffect(signedIn) { if (payouts == null) payouts = keeper.payouts.settle(session) }
+    DisposableEffect(signedIn) { onDispose { keeper.payouts.closed(payouts, signedIn, session.state.value) } }
     // Signed out, nothing more is sent.
     DisposableEffect(drafts) {
         keeper.opened()
-        onDispose { keeper.closed(drafts, payouts, signedIn, session.state.value) }
+        onDispose { keeper.closed(drafts, signedIn, session.state.value) }
     }
     LaunchedEffect(drafts) {
         drafts.sendWaiting { row, sideChatId, draft, life -> chatStore(session, signedIn, row, sideChatId, life, draft.files, offline) }
@@ -472,7 +475,7 @@ private fun OrganizationHome(
     signedIn: SessionState.SignedIn,
     organizations: Organizations,
     drafts: ChatDrafts,
-    payouts: Payouts,
+    payouts: Payouts?,
     settings: AppSettingsStore,
     initialDestination: Destination,
     chatPane: (@Composable () -> Unit)?,
@@ -612,7 +615,7 @@ private fun HomeContent(
     signedIn: SessionState.SignedIn,
     organizations: Organizations,
     drafts: ChatDrafts,
-    payouts: Payouts,
+    payouts: Payouts?,
     connect: ProviderConnect,
     settings: AppSettingsStore,
     initialDestination: Destination,
