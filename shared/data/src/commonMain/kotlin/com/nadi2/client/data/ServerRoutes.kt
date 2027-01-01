@@ -57,6 +57,9 @@ enum class ServerRoute(
     /** A server with it also takes credit at the plan's payment page. */
     END_TRIAL("POST", "/billing/end-trial"),
     INVITATIONS("GET", "/invitations"),
+
+    /** A server with it takes every change of the affiliate page, too. */
+    AFFILIATE("GET", "/affiliate"),
     REDEEM("POST", "/billing/redeem"),
     CHECKLIST("GET", "/onboarding/checklist"),
     AVATAR_DESIGNER("GET", "/bots/avatar-designer"),
