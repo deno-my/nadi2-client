@@ -52,6 +52,7 @@
 		A10000000000000000000071 /* WatchExchange.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005C /* WatchExchange.swift */; };
 		A10000000000000000000072 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000051 /* Assets.xcassets */; };
 		A10000000000000000000073 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000052 /* Localizable.xcstrings */; };
+		A1000000000000000000009E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000091 /* PrivacyInfo.xcprivacy */; };
 		A10000000000000000000074 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000053 /* AppShortcuts.xcstrings */; };
 		A10000000000000000000075 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000054 /* InfoPlist.xcstrings */; };
 		A10000000000000000000076 /* Nadi2Complications.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000057 /* Nadi2Complications.swift */; };
@@ -194,6 +195,7 @@
 		A20000000000000000000050 /* WatchDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchDemo.swift; sourceTree = "<group>"; };
 		A20000000000000000000051 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A20000000000000000000052 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		A20000000000000000000091 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A20000000000000000000053 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = AppShortcuts.xcstrings; sourceTree = "<group>"; };
 		A20000000000000000000054 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		A20000000000000000000055 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -388,6 +390,7 @@
 				A20000000000000000000050 /* WatchDemo.swift */,
 				A20000000000000000000051 /* Assets.xcassets */,
 				A20000000000000000000052 /* Localizable.xcstrings */,
+				A20000000000000000000091 /* PrivacyInfo.xcprivacy */,
 				A20000000000000000000053 /* AppShortcuts.xcstrings */,
 				A20000000000000000000054 /* InfoPlist.xcstrings */,
 				A20000000000000000000055 /* Info.plist */,
@@ -572,6 +575,7 @@
 			files = (
 				A10000000000000000000072 /* Assets.xcassets in Resources */,
 				A10000000000000000000073 /* Localizable.xcstrings in Resources */,
+				A1000000000000000000009E /* PrivacyInfo.xcprivacy in Resources */,
 				A10000000000000000000074 /* AppShortcuts.xcstrings in Resources */,
 				A10000000000000000000075 /* InfoPlist.xcstrings in Resources */,
 			);

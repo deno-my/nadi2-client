@@ -39,6 +39,9 @@ jobs:
           -destination 'generic/platform=iOS Simulator'
           -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build
 
+      - name: Check the Apple Watch app inside it
+        run: apps/ios/check-watch.sh "apps/ios/build/DerivedData/Build/Products/Debug-iphonesimulator/Nadi Bot.app" unsigned
+
       # The iPhone app above holds the Watch app too. This one builds it alone.
       - name: Build the Apple Watch app for the simulator and test what needs no Watch
         working-directory: apps/ios

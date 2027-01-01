@@ -11,7 +11,7 @@ let package = Package(
             name: "WatchCode", path: ".",
             exclude: ["build", "Nadi2.xcodeproj", "Nadi2Notifications", "Nadi2Share", "Nadi2Widgets", "Nadi2WatchComplications", "WatchTests"]
                 + ["Assets.xcassets", "Localizable.xcstrings", "AppShortcuts.xcstrings", "InfoPlist.xcstrings", "Info.plist"].flatMap { ["Nadi2/\($0)", "Nadi2Watch/\($0)"] }
-                + ["Nadi2/PrivacyInfo.xcprivacy", "Nadi2/Nadi2.entitlements", "Nadi2Watch/Nadi2Watch.entitlements"],
+                + ["Nadi2/PrivacyInfo.xcprivacy", "Nadi2Watch/PrivacyInfo.xcprivacy", "Nadi2/Nadi2.entitlements", "Nadi2Watch/Nadi2Watch.entitlements"],
             sources: ["Shared/WatchExchange.swift", "Nadi2/WatchNote.swift"]
                 + ["WatchPhone", "WatchHome", "WatchTalk", "WatchShelf", "WatchEar", "WatchText"].map { "Nadi2Watch/\($0).swift" }),
         .testTarget(name: "WatchTests", dependencies: ["WatchCode"], path: "WatchTests"),

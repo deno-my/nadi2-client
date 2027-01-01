@@ -28,7 +28,7 @@ class IphoneProjectTest {
         val groups = Regex("NADI_APP_GROUP = (.*);").findAll(project).groupingBy { it.groupValues[1] }.eachCount()
         // The app, widgets, share sheet, Watch app and complications.
         assertEquals(mapOf("group.com.nadi2.app.dev" to 5, "group.com.nadi2.app" to 5), groups)
-        assertEquals(1, Regex("CURRENT_PROJECT_VERSION = (.*);").findAll(project).map { it.groupValues[1] }.toSet().size, "one build number for all")
+        for (version in listOf("CURRENT_PROJECT_VERSION", "MARKETING_VERSION")) assertEquals(1, Regex("$version = (.*);").findAll(project).map { it.groupValues[1] }.toSet().size, "one $version for all")
 
         val shelf = File(ios, "Nadi2Watch/WatchShelf.swift").readText()
         for (name in listOf("complicationKind = \"WatchChatComplication\"", "scheme = \"nadi2-watch\"", "\"watch-chats.json\"", "struct ChatEntity:", "struct ChatEntityQuery:")) assertTrue(name in shelf, name)

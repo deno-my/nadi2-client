@@ -90,7 +90,7 @@ Besides the app it has three extensions: `Nadi2Notifications`, `Nadi2Widgets` (w
 - `WatchRelay` answers the Watch. It decides which requests can be answered there; the others say to open the iPhone. `WatchLink.swift` hands it the messages.
 - `WatchHome` and `WatchTalk` hold what the Watch shows. They and `WatchNote` need no Watch, so they are tested on a Mac: `cd apps/ios && swift test`.
 
-Xcode needs the watchOS platform: `xcodebuild -downloadPlatform watchOS`. Build the Watch app alone, and look at a screen with made-up chats and no iPhone. `WATCH_DEMO` is one of the scenes in `WatchDemo.swift`, which only a Debug build has, and the drawing test saves the bots' pictures:
+Xcode needs the watchOS platform: `xcodebuild -downloadPlatform watchOS`. Build the Watch app alone, and look at a screen with made-up chats and no iPhone. `WATCH_DEMO` is one of the scenes in `WatchDemo.swift`, which only a Debug build has, `WATCH_DEMO_TEXT=1` makes the text large, as the simulator has no setting for it, and the drawing test saves the bots' pictures:
 
 ```sh
 ./gradlew :shared:ui:jvmTest --tests '*WatchDrawingsTest'
