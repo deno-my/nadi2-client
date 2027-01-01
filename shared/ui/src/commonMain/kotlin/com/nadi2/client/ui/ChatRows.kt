@@ -46,14 +46,14 @@ internal fun chatRows(items: List<ChatItem>, failures: List<RunFailure>, writing
 }
 
 /**
- * These rows with the boards that were [changed]: each under the last message of its run, or while that goes on and has
- * none yet, over what it is writing. Those of a run that is not among the loaded messages are left out.
+ * These rows with the boards that were [changed]: each under what its run has said or written so far, and over the bots
+ * at work where it has nothing yet. Those of a run that is not among the loaded messages are left out.
  */
 internal fun List<ChatRowItem>.withBoards(changed: List<ChatRowItem.Changed>, atWork: Set<String>): List<ChatRowItem> = changed.fold(this) { rows, change ->
-    val last = rows.indexOfLast { it is ChatRowItem.Changed && it.runId == change.runId || ((it as? ChatRowItem.Item)?.item as? ChatItem.Message)?.message?.runId == change.runId }
+    val last = rows.indexOfLast { it is ChatRowItem.Changed && it.runId == change.runId || it is ChatRowItem.Live && it.run.runId == change.runId || ((it as? ChatRowItem.Item)?.item as? ChatItem.Message)?.message?.runId == change.runId }
     val at = when {
         last >= 0 -> last + 1
-        change.runId in atWork -> rows.indexOfFirst { it is ChatRowItem.Live || it is ChatRowItem.Working }
+        change.runId in atWork -> rows.indexOfFirst { it is ChatRowItem.Working }
         else -> -1
     }
     if (at < 0) rows else rows.subList(0, at) + change + rows.subList(at, rows.size)

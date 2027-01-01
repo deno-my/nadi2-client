@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.said
 import com.nadi2.client.data.boards.Board
@@ -155,7 +156,7 @@ fun BoardItemPane(model: BoardsViewModel, place: ItemPlace, bots: ArtifactBots, 
 
 /** What an item has under its name on a computer, and what it is linked with. */
 @Composable
-private fun ItemValues(model: BoardsViewModel, state: BoardsState, board: Board, item: BoardItem, place: ItemPlace, words: BoardWords, canEdit: Boolean, onLink: (ItemLink) -> Unit) {
+private fun ItemValues(model: BoardsViewModel, state: BoardsState, board: Board, item: BoardItem, place: ItemPlace, words: BoardWords, canEdit: Boolean, /** Free at both ends of the line over the links. */ lineInset: Dp = 0.dp, onLink: (ItemLink) -> Unit) {
     val colors = Nadi2Theme.colors
     NotSavedNote(model, state, place, Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp))
     Column(Modifier.padding(horizontal = 20.dp)) {
@@ -165,7 +166,7 @@ private fun ItemValues(model: BoardsViewModel, state: BoardsState, board: Board,
     val links = state.linksOf(item)
     LinksFailed(model, state, item, place)
     if (links.isNullOrEmpty()) return
-    HorizontalDivider(Modifier.padding(top = 10.dp), Nadi2Layout.hairline, colors.paneDivider)
+    HorizontalDivider(Modifier.padding(horizontal = lineInset).padding(top = 10.dp), Nadi2Layout.hairline, colors.paneDivider)
     Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
         Text(stringResource(Res.string.item_links), Modifier.semantics { heading() }, color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold))
         LinkedItems(links, state.boards, onLink)
@@ -186,7 +187,7 @@ internal fun DockedItem(model: BoardsViewModel, place: ItemPlace, bots: Artifact
             Column(Modifier.widthIn(max = DockedItemWidth + 40.dp).fillMaxWidth().padding(top = 28.dp, bottom = 12.dp)) {
                 Box(Modifier.padding(horizontal = 20.dp).padding(bottom = 9.dp)) { ItemName(model, board, item, place, canEdit, words) }
                 // Back from a linked item is the one it was opened from.
-                ItemValues(model, state, board, item, place, words, canEdit) { model.openItem(ItemPlace(it.boardId, it.itemId), over = true) }
+                ItemValues(model, state, board, item, place, words, canEdit, lineInset = 20.dp) { model.openItem(ItemPlace(it.boardId, it.itemId), over = true) }
                 AddedLine(item, bots, personId, words, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
             }
         }

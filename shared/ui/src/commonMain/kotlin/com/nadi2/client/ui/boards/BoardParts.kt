@@ -310,7 +310,7 @@ internal fun ViewTabs(views: List<BoardView>, selected: BoardView, onSelect: (Bo
     val desktop = Nadi2Theme.isDesktop
     val label = stringResource(Res.string.boards_views)
     Box(modifier.fillMaxWidth().height(if (desktop) 40.dp else Nadi2Layout.touchTarget)) {
-        Row(Modifier.fillMaxWidth().fillMaxHeight().padding(start = if (desktop) inset - 9.dp else 6.dp, end = if (desktop) minOf(inset, 28.dp) else 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().fillMaxHeight().padding(start = if (desktop) inset - 9.dp else 6.dp, end = if (!desktop) 6.dp else if (inset < PageInset) 12.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup().semantics { contentDescription = label }) {
                 for (view in views) {
                     val on = view == selected
