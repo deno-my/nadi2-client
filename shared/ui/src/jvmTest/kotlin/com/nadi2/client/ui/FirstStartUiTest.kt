@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.runComposeUiTest
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.affiliate.SignUpCode
 import com.nadi2.client.data.auth.InMemorySecureStore
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionTokenStore
@@ -50,6 +51,9 @@ class FirstStartUiTest {
     private var asksForSurvey = false
     private var verified = true
     private var knowsWhoAsks = true
+
+    /** What the server says to a referral code. */
+    private var claim: Pair<Int, String> = 200 to """{"ok":true}"""
     private val preferences = InMemoryLocalPreferences()
 
     private val engine = MockEngine { request ->
@@ -66,6 +70,7 @@ class FirstStartUiTest {
             path.endsWith("/billing/plan") -> plan(access = false, state = "none")
             path.endsWith("/billing/start-free") -> plan(access = true, state = "free")
             path.endsWith("/onboarding/first-bot") -> """{"botId":"nadi"}"""
+            path.endsWith("/affiliate") -> """{"code":"aina24","url":"https://nadi.example/?ref=aina24","availableCents":0,"onHoldCents":0,"credit":{"minimumCents":500}}"""
             path.contains("/onboarding/") || path.endsWith("/send-verification-email") -> """{"ok":true,"status":true}"""
             path.endsWith("/spaces") -> """{"current":{"id":"home","name":"Home","bots":[],"groups":[],"externalConversations":[],"botSections":[]},"spaces":[{"id":"home","name":"Home","isDefault":true,
                 "hasContent":true,"groups":[],"externalConversations":[],"botSections":[],"bots":[{"id":"nadi","spaceId":"home","name":"Nadi","title":"","color":"#2A92FE",
@@ -73,6 +78,7 @@ class FirstStartUiTest {
             else -> null
         }
         when {
+            path.endsWith("/billing/referral/claim") -> respond(claim.second, HttpStatusCode.fromValue(claim.first), json)
             path.endsWith("/events") -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             body == null -> respond("""{"code":"NOT_FOUND","status":404,"message":"Not found"}""", HttpStatusCode.NotFound, json)
             else -> respond(body, HttpStatusCode.OK, json)
@@ -172,6 +178,33 @@ class FirstStartUiTest {
             onNodeWithContentDescription("Dismiss").performClick()
             waitForIdle()
             onNodeWithText("Verification link sent").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aReferralCodeIsAddedOnceTheAccountIsThere() {
+        model = false
+        SignUpCode(preferences).keep("farid20", 30)
+        app {
+            waitFor("Referral code added")
+            assertEquals("", SignUpCode(preferences).typed)
+            assertEquals(1, calls.count { it == "app/billing/referral/claim" })
+        }
+    }
+
+    @Test
+    fun aRefusedReferralCodeIsExplainedOverAnAccountThatIsReady() {
+        model = false
+        claim = 400 to """{"code":"AFFILIATE_CODE_INVALID","status":400,"message":"Invalid"}"""
+        SignUpCode(preferences).keep("nobody99", 30)
+        app {
+            waitFor("Your referral code wasn’t added")
+            waitFor("That code isn’t valid. Check it.")
+            waitFor("Your account is ready all the same. You can add a code within 30 days of signing up: open Settings, then Affiliate.")
+            onNodeWithText("OK").performClick()
+            waitFor("Nadi")
+            onNodeWithText("Your referral code wasn’t added").assertDoesNotExist()
+            assertEquals("", SignUpCode(preferences).typed)
         }
     }
 

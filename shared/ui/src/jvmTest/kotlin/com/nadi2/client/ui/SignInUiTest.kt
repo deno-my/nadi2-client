@@ -55,11 +55,13 @@ class SignInUiTest {
 
     private val config = Nadi2Config()
     private var options = """{"password":true,"signUp":true,"passwordReset":true,"resetUrl":"https://example.test/reset","apple":true,"googleClientId":"g"}"""
+    private var referralCode = false
     private var signIn = 200 to """{"token":"t","expiresAt":"2027-01-01T00:00:00Z"}"""
 
     private val engine = MockEngine { request ->
         val (status, body) = when (request.url.encodedPath.substringAfter("/api/")) {
             "app/auth/options" -> 200 to options
+            "auth/capabilities" -> if (referralCode) 200 to """{"passwordAuth":true,"providers":[],"referralCode":{"windowDays":30}}""" else 404 to ""
             "app/auth/sign-in/email", "app/auth/sign-up/email" -> signIn
             "auth/request-password-reset" -> 200 to """{"status":true}"""
             else -> 404 to ""
@@ -93,6 +95,24 @@ class SignInUiTest {
 
     @Test
     fun aDevelopmentBuildAlsoHasTheBrowser() = screen(Nadi2FormFactor.TOUCH, browser = true) { onNodeWithText("Continue in browser").assertExists() }
+
+    @Test
+    fun aNewAccountCanSayWhoInvitedThemWhereTheServerTakesIt() {
+        both {
+            onNodeWithText("Sign up").performClick()
+            waitForIdle()
+            onNodeWithContentDescription("Referral code (optional)").assertDoesNotExist()
+        }
+        referralCode = true
+        both {
+            onNodeWithContentDescription("Referral code (optional)").assertDoesNotExist()
+            onNodeWithText("Sign up").performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("You can also add a code within 30 days of signing up.")).fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithContentDescription("Referral code (optional)").performScrollTo().performTextInput("no!")
+            onNodeWithContentDescription("Email").performClick()
+            onNodeWithText("A code has 4 to 20 letters or numbers.").assertExists()
+        }
+    }
 
     @Test
     fun anEmailAndPasswordSignIn() = both {

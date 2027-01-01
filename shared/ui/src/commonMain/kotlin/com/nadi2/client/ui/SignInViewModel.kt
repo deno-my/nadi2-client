@@ -9,6 +9,7 @@ import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import com.nadi2.client.core.suggestEmailCorrection
+import com.nadi2.client.data.affiliate.SignUpCode
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SignInOptions
 import com.nadi2.client.data.auth.SignInStep
@@ -94,6 +95,11 @@ class SignInViewModel(
     val password = TextFieldState()
     val code = TextFieldState()
 
+    private val keptCode = SignUpCode(preferences)
+
+    /** The code of who invited the person, for a new account. The one from before shows again. */
+    val referralCode = TextFieldState(keptCode.typed)
+
     private var work: Job? = null
 
     /** The address the person was asked about once, and may mean after all. */
@@ -108,6 +114,8 @@ class SignInViewModel(
         scope.launch {
             (session.signInOptions() as? Nadi2Result.Success)?.value?.let { options ->
                 mutableState.update { it.copy(options = options, providers = providersIn(options), passkeys = options.passkeys && social.passkeys != null) }
+                // Some servers say it only beside the rest.
+                if (options.referralCodeDays == null) session.referralCodeDays()?.let { days -> mutableState.update { it.copy(options = it.options.copy(referralCodeDays = days)) } }
             }
         }
     }
@@ -118,6 +126,12 @@ class SignInViewModel(
         if (state.value.busy != null) return
         if (page != SignInPage.SIGN_IN && page != SignInPage.SIGN_UP) password.clearText()
         mutableState.update { it.copy(page = page, error = null, emailSuggestion = null) }
+    }
+
+    /** A new account gets the code once it exists, however it is made. The form asks for it, so only what it holds is kept. */
+    private fun keepReferralCode() {
+        if (state.value.page != SignInPage.SIGN_UP) return
+        state.value.options.referralCodeDays?.let { keptCode.keep(referralCode.text.toString(), it) }
     }
 
     /** A new account's address was typed, or is being typed again: a likely typo is asked about, as an account made with one cannot be reached. */
@@ -233,6 +247,7 @@ class SignInViewModel(
 
     private fun launch(kind: SignInWork, block: suspend () -> Unit) {
         if (state.value.busy != null) return
+        keepReferralCode()
         mutableState.update { it.copy(busy = kind, error = null) }
         work = scope.launch {
             block()

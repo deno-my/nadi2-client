@@ -40,6 +40,7 @@ import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.settings.AppSettingsStore
+import com.nadi2.client.ui.affiliate.SignUpCodeNotice
 import com.nadi2.client.ui.components.BrandMark
 import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.LocalServerHost
@@ -207,6 +208,7 @@ fun Nadi2App(
                                     }
                                 }
                             }
+                            SignUpCodeNotice(session, preferences, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 88.dp))
                         }
                     }
                     WebLinks(session, commands)
