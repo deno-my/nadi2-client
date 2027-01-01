@@ -70,6 +70,7 @@ import com.nadi2.client.ui.files.safeFileName
 import com.nadi2.client.ui.files.saveNotice
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.page_browser
 import com.nadi2.client.ui.resources.page_close
 import com.nadi2.client.ui.resources.page_comment
@@ -150,7 +151,7 @@ internal fun PagePanel(host: PageHost, onNotice: (String) -> Unit, modifier: Mod
 
 /** The open page's bar on a phone, in place of the chat's. Its content goes where the messages were. */
 @Composable
-internal fun PhonePageBar(host: PageHost, onNotice: (String) -> Unit) {
+internal fun PhonePageBar(host: PageHost, /** It slid in over a list, and goes back to it. */ back: Boolean = false, onNotice: (String) -> Unit) {
     PageTalkLayer(host, onNotice)
     // A closed page keeps its look while it slides away.
     var kept by remember { mutableStateOf(host.request) }
@@ -172,7 +173,7 @@ internal fun PhonePageBar(host: PageHost, onNotice: (String) -> Unit) {
     var anchor by remember { mutableStateOf(Rect.Zero) }
     TopBar(
         hairline = true,
-        leading = { Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.page_close), host::close) },
+        leading = { if (back) Nadi2IconButton(Nadi2Icons.ChevronLeft, stringResource(Res.string.common_back), host::close, iconSize = 26.dp) else Nadi2IconButton(Nadi2Icons.X, stringResource(Res.string.page_close), host::close) },
         center = { Box(Modifier.padding(horizontal = 92.dp)) { TopBarTitle((host.page as? Nadi2Result.Success)?.value?.title ?: request.title) } },
         trailing = {
             if (comments != null) Box {

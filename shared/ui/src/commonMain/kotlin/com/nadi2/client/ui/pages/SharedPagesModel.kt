@@ -20,10 +20,16 @@ internal class SharedPagesModel(private val desk: PageDesk) {
         private set
     var hasMore: Boolean by mutableStateOf(false)
         private set
+    var loadingMore: Boolean by mutableStateOf(false)
+        private set
+
+    /** The next ones could not be read. */
+    var moreFailed: Boolean by mutableStateOf(false)
+        private set
     private var cursor: String? = null
     private var reading: Job? = null
 
-    /** Artifacts shows this list, and not the person's own files. */
+    /** A phone's Pages shows this list, and not the pages of the Space; or Artifacts does, where it has the list. */
     var chosen: Boolean by mutableStateOf(false)
     val query = TextFieldState()
 
@@ -39,10 +45,12 @@ internal class SharedPagesModel(private val desk: PageDesk) {
     /** [openFirst] where one shows beside the list, as a computer has it. */
     fun load(openFirst: Boolean) {
         reading?.cancel()
+        loadingMore = false
         reading = desk.scope.launch {
             when (val result = desk.reviewsIn(null).shared()) {
                 is Nadi2Result.Success -> {
                     failed = false
+                    moreFailed = false
                     pages = result.value.items
                     cursor = result.value.nextCursor
                     hasMore = cursor != null
@@ -56,6 +64,8 @@ internal class SharedPagesModel(private val desk: PageDesk) {
     fun loadMore() {
         val from = cursor ?: return
         if (reading?.isActive == true) return
+        loadingMore = true
+        moreFailed = false
         reading = desk.scope.launch {
             val result = desk.reviewsIn(null).shared(from)
             if (result is Nadi2Result.Success) {
@@ -63,7 +73,14 @@ internal class SharedPagesModel(private val desk: PageDesk) {
                 cursor = result.value.nextCursor
                 hasMore = cursor != null
             }
+            moreFailed = result is Nadi2Result.Failure
+            loadingMore = false
         }
+    }
+
+    /** Takes a page that is no longer shared, or no longer there, off the list. */
+    fun gone(pageId: String) {
+        pages = pages?.filterNot { it.id == pageId }
     }
 
     fun open(page: SharedPage) = host.open(PageRequest(page.id, page.title, null, shared = true, owner = page.owner))

@@ -301,7 +301,7 @@ internal class PageRoomUiTest : BotComputerTest() {
     }
 
     @Test
-    fun aChoiceIsKeptWithAPageInArtifactsOrInANarrowWindow() {
+    fun aChoiceIsKeptWithASharedPageOrInANarrowWindow() {
         val narrow = InMemoryLocalPreferences()
         pages().home(DpSize(600.dp, 700.dp), narrow) {
             openFirst()
@@ -310,20 +310,19 @@ internal class PageRoomUiTest : BotComputerTest() {
         }
         assertEquals(false, narrow.boolean(SidebarViewModel.KEY_EXPANDED), "the phone layout has no list beside the chat")
 
-        val artifacts = listHidden
+        val shared = listHidden
         val server = pages()
         server.answer("/page-reviews", """{"items":[{"id":"k1","title":"Kitchen plan","owner":"Farid","updatedAt":"2026-12-25T01:00:00.000Z","comments":0}],"nextCursor":null}""")
         server.answer("/page-reviews/k1", """{"id":"k1","title":"Kitchen plan","html":"<p>Hello</p>","document":"<p>Hello</p>","currentVersion":1,"version":1,"owner":false,"canRequestRevision":false}""")
         server.answer("/page-reviews/k1/comments", """{"items":[],"nextCursor":null}""")
-        server.open(desktop, chat = null, shown = "Shared with me", destination = Destination.ARTIFACTS, size = laptop, preferences = artifacts, commands = commands, around = drawnPages) {
-            onNodeWithText("Shared with me").performClick()
-            waitFor("Kitchen plan")
-            onAllNodes(hasText("Kitchen plan")).onFirst().performClick()
+        server.open(desktop, chat = null, shown = "Kitchen plan", destination = Destination.SHARED_PAGES, size = laptop, preferences = shared, commands = commands, around = drawnPages) {
             waitFor("page one")
-            commands.send(AppCommand.ToggleSidebar)
             waitForList(true)
+            commands.send(AppCommand.ToggleSidebar)
+            waitForList(false)
         }
-        assertEquals(true, artifacts.boolean(SidebarViewModel.KEY_EXPANDED))
+        assertEquals(false, shared.boolean(SidebarViewModel.KEY_PAGES_EXPANDED))
+        assertEquals(false, shared.boolean(SidebarViewModel.KEY_EXPANDED), "the list of chats keeps its own choice")
     }
 
     private companion object {

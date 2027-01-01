@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- On a computer, Pages is a place in the icon bar, under Bots. It lists the pages your bots and groups made in the Space that shows, pinned ones first, each with its icon, its maker and the time. Search them by title, and read one beside the list with all it can do in a chat. The menu of a row can share, pin and delete a page. Shows once the server can. iPad stays as it was.
+- On an iPhone, Pages is in the row at the bottom, after Bots. "This Space" has the pages your bots and groups made there, pinned ones first, and "Shared with me" has the pages other people shared with you, which show in every Space. Search either, tap a page to read it full screen, and hold one of your own to share, pin or delete it. Android phones and narrow windows on a computer have the same. Shows once the server can.
 - On a Mac, Point and Ask has the microphone of the message box: in the question box after you mark an area, and in "Ask more" under the answer. Press it and talk. X throws it away, Stop puts the words in the box, and Send writes them down and sends them, with the pictures of the area. The bot gets text, never a recording. Closing the box, or choosing another bot, ends the recording and sends nothing.
 - A connected app's own card, such as a player for speech it made, is a small closed row in the chat with the app and what it did. Press it to use the card there, and again to close it. Nothing of the app loads before that. On iPhone, Android and Macs with Apple silicon.
 - A group in the chat list has the menu a bot has: pin, move to a section, snooze, export, clear and delete, and on an iPhone the swipes. On a computer it can be dragged into another section. Only who may delete a group can clear it, and in a shared Space the question says that it is for everyone. Pin and Delete show once the server can.
@@ -234,12 +236,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- On a computer, "Shared with me" is a place of its own under the line of the icon bar, because what others share with you is in no Space. Artifacts there has files only.
+- On an iPhone, "Shared with me" moved from Artifacts to Pages, and Artifacts has files only.
 - With two or more Spaces, their tabs stay on every page of a Space on a Mac and an iPad: Bots, Artifacts, Boards, Plugins, Usage and Space settings. A tab changes the Space and keeps the page. They are at the top of the window, and the open chat's name and buttons are a bar on the chat. With one Space there are no tabs, as before.
 - Usage and App Connect show the Space whose tab is chosen. They always showed the first one. App Connect is called Plugins in the app now.
 - Search fields and empty pages name the Space they are of, such as "Search files in Work" and "No files in Work yet". The search of the chats says "Search all Spaces". With one Space they name none.
 - A Space's settings and your account's are two places. Space settings has the name, members, rules, memory and cloud computers for everyone in that Space, and your own models, approvals, Vault and voice there, each with whether it is the same as your account's. Settings is your account: what stays the same in every Space, this device, and the organization.
 - Appearance and language are a page of their own in Settings. A settings page on a computer is now up to 680 wide, not 990, and its list of sections can be hidden with the sidebar button.
-- On an iPhone, Bots, Artifacts, Boards, Plugins and Settings are a bar at the bottom of the screen, one tap away and in the same place on each of them. Your picture opens "Your account". Usage is in the Space's settings. A page a chat leads to goes back to that chat.
+- On an iPhone, Bots, Pages, Boards, Plugins, Artifacts and Settings are a bar at the bottom of the screen, one tap away and in the same place on each of them. With large text all the names still fit. Your picture opens "Your account". Usage is in the Space's settings. A page a chat leads to goes back to that chat.
 - On an iPhone, the name of the Space is on top, in place of the tabs. Tap it for a menu of your Spaces, each with its unread chats. A blue dot beside the name says that another Space has unread chats, and a red one that something there needs you. With one Space there is no name. A narrow window on a computer has the same.
 - On an iPhone, search is a button on top, on every page. It opens a field with the keyboard that searches the page you are on, and closing it leaves you where you were. In Space settings it searches the chats of all Spaces.
 - On an iPhone, the plus button on Plugins also adds a custom MCP server or a skill. The second plus button on that page is gone.

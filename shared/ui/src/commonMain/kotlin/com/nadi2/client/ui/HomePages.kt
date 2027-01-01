@@ -33,9 +33,11 @@ import com.nadi2.client.ui.components.ServerUnreachable
 import com.nadi2.client.ui.components.cannotReach
 import com.nadi2.client.ui.pages.PageContent
 import com.nadi2.client.ui.pages.PageHost
+import com.nadi2.client.ui.pages.PageIsGone
 import com.nadi2.client.ui.pages.PhonePageBar
 import com.nadi2.client.ui.pages.PagePanel
 import com.nadi2.client.ui.pages.PageRequest
+import com.nadi2.client.ui.pages.gone
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.home_choose_chat
 import com.nadi2.client.ui.resources.home_new_bot
@@ -114,9 +116,9 @@ internal fun ChatPane(empty: Boolean, offline: Boolean, nothingLoaded: Boolean, 
 /** A saved page a link named, and the key of the chat it opens beside; null for one on its own. */
 internal class LinkedPage(val page: PageRequest, val chat: Any?)
 
-/** A saved page on a phone with no chat behind it. */
+/** A saved page on a phone with no chat behind it. One from a [listed] place goes back to its list, and says when it is not there any more. */
 @Composable
-internal fun PhoneSavedPage(pages: PageHost) {
+internal fun PhoneSavedPage(pages: PageHost, listed: Boolean = false) {
     var notice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(notice) {
         if (notice == null) return@LaunchedEffect
@@ -124,8 +126,11 @@ internal fun PhoneSavedPage(pages: PageHost) {
         notice = null
     }
     Column(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
-        PhonePageBar(pages, { notice = it })
-        PageContent(pages, Modifier.weight(1f).fillMaxWidth())
+        PhonePageBar(pages, back = listed) { notice = it }
+        // A closed page keeps its look while it slides away.
+        var gone by remember { mutableStateOf(false) }
+        if (pages.request != null) gone = listed && pages.gone
+        if (gone) PageIsGone(Modifier.weight(1f).fillMaxWidth()) else PageContent(pages, Modifier.weight(1f).fillMaxWidth())
         notice?.let { Text(it, Modifier.fillMaxWidth().background(Nadi2Theme.colors.muted).padding(horizontal = 14.dp, vertical = Nadi2Spacing.sm).navigationBarsPadding(), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.caption) }
     }
 }

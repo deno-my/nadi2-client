@@ -116,7 +116,8 @@ fun ArtifactsPage(
     /** The server deletes several files at once. */
     canDeleteMany: Boolean = false,
 ) {
-    val shared = sharedPages()
+    // A computer has those in a place of their own.
+    val shared = sharedPages().takeUnless { Nadi2Theme.isDesktop }
     if (shared?.chosen == true) return SharedArtifactsPage(shared, modifier)
     ReadsOnOpen(viewModel)
     val colors = Nadi2Theme.colors

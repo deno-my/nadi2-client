@@ -72,6 +72,9 @@ class SidebarViewModel(private val preferences: LocalPreferences, private val ke
         /** The same for the boards. */
         const val KEY_BOARDS_EXPANDED: String = "sidebar.boardsOpen"
 
+        /** The same for the list of pages, the Space's own and those shared with the person. */
+        const val KEY_PAGES_EXPANDED: String = "sidebar.pagesOpen"
+
         /** The same for the sections of a Space's settings and of the account's. */
         const val KEY_SETTINGS_EXPANDED: String = "sidebar.settingsOpen"
     }
