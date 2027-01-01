@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -42,6 +43,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -107,23 +110,27 @@ class Dictation(
         if (active) return
         problem = null
         // It may still be closing after the last time, which is no reason to wait.
-        if (!turn.take(MicrophoneUser.DICTATION) && turn.user.value != MicrophoneUser.DICTATION) {
+        val other = (turn.dictation as? Dictation)?.takeIf { it !== this && it.active }
+        if (!turn.take(MicrophoneUser.DICTATION) && (turn.user.value != MicrophoneUser.DICTATION || other != null)) {
             problem = DictationProblem.InUse
             return
         }
+        turn.dictation = this
         then = null
         levels.clear()
         val stopped = CompletableDeferred<Unit>().also { stop = it }
         status = Status.STARTING
         val listening = scope.launch(start = CoroutineStart.LAZY) {
-            val failure = listen(stopped, onWords)
+            // Thrown away, no words arrive any more, and what comes next is not touched.
+            val failure = listen(stopped) { if (isActive) onWords(it) }
+            ensureActive()
             val next = then
             end()
             problem = failure.takeUnless { ((it as? DictationProblem.Refused)?.error as? Nadi2Error.Http)?.code == AiConsent.CODE }
             if (failure == null) next?.invoke()
         }
         work = listening
-        listening.invokeOnCompletion { if (work == null || work === listening) turn.giveBack(MicrophoneUser.DICTATION) }
+        listening.invokeOnCompletion { if (turn.dictation === this && (work == null || work === listening)) turn.giveBack(MicrophoneUser.DICTATION) }
         listening.start()
     }
 
@@ -222,6 +229,9 @@ class Dictation(
         const val MAX_LEVELS = 300
     }
 }
+
+/** Writes [words] that were said after what is there. */
+internal fun TextFieldState.addSaid(words: String) = edit { append(if (length == 0 || asCharSequence().last().isWhitespace()) words else " $words") }
 
 /** What records here; a test or a picture gives its own. */
 val LocalVoiceRecorder = staticCompositionLocalOf { systemRecorder() }

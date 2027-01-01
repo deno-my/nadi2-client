@@ -174,7 +174,7 @@ internal class AnswerWindow(private val settings: AppSettingsStore, private val 
     private fun press(event: KeyEvent): Boolean {
         if (event.id != KeyEvent.KEY_PRESSED || event.keyCode != KeyEvent.VK_ESCAPE) return false
         val panel = panel ?: return false
-        if (panel.writing.text.composition != null) return false
+        if (panel.writing.text.composition != null || panel.writing.asks) return false
         panel.onClose()
         return true
     }
@@ -182,6 +182,7 @@ internal class AnswerWindow(private val settings: AppSettingsStore, private val 
     @Composable
     private fun Panel(panel: AnswerPanel) {
         val chosen by settings.settings.collectAsState()
+        LetsSystemAsk(panel.writing) { under -> window?.let { onMain { it.native.goUnder(under) } } }
         ProvideAppLanguage(chosen.language.tag) {
             Nadi2Theme(darkTheme = chosen.appearance.isDark(isDeviceInDarkTheme()), formFactor = Nadi2FormFactor.DESKTOP) {
                 // A question over the panel would otherwise also dim the clear parts around it.

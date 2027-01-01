@@ -11,8 +11,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.point.PointBot
 import com.nadi2.client.data.point.PointChat
+import com.nadi2.client.ui.speech.VoiceTyping
 import kotlin.concurrent.Volatile
 import kotlin.time.Instant
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -62,6 +64,11 @@ class AppShell {
     var pointChat: ((PointBot) -> PointChat?)? = null
         internal set
 
+    /** Voice typing in the chat of a bot for Point and Ask, for as long as the scope lives; null where that chat has none. It is null itself while nobody is signed in. */
+    @Volatile
+    var pointVoice: ((PointBot, CoroutineScope) -> VoiceTyping?)? = null
+        internal set
+
     /** What messages need to be drawn as in the app, around them where the shell draws some outside the window. */
     var aroundMessages: @Composable (@Composable () -> Unit) -> Unit by mutableStateOf(Bare)
         internal set
@@ -72,6 +79,7 @@ class AppShell {
         mutableRecentBots.value = null
         mutablePointBots.value = null
         pointChat = null
+        pointVoice = null
         aroundMessages = Bare
     }
 

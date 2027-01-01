@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -60,12 +61,14 @@ import com.nadi2.client.ui.BotFace
 import com.nadi2.client.ui.RemoveBadge
 import com.nadi2.client.ui.components.BusyIcon
 import com.nadi2.client.ui.components.Nadi2Icon
+import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.PlainTextField
 import com.nadi2.client.ui.components.SendButton
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.phone.BotFacePicture
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.chat_composer_placeholder
+import com.nadi2.client.ui.resources.chat_dictate
 import com.nadi2.client.ui.resources.chat_send
 import com.nadi2.client.ui.resources.chat_sending
 import com.nadi2.client.ui.resources.home_try_again
@@ -75,6 +78,9 @@ import com.nadi2.client.ui.resources.pointask_refused_chat
 import com.nadi2.client.ui.resources.pointask_refused_other
 import com.nadi2.client.ui.resources.pointask_refused_picture
 import com.nadi2.client.ui.resources.pointask_refused_secret
+import com.nadi2.client.ui.speech.DictationBar
+import com.nadi2.client.ui.speech.VoiceTyping
+import com.nadi2.client.ui.speech.addSaid
 import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -84,6 +90,7 @@ import java.awt.event.KeyEvent
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.skia.Image as SkiaImage
@@ -105,6 +112,30 @@ class PointWriting {
         PointSending.Writing -> !waits
         is PointSending.Failed -> !now.mayHaveIt
         else -> false
+    }
+
+    /** Writes down what the person says, where the bot's chat can; null where it cannot. */
+    var voice by mutableStateOf<VoiceTyping?>(null)
+
+    /** It listens, or writes what it heard. */
+    internal val dictates: Boolean get() = voice?.dictation?.active == true
+
+    /** The person is asked something about the microphone. */
+    internal val asks: Boolean get() = voice?.asks == true
+
+    /** What is said comes after what is written already. */
+    internal fun dictate() {
+        voice?.dictation?.start(text::addSaid)
+    }
+
+    /** Runs [send], and first writes what is being said, which belongs to the question. Where that fails nothing is sent. */
+    internal fun sendSaid(send: () -> Unit) {
+        voice?.dictation?.takeIf { it.active }?.finish(send) ?: send()
+    }
+
+    /** Throws away what is being said, also when it is on its way already. */
+    internal fun hush() {
+        voice?.dictation?.cancel()
     }
 
     /** What it is about, which says where the box is. It stays there when the picture of that is removed. */
@@ -158,7 +189,7 @@ internal fun QuestionBox(box: PointBox, bot: PointBot, picks: List<PointPick>, t
     val colors = Nadi2Theme.colors
     val focus = remember { FocusRequester() }
     val onType by rememberUpdatedState(box.onType)
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(writing.dictates) { focus.requestFocus() }
     LaunchedEffect(writing) {
         snapshotFlow { writing.text.text.isNotEmpty() }.first { it }
         onType()
@@ -171,10 +202,12 @@ internal fun QuestionBox(box: PointBox, bot: PointBot, picks: List<PointPick>, t
         }
         Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
             if (writing.open) Face(bot, box.faceOf)
-            QuestionField(writing, stringResource(Res.string.chat_composer_placeholder, bot.name), Modifier.weight(1f).padding(vertical = 5.dp).focusRequester(focus))
-            if (writing.open) Send(writing, box.onSend)
+            // The keyboard stays with the words.
+            Asking(writing, box.onSend, buttons = writing.open, Modifier.focusProperties { canFocus = false }) {
+                QuestionField(writing, stringResource(Res.string.chat_composer_placeholder, bot.name), Modifier.fillMaxWidth().padding(vertical = 5.dp).focusRequester(focus))
+            }
         }
-        (writing.sending as? PointSending.Failed)?.let { NotSent(it) }
+        BelowWords(writing)
     }
 }
 
@@ -224,10 +257,50 @@ private fun PickedPicture(pick: PointPick, most: DpSize, onRemove: ((PointPick) 
 
 private val LEAST_PICTURE = 36.dp
 
+/**
+ * The [field] with the microphone and Send beside it, as in the chat's message box. While it listens the field is there
+ * unseen, with the keyboard and what is written, and what the message box shows then is in its place. [microphone] is
+ * for the buttons about that.
+ */
+@Composable
+internal fun RowScope.Asking(writing: PointWriting, onSend: () -> Unit, buttons: Boolean = true, microphone: Modifier = Modifier, field: @Composable () -> Unit) = Row(Modifier.weight(1f), Arrangement.spacedBy(BUTTON_GAP), Alignment.Bottom) {
+    val listens = writing.voice?.dictation?.takeIf { it.active }
+    Box(Modifier.weight(1f)) {
+        Box(if (listens == null) Modifier.fillMaxWidth() else Modifier.size(1.dp).alpha(0f)) { field() }
+        if (listens != null) Row(microphone.fillMaxWidth(), Arrangement.spacedBy(BUTTON_GAP), Alignment.CenterVertically) { DictationBar(listens) }
+    }
+    if (buttons) {
+        if (listens == null && writing.voice != null && writing.editable) {
+            Nadi2IconButton(Nadi2Icons.Mic, stringResource(Res.string.chat_dictate), writing::dictate, microphone, iconSize = 17.dp, size = Nadi2Layout.controlHeight, tint = Nadi2Theme.colors.mutedForeground)
+        }
+        Send(writing, onSend)
+    }
+}
+
+/** Under the words: why they were not sent, and what there is to say about the microphone. What it asks is over the window. */
+@Composable
+internal fun BelowWords(writing: PointWriting) {
+    (writing.sending as? PointSending.Failed)?.let { NotSent(it) }
+    val voice = writing.voice ?: return
+    var notice by remember(voice) { mutableStateOf<String?>(null) }
+    if (writing.open) voice.Questions { notice = it }
+    LaunchedEffect(notice, writing.dictates) {
+        if (writing.dictates) notice = null
+        if (notice != null) delay(NOTICE_MILLIS)
+        notice = null
+    }
+    notice?.let { Trouble(it) }
+}
+
+private val BUTTON_GAP = 6.dp
+
+/** As long as in the chat. */
+private const val NOTICE_MILLIS = 3_500L
+
 /** Where the words of a question are written. They cannot change while it is on its way. */
 @Composable
 internal fun QuestionField(writing: PointWriting, placeholder: String, modifier: Modifier, maxLines: Int = 8) {
-    val input = remember(writing) { InputTransformation { if (!writing.editable) revertAllChanges() }.maxLength(MOST_TEXT) }
+    val input = remember(writing) { InputTransformation { if (!writing.editable || writing.dictates) revertAllChanges() }.maxLength(MOST_TEXT) }
     PlainTextField(writing.text, placeholder, Nadi2Theme.type.body, modifier, singleLine = false, inputTransformation = input, maxLines = maxLines)
 }
 
@@ -240,7 +313,7 @@ internal fun Face(bot: PointBot, faceOf: suspend (String) -> BotFace?, size: Dp 
 
 @Composable
 internal fun Send(writing: PointWriting, onSend: () -> Unit) {
-    val hasWords by remember(writing) { derivedStateOf { writing.text.text.isNotBlank() } }
+    val hasWords by remember(writing) { derivedStateOf { writing.text.text.isNotBlank() || writing.dictates } }
     if (!writing.waits && (writing.sending == PointSending.Writing || writing.sending is PointSending.Failed)) {
         SendButton(Nadi2Icons.ArrowUp, stringResource(if (writing.sending is PointSending.Failed) Res.string.home_try_again else Res.string.chat_send), onSend, enabled = hasWords, iconSize = 17.dp)
     } else {
@@ -250,12 +323,15 @@ internal fun Send(writing: PointWriting, onSend: () -> Unit) {
 }
 
 @Composable
-internal fun NotSent(failed: PointSending.Failed) = Row(
+internal fun NotSent(failed: PointSending.Failed) = Trouble(stringResource(Res.string.pointask_not_sent, failed.pointText()))
+
+@Composable
+private fun Trouble(text: String) = Row(
     Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 14.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm),
 ) {
     Nadi2Icon(Nadi2Icons.CircleAlert, 15.dp, Nadi2Theme.colors.destructive, Modifier.padding(top = 1.dp))
-    Text(stringResource(Res.string.pointask_not_sent, failed.pointText()), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.control)
+    Text(text, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.control)
 }
 
 @Composable

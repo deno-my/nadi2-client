@@ -80,6 +80,7 @@ import com.nadi2.client.data.apps.TeamChatsApi
 import com.nadi2.client.data.apps.TeamChatsStore
 import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactsApi
+import com.nadi2.client.data.auth.AiConsent
 import com.nadi2.client.data.auth.AiSharingApi
 import com.nadi2.client.data.auth.AppApiAccountAccess
 import com.nadi2.client.data.auth.AppApiAccountData
@@ -311,7 +312,9 @@ import com.nadi2.client.ui.spaces.SwitchFailed
 import com.nadi2.client.ui.spaces.spaceSettingsPages
 import com.nadi2.client.ui.speech.LocalSpeechSpeed
 import com.nadi2.client.ui.speech.LocalSystemSpeech
+import com.nadi2.client.ui.speech.LocalVoiceRecorder
 import com.nadi2.client.ui.speech.SpeechSpeed
+import com.nadi2.client.ui.speech.VoiceTyping
 import com.nadi2.client.ui.templates.BotTemplatesFlow
 import com.nadi2.client.ui.templates.BotTemplatesViewModel
 import com.nadi2.client.ui.theme.Nadi2Layout
@@ -1310,7 +1313,17 @@ private fun HomeContent(
     // No bots before the server has said what it takes.
     LaunchedEffect(shell, state.list, openChat, routes) { shell.mutablePointBots.value = if (state.list.spaces.isNotEmpty() && routes.isNotEmpty()) pointBots(state.list, lastChat = preferences.string(LAST_CHAT_KEY)?.substringAfter('/')) else null }
     val thisComputer = LocalBotComputer.current
+    val speech = LocalSystemSpeech.current
+    val voiceRecorder = LocalVoiceRecorder.current
+    val spoken by rememberUpdatedState(LocalAppLanguage.current)
     SideEffect {
+        shell.pointVoice = { bot, life ->
+            // Asked where the person is, which is not this window.
+            val consent = AiConsent()
+            state.list.botRow(bot.id)?.let { row ->
+                dictationIn(row.spaceId, session, routes, life, voiceRecorder, speech, { spoken }, consent)?.let { dictation -> VoiceTyping(dictation, consent, speech, openVoice?.let { open -> { open(row.spaceId) } }) }
+            }
+        }
         shell.pointChat = if (ServerRoute.POINT_AND_ASK !in routes) null else { bot ->
             state.list.botRow(bot.id)?.let { row ->
                 PointChat.of(drafts.stores, ChatDrafts.storeKey(row), session.consent.questions.map { it.isNotEmpty() }, { thisComputer?.let { PointComputer(it.serverId) } }) { life -> chatStore(session, signedIn, row, sideChatId = null, life, drafts.of(row).files, offline) }

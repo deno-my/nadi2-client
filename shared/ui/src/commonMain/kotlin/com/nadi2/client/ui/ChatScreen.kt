@@ -228,6 +228,7 @@ import com.nadi2.client.ui.speech.Dictation
 import com.nadi2.client.ui.speech.DictationProblem
 import com.nadi2.client.ui.speech.LocalReadAloud
 import com.nadi2.client.ui.speech.LocalSystemSpeech
+import com.nadi2.client.ui.speech.addSaid
 import com.nadi2.client.ui.speech.ReadAloud
 import com.nadi2.client.ui.speech.ReadAloudProblem
 import com.nadi2.client.ui.speech.microphoneSettings
@@ -536,7 +537,7 @@ fun ChatScreen(
     val dictate: (() -> Unit)? = dictation?.let {
         {
             readAloud?.stop()
-            it.start { words -> draft.text.edit { append(if (length == 0 || asCharSequence().last().isWhitespace()) words else " $words") } }
+            it.start(draft.text::addSaid)
         }
     }
     val latestDictate by rememberUpdatedState(dictate)
@@ -1131,7 +1132,7 @@ private fun LoadOlderWhenAtTop(listState: LazyListState, store: ThreadStore, sta
 
 /** Says why nothing was dictated: a question where the person can do something about it, else [notice]. */
 @Composable
-private fun DictationProblems(dictation: Dictation, onVoiceSettings: (() -> Unit)?, notice: (String) -> Unit) {
+internal fun DictationProblems(dictation: Dictation, onVoiceSettings: (() -> Unit)?, notice: (String) -> Unit) {
     val browser = LocalUriHandler.current
     val problem = dictation.problem ?: return
     val settings = microphoneSettings
@@ -1143,7 +1144,7 @@ private fun DictationProblems(dictation: Dictation, onVoiceSettings: (() -> Unit
         else -> {
             val why = when (problem) {
                 DictationProblem.NoVoice -> stringResource(Res.string.dictate_no_voice)
-                DictationProblem.InUse -> stringResource(if (MicrophoneTurn.device.user.value == MicrophoneUser.CALL) Res.string.meeting_in_use else Res.string.dictate_in_use)
+                DictationProblem.InUse -> stringResource(if (MicrophoneTurn.device.user.value.let { it == MicrophoneUser.CALL || it == MicrophoneUser.DICTATION }) Res.string.meeting_in_use else Res.string.dictate_in_use)
                 DictationProblem.NotAllowed -> stringResource(Res.string.dictate_not_allowed)
                 DictationProblem.SpeechNotAllowed -> stringResource(Res.string.dictate_speech_refused)
                 DictationProblem.NoMicrophone -> stringResource(Res.string.dictate_no_microphone)
