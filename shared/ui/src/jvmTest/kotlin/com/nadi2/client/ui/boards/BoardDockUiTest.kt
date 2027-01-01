@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onLast
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
@@ -427,6 +429,24 @@ class BoardDockUiTest {
             waitForIdle()
             mainClock.advanceTimeBy(QUIET_MS * 2)
             assertEquals(1, count(hasContentDescription("Back to the board")))
+        }
+    }
+
+    @Test
+    fun anOpenMenuHoldsTheBoardWhereItIs() {
+        val server = posts()
+        app(server, open("posts"), window = 1180) {
+            chat("Writer")
+            panelHas("Launch clip")
+            server.begins(this)
+            onAllNodes(hasText("Draft 1") and hasClickAction() and within(DOCKED_BOARD_TAG)).onLast().performMouseInput { rightClick() }
+            sees(hasText("Delete item"), "the menu of a card")
+            server.works("posts", "clip", "status" to "posted")
+            seesNot(hasText("Launch clip") and within(KANBAN_COLUMN_TAG + "idea"), "the card in its old column")
+            mainClock.advanceTimeBy(QUIET_MS * 2)
+            assertFalse(wholly("Launch clip", "posted"), "not under an open menu")
+            onAllNodes(isRoot()).onLast().performKeyInput { pressKey(Key.Escape) }
+            awaits("it goes there once the menu is closed") { wholly("Launch clip", "posted") }
         }
     }
 
