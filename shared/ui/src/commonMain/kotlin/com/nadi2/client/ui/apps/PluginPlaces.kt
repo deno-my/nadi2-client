@@ -186,7 +186,14 @@ class PluginPlaces internal constructor(
             try {
                 when (val result = block()) {
                     is Nadi2Result.Success -> readAgain()
-                    is Nadi2Result.Failure -> mutableState.update { it.copy(problem = problem(row, result.error)) }
+                    is Nadi2Result.Failure -> {
+                        mutableState.update { it.copy(problem = problem(row, result.error)) }
+                        // It was moved or removed elsewhere since the list was read, so every other try would fail too.
+                        if ((result.error as? Nadi2Error.Http)?.status == 404) {
+                            readAgain()
+                            reload()
+                        }
+                    }
                 }
             } finally {
                 mutableState.update { it.copy(changing = it.changing - row.key) }

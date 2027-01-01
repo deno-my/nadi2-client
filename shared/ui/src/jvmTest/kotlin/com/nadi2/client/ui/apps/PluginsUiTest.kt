@@ -120,7 +120,7 @@ class PluginsUiTest {
                 requests += "$space: ${request.method.value} $path $body".trim()
                 if (request.method.value == "POST" && path.startsWith("/space-items")) {
                     held?.await()
-                    refuses?.let { return@MockEngine respond("""{"message":"Something the server says","code":"CONFLICT","status":${it.value}}""", it, json) }
+                    refuses?.let { return@MockEngine respond("""{"message":"Something the server says","code":"${if (it == HttpStatusCode.Conflict) "CONFLICT" else "NOT_FOUND"}","status":${it.value}}""", it, json) }
                     if (path == "/space-items") chosen(space, body)
                     else {
                         val ids = Regex("\"spaceIds\":\\[(.*?)]").find(body)!!.groupValues[1].split(',').map { it.trim('"') }
@@ -505,6 +505,24 @@ class PluginsUiTest {
         server.held!!.complete(Unit)
         waitUntilExactlyOneExists(hasText("Another plugin there is already called quote-writer."), wait)
         onNode(hasContentDescription("quote-writer, Works in, Only Work")).assertExists()
+    }
+
+    @Test
+    fun whatWasMovedElsewhereIsReadAgainOnceTheServerDoesNotFindIt() {
+        for (form in both) runComposeUiTest {
+            val server = Server()
+            show(server, form, named(chooses = true))
+            waitUntilExactlyOneExists(worksIn("Price list"), wait)
+            server.items = server.items!!.map { if (it.id == "m2") Item("mcpServer", "m2", "Price list", "school") else it }
+            server.accounts["school"] = account("m2", null, "Price list")
+            server.accounts["work"] = account("m1", "linear", "Linear")
+            server.refuses = HttpStatusCode.NotFound
+            onNode(worksIn("Price list")).performClick()
+            onNode(hasText("All Spaces") and hasAnyAncestor(hasTestTag(DROPDOWN_TAG))).performClick()
+            waitUntil("it can be added back", wait) { onAllNodes(hasContentDescription("Add Price list to Work") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+            onNode(worksIn("Price list")).assertDoesNotExist()
+            onNodeWithText("Something the server says").assertExists()
+        }
     }
 
     @Test
