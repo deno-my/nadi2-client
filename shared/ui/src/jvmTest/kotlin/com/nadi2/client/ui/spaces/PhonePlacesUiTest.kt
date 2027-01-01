@@ -26,10 +26,12 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.ui.Destination
+import com.nadi2.client.ui.PagePlaces
 import com.nadi2.client.ui.PhonePlaces
 import com.nadi2.client.ui.PhonePlacesInOrder
 import com.nadi2.client.ui.PhonePlacesRow
 import com.nadi2.client.ui.PlacesWithoutPhoneScreen
+import com.nadi2.client.ui.phonePlacesOn
 import com.nadi2.client.ui.ProvideAppLanguage
 import com.nadi2.client.ui.RailItem
 import com.nadi2.client.ui.RailTopItems
@@ -43,7 +45,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** A phone's row of places: the five it has now, and the six it has once Pages has a screen there. */
+/** A phone's row of places: six, or five with a server that does not list pages. */
 @OptIn(ExperimentalTestApi::class)
 class PhonePlacesUiTest {
     /** [ProvideAppLanguage] sets the language of the whole process. */
@@ -98,8 +100,9 @@ class PhonePlacesUiTest {
     fun theRowHasItsOwnOrderAndOnlyPlacesWithAScreen() {
         val order = listOf(Destination.CHATS, Destination.PAGES, Destination.BOARDS, Destination.CONNECT, Destination.ARTIFACTS, Destination.SPACE_SETTINGS)
         assertEquals(order, PhonePlacesInOrder.map { it.destination })
-        assertEquals(setOf(Destination.PAGES), PlacesWithoutPhoneScreen)
-        assertEquals(order - Destination.PAGES, PhonePlaces.map { it.destination })
+        assertEquals(emptySet(), PlacesWithoutPhoneScreen)
+        assertEquals(order, phonePlacesOn(PagePlaces).map { it.destination })
+        assertEquals(order - Destination.PAGES, phonePlacesOn(setOf(Destination.SHARED_PAGES)).map { it.destination })
         // A computer's icon bar keeps its own.
         assertEquals(
             listOf(Destination.CHATS, Destination.PAGES, Destination.ARTIFACTS, Destination.BOARDS, Destination.CONNECT, Destination.USAGE, Destination.SPACE_SETTINGS),
@@ -109,7 +112,7 @@ class PhonePlacesUiTest {
 
     @Test
     fun everyNameFitsOnEveryIPhone() {
-        for ((language, names) in six) for (places in listOf(PhonePlaces, PhonePlacesInOrder)) for (width in listOf(375, 393, 430)) for (text in listOf(1f, Nadi2Type.MAX_FONT_SCALE)) {
+        for ((language, names) in six) for (places in listOf(phonePlacesOn(emptySet()), PhonePlaces)) for (width in listOf(375, 393, 430)) for (text in listOf(1f, Nadi2Type.MAX_FONT_SCALE)) {
             val case = "$language, ${places.size} places, $width wide, text $text"
             row(places, width, text, language) { density ->
                 val seen = places.map { place ->

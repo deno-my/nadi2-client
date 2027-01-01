@@ -63,7 +63,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 
-/** The pages of a Space and those others shared, each a place of a computer's icon bar. Anything else has neither. */
+/** The pages of a Space and those others shared, each a place of a computer's icon bar. A phone is in [PhonePagesUiTest]. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 class PagesPlaceUiTest {
     private val desktop = Nadi2FormFactor.DESKTOP
@@ -117,8 +117,6 @@ class PagesPlaceUiTest {
 
     private fun FakeHome.home(form: Nadi2FormFactor = desktop, destination: Destination = Destination.PAGES, shown: String = "House budget", size: DpSize = DpSize(1100.dp, 700.dp), test: ComposeUiTest.() -> Unit) =
         open(form, chat = null, shown = shown, destination = destination, size = size, touchSize = size, commands = commands, around = drawn, test = test)
-
-    private val onPhone = DpSize(390.dp, 700.dp)
 
     private fun row(title: String): SemanticsMatcher = hasText(title) and hasClickAction()
 
@@ -444,39 +442,9 @@ class PagesPlaceUiTest {
         waitFor("Flight prices")
     }
 
+    /** A tablet, and a phone on its side, have the icon bar without these places. */
     @Test
-    fun aNarrowWindowHasThemInArtifactsAsBefore() = server().home(destination = Destination.SHARED_PAGES, shown = "Kitchen plan", size = onPhone) {
-        // The first one opens over the list, which is then there with its tabs.
-        press("Close page")
-        assertTrue(shows("Yours"))
-        onNode(hasText("Artifacts") and isSelectable()).assertIsSelected()
-    }
-
-    /** An iPhone is as it was: no Pages, and what others shared is in Artifacts. */
-    @Test
-    fun aPhoneHasNoPagesAndSharedIsStillInArtifacts() = server("Personal", "Work").home(touch, Destination.CHATS, shown = "Personal bot", size = onPhone) {
-        val row = onAllNodes(isSelectable() and hasAnyAncestor(hasContentDescription("Main sections"))).fetchSemanticsNodes()
-            .sortedBy { it.boundsInRoot.left }.map { it.config[SemanticsProperties.Text].single().text }
-        assertEquals(listOf<String>("Bots", "Boards", "Plugins", "Artifacts", "Settings"), row)
-        assertFalse(shows("Shared with me"))
-        for (link in listOf<String>("nadi2://shared-pages", "nadi2://pages")) {
-            assertTrue(commands.openLink(link))
-            waitFor("No files in Personal yet")
-            onNode(hasText("Artifacts") and isSelectable()).assertIsSelected()
-            assertTrue(shows("Yours") && shows("Shared with me"))
-            onAllNodes(hasText("Bots") and isSelectable()).onLast().performClick()
-            waitFor("Personal bot")
-        }
-        assertTrue(commands.openLink("nadi2://artifacts"))
-        waitFor("Shared with me")
-        onNodeWithText("Shared with me").performClick()
-        waitFor("Kitchen plan")
-        assertEquals(emptyList(), lists, "the list of pages is not read")
-    }
-
-    /** The same on its side, and on an iPad, where the icon bar stands. */
-    @Test
-    fun touchWithTheIconBarIsAsItWasToo() = server("Personal", "Work").home(touch, Destination.ARTIFACTS, shown = "Yours", size = DpSize(852.dp, 700.dp)) {
+    fun touchWithTheIconBarHasSharedInArtifacts() = server("Personal", "Work").home(touch, Destination.ARTIFACTS, shown = "Yours", size = DpSize(852.dp, 700.dp)) {
         assertEquals(listOf<String>("Bots", "Artifacts", "Boards", "Plugins", "Usage", "Space settings", "Settings"), bar())
         onNodeWithText("Shared with me").performClick()
         waitFor("Kitchen plan")

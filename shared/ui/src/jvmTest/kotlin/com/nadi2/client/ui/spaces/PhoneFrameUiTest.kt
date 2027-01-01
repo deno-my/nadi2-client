@@ -84,7 +84,7 @@ class PhoneFrameUiTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private val places = listOf("Bots", "Boards", "Plugins", "Artifacts", "Settings")
+    private val places = listOf("Bots", "Pages", "Boards", "Plugins", "Artifacts", "Settings")
 
     private fun tab(name: String): SemanticsMatcher = isSelectable() and hasClickAction() and (hasText(name) or hasContentDescription(name))
 
