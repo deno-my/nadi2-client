@@ -126,7 +126,9 @@ class SignInViewModelTest {
         accounts.answer = Nadi2Result.Success(SignInAnswer.Token("t"))
         model.submit()
         assertEquals("farid20", SignUpCode(preferences).typed)
-        assertEquals("farid20", model().referralCode.text.toString())
+        // Who opens the form next may be someone else, and is not shown it.
+        assertEquals("", model().referralCode.text.toString())
+        assertEquals("farid20", SignUpCode(preferences).typed)
     }
 
     @Test
@@ -138,6 +140,24 @@ class SignInViewModelTest {
         model.signInWith(SocialProvider.APPLE)
         assertIs<SessionState.SignedIn>(session.state.value)
         assertEquals("no!", SignUpCode(preferences).typed)
+    }
+
+    @Test
+    fun aReferralCodeIsDroppedWhenAppleOrGoogleMadeNoAccount() = runTest {
+        accounts.options = Nadi2Result.Success(SignInOptions(referralCodeDays = 30))
+        for (answer in listOf(Nadi2Result.Success(null), Nadi2Result.Failure(Nadi2Error.Unexpected("No")))) {
+            val model = model(FakeSocial(answer))
+            model.open(SignInPage.SIGN_UP)
+            model.referralCode.setTextAndPlaceCursorAtEnd("farid20")
+            model.signInWith(SocialProvider.APPLE)
+            assertEquals("", SignUpCode(preferences).typed)
+            // It is still in the form for the next try.
+            assertEquals("farid20", model.referralCode.text.toString())
+        }
+        // The app was closed while Apple asked.
+        SignUpCode(preferences).keep("farid20", 30, null)
+        model()
+        assertEquals("", SignUpCode(preferences).typed)
     }
 
     @Test

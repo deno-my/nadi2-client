@@ -97,8 +97,8 @@ class SignInViewModel(
 
     private val keptCode = SignUpCode(preferences)
 
-    /** The code of who invited the person, for a new account. The one from before shows again. */
-    val referralCode = TextFieldState(keptCode.typed)
+    /** The code of who invited the person, for a new account. One typed before is not shown, as this may be someone else. */
+    val referralCode = TextFieldState()
 
     private var work: Job? = null
 
@@ -106,6 +106,7 @@ class SignInViewModel(
     private var warnedEmail: String? = null
 
     init {
+        keptCode.clearUnclaimed()
         loadOptions()
     }
 
@@ -129,9 +130,9 @@ class SignInViewModel(
     }
 
     /** A new account gets the code once it exists, however it is made. The form asks for it, so only what it holds is kept. */
-    private fun keepReferralCode() {
+    private fun keepReferralCode(kind: SignInWork) {
         if (state.value.page != SignInPage.SIGN_UP) return
-        state.value.options.referralCodeDays?.let { keptCode.keep(referralCode.text.toString(), it) }
+        state.value.options.referralCodeDays?.let { days -> keptCode.keep(referralCode.text.toString(), days, email.text.toString().takeIf { kind == SignInWork.EMAIL }) }
     }
 
     /** A new account's address was typed, or is being typed again: a likely typo is asked about, as an account made with one cannot be reached. */
@@ -229,12 +230,15 @@ class SignInViewModel(
     /** Stops waiting, such as for a browser that was closed. */
     fun cancel() {
         work?.cancel()
+        keptCode.clearUnclaimed()
         mutableState.update { it.copy(busy = null) }
     }
 
     /** [ask] answers null when the person changed their mind. */
     private fun run(kind: SignInWork, email: String, ask: suspend () -> Nadi2Result<SignInStep>?) = launch(kind) {
-        when (val answer = ask()) {
+        val answer = ask()
+        if (answer !is Nadi2Result.Success) keptCode.clearUnclaimed()
+        when (answer) {
             null -> Unit
             is Nadi2Result.Failure -> fail(answer.error)
             is Nadi2Result.Success -> {
@@ -247,7 +251,7 @@ class SignInViewModel(
 
     private fun launch(kind: SignInWork, block: suspend () -> Unit) {
         if (state.value.busy != null) return
-        keepReferralCode()
+        keepReferralCode(kind)
         mutableState.update { it.copy(busy = kind, error = null) }
         work = scope.launch {
             block()

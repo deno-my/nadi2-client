@@ -15,6 +15,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.map
 import com.nadi2.client.data.affiliate.AffiliateApi
 import com.nadi2.client.data.affiliate.AffiliateRefusal
 import com.nadi2.client.data.affiliate.AppApiAffiliate
@@ -48,7 +50,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun SignUpCodeNotice(session: SessionManager, preferences: LocalPreferences, modifier: Modifier = Modifier) {
     val kept = remember(preferences) { SignUpCode(preferences) }
     var answer by remember { mutableStateOf<SignUpCodeAnswer?>(null) }
-    LaunchedEffect(kept) { answer = addSignUpCode(kept, AppApiAffiliate(session.appTransport())) }
+    LaunchedEffect(kept) { answer = addSignUpCode(kept, AppApiAffiliate(session.appTransport()), { session.appApi().me().map { it.email } }) }
     // It is not for who signs in here next.
     DisposableEffect(kept) { onDispose { if ((session.state.value as? SessionState.SignedOut)?.refused == false) kept.clear() } }
     val dismiss = { answer = null }
@@ -57,10 +59,10 @@ internal fun SignUpCodeNotice(session: SessionManager, preferences: LocalPrefere
 }
 
 /** Sends the code again a few times while the server does not say. After that the next start of the app does. */
-internal suspend fun addSignUpCode(kept: SignUpCode, api: AffiliateApi, waits: List<Long> = listOf(0, 3_000, 15_000, 60_000)): SignUpCodeAnswer? {
+internal suspend fun addSignUpCode(kept: SignUpCode, api: AffiliateApi, email: suspend () -> Nadi2Result<String>, waits: List<Long> = listOf(0, 3_000, 15_000, 60_000)): SignUpCodeAnswer? {
     for (wait in waits) {
         delay(wait)
-        val answer = kept.add(api)
+        val answer = kept.add(api, email)
         if (answer != SignUpCodeAnswer.Later) return answer
     }
     return null

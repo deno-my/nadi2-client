@@ -184,7 +184,7 @@ class FirstStartUiTest {
     @Test
     fun aReferralCodeIsAddedOnceTheAccountIsThere() {
         model = false
-        SignUpCode(preferences).keep("farid20", 30)
+        SignUpCode(preferences).keep("farid20", 30, "Aina@example.com")
         app {
             waitFor("Referral code added")
             assertEquals("", SignUpCode(preferences).typed)
@@ -196,7 +196,7 @@ class FirstStartUiTest {
     fun aRefusedReferralCodeIsExplainedOverAnAccountThatIsReady() {
         model = false
         claim = 400 to """{"code":"AFFILIATE_CODE_INVALID","status":400,"message":"Invalid"}"""
-        SignUpCode(preferences).keep("nobody99", 30)
+        SignUpCode(preferences).keep("nobody99", 30, null)
         app {
             waitFor("Your referral code wasn’t added")
             waitFor("That code isn’t valid. Check it.")
