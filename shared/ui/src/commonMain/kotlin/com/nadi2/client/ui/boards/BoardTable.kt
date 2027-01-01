@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -87,12 +88,14 @@ internal fun BoardTable(shown: ShownBoard, modifier: Modifier = Modifier) = BoxW
     val desktop = Nadi2Theme.isDesktop
     val columns = remember(shown.board) { shown.tableColumns() }
     val decimals = remember(shown.board, shown.items) { columns.filter { it.type == ColumnType.NUMBER }.associate { it.id to it.decimals(shown.items) } }
-    val side = if (desktop) PageInset else 0.dp
-    val nameWidth = if (desktop) 250.dp else 158.dp
+    val side = if (desktop) shown.inset else 0.dp
+    val nameWidth = if (!desktop) 158.dp else if (shown.beside == null) 250.dp else 180.dp
     val asked = nameWidth + columns.fold(0.dp) { sum, column -> sum + widthOf(column) }
     val room = maxWidth - side * 2
     val grow = if (asked < room) room / asked else 1f
     val scroll = rememberScrollState()
+    val list = rememberLazyListState()
+    ShowsChanged(shown.beside) { itemId, still -> shown.items.indexOfFirst { it.id == itemId }.takeIf { it >= 0 }?.let { list.showWhole(it, still) } }
     val shape = RoundedCornerShape(if (desktop) Nadi2Radius.card else 0.dp)
     Column(
         Modifier.padding(horizontal = side, vertical = if (desktop) 20.dp else 0.dp).fillMaxWidth()
@@ -101,7 +104,7 @@ internal fun BoardTable(shown: ShownBoard, modifier: Modifier = Modifier) = BoxW
         TableRow(scroll, nameWidth * grow, if (desktop) 38.dp else 36.dp, colors.muted, name = { shown.board.nameColumn?.let { Head(it) } }) {
             for (column in columns) Box(Modifier.width(widthOf(column) * grow).padding(horizontal = 8.dp), contentAlignment = if (column.type == ColumnType.NUMBER) Alignment.CenterEnd else Alignment.CenterStart) { Head(column) }
         }
-        LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(bottom = if (desktop) 0.dp else 12.dp)) {
+        LazyColumn(Modifier.weight(1f, fill = false), list, contentPadding = PaddingValues(bottom = if (desktop) 0.dp else 12.dp)) {
             items(shown.items, key = { it.id }) { item ->
                 HorizontalDivider(thickness = Nadi2Layout.hairline, color = colors.cardOutline)
                 ItemRow(shown, item, columns, decimals, scroll, nameWidth * grow, grow)
@@ -147,7 +150,7 @@ private fun ItemRow(shown: ShownBoard, item: BoardItem, columns: List<BoardColum
             Row(Modifier.clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
                 if (item.id in shown.notSaved) Nadi2Icon(Nadi2Icons.CircleAlert, 14.dp, colors.destructive)
                 Line(title, (if (desktop) type.body else type.secondary).copy(fontWeight = FontWeight.Medium), colors.foreground, Modifier.weight(1f, fill = false))
-                AddedBy(item, shown.bots, 18.dp)
+                AddedBy(item, shown.bots, 18.dp, working = item.id in shown.beside?.adding.orEmpty())
             }
         },
     ) {

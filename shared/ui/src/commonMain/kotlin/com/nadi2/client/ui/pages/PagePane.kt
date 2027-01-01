@@ -48,6 +48,7 @@ import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.pages.SavedPage
 import com.nadi2.client.ui.RetryLine
 import com.nadi2.client.ui.Spinner
+import com.nadi2.client.ui.boards.PanelBarHeight
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
 import com.nadi2.client.ui.components.CountBadge
@@ -105,22 +106,22 @@ internal val PageMinWidth = 320.dp
 
 /** The open page on a computer: beside the chat, or over the whole window at full size. */
 @Composable
-internal fun PagePanel(host: PageHost, onNotice: (String) -> Unit, modifier: Modifier = Modifier, closes: Boolean = true) {
+internal fun PagePanel(host: PageHost, onNotice: (String) -> Unit, modifier: Modifier = Modifier, closes: Boolean = true, /** Stands in the bar in place of the page's name, beside a chat that has a board open too. */ tabs: (@Composable (Modifier) -> Unit)? = null) {
     PageTalkLayer(host, onNotice)
     val request = host.request ?: return
     val colors = Nadi2Theme.colors
     val file = rememberPageFile(host, onNotice)
     val chrome = LocalWindowChrome.current
-    val title = (host.page as? Nadi2Result.Success)?.value?.title ?: request.title
+    val title = host.shownTitle
     val bar: @Composable () -> Unit = {
         Row(
-            Modifier.fillMaxWidth().height(if (host.fullSize) Nadi2Layout.topBarHeight else 44.dp)
-                .padding(start = if (host.fullSize) chrome.titleBarInset + 14.dp else 14.dp, end = Nadi2Spacing.sm),
+            Modifier.fillMaxWidth().height(if (host.fullSize) Nadi2Layout.topBarHeight else PanelBarHeight)
+                .padding(start = if (host.fullSize) chrome.titleBarInset + 14.dp else if (tabs != null) Nadi2Spacing.sm else 14.dp, end = Nadi2Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs),
         ) {
-            PageIcon(14.dp)
-            Row(Modifier.weight(1f).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (tabs != null) tabs(Modifier.weight(1f)) else PageIcon(14.dp)
+            if (tabs == null) Row(Modifier.weight(1f).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     title, Modifier.weight(1f, fill = false).semantics { heading() },
                     color = colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.Medium),

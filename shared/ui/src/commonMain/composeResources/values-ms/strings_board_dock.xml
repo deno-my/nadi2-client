@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A board beside a chat, or over it on a phone, in Malay. -->
+<resources>
+    <string name="dock_open">Buka papan</string>
+    <string name="dock_open_named">Buka papan %1$s</string>
+    <string name="dock_close">Tutup papan</string>
+    <string name="dock_pick">Pilih papan lain</string>
+    <string name="dock_back">Kembali ke papan</string>
+    <string name="dock_tabs">Dibuka di sebelah chat</string>
+    <string name="dock_gone">Papan ini tidak dapat dibuka</string>
+    <string name="dock_gone_line">Papan ini telah dipadam, atau anda tidak boleh melihatnya lagi. Pilih papan lain di atas, atau tutup ini.</string>
+    <string name="dock_gone_line_phone">Papan ini telah dipadam, atau anda tidak boleh melihatnya lagi. Pilih papan lain di atas, atau kembali ke chat.</string>
+    <string name="dock_resize">Ubah saiz chat. Klik dua kali untuk menetapkan semula lebarnya.</string>
+    <plurals name="dock_changed">
+        <item quantity="other">%1$d item diubah</item>
+    </plurals>
+</resources>

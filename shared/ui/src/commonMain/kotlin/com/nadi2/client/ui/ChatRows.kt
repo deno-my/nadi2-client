@@ -20,6 +20,11 @@ internal sealed interface ChatRowItem {
         override val key get() = "run-${run.runId}"
     }
 
+    /** A bot changed the board [boardId] in the run [runId]. */
+    data class Changed(val runId: String, val boardId: String, val count: Int) : ChatRowItem {
+        override val key get() = "board-$runId-$boardId"
+    }
+
     /** The one row for all [bots] at work, a line each in a group. Without any it is the empty room kept for them. */
     data class Working(val bots: List<BotAtWork>) : ChatRowItem {
         override val key get() = "working"
@@ -38,4 +43,18 @@ internal fun chatRows(items: List<ChatItem>, failures: List<RunFailure>, writing
     writing.filter { it.isWritten }.mapTo(rows) { ChatRowItem.Live(it) }
     if (rows.isNotEmpty() || writing.isNotEmpty()) rows += ChatRowItem.Working(atWork)
     return rows
+}
+
+/**
+ * These rows with the boards that were [changed]: each under the last message of its run, or while that goes on and has
+ * none yet, over what it is writing. Those of a run that is not among the loaded messages are left out.
+ */
+internal fun List<ChatRowItem>.withBoards(changed: List<ChatRowItem.Changed>, atWork: Set<String>): List<ChatRowItem> = changed.fold(this) { rows, change ->
+    val last = rows.indexOfLast { it is ChatRowItem.Changed && it.runId == change.runId || ((it as? ChatRowItem.Item)?.item as? ChatItem.Message)?.message?.runId == change.runId }
+    val at = when {
+        last >= 0 -> last + 1
+        change.runId in atWork -> rows.indexOfFirst { it is ChatRowItem.Live || it is ChatRowItem.Working }
+        else -> -1
+    }
+    if (at < 0) rows else rows.subList(0, at) + change + rows.subList(at, rows.size)
 }

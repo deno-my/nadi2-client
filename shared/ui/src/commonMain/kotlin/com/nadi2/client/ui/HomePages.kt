@@ -70,7 +70,7 @@ internal fun FullSizePage(pages: PageHost, closes: Boolean = true) {
 
 /** The open page, with a line under it for how saving it went. */
 @Composable
-internal fun NoticedPage(pages: PageHost, modifier: Modifier, closes: Boolean = true) {
+internal fun NoticedPage(pages: PageHost, modifier: Modifier, closes: Boolean = true, tabs: (@Composable (Modifier) -> Unit)? = null) {
     var notice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(notice) {
         if (notice == null) return@LaunchedEffect
@@ -78,7 +78,7 @@ internal fun NoticedPage(pages: PageHost, modifier: Modifier, closes: Boolean = 
         notice = null
     }
     Column(modifier) {
-        PagePanel(pages, { notice = it }, Modifier.weight(1f), closes)
+        PagePanel(pages, { notice = it }, Modifier.weight(1f), closes, tabs)
         notice?.let {
             Text(it, Modifier.fillMaxWidth().background(Nadi2Theme.colors.muted).padding(horizontal = 14.dp, vertical = Nadi2Spacing.sm), color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.caption)
         }

@@ -108,6 +108,7 @@ import com.nadi2.client.ui.attach.AttachSource
 import com.nadi2.client.ui.attach.PasteMenuAttaches
 import com.nadi2.client.ui.attach.attachmentDropTarget
 import com.nadi2.client.ui.attach.rememberAttachmentPicker
+import com.nadi2.client.ui.boards.ChatBoards
 import com.nadi2.client.ui.calls.CallCard
 import com.nadi2.client.ui.calls.callBar
 import com.nadi2.client.ui.cards.CardHost
@@ -330,6 +331,8 @@ fun ChatScreen(
     canStopHelpers: Boolean = false,
     /** Opens a helper's work beside the chat; without it, it opens under its card. */
     onOpenHelper: ((OpenHelper) -> Unit)? = null,
+    /** The boards the chat's bots changed, and what opens one beside the chat; null where a chat has none. */
+    boards: ChatBoards? = null,
     /** A message to answer in the composer, from outside the chat's list; [onReplyHandled] runs once it is there. */
     replyRequest: String? = null,
     onReplyHandled: () -> Unit = {},
@@ -647,7 +650,8 @@ fun ChatScreen(
         val waits = cardHost != null && (rule.messageId in state.answers || cardRules.waits(rule.messageId))
         if (waits) CardRuleHost(cardRules, rule, state.answers[rule.messageId]) else LaunchedEffect(rule) { cardRules.close() }
     }
-    val rows = remember(items, failures, writing, atWork) { chatRows(items, failures, writing, atWork) }
+    val changedBoards = boards?.rows().orEmpty()
+    val rows = remember(items, failures, writing, atWork, changedBoards) { chatRows(items, failures, writing, atWork).withBoards(changedBoards, state.runs.map { it.runId }.toSet()) }
     val latestRows by rememberUpdatedState(rows)
     // What waits for the person here, also in messages that are not loaded, where the server lists it.
     val needsYou = LocalNeedsYou.current
@@ -897,6 +901,7 @@ fun ChatScreen(
                                         is ChatRowItem.Working -> Box(Modifier.pulledUp(Nadi2Theme.dimens.messageGap - WorkingGap).heightIn(min = workingRowHeight()), contentAlignment = Alignment.CenterStart) {
                                             WorkingRows(row.bots, header, members)
                                         }
+                                        is ChatRowItem.Changed -> boards?.Row(row)
                                         is ChatRowItem.Live -> SwipedRow(swipe, row.key, time = { null }) { LiveReply(row.run, header, members, showAuthor = startsRun(rows, row)) }
                                         is ChatRowItem.Failed -> FailedReply(row.failure, if (readOnlyBanner == null) fixes else RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } }, botName = row.failure.botId?.let { members[it]?.name } ?: header.title)
                                         is ChatRowItem.Item -> when (val item = row.item) {
