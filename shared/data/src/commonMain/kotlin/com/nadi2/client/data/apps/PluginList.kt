@@ -206,7 +206,10 @@ private class PluginJoin(
     private fun plugin(item: SpaceItem, parts: Parts): PluginRow {
         val single = parts.skills.singleOrNull()?.takeIf { parts.accounts.isEmpty() }
         if (single != null) return skill(single, item)
-        if (parts.skills.isEmpty() && parts.accounts.size == 1) return account(parts.accounts, item).copy(chosenBots = parts.accounts.none { it.allBots })
+        if (parts.skills.isEmpty() && parts.accounts.size == 1) return account(parts.accounts, item).let { row ->
+            // Its server is called "Plugin: server", which is not its name in the Spaces it is not in.
+            row.copy(name = if (row.kind == PluginKind.SERVER) item.name else row.name, chosenBots = parts.accounts.none { it.allBots })
+        }
         val bots = listOfNotNull(botsOfSkills(parts.skills).takeIf { parts.skills.isNotEmpty() }, botsOf(parts.accounts).takeIf { parts.accounts.isNotEmpty() })
         return PluginRow(
             item.id, if (parts.skills.isNotEmpty() && parts.accounts.isEmpty()) PluginKind.SKILL else PluginKind.PLUGIN, item.name, skills = parts.skills.size,

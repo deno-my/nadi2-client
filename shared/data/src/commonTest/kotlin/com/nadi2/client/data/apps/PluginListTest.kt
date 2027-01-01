@@ -115,6 +115,16 @@ class PluginListTest {
     }
 
     @Test
+    fun aPluginWithOneServerHasOneNameHereAndElsewhere() {
+        val its = account("m9", null, "desk: tools")
+        val here = list(listOf(its), items = listOf(item(SpaceItem.PLUGIN, "p1", "desk", "work"))).here.single()
+        val elsewhere = list(items = listOf(item(SpaceItem.PLUGIN, "p1", "desk", "home")), asked = mapOf("home" to SpacePlugins(listOf(its), emptyList()))).elsewhere.single()
+        assertEquals(listOf("desk", "desk"), listOf(here.name, elsewhere.name))
+        assertEquals(listOf(PluginKind.SERVER, PluginKind.SERVER), listOf(here.kind, elsewhere.kind))
+        assertTrue(here.matches("tools"), "a search still finds the server")
+    }
+
+    @Test
     fun aPluginElsewhereIsToldByTheSkillsOfItsSpace() {
         val items = listOf(item(SpaceItem.PLUGIN, "p1", "pdf", "home"))
         assertEquals(mapOf("home" to true), items.spacesToAsk("work"))
