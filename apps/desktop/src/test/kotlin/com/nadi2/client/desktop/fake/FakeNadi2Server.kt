@@ -339,6 +339,8 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
             if (Showcase.pageMode == null) {
                 val path = request.url.encodedPath.removePrefix("/api/app/")
                 if (path.startsWith("pages/") && path.endsWith("/source/events")) return@addHandler respond(io.ktor.utils.io.ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                if (path == "pages" && pages.slow) kotlinx.coroutines.awaitCancellation()
+                if (path == "pages" && pages.fails) return@addHandler respond("""{"code":"INTERNAL","status":500,"message":"No"}""", HttpStatusCode.InternalServerError, json)
                 if (path == "pages") return@addHandler respond(pages.list(request.headers["x-nadi2-space-id"], query["query"]), HttpStatusCode.OK, json)
                 pages.answer(path, request.method.value == "POST", bodyText(request))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             }

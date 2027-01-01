@@ -31,6 +31,14 @@ class FakePages {
     @Volatile
     var onAsked: (path: String, body: String) -> Unit = { _, _ -> }
 
+    /** The list of pages does not come. */
+    @Volatile
+    var slow = false
+
+    /** The list of pages is refused. */
+    @Volatile
+    var fails = false
+
     /** The pages kept over the chats, by their ids. They are first in the list of pages too. */
     @Volatile
     var pinned: List<String> = emptyList()
@@ -78,6 +86,8 @@ class FakePages {
         headings = true
         people.clear()
         pinned = emptyList()
+        slow = false
+        fails = false
     }
 
     /** Shares the page with two people. */
