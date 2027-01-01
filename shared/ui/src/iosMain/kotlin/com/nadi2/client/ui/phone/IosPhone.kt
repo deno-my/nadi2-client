@@ -118,7 +118,7 @@ object IosPhone {
         }
     }
 
-    internal val system by lazy { PhoneSystem(shelf, arrivals, work, DeviceCalendar(IosCalendars()), onWordsKept = { if (!shares.kept(it)) unsent.remove(it) }) }
+    internal val system by lazy { PhoneSystem(shelf, arrivals, work, DeviceCalendar(IosCalendars()), onWordsKept = { if (!shares.kept(it)) unsent.remove(it) }, onChats = WatchBridge::chatsChanged) }
 
     /** Call as the app starts, also when iOS starts it in the background. */
     fun start(bridge: PhoneBridge) {
@@ -175,6 +175,7 @@ object IosPhone {
         unsent.clear()
         bridge?.endWork()
         bridge?.endVoice()
+        WatchBridge.signedOut()
     }
 
     private const val PICTURE_PIXELS = 162
