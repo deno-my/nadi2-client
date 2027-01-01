@@ -23,6 +23,7 @@ class WatchThreadTest {
             WatchPrompt(WatchPromptKind.QUESTION, "Which hotel?", options = listOf(WatchOption("a", "Sea view"), WatchOption("b", "The cheapest"))),
             prompt(""""text":"Which hotel?","actions":[{"id":"a","label":"Sea view"},{"id":"b","label":"The cheapest"}]"""),
         )
+        assertEquals(listOf("a"), prompt(""""text":"Hi, what first?","actions":[{"id":"a","label":"Plan"},{"id":"agent-import","label":"Move"}]""").options.map { it.id })
         // Never "Always allow": that is a decision for the larger screen.
         assertEquals(
             WatchPrompt(WatchPromptKind.APPROVAL, "Send to #ops?", "Hi", listOf(WatchOption("allow", "Allow"), WatchOption("deny", "Deny")), "e1"),
@@ -46,6 +47,8 @@ class WatchThreadTest {
             "command among other values" to approval(title = "Allow Shell?", detail = "Cleans up\\nCommand: rm -rf x"),
             "a rule for a command" to approval(""","ruleDraft":{"toolName":"shell","command":"ls"}"""),
             "a file of the person's own computer" to approval(""","detailFormat":"text","ruleDraft":{"toolName":"copy","deviceId":"d1","path":"/Users/a/x"}"""),
+            "a copy without the draft of a rule" to approval(""","detailFormat":"text","standingAllowed":false""", title = "Copy “x” from “Mac”?", detail = "/Users/a/x"),
+            "a saved login" to approval(""","detailFormat":"text"""", title = "Sign in to a.test with Work?", detail = "This types the login's authenticator code."),
             "a private file" to approval(""","existingRule":"sensitive_file""""),
             "a lasting rule" to prompt(""""text":"Always allow this?","detail":"Now: asks","approvalEffectId":"e1","actions":[{"id":"allow","label":"Apply now"},{"id":"deny","label":"Deny"}]"""),
             "a whole Space" to prompt(""""text":"Use Notes?","detail":"x","approvalEffectId":"e1","actions":[{"id":"allow","label":"Allow in this space"},{"id":"deny","label":"Deny"}]"""),
@@ -122,6 +125,10 @@ class WatchThreadTest {
         assertEquals(PHONE_PROMPT, thread(listOf(message("m5", "bot", """{"kind":"image"},$ask""", ofRun)), run("r1", "waiting_input")).watchMessages("me").single().prompt)
         assertEquals(WatchPromptKind.QUESTION, asked(message("m3", "bot", """{"kind":"image"}""", ofRun), message("m4", "user", text("Nice")))?.kind, "one from before the person spoke")
         assertEquals(WatchPromptKind.QUESTION, asked(message("m4", "bot", text("Done"), ofRun))?.kind)
+        assertEquals(PHONE_PROMPT, asked(message("m3", "bot", """{"kind":"image"}""", ofRun), message("m4", "bot", text("Hi"), ""","runId":"r2"""")), "another bot of the group spoke in between")
+        val event = message("m5", "bot", """{"kind":"ask","text":"Add this event?","detail":"Dinner","approvalEffectId":"e1",$allowDeny}""", ofRun)
+        val permission = thread(listOf(message("m4", "bot", """{"kind":"file"}""", ofRun), event), run("r1", "waiting_input")).watchMessages("me").last().prompt
+        assertEquals(WatchPromptKind.APPROVAL, permission?.kind, "a permission says everything itself")
     }
 
     @Test

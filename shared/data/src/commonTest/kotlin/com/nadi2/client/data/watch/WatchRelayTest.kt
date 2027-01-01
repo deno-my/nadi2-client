@@ -292,6 +292,8 @@ class WatchRelayTest {
             phone.server.json("/api/app/thread", chatWith(asks(changed), runs = waiting))
             assertEquals(WatchFailure.REJECTED, phone.ask(answer("allow")).error, changed)
         }
+        phone.server.json("/api/app/thread", chatWith(asks("""{"kind":"image"},{"kind":"ask","text":"Post this?"}"""), runs = waiting))
+        assertEquals(WatchFailure.REJECTED, phone.ask(answer("yes", WatchPrompt(WatchPromptKind.QUESTION, "Post this?", options = emptyList()))).error, "about a picture")
         phone.server.json("/api/app/thread", chatWith(asks(eventCard), runs = waiting.replace("\"me\"", "\"aina\"")))
         assertEquals(WatchFailure.REJECTED, phone.ask(answer("allow")).error, "another person's request")
         assertEquals(1, phone.server.paths(this@WatchRelayTest.answer).size)

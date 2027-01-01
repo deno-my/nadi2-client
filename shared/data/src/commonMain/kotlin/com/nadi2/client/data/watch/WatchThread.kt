@@ -1,6 +1,7 @@
 package com.nadi2.client.data.watch
 
 import com.nadi2.client.api.app.ThreadsGetResponse
+import com.nadi2.client.data.thread.IMPORT_ACTION
 import com.nadi2.client.data.thread.toChatMessage
 import com.nadi2.client.data.thread.transcriptView
 import kotlinx.serialization.json.JsonArray
@@ -51,6 +52,9 @@ private val COMPUTER_RULE = listOf("command", "cwd", "path", "deviceId")
 
 /** How the server writes a command among the other values, in a permission it does not mark as code. */
 private val COMMAND_LINE = Regex("""(^|\n)(Command|Script|Code): """)
+
+/** The server's titles for a file of the person's own computer and for a saved login. Nothing else on such a permission always tells. */
+private val PHONE_TITLE = Regex("""^(Copy “|Sign in to )""")
 
 /** What the iPhone shows and the Watch leaves out. A question after one of these is often about it. */
 private val SEEN_ON_PHONE = setOf("image", "file", "page", "chart", "products", "card", "app")
@@ -106,13 +110,14 @@ internal fun watchPrompt(block: JsonObject): WatchPrompt {
     val prompt = if (effect != null) {
         // The server shortens what is long with an ellipsis, and a permission is given only to what shows in full.
         if (title.isBlank() || detail == null || '…' in title || '…' in detail || block.text("detailFormat") == "code") return PHONE_PROMPT
-        if (COMMAND_LINE.containsMatchIn(detail) || (block["ruleDraft"] as? JsonObject)?.let { COMPUTER_RULE.any(it::has) } == true) return PHONE_PROMPT
+        if (PHONE_TITLE.containsMatchIn(title) || COMMAND_LINE.containsMatchIn(detail) || (block["ruleDraft"] as? JsonObject)?.let { COMPUTER_RULE.any(it::has) } == true) return PHONE_PROMPT
         if (options.any { it.id == ALLOW && (it.label !in ALLOW_LABELS || it.outcome != null) }) return PHONE_PROMPT
         if (ALLOW !in ids || DENY !in ids || !APPROVAL_IDS.containsAll(ids) || block.any { (name, _) -> name !in APPROVAL_FIELDS && block.has(name) }) return PHONE_PROMPT
         WatchPrompt(WatchPromptKind.APPROVAL, title.replace(MARKDOWN_ESCAPE, "$1"), detail, options.filter { it.id == ALLOW || it.id == DENY }, effect)
     } else {
         if (title.isBlank() && detail == null || block.keys.any { it !in QUESTION_FIELDS && block.has(it) }) return PHONE_PROMPT
-        WatchPrompt(WatchPromptKind.QUESTION, title, detail, options)
+        // Moving from another assistant is done in the app, and the iPhone's card leaves it out too.
+        WatchPrompt(WatchPromptKind.QUESTION, title, detail, options.filter { it.id != IMPORT_ACTION })
     }
     return prompt.takeIf { bytesOf(WatchPrompt.serializer(), it) <= PROMPT_BYTES } ?: PHONE_PROMPT
 }
@@ -135,7 +140,8 @@ internal fun ThreadsGetResponse.waitsFor(userId: String, message: ThreadsGetResp
 /** The request of [message] that waits for [userId], as the Watch shows it. Null when none does. */
 internal fun ThreadsGetResponse.promptFor(userId: String, message: ThreadsGetResponse.MessagesItem): WatchPrompt? {
     val ask = message.pendingAsk?.takeIf { waitsFor(userId, message) } ?: return null
-    val before = messages.takeWhile { it.id != message.id }.takeLastWhile { it.role == "bot" && it.runId == message.runId }
+    // A permission says all there is to know itself.
+    val before = messages.takeIf { !ask.has("approvalEffectId") }.orEmpty().takeWhile { it.id != message.id }.takeLastWhile { it.role == "bot" }.filter { it.runId == message.runId }
     return if ((before + message).any { m -> m.cards.any { it.text("kind") in SEEN_ON_PHONE } }) PHONE_PROMPT else watchPrompt(ask)
 }
 
