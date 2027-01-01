@@ -46,6 +46,8 @@ internal class PageDesk(private val transportIn: (spaceId: String?) -> AppApiTra
     /** Work a closed page still wants finished, such as saving its last tick. */
     val scope: CoroutineScope get() = viewModelScope
 
+    /** The server lists the pages of a Space. */
+    val lists: Boolean get() = ServerRoute.PAGES in routes
     val shares: Boolean get() = ServerRoute.SHARE_PAGE in routes
     val reviews: Boolean get() = ServerRoute.PAGE_REVIEWS in routes
     val asks: Boolean get() = ServerRoute.ASK_FROM_PAGE in routes

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Space's pages on a computer: the list, and what stands beside it. Malay is in values-ms. No em dashes or middle dots in copy. -->
+<!-- The Space's pages: the list, and what stands beside it on a computer. Malay is in values-ms. No em dashes or middle dots in copy. -->
 <resources>
     <string name="pages_search">Search pages</string>
     <string name="pages_search_in">Search pages in %1$s</string>
@@ -13,4 +13,8 @@
     <string name="pages_delete_text">Its shared link stops working and its cards in chat show it as deleted. You can't undo this.</string>
     <string name="pages_delete_failed">Could not delete the page. Try again.</string>
     <string name="pages_shared_note">These pages come from other people and show in every Space.</string>
+    <string name="pages_all">All pages</string>
+    <string name="pages_this_space">This Space</string>
+    <string name="pages_shared_none">Nothing shared with you yet</string>
+    <string name="pages_shared_none_text">Pages that other people share with you collect here.</string>
 </resources>

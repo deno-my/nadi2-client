@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Space's pages on a computer: the list, and what stands beside it. No em dashes or middle dots in copy. -->
+<!-- The Space's pages: the list, and what stands beside it on a computer. No em dashes or middle dots in copy. -->
 <resources>
     <string name="pages_search">Cari halaman</string>
     <string name="pages_search_in">Cari halaman dalam %1$s</string>
@@ -13,4 +13,8 @@
     <string name="pages_delete_text">Pautan kongsinya tidak lagi berfungsi dan kadnya dalam chat menunjukkan ia telah dipadam. Anda tidak boleh membuat asal.</string>
     <string name="pages_delete_failed">Halaman tidak dapat dipadam. Cuba lagi.</string>
     <string name="pages_shared_note">Halaman ini datang daripada orang lain dan ditunjukkan dalam setiap Ruang.</string>
+    <string name="pages_all">Semua halaman</string>
+    <string name="pages_this_space">Ruang ini</string>
+    <string name="pages_shared_none">Belum ada yang dikongsi dengan anda</string>
+    <string name="pages_shared_none_text">Halaman yang dikongsi oleh orang lain dengan anda terkumpul di sini.</string>
 </resources>

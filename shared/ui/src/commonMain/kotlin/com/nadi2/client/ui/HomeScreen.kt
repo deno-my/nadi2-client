@@ -251,6 +251,7 @@ import com.nadi2.client.ui.offline.LocalOfflineFill
 import com.nadi2.client.ui.offline.LocalOfflineStore
 import com.nadi2.client.ui.offline.rememberOfflineDisk
 import com.nadi2.client.ui.offline.rememberOfflineStore
+import com.nadi2.client.ui.pages.AllSpacesTitle
 import com.nadi2.client.ui.pages.CoversNativeViews
 import com.nadi2.client.ui.pages.LayersOverNativeViews
 import com.nadi2.client.ui.pages.LocalAllPagePreviews
@@ -264,10 +265,15 @@ import com.nadi2.client.ui.pages.PageReads
 import com.nadi2.client.ui.pages.PageRequest
 import com.nadi2.client.ui.pages.PagesPane
 import com.nadi2.client.ui.pages.PagesSidebar
+import com.nadi2.client.ui.pages.PagesWay
+import com.nadi2.client.ui.pages.PhoneListedPage
+import com.nadi2.client.ui.pages.PhonePagesPage
+import com.nadi2.client.ui.pages.PhonePagesPlace
 import com.nadi2.client.ui.pages.PinnedPagesSection
 import com.nadi2.client.ui.pages.SharedPagePane
 import com.nadi2.client.ui.pages.SharedPagesSidebar
 import com.nadi2.client.ui.pages.pagesPlace
+import com.nadi2.client.ui.pages.phoneListedPages
 import com.nadi2.client.ui.pages.rememberHiddenWebs
 import com.nadi2.client.ui.pages.rememberPagePreviewRenderer
 import com.nadi2.client.ui.pages.sharedPages
@@ -1074,9 +1080,13 @@ private fun HomeContent(
     // The open chat's pinned messages: on a computer their button is in the window's top strip.
     var chatPins by remember { mutableStateOf<PinsStore?>(null) }
     val canReadPages = ServerRoute.READ_PAGE in routes
-    val pagePlaces = if (desktop) pagePlacesOn(routes) else emptySet()
-    // A link may have asked for one before the server said that it has none.
-    LaunchedEffect(destination, routes) { if (destination in PagePlaces && destination !in pagePlaces && routes.isNotEmpty()) destination = Destination.ARTIFACTS }
+    val pagePlaces = if (desktop || !wide) pagePlacesOn(routes) else emptySet()
+    // A link may have asked for one before the server said that it has none, and a window that changes its width has them elsewhere.
+    val pagesWay = remember { PagesWay() }
+    // Links are heard by what was here first, so these are read as they are by then.
+    val sharedWithMe by rememberUpdatedState(sharedPages())
+    val pagesPlaceOf: (Destination) -> Destination = { pagesWay.to(it, store.routes.value, desktop = desktop, wide = wide, sharedWithMe) }
+    LaunchedEffect(destination, routes, wide, sharedWithMe) { destination = pagesPlaceOf(destination) }
     // The routine a skill's card asked for, which its bot's profile opens.
     var newRoutine by remember { mutableStateOf<Pair<String, NewRoutine>?>(null) }
     var joining by remember { mutableStateOf<InviteLink?>(null) }
@@ -1380,8 +1390,11 @@ private fun HomeContent(
         sidebar.setExpanded(true)
         focusSearch++
     }
+    // Goes up each time it happens, for what is open further down.
+    var uncovered by remember { mutableStateOf(0) }
     // What is asked for from outside the app takes the place of what covers the chats.
     val uncover: () -> Unit = {
+        uncovered++
         phoneArtifact = null
         botArtifacts = null
         profileBot = null
@@ -1497,8 +1510,6 @@ private fun HomeContent(
             }
         }
     }) + features.list + listOfNotNull(pins?.let { kept -> ListFeature("pinned-pages") { spaceId -> if (spaceId != null) PinnedPagesSection(kept, spaceId) { openPinned(it, spaceId) } } })
-    // A page someone shared, opened from Artifacts on a phone, where nothing stands beside its list.
-    val sharedPage = pages?.desk?.takeIf { !wide && it.reviews }?.shared?.host?.takeIf { it.request != null }
     val linkedPageAlone = !wide && pageToOpen?.chat == null && pageToOpen != null && pages?.request == pageToOpen?.page
     // Set further down, where the settings of the Space are known.
     val openSpaceSettings = remember { arrayOf<(SpaceSettingsPage?) -> Unit>({}) }
@@ -1525,8 +1536,11 @@ private fun HomeContent(
                 openArchived()
             }
             AppPlace.ARTIFACTS -> destination = Destination.ARTIFACTS
-            AppPlace.PAGES -> destination = if (desktop) Destination.PAGES else Destination.ARTIFACTS
-            AppPlace.SHARED_PAGES -> destination = if (desktop) Destination.SHARED_PAGES else Destination.ARTIFACTS
+            AppPlace.PAGES -> {
+                if (!wide) sharedWithMe?.chosen = false
+                destination = pagesPlaceOf(Destination.PAGES)
+            }
+            AppPlace.SHARED_PAGES -> destination = pagesPlaceOf(Destination.SHARED_PAGES)
             AppPlace.APPS -> destination = Destination.CONNECT
             AppPlace.USAGE -> destination = Destination.USAGE
             AppPlace.SETTINGS -> destination = Destination.SETTINGS
@@ -2191,12 +2205,6 @@ private fun HomeContent(
                 }
             }
         } else {
-            // A computer's window made narrow is laid out as a phone, which has these in Artifacts.
-            LaunchedEffect(destination) {
-                if (destination !in PagePlaces) return@LaunchedEffect
-                pages?.desk?.takeIf { it.reviews }?.shared?.chosen = destination == Destination.SHARED_PAGES
-                destination = Destination.ARTIFACTS
-            }
             // Each page keeps clear of the status bar and the keyboard by itself, so its background reaches the edges, and has the call's bar at its end.
             fun page(id: Any, content: @Composable () -> Unit) = PhonePage(id) { CallBarUnder(side = 12.dp) { room -> Box(room.safeDrawingPadding()) { content() } } }
             val topAndSides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
@@ -2211,6 +2219,7 @@ private fun HomeContent(
             }
             // Back to the place, or to the chat it was opened from.
             val leave = { destination = place }
+            val listedPages = phoneListedPages(inPages = shows(Destination.PAGES), inArtifacts = shows(Destination.ARTIFACTS), space?.spaceId, uncovered)
             val phonePages = buildList {
                 add(
                     // The places at its end stay where they are, so the call's bar and the keyboard are the pane's own matter.
@@ -2223,7 +2232,7 @@ private fun HomeContent(
                             onFromTemplate = openTemplates,
                             spaceId = space?.spaceId,
                             onSelectSpace = selectSpace,
-                            title = spaceChoice,
+                            title = if (spaceChoice != null && place == Destination.PAGES && listedPages.shared?.chosen == true) ({ AllSpacesTitle() }) else spaceChoice,
                             search = chatSearch,
                             allChats = allChats,
                             account = account,
@@ -2241,10 +2250,11 @@ private fun HomeContent(
                                     phoneSearch.close()
                                     if (it == Destination.SPACE_SETTINGS && place != it) spaceSettings.open(null)
                                     destination = it
-                                })
+                                }, places = phonePlacesOn(pagePlaces))
                             },
                             place = when (place) {
                                 Destination.ARTIFACTS -> ({ PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it }, search = phoneSearch) })
+                                Destination.PAGES -> ({ PhonePagesPlace(listedPages, space?.rows.orEmpty(), phoneSearch) })
                                 Destination.BOARDS -> ({ PhoneBoards(boards, artifactBots, onBack = null, onAsk = askAboutBoard, search = phoneSearch) })
                                 Destination.CONNECT -> ({ PhoneAppConnectPage(apps, artifactBots.rows, onBack = null, search = phoneSearch) })
                                 Destination.SPACE_SETTINGS -> ({ space?.let { of -> PhoneSpaceSettings(spaceSettings, of, onUsage = openUsage, onBack = null) } })
@@ -2302,8 +2312,9 @@ private fun HomeContent(
                     add(page("artifact ${file.id}") { PhoneArtifactViewer(model, file, artifactBots, onBack = { phoneArtifact = null }, onOpenBot = openBotOfArtifact) })
                 }
                 if (linkedPageAlone && pages != null) add(page("saved page") { PhoneSavedPage(pages) })
-                if (sharedPage != null) add(page("shared page") { PhoneSavedPage(sharedPage) })
                 if (destination == Destination.ARTIFACTS && place != destination) add(page("artifacts") { PhoneArtifactsPage(artifacts, artifactBots, onBack = leave, onOpen = { phoneArtifact = artifacts to it }) })
+                if (destination == Destination.PAGES && place != destination) add(page("pages") { PhonePagesPage(listedPages, space?.rows.orEmpty(), onBack = leave) })
+                listedPages.open?.let { add(page(it) { PhoneListedPage(listedPages) }) }
                 if (shows(Destination.BOARDS)) phoneBoardsPages(boards, artifactBots, account.id, onBack = leave.takeIf { place != Destination.BOARDS }, onAsk = askAboutBoard).forEach { add(page(it.id, it.content)) }
                 if (shows(Destination.SPACE_SETTINGS) && space != null) {
                     if (place != Destination.SPACE_SETTINGS) add(page("space settings") { PhoneSpaceSettings(spaceSettings, space, onUsage = openUsage, onBack = leave) })
@@ -2324,7 +2335,7 @@ private fun HomeContent(
                 onBack = {
                     when {
                         phoneArtifact != null -> phoneArtifact = null
-                        sharedPage != null -> sharedPage.close()
+                        listedPages.open != null -> listedPages.close()
                         destination == Destination.USAGE -> if (!usage.back()) leave()
                         shows(Destination.CONNECT) && appsOpen != null -> apps.back()
                         shows(Destination.CONNECT) && appsCategory != null -> apps.showCategory(null)
@@ -2347,7 +2358,7 @@ private fun HomeContent(
                 swipes = !selecting.on && botComputers.open?.let { botComputers.of(it).state.collectAsState().value.controls } != true && (pages?.request == null || phonePages.last().id != open?.key),
             )
             val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels, organizations = organizations, onUsage = openUsage)
-            if (destination == Destination.SETTINGS && sharedPage == null) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = leave)
+            if (destination == Destination.SETTINGS) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = leave)
             // Before the app is left, the system's back leads to the bots.
             SystemBack(enabled = phonePages.size == 1 && place != Destination.CHATS && destination == place) { destination = Destination.CHATS }
             SystemBack(enabled = phonePages.size == 1 && phoneSearch.isOpen && destination == place, onBack = phoneSearch::close)

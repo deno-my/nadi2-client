@@ -49,10 +49,13 @@ internal val PhonePlacesInOrder: List<RailItem> = listOf(
 ).map { place -> RailTopItems.first { it.destination == place } }
 
 /** Places that a phone has no screen for yet, so they are left out of its row. Once one has its screen, take it out of here. */
-internal val PlacesWithoutPhoneScreen: Set<Destination> = setOf(Destination.PAGES)
+internal val PlacesWithoutPhoneScreen: Set<Destination> = emptySet()
 
 /** The places in a phone's row. */
 internal val PhonePlaces: List<RailItem> = PhonePlacesInOrder.filter { it.destination !in PlacesWithoutPhoneScreen }
+
+/** Those of [PhonePlaces] that the server has, of which [pagePlaces] are about pages. */
+internal fun phonePlacesOn(pagePlaces: Set<Destination>): List<RailItem> = PhonePlaces.filter { it.destination !in PagePlaces || it.destination in pagePlaces }
 
 /**
  * A phone's row of places, at the bottom of the screen: an icon over its name, and the chosen one in a

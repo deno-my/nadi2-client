@@ -67,6 +67,10 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun sharedPages(): SharedPagesModel? = LocalPageHost.current?.desk?.takeIf { it.reviews }?.shared
 
+/** [sharedPages] on a phone whose server has no list of a Space's pages: with no Pages to be in, they are in Artifacts. */
+@Composable
+internal fun sharedPagesInArtifacts(): SharedPagesModel? = sharedPages()?.takeUnless { LocalPageHost.current?.desk?.lists == true }
+
 /** "Yours" and "Shared with me" over the lists of Artifacts. */
 @Composable
 internal fun ArtifactsTabs(shared: SharedPagesModel, modifier: Modifier = Modifier) = SegmentedControl(

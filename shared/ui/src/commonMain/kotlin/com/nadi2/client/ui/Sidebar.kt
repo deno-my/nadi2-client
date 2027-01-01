@@ -122,7 +122,7 @@ val RailBottomItems: List<RailItem> = listOf(
     RailItem(Destination.SETTINGS, Res.string.settings_title, Nadi2Icons.Settings),
 )
 
-/** The places of pages, which only a computer has, and only with a server that lists them. */
+/** The places of pages, which are there only with a server that lists them. A computer has both, a phone has the second in the first, and a tablet has neither. */
 internal val PagePlaces: Set<Destination> = setOf(Destination.PAGES, Destination.SHARED_PAGES)
 
 /** Those of [PagePlaces] that a server with [routes] has something for. */

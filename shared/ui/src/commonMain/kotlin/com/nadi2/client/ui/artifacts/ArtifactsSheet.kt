@@ -50,7 +50,7 @@ import com.nadi2.client.ui.resources.artifact_copy_text
 import com.nadi2.client.ui.resources.artifact_delete
 import com.nadi2.client.ui.pages.ArtifactsTabs
 import com.nadi2.client.ui.pages.SharedPagesList
-import com.nadi2.client.ui.pages.sharedPages
+import com.nadi2.client.ui.pages.sharedPagesInArtifacts
 import com.nadi2.client.ui.resources.artifact_more
 import com.nadi2.client.ui.resources.artifact_open_bot
 import com.nadi2.client.ui.resources.artifact_save_to_files
@@ -76,7 +76,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Composable
 internal fun PhoneArtifactsContent(viewModel: ArtifactsViewModel, bots: ArtifactBots, fixedBot: Boolean, onOpen: (Artifact) -> Unit, modifier: Modifier = Modifier, search: PhoneSearch? = null) {
-    val shared = if (fixedBot) null else sharedPages()
+    val shared = if (fixedBot) null else sharedPagesInArtifacts()
     if (shared?.chosen == true) return Column(modifier.fillMaxSize()) {
         ArtifactsTabs(shared, Modifier.padding(horizontal = Nadi2Spacing.lg).padding(top = if (search != null) Nadi2Spacing.md else 2.dp, bottom = 10.dp))
         SharedPagesList(shared)

@@ -145,7 +145,7 @@ private fun ListLine(words: String) = Text(
 
 /** Says for a moment that a pin could not be changed. */
 @Composable
-private fun PinProblem(model: PagesPlaceModel) {
+internal fun PinProblem(model: PagesPlaceModel) {
     val pinning = model.pinFailed ?: return
     LaunchedEffect(pinning) {
         delay(NOTICE_MS)
@@ -159,6 +159,10 @@ private fun PinProblem(model: PagesPlaceModel) {
 }
 
 private const val NOTICE_MS = 4_000L
+
+/** The bot or the group of [this] that made [page]; null once it is gone. */
+internal fun List<ChatRow>.makerOf(page: PageSummary): ChatRow? =
+    firstOrNull { if (page.groupId != null) it.kind == ChatRow.Kind.GROUP && it.id == page.groupId else it.kind == ChatRow.Kind.BOT && it.id == page.botId }
 
 @Composable
 private fun PagesRows(model: PagesPlaceModel, state: PagesState, rows: List<ChatRow>) {
@@ -174,8 +178,7 @@ private fun PagesRows(model: PagesPlaceModel, state: PagesState, rows: List<Chat
     }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         items(state.pages, key = { it.id }) { page ->
-            val maker = rows.firstOrNull { if (page.groupId != null) it.kind == ChatRow.Kind.GROUP && it.id == page.groupId else it.kind == ChatRow.Kind.BOT && it.id == page.botId }
-            PageListRow(model, page, maker)
+            PageListRow(model, page, rows.makerOf(page))
         }
         if (state.moreFailed) item { RetryLine(stringResource(Res.string.pages_load_failed), model::loadMore) } else if (state.loadingMore) item { Spinner() }
     }
@@ -235,8 +238,8 @@ private fun PageTile(page: PageSummary) = Box(
 
 /** What may be asked about a page of the list. */
 @Composable
-private fun PageQuestions(model: PagesPlaceModel) {
-    model.sharing?.let { PageShareDialog(it) { model.sharing = null } }
+internal fun PageQuestions(model: PagesPlaceModel) {
+    model.sharing?.let { if (Nadi2Theme.isDesktop) PageShareDialog(it) { model.sharing = null } else PageShareSheet(it, { model.sharing = null }, onSendCopy = null) }
     model.deleting?.let { page ->
         Nadi2Dialog(model::keep) {
             ConfirmContent(
@@ -259,7 +262,7 @@ internal fun PagesPane(model: PagesPlaceModel?, modifier: Modifier = Modifier) {
         LaunchedEffect(gone) { if (gone) model.openIsGone() }
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             when {
-                gone -> EmptyLine(stringResource(Res.string.pages_gone))
+                gone -> PageIsGone()
                 model.host.request != null -> PageBesideList(model.host, Modifier.fillMaxSize())
                 !state.ready || state.error != null -> Unit
                 state.pages.isNotEmpty() -> EmptyLine(stringResource(Res.string.pages_choose))
@@ -268,6 +271,10 @@ internal fun PagesPane(model: PagesPlaceModel?, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** In the place of a page of a list that was deleted, or that the person may not open any more. */
+@Composable
+internal fun PageIsGone(modifier: Modifier = Modifier) = Box(modifier, contentAlignment = Alignment.Center) { EmptyLine(stringResource(Res.string.pages_gone)) }
 
 @Composable
 private fun EmptyLine(words: String) = Text(
