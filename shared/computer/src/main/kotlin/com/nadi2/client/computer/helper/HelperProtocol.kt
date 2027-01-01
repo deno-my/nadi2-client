@@ -3,6 +3,8 @@ package com.nadi2.client.computer.helper
 import com.nadi2.client.computer.ComputerUseException
 import com.nadi2.client.computer.ControlBounds
 import com.nadi2.client.computer.DesktopWindow
+import com.nadi2.client.computer.LeftOut
+import com.nadi2.client.computer.PageText
 import com.nadi2.client.computer.RefusalReason
 import com.nadi2.client.computer.UiControl
 import com.nadi2.client.computer.UiTree
@@ -138,6 +140,9 @@ internal data class WireControl(
 }
 
 @Serializable
+internal data class WireText(val text: String, val row: Boolean = false)
+
+@Serializable
 internal data class WireControls(
     val revision: Long,
     /** Also when changes were asked for: the helper forgets old readings. */
@@ -147,9 +152,12 @@ internal data class WireControls(
     val added: List<WireControl> = emptyList(),
     val changed: List<WireControl> = emptyList(),
     val removed: List<String> = emptyList(),
+    val texts: List<WireText> = emptyList(),
+    @SerialName("left_out") val leftOut: List<String> = emptyList(),
 ) {
     fun toTree(): UiTree = if (full) {
-        UiTree.Full(revision, controls.map { it.toControl() }, truncated)
+        val missing = LeftOut.entries.filter { it.name.lowercase() in leftOut }.toSet()
+        UiTree.Full(revision, controls.map { it.toControl() }, truncated, texts.map { PageText(it.text, it.row) }, missing)
     } else {
         UiTree.Changes(revision, added.map { it.toControl() }, changed.map { it.toControl() }, removed)
     }

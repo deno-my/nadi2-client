@@ -40,6 +40,7 @@ class MacFrameUiTest {
         home.answer("/apps/accounts", """{"accounts":[]}""")
         home.answer("/artifacts", """{"artifacts":[],"nextCursor":null}""")
         home.answer("/collections", """[]""")
+        home.answer("/pages", """{"items":[],"nextCursor":null}""")
     }
 
     @AfterTest
@@ -63,7 +64,7 @@ class MacFrameUiTest {
         home.open(Nadi2FormFactor.DESKTOP, chat = null, shown = "${spaces[0]} bot", test = test)
     }
 
-    private val ofTheSpace = listOf("Bots", "Artifacts", "Boards", "Plugins", "Usage", "Space settings")
+    private val ofTheSpace = listOf("Bots", "Pages", "Artifacts", "Boards", "Plugins", "Usage", "Space settings")
 
     @Test
     fun theTabsStayInOnePlaceOnEveryPageOfTheSpace() = open("Personal", "Work", "School") {
@@ -83,6 +84,8 @@ class MacFrameUiTest {
         press("Work")
         waitFor("Work settings")
         assertFalse(shows("Personal settings"))
+        press("Pages")
+        waitFor("No pages in Work yet")
         press("Artifacts")
         waitFor("No files in Work yet")
         press("School")

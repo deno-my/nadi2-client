@@ -650,6 +650,12 @@ fun main(args: Array<String>) {
             pageShots(server, phone, dark, home = { start, destination -> Home(destination, start = start) }) { one ->
                 shot(one.name, ready = loaded, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
             }
+            if (phone) phonePagesShots(server, dark, home = { start, destination -> Home(destination, start = start) }) { one, width ->
+                add(Shot(one.name, device, dark, { server.spacesServed.get() > 0 }, one.setup, one.interact, edgeToEdge = true, window = width to 852) { if (one.malay) InMalay(one.content) else one.content() })
+            }
+            if (!phone) pagesPlaceShots(server, dark, home = { start, destination -> Home(destination, start = start) }) { one ->
+                shot(one.name, ready = { server.spacesServed.get() > 0 }, setup = one.setup, interact = one.interact) { if (one.malay) InMalay(one.content) else one.content() }
+            }
             appCardShots(server, home = { start -> Home(start = start) }) { one ->
                 shot(one.name, ready = { loaded() && server.threadsServed.get() > 0 }, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
             }
@@ -1264,7 +1270,7 @@ fun main(args: Array<String>) {
                 }
             }
             /** A section of Settings, and what is pressed in it. */
-            fun sectionShot(screen: String, section: String, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
+            fun sectionShot(screen: String, section: String, malay: Boolean = false, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
                 shot(screen, ready = inSettings, setup = {
                     server.memory.connected = null
                     server.approvals.reset()
@@ -1274,7 +1280,7 @@ fun main(args: Array<String>) {
                     scene.press(section)
                     scene.settle(millis = 600)
                     interact(scene)
-                }) { Home(Destination.SETTINGS) }
+                }) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) }
             // Two organizations: the switcher, and the second one after a switch.
             val twoOrganizations = { server.account = FakeAccount(twoOrganizations = true) }
             shot("7b-organizations", ready = if (phone) inSettings else loaded, setup = twoOrganizations, interact = { if (!phone) it.press("Aina Rahman") }) { Home(if (phone) Destination.SETTINGS else Destination.CHATS) }
@@ -1335,7 +1341,25 @@ fun main(args: Array<String>) {
                 scene.settle(millis = 600)
             }) { Home() }
             sectionShot("6e-voice", "Voice")
-            sectionShot("6e-voice-credit", "Voice", setup = { server.voice.provider = null }) { server.voice.reset() }
+            for (malay in listOf(false, true)) {
+                val end = if (malay) "-malay" else ""
+                val voice = if (malay) "Suara" else "Voice"
+                sectionShot("6e-voice-free$end", voice, malay, setup = { server.voice.provider = null }) { server.voice.reset() }
+                val list = if (malay) "Penyedia suara" else "Voice provider"
+                sectionShot("6e-voice-list$end", voice, malay, setup = { server.voice.provider = "xai" }) { scene ->
+                    scene.pressNamed(list)
+                    server.voice.reset()
+                }
+                sectionShot("6e-voice-free-list$end", voice, malay, setup = { server.voice.provider = null; server.voice.saved = setOf("xai") }) { scene ->
+                    scene.pressNamed(list)
+                    server.voice.reset()
+                }
+                sectionShot("6e-voice-disconnect$end", voice, malay) { scene ->
+                    val disconnect = if (malay) "Putuskan sambungan" else "Disconnect"
+                    scene.reveal(disconnect)
+                    scene.press(disconnect)
+                }
+            }
             sectionShot("6e-voice-connect", "Voice") { scene ->
                 scene.pressNamed("Voice provider")
                 scene.press("Gemini")
@@ -1343,10 +1367,6 @@ fun main(args: Array<String>) {
             sectionShot("6e-voice-id", "Voice", setup = { server.voice.provider = "xai" }) { scene ->
                 scene.press("Or use a voice ID")
                 server.voice.reset()
-            }
-            sectionShot("6e-voice-disconnect", "Voice") { scene ->
-                scene.reveal("Disconnect")
-                scene.press("Disconnect")
             }
             accountShot("6f-sharing") { scene ->
                 scene.reveal("AI data sharing")

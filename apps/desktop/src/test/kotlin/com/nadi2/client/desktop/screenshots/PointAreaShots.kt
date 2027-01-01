@@ -26,14 +26,21 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.auth.AiConsent
+import com.nadi2.client.data.auth.AiRecipient
 import com.nadi2.client.data.point.PointBot
 import com.nadi2.client.data.point.PointChat
 import com.nadi2.client.data.point.PointNote
@@ -52,6 +59,8 @@ import com.nadi2.client.data.thread.MemoryFileCacheDisk
 import com.nadi2.client.data.thread.PictureApi
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.ThreadStores
+import com.nadi2.client.data.voice.MicrophoneTurn
+import com.nadi2.client.desktop.fake.FakeRecorder
 import com.nadi2.client.ui.files.ChatFiles
 import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.pointask.AnswerPanel
@@ -60,7 +69,10 @@ import com.nadi2.client.ui.pointask.PictureNeed
 import com.nadi2.client.ui.pointask.PointBox
 import com.nadi2.client.ui.pointask.PointLayer
 import com.nadi2.client.ui.pointask.PointWriting
+import com.nadi2.client.ui.speech.Dictation
+import com.nadi2.client.ui.speech.VoiceTyping
 import com.nadi2.client.ui.theme.Nadi2Theme
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Font
@@ -79,6 +91,20 @@ private val BOTH = ScreenBox(462, 356, 388, 212)
 private val PURPLE = PointBot("shop", "Shop helper", "s", "#A97EFE")
 private val SCREEN = ScreenBox(0, 0, 1280, 800)
 
+/** Voice typing with a made-up voice. */
+private class Dictating(private val allowed: Boolean = true, private val asks: Boolean = false, val noCredit: Boolean = false) {
+    fun typing(scope: CoroutineScope): VoiceTyping {
+        val consent = AiConsent()
+        val dictation = Dictation(
+            scope, { Nadi2Result.Success(true) },
+            consent = { if (asks) consent.ask(AiRecipient("v1", "OpenAI", AiRecipient.VOICE, privacyUrl = "https://openai.com/policies/privacy-policy")); null },
+            transcribe = { if (noCredit) Nadi2Result.Failure(Nadi2Error.Http(402, "No", "VOICE_OUT_OF_CREDIT")) else Nadi2Result.Success("") },
+            FakeRecorder(allowed), turn = MicrophoneTurn(),
+        )
+        return VoiceTyping(dictation, consent, openVoice = {})
+    }
+}
+
 private fun pick(app: String, box: ScreenBox, png: ByteArray? = null, marked: Boolean = true, malay: Boolean = false) =
     PointPick(PointSource(app, PointRole.REGION, if (malay) "Kawasan" else "Area", picture = png?.let { PointPicture(it, box.width * 2, box.height * 2) }), box, 1, marked)
 
@@ -95,8 +121,9 @@ internal fun pointAreaShots(shot: (screen: String, malay: Boolean, interact: (Im
     }
 
     @Composable
-    fun asking(malay: Boolean, words: String, sending: PointSending = PointSending.Writing) = remember {
-        PointWriting().also { it.open = true; it.sending = sending; it.text.setTextAndPlaceCursorAtEnd(words) }
+    fun asking(malay: Boolean, words: String, sending: PointSending = PointSending.Writing, voice: Dictating = Dictating()): PointWriting {
+        val scope = rememberCoroutineScope()
+        return remember { PointWriting().also { it.open = true; it.sending = sending; it.voice = voice.typing(scope); it.text.setTextAndPlaceCursorAtEnd(words) } }
     }
     fun which(malay: Boolean) = if (malay) "Bulan mana yang paling menonjol di sini?" else "Which month stands out here?"
     fun at(box: ScreenBox) = ScreenPlace((box.x + box.width).toDouble(), (box.y + box.height).toDouble())
@@ -108,6 +135,22 @@ internal fun pointAreaShots(shot: (screen: String, malay: Boolean, interact: (Im
     each("2-question") { malay ->
         Sheet()
         Layer(PointingState(PURPLE, picks = listOf(pick("Numbers", CHART, chart(Nadi2Theme.colors.isDark), malay = malay))), CHART, asking(malay, which(malay)))
+    }
+    fun talk(scene: ImageComposeScene) {
+        scene.settle(millis = 600)
+        scene.click(scene.nodes().last { n -> SemanticsActions.OnClick in n.config && n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == "Dictate" || it == "Imlak" } }.boundsInRoot.center)
+        // The button that is there now would show that the pointer is on it.
+        scene.sendPointerEvent(PointerEventType.Move, Offset(4f, 4f))
+        scene.settle(millis = 900)
+    }
+    for ((name, voice) in listOf("2f-question-talk" to Dictating(), "2f-question-not-allowed" to Dictating(allowed = false), "2f-question-may-it" to Dictating(asks = true), "2f-question-no-credit" to Dictating(noCredit = true))) each(name, {
+        talk(it)
+        if (voice.noCredit) {
+            it.pressNamed(if (it.nodes().any { n -> "Stop dictating" in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }) "Stop dictating" else "Henti taip suara")
+        }
+    }) { malay ->
+        Sheet()
+        Layer(PointingState(PURPLE, picks = listOf(pick("Numbers", CHART, chart(Nadi2Theme.colors.isDark), malay = malay))), CHART, asking(malay, which(malay), voice = voice))
     }
     each("2a-picture-comes") { malay ->
         Sheet()
@@ -132,7 +175,7 @@ internal fun pointAreaShots(shot: (screen: String, malay: Boolean, interact: (Im
         Page()
         Layer(PointingState(PURPLE, picks = listOf(pick("Safari", PHOTO, photo(), marked = false, malay = malay))), PHOTO, asking(malay, if (malay) "Berapa beg biji kopi yang tinggal?" else "How many bags of beans are left?"))
     }
-    each("4a-answer", { it.settle(millis = 2_400) }) { malay ->
+    for ((name, talks) in listOf("4a-answer" to false, "4b-answer-talk" to true)) each(name, { it.settle(millis = 2_400); if (talks) talk(it) }) { malay ->
         val dark = Nadi2Theme.colors.isDark
         Sheet()
         val scope = rememberCoroutineScope()
@@ -141,7 +184,7 @@ internal fun pointAreaShots(shot: (screen: String, malay: Boolean, interact: (Im
             val talk = Talk(scope, malay, { says("December. It is about twice the other months.", "Disember. Ia kira-kira dua kali ganda bulan lain.") }, null)
             val chat = PointChat.of(stores, PURPLE.id, MutableStateFlow(false)) { ThreadStore(talk.api, ChatTarget(botId = PURPLE.id), it, pictures = PictureApi(talk.transport)) }
             chat.message().send(which(malay), listOf(pick("Numbers", CHART, chart(dark), malay = malay)))
-            AnswerPanel(scope, PURPLE, chat, MutableStateFlow(listOf(PURPLE, PointBot("b", "Accounts", "s"))), { null }, { null }, {}, {})
+            AnswerPanel(scope, PURPLE, chat, MutableStateFlow(listOf(PURPLE, PointBot("b", "Accounts", "s"))), { null }, { null }, {}, {}, voiceOf = { Dictating().typing(scope) })
         }
         val files = remember { ChatFiles(ChatFileCache(MemoryFileCacheDisk(), { _, _, onChunk -> chart(dark).let { onChunk(it, it.size) }; Nadi2Result.Success("image/png") })) }
         CompositionLocalProvider(LocalChatFiles provides files) { AnswerView(panel, Modifier.offset(218.dp, 400.dp)) }

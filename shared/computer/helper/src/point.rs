@@ -229,7 +229,7 @@ pub fn refuse_unknown_title(names: &[String], found: Option<&Found>) -> Answer<(
     Ok(())
 }
 
-fn is_browser(names: &[String]) -> bool {
+pub fn is_browser(names: &[String]) -> bool {
     let mut names = names
         .iter()
         .map(|name| name.to_lowercase().replace(char::is_whitespace, ""));

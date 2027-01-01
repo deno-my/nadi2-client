@@ -7,7 +7,7 @@ import io.ktor.http.decodeURLQueryComponent
 
 /** A place in the app that a link can open and that needs nothing more to be named. */
 enum class AppPlace {
-    HOME, SEARCH, NEW_BOT, BOT_TEMPLATES, ARCHIVED_BOTS, ARTIFACTS, APPS, USAGE,
+    HOME, SEARCH, NEW_BOT, BOT_TEMPLATES, ARCHIVED_BOTS, ARTIFACTS, PAGES, SHARED_PAGES, APPS, USAGE,
     SETTINGS, GENERAL, LANGUAGE, ACCOUNT, MODELS, APPROVALS, VAULT, SPACES, MEMORY, VOICE, BILLING, ACTIVITY_LOG,
 }
 
@@ -70,7 +70,7 @@ sealed interface AppLink {
                     "bot-profile" -> id("botId")?.let(::BotProfile)
                     "routines" -> id("botId")?.let { Routines(it) }
                     "routine" -> id("botId")?.let { bot -> Routines(bot, id("routineId")) }
-                    "artifacts", "pages" -> if ("botId" in query) id("botId")?.let(::BotArtifacts) else Place(AppPlace.ARTIFACTS)
+                    "artifacts", "pages" -> if ("botId" in query) id("botId")?.let(::BotArtifacts) else Place(if (screen == "pages") AppPlace.PAGES else AppPlace.ARTIFACTS)
                     else -> PLACES[screen]?.let(::Place)
                 }
             }
@@ -107,7 +107,7 @@ sealed interface AppLink {
             "new-bot" to AppPlace.NEW_BOT,
             "bot-templates" to AppPlace.BOT_TEMPLATES, "bot-template" to AppPlace.BOT_TEMPLATES,
             "archived-bots" to AppPlace.ARCHIVED_BOTS,
-            "shared-pages" to AppPlace.ARTIFACTS,
+            "shared-pages" to AppPlace.SHARED_PAGES,
             "connect" to AppPlace.APPS, "integrations" to AppPlace.APPS, "managed-apps" to AppPlace.APPS, "messaging" to AppPlace.APPS, "mcp-server" to AppPlace.APPS,
             "skills" to AppPlace.APPS, "skill" to AppPlace.APPS, "plugin" to AppPlace.APPS,
             "usage" to AppPlace.USAGE, "credit-usage" to AppPlace.USAGE,

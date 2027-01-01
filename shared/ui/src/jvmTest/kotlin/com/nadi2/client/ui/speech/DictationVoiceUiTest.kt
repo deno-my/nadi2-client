@@ -84,6 +84,42 @@ class DictationVoiceUiTest {
         }
     }
 
+    /** On a phone Settings lies over the chat, so nothing of the chat starts anew. */
+    @Test
+    fun aVoiceSwitchedToOverTheChatIsUsedAtOnce() {
+        if (!recordingAvailable) return
+        fun voice(provider: String?) =
+            """{"included":false,"includedAvailable":false,"transcribe":${provider != null},"provider":${provider?.let { "\"$it\"" }},"providers":[{"id":"xai","name":"xAI","connected":true,"voiceId":"sage"}]}"""
+        home.voices.account = voice(null)
+        home.answers["/voice/prepare"] = { 200 to """{"ready":${home.voices.account != voice(null)},"utterances":["OK"]}""" }
+        home.answers["/voice/use"] = {
+            home.voices.account = voice("xai")
+            200 to voice("xai")
+        }
+        home.answer("/voice/voices", "[]")
+        home.open(Nadi2FormFactor.TOUCH, around = { content -> CompositionLocalProvider(LocalVoiceRecorder provides recorder, content = content) }) {
+            waitFor("Dictate")
+            onNodeWithContentDescription("Dictate").performClick()
+            waitFor("Open Voice")
+            onNodeWithText("Open Voice").performClick()
+            waitFor("Not set")
+            val asked = home.sentTo("/voice/prepare").size
+            onNodeWithText("Not set").performClick()
+            waitFor("xAI")
+            onNodeWithText("xAI").performClick()
+            waitFor("Disconnect")
+            assertEquals(listOf("""{"provider":"xai","scope":"account"}"""), home.sentTo("/voice/use"))
+            // Whether the chat can be read aloud is asked again.
+            if (speechPlaybackAvailable) waitUntil(timeoutMillis = 10_000) { home.sentTo("/voice/prepare").size > asked }
+            onNodeWithContentDescription("Close").performClick()
+            waitFor("Dictate")
+            onNodeWithContentDescription("Dictate").performClick()
+            waitFor("Stop dictating")
+            onNodeWithContentDescription("Stop dictating").performClick()
+            waitFor("the train is late")
+        }
+    }
+
     private fun inAGroupWithoutAVoice(then: androidx.compose.ui.test.ComposeUiTest.() -> Unit) {
         home.answer("/spaces", FakeHome.spaces(listOf(FakeHome.bot("a", "Writer"), FakeHome.bot("b", "Researcher")), groups = listOf(FakeHome.group("g", "Penang trip", "a" to "Writer", "b" to "Researcher"))))
         dictate(HomeStart(found = SearchTarget("home", "", groupId = "g"))) {

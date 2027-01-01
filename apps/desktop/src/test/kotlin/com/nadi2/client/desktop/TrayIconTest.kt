@@ -39,13 +39,12 @@ class TrayIconTest {
     @Test
     fun aMacHasOneForEachScaleOfScreen() {
         assertEquals(listOf(18, 36), menuBarIcon().map { ImageIO.read(it.inputStream()).width })
-        assertEquals(listOf(18, 36), (trayImage(mac = true) as MultiResolutionImage).resolutionVariants.map { it.getWidth(null) })
     }
 
     @Test
     fun theTrayIconShowsOnALightAndADarkTaskbar() {
         for (taskbar in listOf(0xFFF3F3F3, 0xFF202020)) assertTrue(contrastRatio(Nadi2Brand.accent, Color(taskbar)) >= 3, "on $taskbar")
-        for (icon in (trayImage(mac = false) as MultiResolutionImage).resolutionVariants) {
+        for (icon in (trayImage() as MultiResolutionImage).resolutionVariants) {
             icon as BufferedImage
             assertTrue(icon.drawn().any { (x, y) -> icon.getRGB(x, y) == 0xFF6366F1.toInt() }, "${icon.width}")
         }

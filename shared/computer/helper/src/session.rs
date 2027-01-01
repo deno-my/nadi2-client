@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use crate::area::{self, Shown};
 use crate::belonging::{Kind, Related};
 use crate::crop::cut;
-use crate::desktop::{Answer, Bounds, Desktop, Height, Window, failed};
+use crate::desktop::{Answer, Bounds, Desktop, Height, LeftOut, Text, Window, failed};
 use crate::person::{DRIFT, Person, Tell};
 use crate::point::{self, Described, Found};
 use crate::protocol::{
@@ -38,6 +38,10 @@ const MENU_WAIT: Duration = Duration::from_secs(2);
 const MENU_PAUSE: Duration = Duration::from_millis(40);
 /// How long a window may take to come to the front.
 const RAISE_WAIT: Duration = Duration::from_secs(1);
+/// Longer than between two letters. No window takes the keyboard from a person who types.
+const TYPING: Duration = Duration::from_secs(1);
+/// How long a pause in that is waited for.
+const TYPING_WAIT: Duration = Duration::from_secs(3);
 /// What the library sends as one key event. The checks are made again before each.
 const PIECE_UNITS: usize = 20;
 const MAX_TEXT: usize = 100_000;
@@ -77,8 +81,24 @@ struct Target {
     live: bool,
     typed: Typed,
     revision: u64,
-    trees: VecDeque<(u64, CompactA11ySnapshot)>,
+    trees: VecDeque<(u64, Tree)>,
     frames: VecDeque<Frame>,
+}
+
+/// What was read of a window, with the ids that the app gets.
+struct Tree {
+    controls: CompactA11ySnapshot,
+    texts: Vec<Text>,
+    left_out: Vec<LeftOut>,
+    password: bool,
+}
+
+impl Tree {
+    fn is_like(&self, other: &Self) -> bool {
+        self.controls.content_eq(&other.controls)
+            && self.texts == other.texts
+            && self.left_out == other.left_out
+    }
 }
 
 struct Frame {
@@ -367,7 +387,7 @@ impl<D: Desktop> Session<D> {
         self.need_live()?;
         let target = self.opened_mut(ask.target)?;
         let known = target.trees.back();
-        if known.is_none_or(|(_, last)| !last.content_eq(&tree)) {
+        if known.is_none_or(|(_, last)| !last.is_like(&tree)) {
             target.revision += 1;
             target.trees.push_back((target.revision, tree));
             if target.trees.len() > TREES_KEPT {
@@ -380,9 +400,14 @@ impl<D: Desktop> Session<D> {
         let since = ask
             .since
             .and_then(|since| target.trees.iter().find(|(number, _)| *number == since));
-        Ok(match since {
+        let mut answer = match since {
             Some((number, before)) => {
-                let delta = compute_a11y_delta(Some(before), now, *revision, Some(*number));
+                let delta = compute_a11y_delta(
+                    Some(&before.controls),
+                    &now.controls,
+                    *revision,
+                    Some(*number),
+                );
                 json!({
                     "revision": revision,
                     "full": false,
@@ -394,10 +419,17 @@ impl<D: Desktop> Session<D> {
             None => json!({
                 "revision": revision,
                 "full": true,
-                "controls": now.nodes,
-                "truncated": now.truncated,
+                "controls": now.controls.nodes,
+                "truncated": now.controls.truncated,
             }),
-        })
+        };
+        if !now.texts.is_empty() {
+            answer["texts"] = json!(now.texts);
+        }
+        if !now.left_out.is_empty() {
+            answer["left_out"] = json!(now.left_out);
+        }
+        Ok(answer)
     }
 
     fn screenshot(&mut self, ask: &Screenshot) -> Answer<Value> {
@@ -474,6 +506,7 @@ impl<D: Desktop> Session<D> {
             // Reading can fail for the same reason.
             let items: Vec<CompactA11yNode> = match self.read_window(window) {
                 Ok(tree) => tree
+                    .controls
                     .nodes
                     .into_iter()
                     .filter(|n| n.role == "AXMenuItem" && n.name == ask.item)
@@ -716,17 +749,14 @@ impl<D: Desktop> Session<D> {
         })
     }
 
-    /// Brings the live window to the front, unless it is there already.
+    /// Brings the target to the front, unless it is there already. Only a live window also when it is hidden.
     fn forward(&mut self, ask: &Forward, stop: &Stop) -> Answer<Value> {
         let target = self.opened(ask.target)?;
-        if !target.live {
-            let message = "Only a live window is brought to the front";
-            return Err(Refusal::new(Code::NotAllowed, message));
-        }
+        let live = target.live;
         self.need_accessibility()?;
         let windows = self.desktop.windows()?;
         let window = match self.identified(target, &windows) {
-            Err(gone) if gone.code == Code::WindowGone => {
+            Err(gone) if live && gone.code == Code::WindowGone => {
                 let hidden = self.desktop.hidden_window(target.id)?;
                 let hidden: Vec<Window> = hidden.into_iter().collect();
                 if hidden.is_empty() {
@@ -736,22 +766,60 @@ impl<D: Desktop> Session<D> {
             }
             found => found?.clone(),
         };
-        self.need_readable(&window)?;
+        if live {
+            self.need_readable(&window)?;
+        }
         stop.check()?;
-        if self.with_keyboard(&windows).is_ok() {
+        if self.is_forward(&windows, live).is_ok() {
             return Ok(json!({}));
+        }
+        if !live {
+            self.need_pause(stop)?;
         }
         self.desktop.raise(&window)?;
         let start = Instant::now();
         loop {
             stop.check()?;
             let windows = self.desktop.windows()?;
-            let there = self.with_keyboard(&windows);
+            let there = self.is_forward(&windows, live);
             if there.is_ok() || start.elapsed() >= RAISE_WAIT {
-                return there.map(|_| json!({}));
+                return there.map(|()| json!({}));
             }
             std::thread::sleep(MENU_PAUSE);
         }
+    }
+
+    /// Whether the target needs no raising. A live window has to have the keyboard. For another it is enough
+    /// that its app has it, with the target or what belongs to it in front of the app's other windows, as an
+    /// app may not say which window has it. What the action itself needs is checked with the action.
+    fn is_forward(&self, windows: &[Window], live: bool) -> Answer<()> {
+        let there = self.with_keyboard(windows).map(|_| ());
+        if live || there.is_ok() {
+            return there;
+        }
+        self.in_front(windows)?;
+        let target = self.target.as_ref().ok_or_else(wrong_target)?;
+        let window = self.identified(target, windows)?;
+        let first = windows.iter().find(|w| w.pid == target.pid && !w.invisible);
+        let is_first = match first {
+            Some(first) if first.id == window.id => true,
+            Some(first) => self.related(window)?.iter().any(|r| r.id == first.id),
+            None => false,
+        };
+        if is_first { Ok(()) } else { there }
+    }
+
+    /// Waits until the person does not type, wherever that is: the next letters would go to the raised window.
+    fn need_pause(&self, stop: &Stop) -> Answer<()> {
+        let start = Instant::now();
+        while self.desktop.since_key().is_some_and(|since| since < TYPING) {
+            stop.check()?;
+            if start.elapsed() >= TYPING_WAIT {
+                return Err(Refusal::new(Code::UserTookOver, "The person is typing"));
+            }
+            std::thread::sleep(MENU_PAUSE);
+        }
+        Ok(())
     }
 
     /// The windows a live session may go to, front to back, without those that are never used.
@@ -867,7 +935,10 @@ impl<D: Desktop> Session<D> {
         let is_listed = id == target || self.related(&window)?.iter().any(is_dialog);
         let id = if is_listed { id } else { target };
         let tree = self.read_window(id)?;
-        for node in &tree.nodes {
+        if tree.password {
+            return Err(protected());
+        }
+        for node in &tree.controls.nodes {
             let takes_text = node.editable || point::is_secure(&node.role, "");
             if takes_text && self.desktop.is_password(id, &node.id)? {
                 return Err(protected());
@@ -1416,7 +1487,7 @@ impl<D: Desktop> Session<D> {
     }
 
     /// The controls of the target and of its dialogs. Its menus, sheets and popovers are in its own tree.
-    fn read_tree(&mut self) -> Answer<CompactA11ySnapshot> {
+    fn read_tree(&mut self) -> Answer<Tree> {
         let target = self.target.as_ref().ok_or_else(wrong_target)?;
         let id = target.id;
         let window = self.check_window(id)?;
@@ -1429,26 +1500,40 @@ impl<D: Desktop> Session<D> {
                 continue;
             }
             let more = self.read_window(other)?;
-            tree.truncated |= more.truncated;
-            tree.nodes
-                .extend(more.nodes.into_iter().map(|n| named(other, n)));
+            tree.controls.truncated |= more.controls.truncated;
+            let controls = more.controls.nodes.into_iter();
+            tree.controls
+                .nodes
+                .extend(controls.map(|n| named(other, n)));
+            tree.texts.extend(more.texts);
+            for what in more.left_out {
+                if !tree.left_out.contains(&what) {
+                    tree.left_out.push(what);
+                }
+            }
         }
         // Each id says which window it is in. The app only hands it back.
-        for node in &mut tree.nodes {
+        for node in &mut tree.controls.nodes {
             if !node.id.contains('/') {
                 node.id = format!("{id}/{}", node.id);
             }
         }
-        tree.total_nodes = tree.nodes.len();
+        tree.controls.total_nodes = tree.controls.nodes.len();
         Ok(tree)
     }
 
     /// Reads one window, with the ids that `Desktop::press` takes.
-    fn read_window(&mut self, id: u32) -> Answer<CompactA11ySnapshot> {
+    fn read_window(&mut self, id: u32) -> Answer<Tree> {
         let window = self.check_window(id)?;
-        let raw = self.desktop.read(&window)?;
+        let mut read = self.desktop.read(&window)?;
         self.check_window(id)?;
-        Ok(compact_a11y_snapshot(&raw, A11yFilter::default()))
+        read.tree.truncated |= read.left_out.iter().any(|what| what.hides_controls());
+        Ok(Tree {
+            controls: compact_a11y_snapshot(&read.tree, A11yFilter::default()),
+            texts: read.texts,
+            left_out: read.left_out,
+            password: read.password,
+        })
     }
 
     /// Reads the control's window again and finds the control in it, if it is still as the app saw it.
@@ -1460,7 +1545,7 @@ impl<D: Desktop> Session<D> {
             .and_then(|(window, node)| Some((window.parse::<u32>().ok()?, node)))
             .ok_or_else(|| Refusal::new(Code::BadRequest, "The control's id is not one of ours"))?;
         let tree = self.read_window(window)?;
-        let same = tree.nodes.iter().any(|now| {
+        let same = tree.controls.nodes.iter().any(|now| {
             now.id == node
                 && now.role == seen.role
                 && now.name == seen.name

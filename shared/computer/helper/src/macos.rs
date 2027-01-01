@@ -3,22 +3,25 @@
 //! app is in front. They are made with the same system calls and crates that axp-cu uses.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{CStr, c_char, c_void};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
+use accessibility_ng::value::AXValue;
 use accessibility_ng::{AXAttribute, AXUIElement, AXUIElementActions, AXUIElementAttributes};
 use accessibility_sys_ng::{
-    AXError, AXUIElementCopyElementAtPosition, AXUIElementRef, kAXErrorAttributeUnsupported,
-    kAXErrorNoValue, kAXErrorSuccess,
+    AXError, AXUIElementCopyElementAtPosition, AXUIElementCopyMultipleAttributeValues,
+    AXUIElementRef, AXValueGetType, AXValueGetTypeID, AXValueGetValue, AXValueRef,
+    kAXErrorAttributeUnsupported, kAXErrorInvalidUIElement, kAXErrorNoValue, kAXErrorSuccess,
+    kAXValueTypeAXError,
 };
 use axp_cu::macos::MacOsBackend;
 use axp_cu::macos::a11y_native::{
-    NativeA11yCache, a11y_invoke_native, a11y_set_value_native, new_native_a11y_cache,
-    read_a11y_for_window,
+    NativeA11yCache, a11y_invoke_native, a11y_set_value_native, build_node_ref_map,
+    is_sensitive_macos_role, new_native_a11y_cache, read_a11y_for_window,
 };
 use axp_cu::{
     A11ySnapshot, ClickButton, InputInjector, PixelFormat, RawFrame, Rect, ScreenCapture,
@@ -33,8 +36,10 @@ use core_foundation::string::{
     CFMutableStringRef, CFString, CFStringCreateMutableCopy, CFStringNormalize,
     kCFStringNormalizationFormC,
 };
-use core_foundation_09::base::{CFType as CFType09, TCFType as _};
+use core_foundation_09::array::{CFArray as CFArray09, CFArrayRef as CFArrayRef09};
+use core_foundation_09::base::{CFType as CFType09, TCFType as TCFType09};
 use core_foundation_09::boolean::CFBoolean as CFBoolean09;
+use core_foundation_09::number::CFNumber as CFNumber09;
 use core_foundation_09::string::CFString as CFString09;
 use core_foundation_09::url::CFURL as CFURL09;
 use core_graphics::access::ScreenCaptureAccess;
@@ -57,9 +62,12 @@ use crate::area::common;
 use crate::belonging::{
     self, Fit, Listed, Middle, Order, Own, OwnWindows, Shown, fit, not_on_screen, of_the_process,
 };
-use crate::desktop::{Answer, Bounds, Desktop, Field, Focus, Height, Permissions, Window, failed};
+use crate::desktop::{
+    Answer, Bounds, Desktop, Field, Focus, Height, LeftOut, Permissions, Reading, Window, failed,
+};
+use crate::page::{self, LIMITS, Source, Thing, Trouble};
 use crate::person::{Noticed, Person, Tell};
-use crate::point::{Described, Element, Found, MAX_ELEMENTS, Page, is_secure};
+use crate::point::{Described, Element, Found, MAX_ELEMENTS, Page, is_browser, is_secure};
 use crate::protocol::{Code, Refusal};
 
 /// `kCGPopUpMenuWindowLevel`.
@@ -75,7 +83,12 @@ const POINT_TIMEOUT_SECONDS: f32 = 0.25;
 const POINT_TIME: Duration = Duration::from_millis(500);
 /// A web page can be much deeper than an app's own window.
 const POINT_DEPTH: usize = 256;
-const MAX_DEPTH: usize = 64;
+/// Deeper than `page` reads, so that each control it finds can be followed up to its window.
+const MAX_DEPTH: usize = 256;
+/// For each question while a page is read. One that takes longer is left out.
+const READ_TIMEOUT_SECONDS: f32 = 0.25;
+/// How long a browser may take to make up its page, once for as long as it has none.
+const PAGE_WAIT: Duration = Duration::from_millis(700);
 /// How long the thread that notices the person may go on after it is told to end.
 const LISTEN: Duration = Duration::from_millis(250);
 /// How many controls are asked which window they are in, in case some of them do not know.
@@ -111,6 +124,8 @@ pub struct Mac {
     runtime: Runtime,
     known: HashMap<u32, Known>,
     own_app: i32,
+    /// The browser windows that gave no page after waiting for it.
+    without_page: HashSet<u32>,
     pointed: Option<Pointed>,
     /// Ends the thread that notices the person.
     watching: Option<Arc<AtomicBool>>,
@@ -132,6 +147,7 @@ impl Mac {
             runtime,
             known: HashMap::new(),
             own_app: std::os::unix::process::parent_id() as i32,
+            without_page: HashSet::new(),
             pointed: None,
             watching: None,
         })
@@ -155,6 +171,237 @@ impl Mac {
             Err(gone())
         }
     }
+}
+
+impl Mac {
+    /// Keeps the controls for axp-cu to press, under the ids that it gives them itself.
+    fn read_page(
+        &mut self,
+        window: &Window,
+        root: AXUIElement,
+        around: page::Around<AXUIElement>,
+    ) -> Reading {
+        let place = frame(&root).unwrap_or(window.bounds);
+        let found = page::read(&Ax::new(), around, place, &LIMITS);
+        let controls = Arc::new(RwLock::new(build_node_ref_map(&found.controls)));
+        let known = Known {
+            controls,
+            window: root,
+        };
+        self.known.insert(window.id, known);
+        Reading {
+            tree: A11ySnapshot {
+                nodes: found.controls.into_iter().map(|(node, _)| node).collect(),
+                truncated: false,
+            },
+            texts: found.texts,
+            left_out: found.left_out,
+            password: found.password,
+        }
+    }
+}
+
+/// Asks an app for all that is wanted of a thing in one question, as a page has thousands of them.
+struct Ax {
+    asked: CFArray09<CFString09>,
+}
+
+impl Ax {
+    /// In the order of `look`. The value is not among them: it is not asked for before it is known that the
+    /// thing is no password field.
+    const ASKED: [&str; 12] = [
+        "AXRole",
+        "AXSubrole",
+        "AXPosition",
+        "AXSize",
+        "AXFocused",
+        "AXChildren",
+        "AXTitleUIElement",
+        "AXTitle",
+        "AXDescription",
+        "AXLabelValue",
+        "AXPlaceholderValue",
+        "AXHelp",
+    ];
+
+    fn new() -> Self {
+        let asked = Self::ASKED.map(CFString09::new);
+        Self {
+            asked: CFArray09::from_CFTypes(&asked),
+        }
+    }
+
+    #[allow(unsafe_code)]
+    fn ask(&self, element: &AXUIElement) -> Result<Vec<CFType09>, Trouble> {
+        let _ = element.set_messaging_timeout(READ_TIMEOUT_SECONDS);
+        let mut found: CFArrayRef09 = std::ptr::null();
+        // SAFETY: both live through the call, and `found` is only used when the call says it was set. The
+        // caller owns what a function with Copy in its name returns, which is a list of objects.
+        let values: CFArray09<CFType09> = unsafe {
+            let error = AXUIElementCopyMultipleAttributeValues(
+                element.as_concrete_TypeRef(),
+                self.asked.as_concrete_TypeRef(),
+                0,
+                &mut found,
+            );
+            if error == kAXErrorInvalidUIElement {
+                return Err(Trouble::Gone);
+            }
+            if error != kAXErrorSuccess || found.is_null() {
+                return Err(Trouble::Slow);
+            }
+            TCFType09::wrap_under_create_rule(found)
+        };
+        let values: Vec<CFType09> = values.iter().map(|value| (*value).clone()).collect();
+        if values.len() == Self::ASKED.len() {
+            Ok(values)
+        } else {
+            Err(Trouble::Slow)
+        }
+    }
+}
+
+/// The error that stands in the place of a value, when one does.
+#[allow(unsafe_code)]
+fn error_in(value: &CFType09) -> Option<AXError> {
+    // SAFETY: it is known to be an AXValue that holds an error, which is one number, before it is read as such.
+    unsafe {
+        if value.type_of() != AXValueGetTypeID() {
+            return None;
+        }
+        let value: AXValueRef = value.as_CFTypeRef().cast_mut().cast();
+        let mut error: AXError = kAXErrorSuccess;
+        let is_error = AXValueGetType(value) == kAXValueTypeAXError
+            && AXValueGetValue(
+                value,
+                kAXValueTypeAXError,
+                std::ptr::from_mut(&mut error).cast(),
+            );
+        is_error.then_some(error)
+    }
+}
+
+/// The text of a label that stands beside a field. Chromium names the label then, and not its text.
+fn label(element: &AXUIElement) -> String {
+    let _ = element.set_messaging_timeout(READ_TIMEOUT_SECONDS);
+    let said = |element: &AXUIElement| {
+        let attributes: &[&str] = match role(element).as_str() {
+            "AXStaticText" => &["AXValue", "AXTitle"],
+            _ => &["AXTitle", "AXDescription"],
+        };
+        let mut texts = attributes.iter().map(|name| text_of(element, name));
+        texts.find(|text| !text.trim().is_empty())
+    };
+    said(element)
+        .or_else(|| {
+            let children = element.children().ok()?;
+            let first = children.iter().next()?;
+            let _ = first.set_messaging_timeout(READ_TIMEOUT_SECONDS);
+            said(&first)
+        })
+        .unwrap_or_default()
+}
+
+impl Source for Ax {
+    type Item = AXUIElement;
+
+    fn look(&self, element: &AXUIElement) -> Result<Thing<AXUIElement>, Trouble> {
+        let values = self.ask(element)?;
+        let [
+            role,
+            subrole,
+            position,
+            size,
+            focused,
+            children,
+            beside,
+            names @ ..,
+        ] = values.as_slice()
+        else {
+            return Err(Trouble::Slow);
+        };
+        let text = |value: &CFType09| {
+            let text = value.downcast::<CFString09>().map(|text| text.to_string());
+            text.unwrap_or_default().trim().to_string()
+        };
+        // Whether it is a password field cannot be told when the app fails to say one of the two.
+        let unsaid = [role, subrole].into_iter().filter_map(error_in);
+        let is_unsure = unsaid.into_iter().any(|e| {
+            let none = [kAXErrorNoValue, kAXErrorAttributeUnsupported];
+            !none.contains(&e)
+        });
+        let (role, subrole) = (text(role), text(subrole));
+        let secure = is_unsure
+            || is_secure(&role, &subrole)
+            || is_sensitive_macos_role(&role, Some(&subrole));
+        let place = |value: &CFType09| value.downcast::<AXValue>();
+        let frame = place(position)
+            .and_then(|at| at.get_value::<CGPoint>().ok())
+            .zip(place(size).and_then(|size| size.get_value::<CGSize>().ok()))
+            .map(|(at, size)| Bounds {
+                x: at.x.round() as i32,
+                y: at.y.round() as i32,
+                width: size.width.round() as i32,
+                height: size.height.round() as i32,
+            });
+        let children = if secure {
+            Vec::new()
+        } else {
+            elements_in(children)
+        };
+        let mut names = names.iter().map(text);
+        // Its own names first, then the label beside it, then what helps with it.
+        let own = names.by_ref().take(3).find(|name| !name.is_empty());
+        let name = own
+            .or_else(|| {
+                let label = label(&beside.downcast::<AXUIElement>()?);
+                Some(label.trim().to_string()).filter(|label| !label.is_empty())
+            })
+            .or_else(|| names.find(|name| !name.is_empty()))
+            .unwrap_or_default();
+        Ok(Thing {
+            role,
+            secure,
+            name,
+            frame,
+            focused: focused.downcast::<CFBoolean09>().is_some_and(bool::from),
+            children,
+        })
+    }
+
+    fn value(&self, element: &AXUIElement) -> String {
+        let value = element.attribute(&AXAttribute::<CFType09>::new(&CFString09::new("AXValue")));
+        let Ok(value) = value else {
+            return String::new();
+        };
+        if let Some(text) = value.downcast::<CFString09>() {
+            return text.to_string();
+        }
+        if let Some(is_on) = value.downcast::<CFBoolean09>() {
+            return bool::from(is_on).to_string();
+        }
+        let number = value.downcast::<CFNumber09>();
+        let number = number.and_then(|n| {
+            n.to_i64()
+                .map(|n| n.to_string())
+                .or(n.to_f64().map(|n| n.to_string()))
+        });
+        number.unwrap_or_default()
+    }
+}
+
+/// The things in a list that an app gave.
+#[allow(unsafe_code)]
+fn elements_in(list: &CFType09) -> Vec<AXUIElement> {
+    let Some(list) = list.downcast::<CFArray09>() else {
+        return Vec::new();
+    };
+    let all = list.iter().map(|item| {
+        // SAFETY: such a list holds objects, and keeps them alive. Each is checked for its type.
+        unsafe { CFType09::wrap_under_get_rule(*item) }
+    });
+    all.filter_map(|item| item.downcast::<AXUIElement>())
+        .collect()
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -390,7 +637,11 @@ fn composed(text: &str) -> String {
 unsafe extern "C" {
     fn CGSessionCopyCurrentDictionary() -> CFDictionaryRef;
     fn CGPreflightListenEventAccess() -> bool;
+    fn CGEventSourceSecondsSinceLastEventType(state: i32, kind: u32) -> f64;
 }
+
+/// `kCGEventSourceStateHIDSystemState`: what came from the keyboard itself.
+const HARDWARE: i32 = 1;
 
 /// What the system says of the person's session: who it is and whether the screen is locked. It has text
 /// keys.
@@ -779,11 +1030,44 @@ impl Desktop for Mac {
         Some((cursor.x, cursor.y))
     }
 
-    fn read(&mut self, window: &Window) -> Answer<A11ySnapshot> {
+    #[allow(unsafe_code)]
+    fn since_key(&self) -> Option<Duration> {
+        // SAFETY: it takes two numbers, needs no permission and only answers.
+        let seconds = unsafe {
+            CGEventSourceSecondsSinceLastEventType(HARDWARE, CGEventType::KeyDown as u32)
+        };
+        Duration::try_from_secs_f64(seconds).ok()
+    }
+
+    fn read(&mut self, window: &Window) -> Answer<Reading> {
         self.known.remove(&window.id);
         let windows = windows_and_layers()?;
         let own = of_process(window.pid, windows.iter().map(|(w, _)| w));
         let root = ax_window(window, &own)?;
+        let is_browser = is_browser(&self.names(window.pid));
+        if is_browser {
+            // Chromium makes up its pages for others once its app is asked for this.
+            let _ = application(window.pid).role();
+        }
+        let wait = is_browser.then(|| {
+            let has_waited = self.without_page.contains(&window.id);
+            if has_waited {
+                Duration::ZERO
+            } else {
+                PAGE_WAIT
+            }
+        });
+        let around = page::find(&Ax::new(), &root, &LIMITS, wait);
+        if !is_browser || around.has_content() {
+            self.without_page.remove(&window.id);
+        } else {
+            self.without_page.insert(window.id);
+        }
+        // axp-cu has no limit on its time, so a browser that is slow is not left to it.
+        let is_slow = is_browser && around.left_out.contains(&LeftOut::Time);
+        if !around.pages.is_empty() || is_slow {
+            return Ok(self.read_page(window, root, around));
+        }
         // By Accessibility's own frame and name. A larger one would overlap the window behind an alert more
         // than the alert, and axp-cu would read that window.
         let place = frame(&root).unwrap_or(window.bounds);
@@ -814,7 +1098,19 @@ impl Desktop for Mac {
             window: root,
         };
         self.known.insert(window.id, known);
-        Ok(tree)
+        let total = tree.truncated.then_some(LeftOut::Total);
+        let mut left_out: Vec<LeftOut> = total.into_iter().collect();
+        for what in around.library_misses.into_iter().chain(around.left_out) {
+            if !left_out.contains(&what) {
+                left_out.push(what);
+            }
+        }
+        Ok(Reading {
+            tree,
+            texts: Vec::new(),
+            left_out,
+            password: false,
+        })
     }
 
     fn press(&mut self, window: u32, node: &str) -> Answer<()> {
@@ -1175,6 +1471,41 @@ mod tests {
         for kind in [Kind::MouseMoved, Kind::LeftMouseDragged, Kind::ScrollWheel] {
             assert!(!super::is_press(kind));
         }
+    }
+
+    /// The answers to a question about many attributes hold an error where there is no value.
+    #[test]
+    #[allow(unsafe_code)]
+    fn an_error_in_the_place_of_a_value_is_known_as_one() {
+        let made = |error: AXError| {
+            // SAFETY: the number lives through the call, which copies it, and the caller owns the result.
+            unsafe {
+                let value = accessibility_sys_ng::AXValueCreate(
+                    kAXValueTypeAXError,
+                    std::ptr::from_ref(&error).cast(),
+                );
+                assert!(!value.is_null());
+                CFType09::wrap_under_create_rule(value.cast_const().cast())
+            }
+        };
+        assert_eq!(error_in(&made(kAXErrorNoValue)), Some(kAXErrorNoValue));
+        assert_eq!(error_in(&CFString09::new("AXButton").as_CFType()), None);
+    }
+
+    #[test]
+    fn only_things_are_taken_from_a_list() {
+        let own = AXUIElement::application(i32::try_from(std::process::id()).unwrap());
+        let list = [own.as_CFType(), CFString09::new("no thing").as_CFType()];
+        let list = CFArray09::from_CFTypes(&list).into_untyped().as_CFType();
+        assert_eq!(elements_in(&list), [own]);
+        assert!(elements_in(&CFString09::new("no list").as_CFType()).is_empty());
+    }
+
+    /// This test itself, which describes nothing.
+    #[test]
+    fn an_app_that_does_not_answer_is_no_empty_one() {
+        let own = AXUIElement::application(i32::try_from(std::process::id()).unwrap());
+        assert_eq!(Ax::new().look(&own).err(), Some(Trouble::Slow));
     }
 
     #[test]

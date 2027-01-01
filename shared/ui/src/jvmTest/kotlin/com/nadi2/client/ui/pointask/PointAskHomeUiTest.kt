@@ -24,11 +24,20 @@ import com.nadi2.client.ui.computers.LocalBotComputer
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.waitFor
+import com.nadi2.client.ui.FakeHome
+import com.nadi2.client.ui.FakeVoices
+import com.nadi2.client.ui.speech.FakeRecorder
+import com.nadi2.client.ui.speech.LocalVoiceRecorder
+import com.nadi2.client.ui.speech.recordingAvailable
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
@@ -79,6 +88,61 @@ internal class PointAskHomeUiTest : BotComputerTest() {
             runOnIdle { assertNull(shell.pointChat!!(PointBot("gone", "Gone", null)), "a bot that was deleted meanwhile") }
         }
         assertNull(shell.pointChat)
+    }
+
+    private val recorder = FakeRecorder()
+    private val recorded: @Composable (@Composable () -> Unit) -> Unit = { home -> around { CompositionLocalProvider(LocalVoiceRecorder provides recorder, content = home) } }
+
+    /** Asks before a recording goes to a voice service for the first time. */
+    private fun FakeHome.asksForTheVoice() {
+        fun sharing(allowed: Boolean) = """{"scope":"s","version":"v","recipients":[{"key":"v1","name":"Example Voice","use":"voice","allowed":$allowed}]}"""
+        answer("/ai-consent", sharing(false))
+        answers["/ai-consent/allow"] = {
+            answer("/ai-consent", sharing(true))
+            200 to sharing(true)
+        }
+        answer("/voice/transcribe", """{"text":"in May?"}""")
+    }
+
+    @Test
+    fun voiceTypingIsTheChatsOwnAndAsksOutsideThisWindow() {
+        // Only there does the app record on a computer.
+        if (!recordingAvailable) return
+        val server = ownBot().also { it.voices.account = FakeVoices.INCLUDED }
+        server.asksForTheVoice()
+        server.openHome(Nadi2FormFactor.DESKTOP, commands = commands, around = recorded) {
+            waitUntil(timeoutMillis = 10_000) { shell.pointBots.value != null && shell.pointVoice != null }
+            val life = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val said = mutableListOf<String>()
+            val voice = runOnIdle { shell.pointVoice!!(shell.pointBots.value!!.single(), life)!! }
+            runOnIdle {
+                voice.consent.shown(true)
+                voice.dictation.start { said += it }
+            }
+            waitUntil(timeoutMillis = 10_000) { voice.consent.questions.value.isNotEmpty() }
+            waitForIdle()
+            assertTrue(voice.asks)
+            assertFalse(shows("Example Voice"), "not behind the box, in this window")
+            assertFalse(recorder.open)
+            voice.consent.questions.value.single().answer(true)
+            waitUntil(timeoutMillis = 10_000) { recorder.open }
+            runOnIdle { voice.dictation.finish() }
+            waitUntil(timeoutMillis = 10_000) { said.isNotEmpty() }
+            assertEquals(listOf("in May?"), said)
+            assertEquals(1, server.sentTo("/voice/transcribe").size)
+            runOnIdle { assertNull(shell.pointVoice!!(PointBot("gone", "Gone", null), life)) }
+            life.cancel()
+        }
+        assertNull(shell.pointVoice)
+    }
+
+    @Test
+    fun whereNothingWritesDownWhatIsSaidThereIsNoVoiceTyping() = ownBot(without = setOf(ServerRoute.TRANSCRIBE)).openHome(Nadi2FormFactor.DESKTOP, commands = commands, around = recorded) {
+        waitUntil(timeoutMillis = 10_000) { shell.pointBots.value != null && shell.pointVoice != null }
+        assertFalse(shows("Dictate"), "nor in the chat")
+        val life = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        runOnIdle { assertNull(shell.pointVoice!!(shell.pointBots.value!!.single(), life)) }
+        life.cancel()
     }
 
     @Test

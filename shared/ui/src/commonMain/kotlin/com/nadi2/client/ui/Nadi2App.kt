@@ -185,7 +185,7 @@ fun Nadi2App(
     ProvideAppLanguage(chosen.language.tag) {
         menu()
         Nadi2Theme(darkTheme = chosen.appearance.isDark(isDeviceInDarkTheme())) {
-            CompositionLocalProvider(LocalHaptics provides rememberHaptics(chosen.haptics)) {
+            CompositionLocalProvider(LocalHaptics provides rememberHaptics(chosen.haptics), LocalAppShell provides shell) {
                 val state by session.state.collectAsStateWithLifecycle()
                 Box(Modifier.fillMaxSize().background(Nadi2Theme.colors.background)) {
                     when (val s = state) {

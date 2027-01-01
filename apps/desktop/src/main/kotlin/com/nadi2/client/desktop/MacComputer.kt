@@ -23,6 +23,7 @@ import com.nadi2.client.ui.pointask.MacLiveAssist
 import com.nadi2.client.ui.pointask.MacLiveBar
 import com.nadi2.client.ui.pointask.MacPointAsk
 import com.nadi2.client.ui.pointask.MacPointing
+import com.nadi2.client.ui.pointask.OwnWindows
 import com.nadi2.client.ui.pointask.PointAsk
 import com.nadi2.client.ui.pointask.isPersonsPress
 import com.nadi2.client.ui.pointask.macLog
@@ -85,6 +86,8 @@ internal fun macCalls(session: SessionManager, development: Boolean): CallHost? 
  */
 internal fun macPointAsk(preferences: LocalPreferences, settings: AppSettingsStore, shell: AppShell, commands: AppCommands, window: MainWindow, shared: SharedHelper?, computer: () -> MacBotComputer?): PointAsk? {
     if (shared == null) return null
+    val main = window.asOwnWindow(shell)
+    computer()?.panels = OwnWindows(null, main)
     var pointing: MacPointing? = null
     val pointAsk = MacPointAsk.orNull(preferences) { pointing?.toggle() } ?: return null
     pointing = MacPointing.create(pointAsk.state.map { it.on }, PointHelper(shared, ::macLog), shell, settings, preferences, MacSystem::screenLocked, openApp = { bot ->
@@ -97,7 +100,7 @@ internal fun macPointAsk(preferences: LocalPreferences, settings: AppSettingsSto
             commands.send(AppCommand.PointAskSettings)
         }
     }
-    computer()?.panels = pointing
+    computer()?.panels = OwnWindows(pointing, main)
     onSleep(pointing::close)
     return pointAsk
 }

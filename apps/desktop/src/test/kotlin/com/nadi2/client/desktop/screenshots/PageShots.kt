@@ -158,12 +158,12 @@ internal fun pageShots(
         server.voice.reset()
     }
 
-    // 3c. Shared with me, in Artifacts
+    // 3c. Shared with me, in Artifacts on a phone and a place of its own on a computer, where the first one opens
     fun ImageComposeScene.shared(say: (String, String) -> String) {
-        press(say("Shared with me", "Dikongsi"))
+        if (phone) press(say("Shared with me", "Dikongsi"))
         settle(millis = 1_500)
     }
-    val artifacts = Destination.ARTIFACTS
+    val artifacts = if (phone) Destination.ARTIFACTS else Destination.SHARED_PAGES
     picture("3c-shared-with-me", first = true, start = HomeStart(), destination = artifacts, opens = false) { scene, _, say -> scene.shared(say) }
     if (phone) picture("3c-shared-page", start = HomeStart(), destination = artifacts, opens = false) { scene, _, say ->
         scene.shared(say)
@@ -263,4 +263,4 @@ private fun chat(ms: Boolean) = CardScreen(
     listOf(said(if (ms) "Halaman sudah siap. Saya boleh ubah waktunya jika mahu." else "The page is ready. I can change the times if you like."), PAGE), status = null,
 ).json()
 
-private fun ImageComposeScene.words(text: String): Rect = nodes().first { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } }.boundsInRoot
+internal fun ImageComposeScene.words(text: String): Rect = nodes().first { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith(text) } }.boundsInRoot

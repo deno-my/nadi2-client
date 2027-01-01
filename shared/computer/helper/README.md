@@ -28,7 +28,7 @@ A request with a field that is not known is refused. Bounds are `[x, y, width, h
 | `status` | | `protocol`, `helper`, `platform`, `screen_recording`, `accessibility`. Captures nothing and asks the person for nothing. |
 | `windows` | | `windows`: `window`, `pid`, `started_ms`, `app`, `title`, `bounds`, `belongs_as` (`menu`, `attached`, `dialog` or null) |
 | `open` | `window`, `pid`, `started_ms`, `live`?, `switching`? | `target`, the number every later request names |
-| `controls` | `target`, `since`? | `revision`, `full`, and `controls`, `truncated` or `added`, `changed`, `removed` |
+| `controls` | `target`, `since`? | `revision`, `full`, `texts`, `left_out`, and `controls`, `truncated` or `added`, `changed`, `removed` (see A web page) |
 | `screenshot` | `target`, `window`?, `max_width`, `quality`, `since`? | `frame`, `window`, `unchanged`, `width`, `height`, `jpeg` in base64 |
 | `press` | `target`, `control` | |
 | `fill` | `target`, `control`, `text` | |
@@ -42,7 +42,7 @@ A request with a field that is not known is refused. Bounds are `[x, y, width, h
 | `window_at` | `x`, `y`, `layers`? | `window`, `pid`, `started_ms`, `app`, `title`, `bounds`, `spot` (`[x, y]` from the window's corner, or null) |
 | `front_window` | | The same, with no `spot` |
 | `window_again` | `window`, `pid`, `started_ms` | `title`, `bounds`, `hidden` |
-| `forward` | `target` | Once the live window has the keyboard |
+| `forward` | `target` | Once the target is in front |
 | `others` | | `windows` as for `windows`, without `belongs_as`: those a live session may go to |
 | `switch` | `target`, `window`, `pid`, `started_ms` | `target` |
 | `layers` | `layers` | Once clicks are taken to go through these windows of the app |
@@ -81,7 +81,7 @@ The target is a window number, a process id and the time that process started. A
 - Press, fill and pick go to a control inside the target's own tree, never to "the app in front". The target may be behind another window.
 - Click and scroll need the target's app in front and the target, or a window that belongs to it, on top at that place.
 - Typing and shortcuts need the keyboard to be in the target or a window that belongs to it.
-- None of these brings a window to the front. Only `forward` does, for a live window.
+- None of these brings a window to the front. Only `forward` does. It never brings back a minimized or hidden window, except a live one. Unless the window is live, it first waits up to 3 seconds until no key was pressed for a second, and is refused (`user_took_over`) when the person goes on typing. Each action is checked afterwards as if nothing had been raised.
 
 A window belongs to the target when it is of the same process, is in front of it, and one of these holds:
 
@@ -109,6 +109,21 @@ Menus, sheets and popovers are not listed, so a margin around one of them is not
 `src/belonging.rs` has these rules.
 
 When a window cannot be matched to one Accessibility window for certain, the action is refused as `ambiguous`.
+
+## A web page
+
+axp-cu reads a window level by level and stops at 120 things or about 3,800 bytes, whichever comes first. It also passes over what is more than 12 levels deep and all but the first 128 children of one thing, and does not say so. In a browser, the toolbar and the first links of the page use that up.
+
+So a window with a web page in it (`AXWebArea`) is read by `src/page.rs` instead. All other windows are read by axp-cu as before, and pressing is always axp-cu's.
+
+- The browser's own controls (at most 120) and the page's (at most 280) each have their own room. Pages are read up to 120 levels deep, and as wide as they are.
+- What is on the screen comes first, also in a long list that is scrolled down. The rest of the page follows while there is time and room.
+- `texts` has the text that is on no control, at most 12,000 characters. A table row is one text with `row`, its cells and the names of its controls between ` | `. Texts have no id and cannot be pressed.
+- Reading takes at most a second, and one question to the app a quarter of one. axp-cu's own reading of other windows has no such limit in all.
+- Chromium makes up its pages for other programs only once its app is asked for its role, so a browser is asked that first. A page that is still empty is waited for up to 0.7 seconds, once for as long as it stays empty. No setting of the browser is changed.
+- The value of a password field, and what is inside one, is never asked for. A thing whose app does not say what it is counts as one. A live window with one is not pictured, also when it has no name.
+
+`texts` and `left_out` are only there when they hold something. `left_out` says what is missing: `depth`, `children`, `total`, `time`, `text`, `unnamed` (controls of the page without a name) and `page` (the browser gave none, or an empty one). `truncated` is true when a control with a name can be missing. For a window without a page, `depth` and `children` are what axp-cu passed over, as far as those controls have a name.
 
 ## A live window
 

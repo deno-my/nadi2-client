@@ -46,6 +46,13 @@ data class PageGrant(val id: String, val email: String, val name: String? = null
 
 /** What an open page asks of the server, and who may open it. */
 class PagesApi(private val transport: AppApiTransport) {
+    /** The pages of the Space, or those with [query] in their title. */
+    suspend fun list(query: String = "", cursor: String? = null, limit: Int = PAGE): Nadi2Result<PageList> =
+        transport.get("/pages", listOf("query" to query.ifBlank { null }, "cursor" to cursor, "limit" to limit.toString()), PageList.serializer())
+
+    /** Deletes the page, its versions and its comments. */
+    suspend fun remove(pageId: String): Nadi2Result<Unit> = send("/pages/$pageId/remove", JsonElement.serializer()).map { }.orGone()
+
     /** What the routine named by a page's button is called now. */
     suspend fun routine(pageId: String, version: Int, routineId: String): Nadi2Result<RoutinePreview> =
         send("/pages/$pageId/routine-action", RoutinePreview.serializer(), "version" to JsonPrimitive(version), "routineId" to JsonPrimitive(routineId))
@@ -101,6 +108,13 @@ class PagesApi(private val transport: AppApiTransport) {
 
     private suspend fun <T> send(path: String, answer: KSerializer<T>, vararg fields: Pair<String, JsonElement>): Nadi2Result<T> =
         transport.send("POST", path, emptyList(), body(*fields), JsonObject.serializer(), answer)
+
+    companion object {
+        const val PAGE: Int = 30
+
+        /** The most the server lists at a time. */
+        const val MOST: Int = 60
+    }
 }
 
 /** The server may or may not have done it: its answer was lost or could not be read. */

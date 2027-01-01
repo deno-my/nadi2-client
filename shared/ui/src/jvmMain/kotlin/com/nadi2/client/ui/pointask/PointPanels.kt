@@ -3,6 +3,7 @@ package com.nadi2.client.ui.pointask
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -34,6 +35,7 @@ import com.nadi2.client.ui.files.isDeviceInDarkTheme
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.pointask_area
 import com.nadi2.client.ui.resources.pointask_screen
+import com.nadi2.client.ui.speech.Dictation
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.sun.jna.Pointer
@@ -49,6 +51,10 @@ import java.awt.event.KeyEvent
 import java.awt.event.WindowEvent
 import java.awt.image.BufferedImage
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.skia.Image
@@ -83,11 +89,11 @@ internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEv
     suspend fun open(pointer: ScreenPlace?): List<Long> {
         prepare()
         turn++
-        keys.keep { it.keptFromApp }
         return show(pointer?.let(::panelAt) ?: panels.first())
     }
 
     private suspend fun show(first: Panel): List<Long> {
+        keys.keep { it.keptFromApp }
         at = first.screen
         for (panel in panels) {
             panel.window.isAutoRequestFocus = panel === first
@@ -114,11 +120,21 @@ internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEv
     fun changed() = panels.map { it.screen } != screens().map { it.bounds.toScreenBox() }
 
     /** Leaves the screen, as they are over all of it, until [Way.back]. */
-    fun makeWay(): Way? {
+    suspend fun makeWay(): Way? {
         val first = keyboard ?: return null
         val now = ++turn
-        panels.forEach { it.window.leaveScreen() }
-        return Way(hadKeyboard = true) { if (turn == now) show(first) }
+        keys.keep(null)
+        val way = Way(hadKeyboard = true) { if (turn == now) show(first) }
+        way.unlessItFails { panels.forEach { it.window.leaveNow() } }
+        return way
+    }
+
+    /** Under what the system asks the person meanwhile, or over all of it again. */
+    suspend fun goUnder(under: Boolean) {
+        val before = turn
+        onMain { panels.forEach { it.window.native.goUnder(under) } }
+        // The system's question had the keyboard.
+        if (!under && turn == before) keyboard?.takeIf { it.window.isVisible }?.let(::takeKeyboard)
     }
 
     fun close() {
@@ -143,8 +159,16 @@ internal class ClearPanels(private val keys: KeyGuard, private val onKey: (KeyEv
     }
 }
 
-/** A panel that made way for a bot. [back] puts it where it was, with the keyboard if it had that, unless it was closed or shown again since. */
-internal class Way(val hadKeyboard: Boolean, val back: suspend () -> Unit)
+/** A panel that made way for a bot. [back] puts it where it was, with the keyboard if it is told so, unless it was closed or shown again since. */
+internal class Way(val hadKeyboard: Boolean, val back: suspend (withKeyboard: Boolean) -> Unit) {
+    /** Does [leave], and is back when that fails or is stopped halfway. */
+    suspend fun unlessItFails(leave: suspend () -> Unit) = try {
+        leave()
+    } catch (e: Throwable) {
+        withContext(NonCancellable) { back(hadKeyboard) }
+        throw e
+    }
+}
 
 /** The icons of the apps that are pointed at, each read once. */
 internal class AppIcons {
@@ -195,6 +219,7 @@ internal class PointPanels(private val settings: AppSettingsStore, keys: KeyGuar
             PointMouse({ at, more -> pointing.click(placeOf(at), more) }, { from, to -> pointing.drag(placeOf(from), placeOf(to)) }, { at, more -> pointing.drop(placeOf(at), more) }, pointing::letGo)
         }
         val need = remember(view) { PictureNeed(systemVersion, view.openSettings, view.pointing::leaveNote) }
+        if (here) LetsSystemAsk(view.box.writing, panels::goUnder)
         ProvideAppLanguage(chosen.language.tag) {
             val words = PointWords(stringResource(Res.string.pointask_area), stringResource(Res.string.pointask_screen))
             SideEffect { view.words = words }
@@ -207,6 +232,25 @@ internal class PointPanels(private val settings: AppSettingsStore, keys: KeyGuar
     }
 }
 
+/** Has the window [goUnder] what the system may ask about the microphone, which takes longer than to open it. */
+@Composable
+internal fun LetsSystemAsk(writing: PointWriting, goUnder: suspend (Boolean) -> Unit) {
+    val voice = writing.voice ?: return
+    val asked by voice.consent.questions.collectAsState()
+    val starting = voice.dictation.status == Dictation.Status.STARTING && asked.isEmpty()
+    LaunchedEffect(starting) {
+        if (!starting) return@LaunchedEffect
+        delay(ASKED_MILLIS)
+        try {
+            goUnder(true)
+            awaitCancellation()
+        } finally {
+            withContext(NonCancellable) { goUnder(false) }
+        }
+    }
+}
+
+private const val ASKED_MILLIS = 600L
 private const val MAIN_MILLIS = 1_000L
 
 internal val systemVersion = System.getProperty("os.version").substringBefore('.').toIntOrNull() ?: 0
@@ -271,6 +315,18 @@ internal fun ComposeWindow.leaveScreen() {
     isVisible = false
 }
 
+/**
+ * [leaveScreen], and returns once AppKit has done it. Java only asks for it, and what [overEverything] asked for just
+ * before goes another way and may come after, which would put the window back in front.
+ */
+internal suspend fun ComposeWindow.leaveNow() {
+    leaveScreen()
+    val native = native
+    onMain {
+        send(native, "orderOut:", null)
+    }
+}
+
 /** Its window on the Mac. */
 internal val ComposeWindow.native: Pointer get() = Pointer(windowHandle)
 
@@ -281,6 +337,9 @@ internal fun overEverything(window: Pointer, clearParts: Boolean) {
     if (clearParts) send(window, "setIgnoresMouseEvents:", false)
     send(window, "orderFrontRegardless")
 }
+
+/** Still over other apps, but [under] the system's own questions, or back over everything. AppKit's thread. */
+internal fun Pointer.goUnder(under: Boolean) = send(this, "setLevel:", Pointer(if (under) FLOATING_LEVEL else STATUS_LEVEL))
 
 /** The app's icon at twice [ICON_POINTS], as a PNG. AppKit's thread. */
 private fun iconPng(processId: Long): ByteArray? {
@@ -294,6 +353,9 @@ private fun iconPng(processId: Long): ByteArray? {
 
 /** `NSStatusWindowLevel`. */
 private const val STATUS_LEVEL = 25L
+
+/** `NSFloatingWindowLevel`. */
+private const val FLOATING_LEVEL = 3L
 
 /** Can join all desktops, stationary, not in Command `, beside a full screen app. */
 private const val EVERYWHERE = 0x151L

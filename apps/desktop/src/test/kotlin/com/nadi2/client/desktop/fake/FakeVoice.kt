@@ -8,11 +8,15 @@ import kotlinx.coroutines.Deferred
 
 /** Made-up voice settings and who gets the person's content, below `/voice` and `/ai-consent`. No provider is ever asked. */
 class FakeVoice {
-    /** Null with nothing connected, where the server's own voice speaks. */
+    /** Null with none in use, where the server's own voice speaks. */
     @Volatile
     var provider: String? = "openai"
 
-    /** The same for a space with a voice of its own. */
+    /** Others with a saved key. */
+    @Volatile
+    var saved: Set<String> = emptySet()
+
+    /** The same as [provider] for a space with a voice of its own. */
     @Volatile
     var ofSpace: String? = null
 
@@ -51,6 +55,7 @@ class FakeVoice {
         lineEnds = null
         heard = null
         provider = "openai"
+        saved = emptySet()
         ofSpace = null
         asks = false
         transcribes = true
@@ -60,22 +65,23 @@ class FakeVoice {
     fun answer(path: String, inSpace: Boolean): String? = when (path) {
         "voice/voices" -> """[{"id":"alloy","label":"Alloy","description":"Neutral"},{"id":"coral","label":"Coral","description":"Warm"},{"id":"sage","label":"Sage","description":"Calm"}]"""
         "voice/speech-models" -> """[{"id":"gpt-4o-mini-tts","label":"GPT-4o mini TTS"},{"id":"tts-1-hd","label":"TTS-1 HD"}]"""
-        "voice/settings" -> if (!inSpace) settings(provider) else if (ofSpace != null) settings(ofSpace) else """{"included":false,"transcribe":false,"realtime":false,"provider":null,"voiceId":"","providers":[]}"""
+        "voice/settings" -> if (!inSpace) settings(provider) else if (ofSpace != null) settings(ofSpace, inSpace = true) else """{"included":false,"transcribe":false,"realtime":false,"provider":null,"voiceId":"","providers":[]}"""
         "calls/ticket" -> """{"ticket":"made-up"}"""
         "ai-consent" -> sharing(allowed = !asks)
         "ai-consent/allow", "ai-consent/revoke", "ai-consent/decline" -> sharing(allowed = true)
         else -> null
     }
 
-    private fun settings(provider: String?): String {
-        fun one(id: String, name: String, more: String = "") = """{"id":"$id","name":"$name","connected":${id == provider},"minKeyLength":8,"transcribe":true$more}"""
+    private fun settings(provider: String?, inSpace: Boolean = false): String {
+        fun one(id: String, name: String, more: String = "") = """{"id":"$id","name":"$name","connected":${id == provider || id in saved},"minKeyLength":8,"transcribe":true$more}"""
         val speech = ""","takesSpeechModel":true,"defaultSpeechModel":"gpt-4o-mini-tts","voiceId":"${if (provider == "openai") "coral" else ""}""""
         val all = listOf(
             one("openai", "OpenAI", speech),
             one("google", "Google Gemini", ""","modelConnections":[{"id":"c1","label":"Google AI Studio"}]"""),
-            one("xai", "xAI", ""","takesVoiceId":true,"voiceLookup":true,"voiceId":"${if (provider == "xai") "sage" else ""}""""),
+            one("xai", "xAI", ""","takesVoiceId":true,"voiceLookup":true,"voiceId":"${if (provider == "xai" || "xai" in saved) "sage" else ""}""""),
         )
-        return """{"included":true,"transcribe":$transcribes,"realtime":$realtime,"provider":${provider?.let { "\"$it\"" }},"voiceId":"coral","providers":[${all.joinToString(",")}]}"""
+        // As the real server: its own voice is in use while none of the person's is, and a space with a voice of its own has none.
+        return """{"included":${provider == null},"includedAvailable":${!inSpace},"transcribe":$transcribes,"realtime":$realtime,"provider":${provider?.let { "\"$it\"" }},"voiceId":"coral","providers":[${all.joinToString(",")}]}"""
     }
 
     private fun sharing(allowed: Boolean) = """{"scope":"s","version":"v1","privacyUrl":"https://nadi.example/privacy","recipients":[

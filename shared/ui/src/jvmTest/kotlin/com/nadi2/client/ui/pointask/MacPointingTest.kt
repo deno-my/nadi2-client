@@ -6,6 +6,9 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.app.Nadi2AppApi
 import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.core.Nadi2Error
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.point.PanelAsks
 import com.nadi2.client.data.point.PanelInUse
 import com.nadi2.client.data.point.PointAnswer
 import com.nadi2.client.data.point.PointBot
@@ -24,6 +27,9 @@ import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.PictureApi
 import com.nadi2.client.data.thread.ThreadStore
 import com.nadi2.client.data.thread.ThreadStores
+import com.nadi2.client.ui.speech.Dictation
+import com.nadi2.client.ui.speech.DictationProblem
+import com.nadi2.client.ui.speech.FakeVoiceTyping
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -47,6 +53,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -69,6 +76,10 @@ class MacPointingTest {
     private val did = mutableListOf<String>()
     private val bots = MutableStateFlow<List<PointBot>?>(listOf(PointBot("a", "Shop helper", "s"), PointBot("b", "Rexi", "s")))
     private val needs = mutableListOf<PointAskNeed?>()
+    private val voice = FakeVoiceTyping()
+
+    /** The bots whose chats it was made for. */
+    private val voices = mutableListOf<String>()
     private var place = ScreenPlace(10.0, 10.0)
     private var locked = false
     private var held = true
@@ -125,14 +136,15 @@ class MacPointingTest {
         var at = ScreenBox(200, 200, 560, 464)
 
         override suspend fun hasKeyboard() = keyboard
+        override suspend fun isInTheWay(at: ScreenPlace?) = panel != null && (keyboard || at != null && at in this.at)
         override suspend fun makeWay(at: ScreenPlace?): Way? {
             if (panel == null || !keyboard && (at == null || at !in this.at)) return null
             did += "away"
             val had = keyboard
             keyboard = false
-            return Way(had) {
+            return Way(had) { withKeyboard ->
                 did += "back"
-                keyboard = had
+                keyboard = withKeyboard
             }
         }
 
@@ -196,6 +208,7 @@ class MacPointingTest {
     /** Every way the server was asked. */
     private val asked = mutableListOf<String>()
     private var stored = HttpStatusCode.OK
+    private var runs = ""
 
     private fun chatOf(test: TestScope, bot: PointBot): PointChat? {
         val engine = MockEngine.create {
@@ -211,7 +224,7 @@ class MacPointingTest {
                     }
                     "/files" -> respond(if (stored == HttpStatusCode.OK) """{"id":"f1","name":"p.png","mimeType":"image/png","size":3}""" else """{"code":"BAD_REQUEST","status":400,"message":"No"}""", stored, json)
                     "/thread/events" -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
-                    "/thread" -> respond("""{"threadId":"t","botId":"${bot.id}","cursor":1,"olderCursor":null,"messages":[],"activeRuns":[]}""", HttpStatusCode.OK, json)
+                    "/thread" -> respond("""{"threadId":"t","botId":"${bot.id}","cursor":1,"olderCursor":null,"messages":[],"activeRuns":[$runs]}""", HttpStatusCode.OK, json)
                     else -> respond("""{"ok":true}""", HttpStatusCode.OK, json)
                 }
             }
@@ -229,6 +242,7 @@ class MacPointingTest {
                 MacPointing(
                     scope, reader, bots, screens, answers, { place }, { locked }, chats = { if (served) { bot -> chatOf(this, bot) } else null }, faceOf = { null },
                     openApp = { did += "app" + it?.id.orEmpty() }, openSettings = { did += "settings" }, missing = needs::add, held = { held }, log = logged::add,
+                    voice = { bot, life -> voices += bot.id; voice.typing(life) },
                 ),
             )
         } finally {
@@ -856,6 +870,20 @@ class MacPointingTest {
         assertEquals(listOf("appa", "gone"), did)
     }
 
+    /** The bot of [panel] stands still until the person answers something. */
+    private fun TestScope.waitsFor(panel: AnswerPanel) {
+        runs = """{"id":"r9","botId":"a","threadId":"t","taskId":"k","status":"waiting_input","trigger":"user","createdAt":"2026-12-09T10:01:00.000Z"}"""
+        backgroundScope.launch { panel.talk.value.chat.store.load(userInitiated = true) }
+        wait()
+        assertTrue(panel.asks)
+    }
+
+    /** One action of a bot. */
+    private suspend fun <T> MacPointing.aside(at: ScreenPlace?, act: suspend () -> T): T = aside { room ->
+        room.clear(at)
+        act()
+    }
+
     /** What a bot's click at [at] came to; null while it waits. */
     private fun TestScope.botClicks(pointing: MacPointing, at: ScreenPlace? = ScreenPlace(300.0, 300.0), millis: Long = 2_000): Result<Unit>? {
         var result: Result<Unit>? = null
@@ -951,6 +979,252 @@ class MacPointingTest {
         stopped.cancel()
         wait(1_000)
         assertTrue(answers.keyboard)
+    }
+
+    @Test
+    fun thePanelIsAwayOnceForAllThatABotDoes() = test { pointing ->
+        answered(pointing)
+        backgroundScope.launch {
+            pointing.aside { room ->
+                room.clear(null)
+                did += "type"
+                room.clear(ScreenPlace(300.0, 300.0))
+                did += "click"
+                room.clear(ScreenPlace(20.0, 20.0))
+                did += "scroll"
+            }
+        }
+        wait(2_000)
+        // The second time as it only gave the keyboard back at first, and was over the next place.
+        assertEquals(listOf("away", "restore", "front", "type", "away", "click", "scroll", "back"), did)
+        assertTrue(answers.keyboard, "it has the keyboard again, which it had at first")
+    }
+
+    @Test
+    fun aPanelWithACardForThePersonStaysWhereItIs() = test { pointing ->
+        val panel = answered(pointing)
+        assertFalse(panel.asks)
+        waitsFor(panel)
+        assertIs<PanelAsks>(botClicks(pointing)?.exceptionOrNull())
+        assertEquals(emptyList(), did)
+        answers.keyboard = false
+        assertIs<PanelAsks>(botClicks(pointing)?.exceptionOrNull())
+        assertEquals(emptyList(), did)
+        assertTrue(botClicks(pointing, ScreenPlace(20.0, 20.0))!!.isSuccess, "it is not in the way of this one")
+    }
+
+    @Test
+    fun aCardThatComesWhileThePanelIsAwayBringsItBack() = test { pointing ->
+        val panel = answered(pointing)
+        var result: Result<Unit>? = null
+        backgroundScope.launch {
+            result = runCatching {
+                pointing.aside { room ->
+                    room.clear(ScreenPlace(300.0, 300.0))
+                    did += "click"
+                    delay(500)
+                    room.clear(ScreenPlace(300.0, 300.0))
+                    did += "click"
+                }
+            }
+        }
+        wait(300)
+        waitsFor(panel)
+        wait(1_000)
+        assertIs<PanelAsks>(result?.exceptionOrNull())
+        assertEquals(1, did.count { it == "click" })
+        assertEquals("back", did.last())
+    }
+
+    private val PointWriting.words get() = text.text.toString()
+    private val PointWriting.dictation get() = voice!!.dictation
+
+    /** The person talks. */
+    private fun TestScope.says(writing: PointWriting) {
+        writing.dictate()
+        wait()
+        assertEquals(Dictation.Status.LISTENING, writing.dictation.status)
+        assertTrue(voice.listening)
+    }
+
+    private fun nobodyListens() {
+        assertFalse(voice.listening)
+        assertNull(voice.microphone.user.value, "another can have the microphone")
+    }
+
+    @Test
+    fun whatIsSaidIsSentAsTextWithThePictureOfTheArea() = test { pointing ->
+        val view = askedAboutAnArea(pointing, "And")
+        says(view.box.writing)
+        assertTrue(sent.isEmpty() && "/files" !in asked)
+        view.press(KeyEvent.VK_ENTER)
+        wait()
+        assertTrue(""""text":"And in May?"""" in sent.single() && """"imageArtifactId":"f1"""" in sent.single(), sent.single())
+        assertEquals(1, asked.count { it == "/files" }, "the picture, and no sound")
+        nobodyListens()
+        assertNotNull(answers.panel)
+    }
+
+    @Test
+    fun whatIsSaidGoesOutOnceASlowPictureIsThere() = test { pointing ->
+        reader.takes = 2_000
+        val view = askedAboutAnArea(pointing, "")
+        says(view.box.writing)
+        view.box.onSend()
+        wait()
+        assertTrue(view.box.writing.waits && sent.isEmpty())
+        wait(2_000)
+        assertTrue(""""text":"in May?"""" in sent.single() && """"imageArtifactId":"f1"""" in sent.single(), sent.single())
+    }
+
+    @Test
+    fun stoppedTheWordsWaitInTheBoxAndThrownAwayThereAreNone() = test { pointing ->
+        val writing = asked(pointing, "And").box.writing
+        says(writing)
+        writing.dictation.finish()
+        wait()
+        assertEquals("And in May?", writing.words)
+        says(writing)
+        writing.dictation.cancel()
+        wait()
+        assertEquals("And in May?", writing.words)
+        assertEquals(1, voice.heard.size)
+        nobodyListens()
+        assertTrue(sent.isEmpty())
+        assertNotNull(screens.view, "the box stays open")
+    }
+
+    @Test
+    fun whatWasNotWrittenDownIsNotSentAndTheWordsStay() = test { pointing ->
+        val writing = asked(pointing, "And").box.writing
+        for (error in listOf(Nadi2Error.Network(""), Nadi2Error.Http(402, "No", "VOICE_OUT_OF_CREDIT"))) {
+            voice.answer = Nadi2Result.Failure(error)
+            says(writing)
+            screens.view!!.press(KeyEvent.VK_ENTER)
+            wait()
+            assertEquals(DictationProblem.Refused(error), writing.dictation.problem)
+            assertEquals("And", writing.words)
+            writing.dictation.problemShown()
+        }
+        assertTrue(sent.isEmpty())
+    }
+
+    /** Every way the box goes away, while it listens and while the words are on their way. */
+    @Test
+    fun aBoxThatClosesHearsNothingAnyMore() = test { pointing ->
+        val ways = listOf<(PointView) -> Unit>({ it.press(KeyEvent.VK_ESCAPE) }, { pointing.toggle() }, { pointing.close() }, { screens.other = true }, { locked = true })
+        for (close in ways) for (stopped in listOf(false, true)) {
+            screens.other = false
+            locked = false
+            val late = CompletableDeferred<Unit>().also { voice.late = it }
+            val view = asked(pointing, "And")
+            says(view.box.writing)
+            if (stopped) view.box.onSend()
+            close(view)
+            wait(600)
+            assertNull(screens.view)
+            late.complete(Unit)
+            wait()
+            nobodyListens()
+            assertEquals("And", view.box.writing.words)
+            assertEquals(emptyList(), sent)
+        }
+    }
+
+    @Test
+    fun aPanelThatClosesOrGetsAnotherBotHearsNothingAnyMore() = test { pointing ->
+        val ways = listOf<(AnswerPanel) -> Unit>({ it.changeBot(bots.value!![1]) }, { it.onClose() }, { it.openChat() }, { pointing.close() }, { pointing.toggle() })
+        for (end in ways) for (stopped in listOf(false, true)) {
+            val panel = answered(pointing)
+            sent.clear()
+            val late = CompletableDeferred<Unit>().also { voice.late = it }
+            panel.writing.text.setTextAndPlaceCursorAtEnd("And")
+            says(panel.writing)
+            if (stopped) panel.send()
+            end(panel)
+            wait(600)
+            late.complete(Unit)
+            wait()
+            nobodyListens()
+            assertFalse(panel.writing.dictates)
+            assertEquals("And", panel.writing.words, "what was typed stays")
+            assertEquals(emptyList(), sent)
+            pointing.close()
+            wait(600)
+        }
+    }
+
+    @Test
+    fun anotherBotIsSpokenToByTheVoiceOfItsOwnChat() = test { pointing ->
+        val panel = answered(pointing)
+        panel.changeBot(bots.value!![1])
+        says(panel.writing)
+        panel.send()
+        wait()
+        assertEquals(listOf("a", "a", "b"), voices, "for the box, the panel and the other bot")
+        assertTrue(""""botId":"b"""" in sent.last() && """"text":"in May?"""" in sent.last(), sent.last())
+    }
+
+    @Test
+    fun aBotsClickNeitherLosesNorSendsWhatIsBeingSaid() = test { pointing ->
+        val panel = answered(pointing)
+        sent.clear()
+        says(panel.writing)
+        assertTrue(botClicks(pointing)!!.isSuccess)
+        assertEquals(listOf("away", "restore", "front", "click", "back"), did)
+        assertTrue(voice.listening && panel.writing.dictates)
+        panel.writing.dictation.finish()
+        wait()
+        assertEquals("in May?", panel.writing.words)
+        assertTrue(sent.isEmpty())
+        panel.onClose()
+        wait()
+        val view = asked(pointing, "And")
+        says(view.box.writing)
+        assertTrue(botClicks(pointing)!!.isSuccess)
+        assertTrue(voice.listening)
+        view.box.writing.dictation.finish()
+        wait()
+        assertEquals("And in May?", view.box.writing.words)
+    }
+
+    @Test
+    fun whatIsAskedAboutTheMicrophoneStaysAndHasTheKeys() = test { pointing ->
+        voice.allowed = false
+        val view = asked(pointing, "And")
+        view.box.writing.dictate()
+        wait()
+        assertEquals(DictationProblem.NotAllowed, view.box.writing.dictation.problem)
+        assertFalse(view.press(KeyEvent.VK_ESCAPE) || view.press(KeyEvent.VK_ENTER), "they are for the question")
+        view.box.writing.lastKey = null
+        assertIs<PanelAsks>(botClicks(pointing)?.exceptionOrNull())
+        view.box.writing.dictation.problemShown()
+        view.press(KeyEvent.VK_ENTER)
+        wait()
+        val panel = answers.panel!!
+        panel.writing.dictate()
+        wait()
+        assertTrue(panel.asks)
+        assertIs<PanelAsks>(botClicks(pointing)?.exceptionOrNull())
+    }
+
+    @Test
+    fun theLayerMakesRoomForTheSettingsAndTheShortcutBringsItsWordsBack() = test { pointing ->
+        val view = asked(pointing, "And")
+        did.clear()
+        var shown = 0
+        view.box.writing.voice!!.outside { shown++ }
+        wait()
+        assertEquals(listOf("layer away") to 1, did.toList() to shown)
+        assertTrue(botClicks(pointing)!!.isSuccess)
+        assertEquals(listOf("layer away", "click"), did, "a bot finds nothing in its way")
+        pointing.toggle()
+        wait()
+        assertEquals("layer back", did.last())
+        assertEquals("And", screens.view?.box?.writing?.words)
+        pointing.toggle()
+        wait()
+        assertNull(screens.view, "and then it closes as ever")
     }
 
     @Test

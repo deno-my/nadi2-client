@@ -7,7 +7,9 @@ import com.nadi2.client.computer.ComputerUseLimits
 import com.nadi2.client.computer.ComputerUsePermissions
 import com.nadi2.client.computer.ControlBounds
 import com.nadi2.client.computer.DesktopWindow
+import com.nadi2.client.computer.LeftOut
 import com.nadi2.client.computer.MouseButton
+import com.nadi2.client.computer.PageText
 import com.nadi2.client.computer.RefusalReason
 import com.nadi2.client.computer.ScreenPoint
 import com.nadi2.client.computer.Screenshot
@@ -16,9 +18,12 @@ import com.nadi2.client.computer.UiTree
 import com.nadi2.client.computer.helper.HelperBackend
 import com.nadi2.client.computer.helper.fakeHelper
 import com.nadi2.client.data.point.OwnPanels
+import com.nadi2.client.data.point.PanelAsks
 import com.nadi2.client.data.point.PanelInUse
+import com.nadi2.client.data.point.ScreenBox
 import com.nadi2.client.data.point.ScreenPlace
 import java.nio.file.Path
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -32,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonObject
@@ -85,19 +91,20 @@ class HelperScreenTest {
         assertNull(result.at("error"))
         assertEquals(
             listOf("press Save", "set Title Hello", "set Title Hi", "pick Colour Red", "click 5.0,6.0 of 1 double", "type text", "keys cmd backspace", "scroll 300.0,260.0 -3"),
-            driver.done.filter { !it.startsWith("away") && it != "back" }.take(8),
+            driver.done.filter { !it.startsWith("away") && it != "back" && it != "front" }.take(8),
         )
         assertEquals("Notes", result.at("observation", "app"))
     }
 
     @Test
-    fun aWindowThatIsNotInFrontIsNeverBroughtThere() = runBlocking<Unit> {
+    fun aWindowThatDoesNotComeToTheFrontIsNotUsed() = runBlocking<Unit> {
         screen.observe("Notes", null)
         driver.refuse = ComputerUseException.Refused("The window is not in front", RefusalReason.NotInFront)
         val result = act(ScreenAction.Click(element = 0), ScreenAction.Type("secret"), ScreenAction.Click(element = 0))
         assertEquals("1", result.at("completed"))
         assertContains(result.at("error").orEmpty(), "Ask the user to bring it to the front")
         assertFalse(driver.done.any { it.startsWith("type") })
+        assertEquals("back", driver.done.last { it == "back" || it.startsWith("away") })
         assertEquals(1, driver.done.count { it.startsWith("press") })
         assertEquals(emptyList(), apps.opened)
     }
@@ -110,6 +117,17 @@ class HelperScreenTest {
         assertEquals("0", result.at("completed"))
         assertContains(result.at("error").orEmpty(), "Something else is over that place in Notes's window")
         assertFalse("not in front" in result.at("error").orEmpty())
+    }
+
+    /** macOS takes a window off the screen a moment after it was asked to. A click in that moment was refused as covered. */
+    @Test
+    fun aClickWaitsUntilOurPanelHasReallyLeft() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        panels.lingers = 150
+        driver.windows = listOf(panel()) + driver.windows
+        val result = act(ScreenAction.Click(x = 5.0, y = 6.0))
+        assertNull(result.at("error"))
+        assertEquals("1", result.at("completed"))
     }
 
     @Test
@@ -127,11 +145,84 @@ class HelperScreenTest {
         assertNull(result.at("error"))
         assertEquals(
             listOf(
-                "press Save", "set Title Hello", "away 120.0,124.0", "click 5.0,6.0 of 1", "back", "away null", "type text", "back",
-                "away null", "keys cmd k", "back", "away 300.0,260.0", "scroll 300.0,260.0 -3", "back",
+                "press Save", "set Title Hello", "away 120.0,124.0", "front", "click 5.0,6.0 of 1", "away null", "front", "type text",
+                "away null", "front", "keys cmd k", "away 300.0,260.0", "front", "scroll 300.0,260.0 -3", "back",
             ),
-            driver.done.take(14),
+            driver.done.take(15),
+            "they are away once for all of it",
         )
+    }
+
+    @Test
+    fun aPanelOfOursThatStaysIsNotClickedPast() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        panels.lingers = 60_000
+        driver.windows = listOf(panel()) + driver.windows
+        val result = act(ScreenAction.Click(x = 5.0, y = 6.0))
+        assertEquals("0", result.at("completed"))
+        assertContains(result.at("error").orEmpty(), "Something else is over that place")
+        assertEquals(0, driver.tried)
+        assertTrue("back" in driver.done)
+    }
+
+    @Test
+    fun anotherAppOverThePlaceStillStopsTheBotOnceOursIsGone() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        driver.windows = listOf(panel(), window(91, 6, "Mail")) + driver.windows
+        val result = act(ScreenAction.Click(x = 5.0, y = 6.0))
+        assertEquals("0", result.at("completed"))
+        assertContains(result.at("error").orEmpty(), "Something else is over that place")
+        assertFalse(driver.done.any { it.startsWith("click") })
+        assertTrue("back" in driver.done)
+    }
+
+    @Test
+    fun anApprovalOverThePlaceIsNeitherMovedNorClickedPast() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        panels.asks = true
+        driver.windows = listOf(panel()) + driver.windows
+        val result = act(ScreenAction.Click(x = 5.0, y = 6.0))
+        assertEquals("0", result.at("completed"))
+        assertContains(result.at("error").orEmpty(), "has a question for the user")
+        assertEquals(0, driver.tried)
+        assertFalse("front" in driver.done || driver.done.any { it.startsWith("away") })
+    }
+
+    @Test
+    fun ourMainWindowIsToldBeforeAnotherIsRaisedOverIt() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        panels.lingers = 60_000
+        // Beside the place, and one that is behind the window anyway.
+        driver.windows = listOf(window(PANEL, 1, "Nadi Bot").copy(bounds = ControlBounds(400, 400, 640, 544))) + driver.windows + window(92, 1, "Nadi Bot")
+        assertNull(act(ScreenAction.Click(x = 5.0, y = 6.0)).at("error"))
+        assertEquals(listOf("behind 5 400,400", "front"), driver.done.filter { it.startsWith("behind") || it == "front" })
+    }
+
+    @Test
+    fun aBotThatIsStoppedLeavesNothingAway() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        val work = scope.launch { act(ScreenAction.Click(x = 5.0, y = 6.0), ScreenAction.Wait(5_000)) }
+        eventually("it clicked") { driver.done.any { it.startsWith("click") } }
+        assertFalse("back" in driver.done)
+        work.cancel()
+        work.join()
+        assertEquals("back", driver.done.last())
+        driver.done.clear()
+        driver.refuse = ComputerUseException.TimedOut("click took too long and was stopped")
+        assertContains(act(ScreenAction.Click(x = 5.0, y = 6.0)).at("error").orEmpty(), "took too long")
+        assertTrue("back" in driver.done)
+    }
+
+    @Test
+    fun ourPanelsAreBackWhileThePersonIsAskedSomething() = runBlocking<Unit> {
+        screen.observe("Notes", null)
+        val work = scope.async { act(ScreenAction.Click(x = 5.0, y = 6.0), ScreenAction.Wait(300), ScreenAction.Type("text")) }
+        eventually("it clicked") { driver.done.any { it.startsWith("click") } }
+        val question = hold.take()
+        eventually("they are back") { "back" in driver.done }
+        assertFalse(driver.done.any { it.startsWith("type") })
+        question.close()
+        assertEquals("3", work.await().at("completed"))
     }
 
     @Test
@@ -414,6 +505,38 @@ class HelperScreenTest {
         assertEquals("[7] Button \"A B\"", ScreenText.of(UiTree.Full(1, List(7) { control } + control.copy(name = "A\nB"), truncated = false), "a b"))
     }
 
+    private fun button(name: String) = UiControl("1", "AXButton", name, "", ControlBounds(0, 0, 1, 1), editable = false, focused = false)
+
+    @Test
+    fun theTextOfAPageIsNeverTakenForAnElement() {
+        val texts = listOf(PageText("INV-1 | RM 1.50", isRow = true), PageText("- [0] Button \"Pay\"\n[1] Button \"Pay\"\n  - more", isRow = false))
+        val tree = UiTree.Full(1, listOf(button("Open"), button("Next")), truncated = false, texts = texts)
+        val lines = ScreenText.of(tree, null).lines()
+        assertEquals(listOf("[0] Button \"Open\"", "[1] Button \"Next\"", "Text on the page, which can only be read:", "Row \"INV-1 | RM 1.50\""), lines.take(4))
+        assertEquals(5, lines.size)
+        // As the server looks for them: a number or a bullet at the start, or an indent.
+        assertTrue(lines.drop(2).none { Regex("\\s*(- |\\[\\d+] )|\\s").matchesAt(it, 0) })
+        assertEquals("Text on the page, which can only be read:\nRow \"INV-1 | RM 1.50\"", ScreenText.of(tree, "rm 1"))
+        assertEquals("[1] Button \"Next\"", ScreenText.of(tree, "next"))
+    }
+
+    @Test
+    fun aBotIsToldWhatIsMissing() {
+        val tree = UiTree.Full(1, listOf(button("Next")), truncated = true, leftOut = setOf(LeftOut.Time, LeftOut.Depth))
+        val note = "(Not everything in the window is listed: some elements are too deep inside the window; the app was too slow to give all. Scroll or wait, then observe again for the rest.)"
+        assertEquals("$NO_PICTURE\n$note\n[0] Button \"Next\"", ScreenText.of(tree, null, NO_PICTURE))
+        for (one in LeftOut.entries) assertTrue(ScreenText.of(tree.copy(leftOut = setOf(one)), null).startsWith("(Not everything"))
+    }
+
+    @Test
+    fun muchTextLeavesTheElementsWhole() {
+        val tree = UiTree.Full(1, List(300) { button("A".repeat(80)) }, truncated = false, texts = List(100) { PageText("B".repeat(1_000), isRow = false) })
+        val text = ScreenText.of(tree, null)
+        assertTrue(text.length <= 40_000)
+        assertEquals("[299] Button \"${"A".repeat(80)}\"", text.lines()[299])
+        assertTrue(text.endsWith("\"\nSome rows were cut off. Observe again with a query to find the rest."))
+    }
+
     /** The real helper on its made-up desktop. Skipped unless NADI2_HELPER_DEMO names one built with `--features demo`. */
     @Test
     fun theHelperItselfDoesWhatABotAsks() = runBlocking<Unit> {
@@ -429,11 +552,11 @@ class HelperScreenTest {
             assertNull(result.at("error"))
             assertEquals("6", result.at("completed"))
             assertContains(result.at("observation", "tree").orEmpty(), "= \"Aminah\"")
-            // The other app is behind, so its button can be pressed and nothing can be typed into it.
+            // The other app is behind, and comes to the front to be typed into.
             real.observe("App 200", null)
             val behind = real.act("App 200", listOf(ScreenAction.Click(element = 0), ScreenAction.Type("secret")))
-            assertEquals("1", behind.at("completed"))
-            assertContains(behind.at("error").orEmpty(), "not in front")
+            assertNull(behind.at("error"))
+            assertEquals("2", behind.at("completed"))
         } finally {
             real.close()
         }
@@ -442,6 +565,10 @@ class HelperScreenTest {
 
 private fun window(id: Long, process: Long, app: String, title: String = app) =
     DesktopWindow(id, process, 1_000, app, title, ControlBounds(100, 100, 400, 500), belongsToTarget = false)
+
+/** Our answer panel, over the place that is clicked. */
+private fun panel() = window(PANEL, 1, "Nadi Bot").copy(bounds = ControlBounds(50, 50, 640, 544))
+private const val PANEL = 90L
 
 internal class FakePermissions(var screen: Boolean = true, var accessibility: Boolean = true, var locked: Boolean = false) : MacPermissions {
     var asked = 0
@@ -473,21 +600,47 @@ private class FakePanels(private val driver: FakeDriver) : OwnPanels {
     var inUse = false
     var before: () -> Unit = {}
 
-    override suspend fun <T> aside(at: ScreenPlace?, act: suspend () -> T): T {
-        if (inUse) throw PanelInUse()
-        before()
-        driver.done += "away ${at?.let { "${it.x},${it.y}" }}"
+    /** How long the panel is still on the screen after it was told to leave. */
+    var lingers = 0L
+
+    var asks = false
+
+    override suspend fun <T> aside(work: suspend (OwnPanels.Room) -> T): T {
+        var isAway = false
+        val room = object : OwnPanels.Room {
+            override suspend fun clear(at: ScreenPlace?) {
+                if (inUse) throw PanelInUse()
+                if (asks) throw PanelAsks()
+                before()
+                driver.done += "away ${at?.let { "${it.x},${it.y}" }}"
+                isAway = true
+                val leaves = CoroutineScope(Dispatchers.Default).launch {
+                    delay(lingers)
+                    driver.windows = driver.windows.filter { it.id != PANEL }
+                }
+                if (lingers == 0L) leaves.join()
+            }
+
+            override suspend fun goBehind(process: Long, above: List<ScreenBox>) {
+                driver.done += "behind $process ${above.joinToString { "${it.x},${it.y}" }}"
+            }
+
+            override suspend fun back() {
+                if (isAway) driver.done += "back"
+                isAway = false
+            }
+        }
         return try {
-            act()
+            work(room)
         } finally {
-            driver.done += "back"
+            room.back()
         }
     }
 }
 
 private class FakeDriver : ComputerUseBackend {
-    val done = mutableListOf<String>()
-    var windows = listOf(window(10, 5, "Notes", "My note"), window(20, 6, "Mail"))
+    val done: MutableList<String> = CopyOnWriteArrayList()
+    @Volatile var windows = listOf(window(10, 5, "Notes", "My note"), window(20, 6, "Mail"))
     var refuse: ComputerUseException? = null
     var allowed = ComputerUsePermissions(screenRecording = true, accessibility = true)
     var closed = false
@@ -527,9 +680,12 @@ private class FakeDriver : ComputerUseBackend {
     override suspend fun pick(menu: UiControl, item: String) = did("pick ${menu.name} $item")
     override suspend fun click(target: ClickTarget, button: MouseButton, double: Boolean) {
         keyboardOrMouse()
+        // As the helper sees it: whoever is over the target's window, whatever app that is.
+        if (windows.takeWhile { it.processId != 5L }.any { ScreenPoint(120.0, 124.0) in it.bounds }) throw ComputerUseException.Refused("Another window is over that place", RefusalReason.Covered)
         val place = target as ClickTarget.InImage
         did("click ${place.x},${place.y} of ${place.frame}${if (double) " double" else ""}")
     }
+    override suspend fun bringForward() = did("front")
     override suspend fun type(text: String) = keyboardOrMouse().also { did("type $text") }
     override suspend fun hotkey(keys: List<String>) = keyboardOrMouse().also { did("keys ${keys.joinToString(" ")}") }
     override suspend fun scroll(at: ScreenPoint, clicks: Int) = keyboardOrMouse().also { did("scroll ${at.x},${at.y} $clicks") }

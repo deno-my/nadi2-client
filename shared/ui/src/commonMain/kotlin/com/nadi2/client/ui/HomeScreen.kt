@@ -80,6 +80,7 @@ import com.nadi2.client.data.apps.TeamChatsApi
 import com.nadi2.client.data.apps.TeamChatsStore
 import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactsApi
+import com.nadi2.client.data.auth.AiConsent
 import com.nadi2.client.data.auth.AiSharingApi
 import com.nadi2.client.data.auth.AppApiAccountAccess
 import com.nadi2.client.data.auth.AppApiAccountData
@@ -250,6 +251,7 @@ import com.nadi2.client.ui.offline.LocalOfflineFill
 import com.nadi2.client.ui.offline.LocalOfflineStore
 import com.nadi2.client.ui.offline.rememberOfflineDisk
 import com.nadi2.client.ui.offline.rememberOfflineStore
+import com.nadi2.client.ui.pages.AllSpacesTitle
 import com.nadi2.client.ui.pages.CoversNativeViews
 import com.nadi2.client.ui.pages.LayersOverNativeViews
 import com.nadi2.client.ui.pages.LocalAllPagePreviews
@@ -261,9 +263,20 @@ import com.nadi2.client.ui.pages.PagePins
 import com.nadi2.client.ui.pages.PagePreviews
 import com.nadi2.client.ui.pages.PageReads
 import com.nadi2.client.ui.pages.PageRequest
+import com.nadi2.client.ui.pages.PagesPane
+import com.nadi2.client.ui.pages.PagesSidebar
+import com.nadi2.client.ui.pages.PagesWay
+import com.nadi2.client.ui.pages.PhoneListedPage
+import com.nadi2.client.ui.pages.PhonePagesPage
+import com.nadi2.client.ui.pages.PhonePagesPlace
 import com.nadi2.client.ui.pages.PinnedPagesSection
+import com.nadi2.client.ui.pages.SharedPagePane
+import com.nadi2.client.ui.pages.SharedPagesSidebar
+import com.nadi2.client.ui.pages.pagesPlace
+import com.nadi2.client.ui.pages.phoneListedPages
 import com.nadi2.client.ui.pages.rememberHiddenWebs
 import com.nadi2.client.ui.pages.rememberPagePreviewRenderer
+import com.nadi2.client.ui.pages.sharedPages
 import com.nadi2.client.ui.photo.BotPhotos
 import com.nadi2.client.ui.photo.LocalBotPhotos
 import com.nadi2.client.ui.phone.PhoneSystemLinks
@@ -287,6 +300,8 @@ import com.nadi2.client.ui.resources.group_deleted
 import com.nadi2.client.ui.resources.group_settings
 import com.nadi2.client.ui.resources.group_too_few_bots
 import com.nadi2.client.ui.resources.home_all_spaces
+import com.nadi2.client.ui.resources.page_pins_title
+import com.nadi2.client.ui.resources.page_shared_tab
 import com.nadi2.client.ui.resources.place_bots
 import com.nadi2.client.ui.resources.rail_artifacts
 import com.nadi2.client.ui.resources.rail_connect
@@ -311,7 +326,9 @@ import com.nadi2.client.ui.spaces.SwitchFailed
 import com.nadi2.client.ui.spaces.spaceSettingsPages
 import com.nadi2.client.ui.speech.LocalSpeechSpeed
 import com.nadi2.client.ui.speech.LocalSystemSpeech
+import com.nadi2.client.ui.speech.LocalVoiceRecorder
 import com.nadi2.client.ui.speech.SpeechSpeed
+import com.nadi2.client.ui.speech.VoiceTyping
 import com.nadi2.client.ui.templates.BotTemplatesFlow
 import com.nadi2.client.ui.templates.BotTemplatesViewModel
 import com.nadi2.client.ui.theme.Nadi2Layout
@@ -349,16 +366,22 @@ import org.jetbrains.compose.resources.stringResource
  */
 enum class Destination(val title: StringResource) {
     CHATS(Res.string.place_bots),
+
+    /** The pages of the shown Space. On a computer only. */
+    PAGES(Res.string.page_pins_title),
     ARTIFACTS(Res.string.rail_artifacts),
     BOARDS(Res.string.boards_title),
     USAGE(Res.string.rail_usage),
     CONNECT(Res.string.rail_connect),
     SPACE_SETTINGS(Res.string.space_settings),
+
+    /** The pages others shared with the person, which are of no Space. On a computer only: a phone has them in Artifacts. */
+    SHARED_PAGES(Res.string.page_shared_tab),
     SETTINGS(Res.string.settings_title),
     ;
 
-    /** On a computer, has a second sidebar beside the icon bar: the chat list, the boards, or the pages of Usage or of settings. */
-    val hasSecondSidebar: Boolean get() = this == CHATS || this == BOARDS || this == USAGE || this == SPACE_SETTINGS || this == SETTINGS
+    /** On a computer, has a second sidebar beside the icon bar: the chat list, the pages, the boards, or the pages of Usage or of settings. */
+    val hasSecondSidebar: Boolean get() = this == CHATS || this == PAGES || this == SHARED_PAGES || this == BOARDS || this == USAGE || this == SPACE_SETTINGS || this == SETTINGS
 }
 
 /**
@@ -724,6 +747,8 @@ private fun HomeContent(
     val sidebarState by sidebar.state.collectAsStateWithLifecycle()
     val boardsSidebar = viewModel(key = "boards-sidebar") { SidebarViewModel(preferences, SidebarViewModel.KEY_BOARDS_EXPANDED) }
     val boardsSidebarState by boardsSidebar.state.collectAsStateWithLifecycle()
+    val pagesSidebar = viewModel(key = "pages-sidebar") { SidebarViewModel(preferences, SidebarViewModel.KEY_PAGES_EXPANDED) }
+    val pagesSidebarState by pagesSidebar.state.collectAsStateWithLifecycle()
     val settingsSidebar = viewModel(key = "settings-sidebar") { SidebarViewModel(preferences, SidebarViewModel.KEY_SETTINGS_EXPANDED) }
     val settingsSidebarState by settingsSidebar.state.collectAsStateWithLifecycle()
     val splitWidths = viewModel { SplitWidthsViewModel(preferences) }
@@ -920,6 +945,7 @@ private fun HomeContent(
     val toggleSidebar: (() -> Unit)? = when (destination) {
         Destination.CHATS -> sidebar::toggle
         Destination.BOARDS -> if (boardsNeedList) null else boardsSidebar::toggle
+        Destination.PAGES, Destination.SHARED_PAGES -> pagesSidebar::toggle
         Destination.SETTINGS, Destination.SPACE_SETTINGS -> settingsSidebar::toggle
         else -> null
     }
@@ -1054,6 +1080,13 @@ private fun HomeContent(
     // The open chat's pinned messages: on a computer their button is in the window's top strip.
     var chatPins by remember { mutableStateOf<PinsStore?>(null) }
     val canReadPages = ServerRoute.READ_PAGE in routes
+    val pagePlaces = if (desktop || !wide) pagePlacesOn(routes) else emptySet()
+    // A link may have asked for one before the server said that it has none, and a window that changes its width has them elsewhere.
+    val pagesWay = remember { PagesWay() }
+    // Links are heard by what was here first, so these are read as they are by then.
+    val sharedWithMe by rememberUpdatedState(sharedPages())
+    val pagesPlaceOf: (Destination) -> Destination = { pagesWay.to(it, store.routes.value, desktop = desktop, wide = wide, sharedWithMe) }
+    LaunchedEffect(destination, routes, wide, sharedWithMe) { destination = pagesPlaceOf(destination) }
     // The routine a skill's card asked for, which its bot's profile opens.
     var newRoutine by remember { mutableStateOf<Pair<String, NewRoutine>?>(null) }
     var joining by remember { mutableStateOf<InviteLink?>(null) }
@@ -1310,7 +1343,17 @@ private fun HomeContent(
     // No bots before the server has said what it takes.
     LaunchedEffect(shell, state.list, openChat, routes) { shell.mutablePointBots.value = if (state.list.spaces.isNotEmpty() && routes.isNotEmpty()) pointBots(state.list, lastChat = preferences.string(LAST_CHAT_KEY)?.substringAfter('/')) else null }
     val thisComputer = LocalBotComputer.current
+    val speech = LocalSystemSpeech.current
+    val voiceRecorder = LocalVoiceRecorder.current
+    val spoken by rememberUpdatedState(LocalAppLanguage.current)
     SideEffect {
+        shell.pointVoice = { bot, life ->
+            // Asked where the person is, which is not this window.
+            val consent = AiConsent()
+            state.list.botRow(bot.id)?.let { row ->
+                dictationIn(row.spaceId, session, routes, life, voiceRecorder, speech, { spoken }, consent)?.let { dictation -> VoiceTyping(dictation, consent, speech, openVoice?.let { open -> { open(row.spaceId) } }) }
+            }
+        }
         shell.pointChat = if (ServerRoute.POINT_AND_ASK !in routes) null else { bot ->
             state.list.botRow(bot.id)?.let { row ->
                 PointChat.of(drafts.stores, ChatDrafts.storeKey(row), session.consent.questions.map { it.isNotEmpty() }, { thisComputer?.let { PointComputer(it.serverId) } }) { life -> chatStore(session, signedIn, row, sideChatId = null, life, drafts.of(row).files, offline) }
@@ -1347,8 +1390,11 @@ private fun HomeContent(
         sidebar.setExpanded(true)
         focusSearch++
     }
+    // Goes up each time it happens, for what is open further down.
+    var uncovered by remember { mutableStateOf(0) }
     // What is asked for from outside the app takes the place of what covers the chats.
     val uncover: () -> Unit = {
+        uncovered++
         phoneArtifact = null
         botArtifacts = null
         profileBot = null
@@ -1464,8 +1510,6 @@ private fun HomeContent(
             }
         }
     }) + features.list + listOfNotNull(pins?.let { kept -> ListFeature("pinned-pages") { spaceId -> if (spaceId != null) PinnedPagesSection(kept, spaceId) { openPinned(it, spaceId) } } })
-    // A page someone shared, opened from Artifacts on a phone, where nothing stands beside its list.
-    val sharedPage = pages?.desk?.takeIf { !wide && it.reviews }?.shared?.host?.takeIf { it.request != null }
     val linkedPageAlone = !wide && pageToOpen?.chat == null && pageToOpen != null && pages?.request == pageToOpen?.page
     // Set further down, where the settings of the Space are known.
     val openSpaceSettings = remember { arrayOf<(SpaceSettingsPage?) -> Unit>({}) }
@@ -1492,6 +1536,11 @@ private fun HomeContent(
                 openArchived()
             }
             AppPlace.ARTIFACTS -> destination = Destination.ARTIFACTS
+            AppPlace.PAGES -> {
+                if (!wide) sharedWithMe?.chosen = false
+                destination = pagesPlaceOf(Destination.PAGES)
+            }
+            AppPlace.SHARED_PAGES -> destination = pagesPlaceOf(Destination.SHARED_PAGES)
             AppPlace.APPS -> destination = Destination.CONNECT
             AppPlace.USAGE -> destination = Destination.USAGE
             AppPlace.SETTINGS -> destination = Destination.SETTINGS
@@ -1577,7 +1626,7 @@ private fun HomeContent(
                 // The open chat opens its find bar; with none open, Command-F searches the list.
                 AppCommand.FindInChat -> if (destination != Destination.CHATS || openChat == null) searchChats()
                 // From a place without a list to collapse this leads to the chat list, open.
-                AppCommand.ToggleSidebar -> if (destination == Destination.CHATS || wide && (destination == Destination.BOARDS || destination == Destination.SETTINGS || destination == Destination.SPACE_SETTINGS)) {
+                AppCommand.ToggleSidebar -> if (destination == Destination.CHATS || wide && (destination == Destination.BOARDS || destination in PagePlaces || destination == Destination.SETTINGS || destination == Destination.SPACE_SETTINGS)) {
                     currentToggleSidebar?.invoke()
                 } else {
                     destination = Destination.CHATS
@@ -1870,12 +1919,14 @@ private fun HomeContent(
             val boardsShown = boardsSidebar.shownBeside(boards.boardId.takeIf { boardItem != null }, windowWidth, boardsSidebarState.expanded || boardsNeedList) {
                 listFitsBesideBoardItem(windowWidth, splitWidthsState.widthOf(SplitScreen.BOARDS), splitWidthsState.endWidthOf(SplitScreen.BOARDS))
             }
+            val pagesShown by animateFloatAsState(if (pagesSidebarState.expanded) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "pages")
             val settingsShown by animateFloatAsState(if (settingsSidebarState.expanded) 1f else 0f, tween(Nadi2Motion.PANEL_MS), label = "settings sections")
             val splitScreen = when (destination) {
                 Destination.CHATS -> SplitScreen.BOTS
                 Destination.SETTINGS, Destination.SPACE_SETTINGS -> SplitScreen.SETTINGS
                 Destination.USAGE -> SplitScreen.USAGE
                 Destination.BOARDS -> SplitScreen.BOARDS
+                Destination.PAGES, Destination.SHARED_PAGES -> SplitScreen.PAGES
                 else -> null
             }
             // In the full window the chat stands beside the computer. It stays the same one here, and all else makes way.
@@ -1884,6 +1935,7 @@ private fun HomeContent(
                 besideFull -> 0f
                 splitScreen == SplitScreen.BOTS -> chatListShown
                 splitScreen == SplitScreen.BOARDS -> boardsShown
+                splitScreen == SplitScreen.PAGES -> pagesShown
                 splitScreen == SplitScreen.SETTINGS -> settingsShown
                 else -> 1f
             }
@@ -1926,6 +1978,7 @@ private fun HomeContent(
                     titleStart = RailWidth + rightPaneStart + Nadi2Spacing.md,
                     sidebarOpen = when (destination) {
                         Destination.BOARDS -> boardsSidebarState.expanded
+                        Destination.PAGES, Destination.SHARED_PAGES -> pagesSidebarState.expanded
                         Destination.SETTINGS, Destination.SPACE_SETTINGS -> settingsSidebarState.expanded
                         else -> sidebarState.expanded
                     },
@@ -1933,7 +1986,7 @@ private fun HomeContent(
                     trailing = { if (stripTabs == null) chatButtons() },
                     tabs = when {
                         stripTabs == null -> null
-                        destination == Destination.SETTINGS -> ({ StripTitle(Nadi2Icons.CircleUser, stringResource(Res.string.settings_your_account)) })
+                        destination == Destination.SETTINGS || destination == Destination.SHARED_PAGES -> ({ StripTitle(Nadi2Icons.CircleUser, stringResource(Res.string.settings_your_account)) })
                         // What is found is of every Space, so no tab is true for it.
                         destination == Destination.CHATS && !showArchived && chatSearch.text.isNotBlank() -> ({ StripTitle(Nadi2Icons.Search, stringResource(Res.string.home_all_spaces)) })
                         else -> stripTabs
@@ -1943,6 +1996,7 @@ private fun HomeContent(
                 Row(Modifier.weight(1f).fillMaxWidth().overKeyboard().padding(end = gap, bottom = gap)) {
                     if (besideFull) Spacer(Modifier.width(gap)) else AppRail(
                         needsYou = anySpaceNeedsYou,
+                        hidden = PagePlaces - pagePlaces,
                         selected = destination,
                         account = account,
                         onSelect = {
@@ -1952,6 +2006,7 @@ private fun HomeContent(
                             // Each place with a list brings it back, and never hides it.
                             if (it == Destination.CHATS) sidebar.setExpanded(true)
                             if (it == Destination.BOARDS) boardsSidebar.setExpanded(true)
+                            if (it in PagePlaces) pagesSidebar.setExpanded(true)
                             if (it == Destination.SETTINGS || it == Destination.SPACE_SETTINGS) settingsSidebar.setExpanded(true)
                         },
                         usage = usageState,
@@ -2097,6 +2152,12 @@ private fun HomeContent(
                                 } } } } }
                             },
                         )
+                        destination == Destination.PAGES -> pagesPlace(space?.spaceId.takeIf { destination in pagePlaces }).let { place ->
+                            split(SplitScreen.PAGES, page, null, { PagesSidebar(place, space?.rows.orEmpty()) }, { CallBarUnder { PagesPane(place, it) } })
+                        }
+                        destination == Destination.SHARED_PAGES -> sharedPages().let { shared ->
+                            split(SplitScreen.PAGES, page, null, { SharedPagesSidebar(shared) }, { CallBarUnder { room -> shared?.let { SharedPagePane(it, room) } } })
+                        }
                         destination == Destination.ARTIFACTS -> CallBarUnder(page.panel()) { ArtifactsPage(artifacts, artifactBots, onOpenBot = openBotOfArtifact, modifier = it, canDeleteMany = ServerRoute.REMOVE_ARTIFACTS in routes) }
                         destination == Destination.BOARDS -> split(
                             SplitScreen.BOARDS,
@@ -2158,6 +2219,7 @@ private fun HomeContent(
             }
             // Back to the place, or to the chat it was opened from.
             val leave = { destination = place }
+            val listedPages = phoneListedPages(inPages = shows(Destination.PAGES), inArtifacts = shows(Destination.ARTIFACTS), space?.spaceId, uncovered)
             val phonePages = buildList {
                 add(
                     // The places at its end stay where they are, so the call's bar and the keyboard are the pane's own matter.
@@ -2170,7 +2232,7 @@ private fun HomeContent(
                             onFromTemplate = openTemplates,
                             spaceId = space?.spaceId,
                             onSelectSpace = selectSpace,
-                            title = spaceChoice,
+                            title = if (spaceChoice != null && place == Destination.PAGES && listedPages.shared?.chosen == true) ({ AllSpacesTitle() }) else spaceChoice,
                             search = chatSearch,
                             allChats = allChats,
                             account = account,
@@ -2188,10 +2250,11 @@ private fun HomeContent(
                                     phoneSearch.close()
                                     if (it == Destination.SPACE_SETTINGS && place != it) spaceSettings.open(null)
                                     destination = it
-                                })
+                                }, places = phonePlacesOn(pagePlaces))
                             },
                             place = when (place) {
                                 Destination.ARTIFACTS -> ({ PhoneArtifactsContent(artifacts, artifactBots, fixedBot = false, onOpen = { phoneArtifact = artifacts to it }, search = phoneSearch) })
+                                Destination.PAGES -> ({ PhonePagesPlace(listedPages, space?.rows.orEmpty(), phoneSearch) })
                                 Destination.BOARDS -> ({ PhoneBoards(boards, artifactBots, onBack = null, onAsk = askAboutBoard, search = phoneSearch) })
                                 Destination.CONNECT -> ({ PhoneAppConnectPage(apps, artifactBots.rows, onBack = null, search = phoneSearch) })
                                 Destination.SPACE_SETTINGS -> ({ space?.let { of -> PhoneSpaceSettings(spaceSettings, of, onUsage = openUsage, onBack = null) } })
@@ -2249,8 +2312,9 @@ private fun HomeContent(
                     add(page("artifact ${file.id}") { PhoneArtifactViewer(model, file, artifactBots, onBack = { phoneArtifact = null }, onOpenBot = openBotOfArtifact) })
                 }
                 if (linkedPageAlone && pages != null) add(page("saved page") { PhoneSavedPage(pages) })
-                if (sharedPage != null) add(page("shared page") { PhoneSavedPage(sharedPage) })
                 if (destination == Destination.ARTIFACTS && place != destination) add(page("artifacts") { PhoneArtifactsPage(artifacts, artifactBots, onBack = leave, onOpen = { phoneArtifact = artifacts to it }) })
+                if (destination == Destination.PAGES && place != destination) add(page("pages") { PhonePagesPage(listedPages, space?.rows.orEmpty(), onBack = leave) })
+                listedPages.open?.let { add(page(it) { PhoneListedPage(listedPages) }) }
                 if (shows(Destination.BOARDS)) phoneBoardsPages(boards, artifactBots, account.id, onBack = leave.takeIf { place != Destination.BOARDS }, onAsk = askAboutBoard).forEach { add(page(it.id, it.content)) }
                 if (shows(Destination.SPACE_SETTINGS) && space != null) {
                     if (place != Destination.SPACE_SETTINGS) add(page("space settings") { PhoneSpaceSettings(spaceSettings, space, onUsage = openUsage, onBack = leave) })
@@ -2271,7 +2335,7 @@ private fun HomeContent(
                 onBack = {
                     when {
                         phoneArtifact != null -> phoneArtifact = null
-                        sharedPage != null -> sharedPage.close()
+                        listedPages.open != null -> listedPages.close()
                         destination == Destination.USAGE -> if (!usage.back()) leave()
                         shows(Destination.CONNECT) && appsOpen != null -> apps.back()
                         shows(Destination.CONNECT) && appsCategory != null -> apps.showCategory(null)
@@ -2294,7 +2358,7 @@ private fun HomeContent(
                 swipes = !selecting.on && botComputers.open?.let { botComputers.of(it).state.collectAsState().value.controls } != true && (pages?.request == null || phonePages.last().id != open?.key),
             )
             val settingsModels = SettingsModels(settingsModel, accountModel, providers, spaceModels, billing, usage, showCredit = { usage.open(UsagePage.CREDIT) }, onInvite = invite, areas = settingsAreas, ownModels = ownModels, organizations = organizations, onUsage = openUsage)
-            if (destination == Destination.SETTINGS && sharedPage == null) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = leave)
+            if (destination == Destination.SETTINGS) PhoneSettingsSheet(settingsModels, space?.spaceId, height = maxHeight, onClosed = leave)
             // Before the app is left, the system's back leads to the bots.
             SystemBack(enabled = phonePages.size == 1 && place != Destination.CHATS && destination == place) { destination = Destination.CHATS }
             SystemBack(enabled = phonePages.size == 1 && phoneSearch.isOpen && destination == place, onBack = phoneSearch::close)

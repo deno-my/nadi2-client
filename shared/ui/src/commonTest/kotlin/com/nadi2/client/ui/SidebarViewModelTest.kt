@@ -113,13 +113,13 @@ class SidebarViewModelTest {
 class AppRailTest {
     @Test
     fun thePlacesOfTheSpaceOnTopAndTheAccountAtTheBottom() {
-        assertEquals(listOf(Destination.CHATS, Destination.ARTIFACTS, Destination.BOARDS, Destination.CONNECT, Destination.USAGE, Destination.SPACE_SETTINGS), RailTopItems.map { it.destination })
-        assertEquals(listOf(Destination.SETTINGS), RailBottomItems.map { it.destination })
+        assertEquals(listOf(Destination.CHATS, Destination.PAGES, Destination.ARTIFACTS, Destination.BOARDS, Destination.CONNECT, Destination.USAGE, Destination.SPACE_SETTINGS), RailTopItems.map { it.destination })
+        assertEquals(listOf(Destination.SHARED_PAGES, Destination.SETTINGS), RailBottomItems.map { it.destination })
     }
 
     @Test
-    fun onlyBotsBoardsUsageAndTheSettingsHaveASecondSidebar() {
-        assertEquals(setOf(Destination.CHATS, Destination.BOARDS, Destination.USAGE, Destination.SPACE_SETTINGS, Destination.SETTINGS), Destination.entries.filter { it.hasSecondSidebar }.toSet())
+    fun onlyBotsPagesBoardsUsageAndTheSettingsHaveASecondSidebar() {
+        assertEquals(setOf(Destination.CHATS, Destination.PAGES, Destination.SHARED_PAGES, Destination.BOARDS, Destination.USAGE, Destination.SPACE_SETTINGS, Destination.SETTINGS), Destination.entries.filter { it.hasSecondSidebar }.toSet())
         Destination.entries.forEach { assertEquals(it.hasSecondSidebar, secondSidebarWidth(it) > 0.dp, it.name) }
     }
 

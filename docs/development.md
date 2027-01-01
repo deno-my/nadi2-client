@@ -156,7 +156,7 @@ Calls are hidden in every release (`CALLS` in `shared/ui`, `ui/calls/CallsShown.
 - Mac: build the app with `createDistributable` and open it from `apps/desktop/build/compose/binaries/main/app`. From Gradle there is no button, as the sound of a call is in a helper of the packaged app.
 - iPhone: run a Debug build from Xcode on a phone.
 
-A call is live when an OpenAI, Gemini or xAI voice of your own is chosen in Settings, Voice. With Nadi Bot Credit it goes turn by turn. The tests make up the server's end of a live call (`FakeLines` in `shared/ui`), so none of them needs an account.
+A call is live when an OpenAI, Gemini or xAI voice of your own is chosen in Settings, Voice. With the free voice, "Nadi Bot - Free", it goes turn by turn. The tests make up the server's end of a live call (`FakeLines` in `shared/ui`), so none of them needs an account.
 
 ### Trying the sound of a call
 
@@ -273,6 +273,8 @@ The control address is a small program of your own beside the server. It takes `
 `RealNeedsYouTest` does the same for "Needs you": it answers a question, an approval, a secret and a takeover, and a second signed-in client must see each one go. It also checks the chat list with two Spaces and a pinned bot. Set the same two addresses and run `./gradlew :shared:ui:jvmTest --tests '*RealNeedsYouTest'`. With `NADI2_TEST_SHOTS=<folder>` it also saves pictures. Its control address takes `/signup {name, email, password}` (answers `userId` and `spaceId`), `/token {email, password}` (answers an app `token`), `/space {userId, spaceId, name}` (another Space beside that one, answers `spaceId`), `/bot {userId, spaceId, name, color, pinned}` (answers `botId` and `threadId`) and `/run {userId, spaceId, botId, threadId, status, messages, agoMinutes}`, which saves a run in that state with those messages, each a list of blocks, and answers `messageIds`.
 
 `RealGroupsTest` does the same for group chats, with other devices and people signed in beside the app: making, changing and deleting a group, two changes at once, a shared Space, which bots a message wakes, search, and the chat menu. It needs only the first address, as it makes all it needs through the App API, and a server with the scripted runtime (`AGENT_RUNTIME=scripted`), whose bots answer without a model: `NADI2_TEST_SERVER=http://127.0.0.1:3390 ./gradlew :shared:ui:jvmTest --tests '*RealGroupsTest'`. With `NADI2_TEST_OLD_SERVER` set to a server without the routes that change groups, on the same database and with the same secrets, it also checks that a group can only be read there. `NADI2_TEST_SHOTS` works here too.
+
+`RealPagesTest` does the same for the Pages place on a computer: the lists of two Spaces, the next pages, search, pin and delete. It needs both addresses; its control address takes `/page {email, spaceId, botId, title, text, icon, iconColor, minutesAgo}`, which saves a page as a bot would.
 
 To see the Mac app itself on such a server, give the demo its address and an app token of a test account: `NADI2_DEMO_SERVER=http://127.0.0.1:3390 NADI2_DEMO_TOKEN=<token> ./gradlew :apps:desktop:runDemo`.
 

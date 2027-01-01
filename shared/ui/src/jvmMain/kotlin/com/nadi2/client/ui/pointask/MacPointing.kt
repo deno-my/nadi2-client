@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.nadi2.client.data.point.OwnPanels
+import com.nadi2.client.data.point.PanelAsks
 import com.nadi2.client.data.point.PanelInUse
 import com.nadi2.client.data.point.PointAnswer
 import com.nadi2.client.data.point.PointBot
@@ -19,6 +20,7 @@ import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.settings.AppSettingsStore
 import com.nadi2.client.ui.AppShell
 import com.nadi2.client.ui.BotFace
+import com.nadi2.client.ui.speech.VoiceTyping
 import java.awt.MouseInfo
 import java.awt.event.KeyEvent
 import kotlin.time.Duration.Companion.milliseconds
@@ -50,7 +52,8 @@ internal class PointView(val pointing: Pointing, val manyBots: Boolean, val box:
     /** Whether the key did something here. While an input method writes, its keys are its own. */
     fun press(event: KeyEvent): Boolean {
         box.writing.hear(event)
-        if (box.writing.text.composition != null) return false
+        // What is asked over the box has the keys.
+        if (box.writing.text.composition != null || box.writing.asks) return false
         press(PointKey.of(event, box.writing.open) ?: return false)
         return true
     }
@@ -108,6 +111,8 @@ class MacPointing internal constructor(
     private val held: () -> Boolean = { true },
     /** Notes what closed or ended by itself. */
     private val log: (String) -> Unit = {},
+    /** Voice typing in the chat of a bot, for as long as the scope lives; null where it has none. */
+    private val voice: (PointBot, CoroutineScope) -> VoiceTyping? = { _, _ -> null },
 ) : OwnPanels {
     private enum class End {
         /** The person is done, so they go on in the app they were in. */
@@ -142,6 +147,9 @@ class MacPointing internal constructor(
 
     /** What the layer shows while it is open. */
     private var layer: PointView? = null
+
+    /** The layer while it is away for something it would cover, such as the system's settings. The shortcut brings it back with its words. */
+    private var outside: Way? = null
     private val drawing = scope.coroutineContext.minusKey(Job)
     private var running: Job? = null
     private var end = CompletableDeferred<End>()
@@ -151,7 +159,11 @@ class MacPointing internal constructor(
     /** Opens the layer, or closes it when it is open, as the shortcut does. With the panel open, what is asked there goes to its chat. From any thread. */
     fun toggle() {
         scope.launch {
-            if (running?.isActive == true) {
+            val away = outside
+            if (away != null) {
+                outside = null
+                away.back(true)
+            } else if (running?.isActive == true) {
                 end.complete(End.DONE)
             } else {
                 end = CompletableDeferred()
@@ -171,22 +183,48 @@ class MacPointing internal constructor(
         scope.launch { letGo() }
     }
 
-    override suspend fun <T> aside(at: ScreenPlace?, act: suspend () -> T): T {
-        var way: Way? = null
+    override suspend fun <T> aside(work: suspend (OwnPanels.Room) -> T): T {
+        val room = Making()
         try {
-            withContext(drawing) {
-                withTimeoutOrNull(BUSY_MILLIS) { while (inUse()) delay(PAUSE_MILLIS) } ?: throw PanelInUse()
-                way = (if (layer != null) screens.makeWay() else answers.makeWay(at)) ?: return@withContext
-                if (way?.hadKeyboard == true) giveBack()
-            }
-            return act()
+            return work(room)
         } finally {
-            way?.let {
-                withContext(NonCancellable + drawing) {
-                    // A click or a key is on its way for a moment after it was sent.
-                    delay(ARRIVE_MILLIS)
-                    it.back()
-                }
+            withContext(NonCancellable) { room.back() }
+        }
+    }
+
+    /** What made way for one bot. Its parts are only used on the drawing thread. */
+    private inner class Making : OwnPanels.Room {
+        /** The layer that is away; null when it is the panel. */
+        private var layerAway: PointView? = null
+        private var way: Way? = null
+        private var hadKeyboard = false
+
+        override suspend fun clear(at: ScreenPlace?) = withContext(drawing) {
+            // The layer is over all of it, so it left for good.
+            if (layer != null && (layer === layerAway || outside != null)) return@withContext
+            withTimeoutOrNull(BUSY_MILLIS) { while (inUse()) delay(PAUSE_MILLIS) } ?: throw PanelInUse()
+            if (layer?.box?.writing?.asks == true) throw PanelAsks()
+            // Also when the question came while it was away.
+            if (layer == null && panel?.asks == true && (way != null || answers.isInTheWay(at))) throw PanelAsks()
+            // One that only gave the keyboard back can be over the next place, and is one panel all the same.
+            val made = (if (layer != null) screens.makeWay() else answers.makeWay(at)) ?: return@withContext
+            way = made
+            layerAway = layer
+            hadKeyboard = hadKeyboard || made.hadKeyboard
+            if (made.hadKeyboard) giveBack()
+        }
+
+        override suspend fun goBehind(process: Long, above: List<ScreenBox>) = Unit
+
+        override suspend fun back() {
+            withContext(drawing) {
+                val made = way ?: return@withContext
+                // A click or a key is on its way for a moment after it was sent.
+                delay(ARRIVE_MILLIS)
+                way = null
+                layerAway = null
+                made.back(hadKeyboard)
+                hadKeyboard = false
             }
         }
     }
@@ -228,7 +266,10 @@ class MacPointing internal constructor(
         }
         if (end.isCompleted) return
         val open = panel
-        if (open != null) answers.hide()
+        if (open != null) {
+            open.writing.hush()
+            answers.hide()
+        }
         var asked: Asked? = null
         val how = if (open == null) pointUntil(end, bots, chats) { asked = it } else open.talk.value.let { talk -> pointUntil(end, listOf(talk.bot), { talk.chat }) { asked = it } }
         // The panel is back before anything else, unless it was closed meanwhile.
@@ -274,10 +315,11 @@ class MacPointing internal constructor(
             ask = {
                 bot = it.bot
                 writing.about = it.about
+                writing.voice = voice(it.bot, this)?.with(showApp = { openApp(null) }, ::goOutside)
                 writing.open = true
             },
         )
-        val box = PointBox(writing, faceOf, onType = pointing::finish, onRemove = { if (sender.takeBack()) pointing.remove(it) }, onSend = ::send)
+        val box = PointBox(writing, faceOf, onType = pointing::finish, onRemove = { if (sender.takeBack()) pointing.remove(it) }, onSend = { writing.sendSaid(::send) })
         val shown = PointView(pointing, manyBots = bots.size > 1, box, openSettings = { end.complete(End.SETTINGS) }) { end.complete(End.DONE) }
         view = shown
         try {
@@ -310,13 +352,23 @@ class MacPointing internal constructor(
         } finally {
             val how = if (end.isCompleted) end.getCompleted() else End.LOST
             pointing.end()
+            writing.hush()
             layer = null
+            outside = null
             screens.close()
             // Closed by the person, a question that failed is given up. Closed by anything else it stays in the chat.
             if (how == End.DONE) sender.giveUp()
             // The panel keeps the chat, whether it is open already or opens now.
             if (how != End.SENT && chat !== panel?.talk?.value?.chat) chat?.close()
             coroutineContext.cancelChildren()
+        }
+    }
+
+    /** Has the layer leave, as it takes every click, and then does [show]. */
+    private fun goOutside(show: () -> Unit) {
+        scope.launch {
+            if (layer != null && outside == null) outside = screens.makeWay()
+            runCatching(show)
         }
     }
 
@@ -351,7 +403,7 @@ class MacPointing internal constructor(
                 goBack()
                 letGo()
             }
-        })
+        }, voiceOf = { voice(it, scope)?.with(showApp = { openApp(null) }, outside = { show -> show() }) })
         this.panel = panel
         panelLife = life
         val about = asked.about ?: pointer().let { ScreenBox(it?.x?.toInt() ?: 0, it?.y?.toInt() ?: 0, 1, 1) }
@@ -396,7 +448,7 @@ class MacPointing internal constructor(
         fun create(on: Flow<Boolean>, reader: PointReader, shell: AppShell, settings: AppSettingsStore, preferences: LocalPreferences, locked: () -> Boolean, openApp: (PointBot?) -> Unit, openSettings: () -> Unit, missing: (PointAskNeed?) -> Unit) = MacPointing(
             CoroutineScope(SupervisorJob() + Dispatchers.Main), reader, shell.pointBots, PointPanels(settings, CarbonKeys), AnswerWindow(settings, shell, preferences, CarbonKeys),
             pointer = { MouseInfo.getPointerInfo()?.location?.let { ScreenPlace(it.x.toDouble(), it.y.toDouble()) } }, locked,
-            chats = { shell.pointChat }, faceOf = { shell.faceOf(it) }, openApp, openSettings, missing, MouseButton::isDown, ::macLog,
+            chats = { shell.pointChat }, faceOf = { shell.faceOf(it) }, openApp, openSettings, missing, MouseButton::isDown, ::macLog, voice = { bot, life -> shell.pointVoice?.invoke(bot, life) },
         ).also { it.follow(on) }
 
         private const val BEGIN_MILLIS = 500

@@ -119,6 +119,18 @@ class CardsTest {
     }
 
     @Test
+    fun aChatAsksWhileAReplyWaitsForThisPersonAlsoWithoutItsCard() = runTest {
+        for ((run, asks) in listOf(runs("waiting_input") to true, runs("running") to false, runs("waiting_input", user = "u2") to false)) {
+            val (server, store) = waiting("$approval}")
+            for (cards in listOf(listOf(card("m1", "$approval}")), emptyList())) {
+                server.json("/api/app/thread", thread(cards, extra = run))
+                store.load()
+                assertEquals(asks, store.state.value.asksPerson, "$run with ${cards.size} cards")
+            }
+        }
+    }
+
+    @Test
     fun onlyCardsThatWaitForThePersonNeedThem() = runTest {
         val (mine, store) = waiting("$question}")
         assertEquals(emptyList(), store.state.value.needingYou)

@@ -34,6 +34,7 @@ import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Parameters
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
@@ -53,6 +54,9 @@ import kotlinx.coroutines.runBlocking
 internal class FakeHome(private val without: Set<ServerRoute> = emptySet(), answersOn: CoroutineDispatcher = Dispatchers.IO) {
     /** What a path answers: a status and a body, from the body it was sent. One asked in a space can have its own answer there, at `space:path`. */
     val answers = ConcurrentHashMap<String, (String) -> Pair<Int, String>>()
+
+    /** The same for a path whose answer depends on what is asked for in its address. */
+    val answersTo = ConcurrentHashMap<String, (Parameters) -> Pair<Int, String>>()
 
     /** Files by their id. */
     val files = ConcurrentHashMap<String, ByteArray>()
@@ -156,7 +160,8 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet(), answ
         if (request.method.value == "POST") posted += path to body
         val space = request.headers["x-nadi2-space-id"]
         askedInSpaces += path to space
-        val answer = space?.let { answers["$it:$path"] } ?: answers[path] ?: ownSettings?.answer(request.method.value, path, request.url.parameters::get, body, space)?.let { said -> { _: String -> 200 to said } }
+        val asksFor = (space?.let { answersTo["$it:$path"] } ?: answersTo[path])?.let { said -> { _: String -> said(request.url.parameters) } }
+        val answer = asksFor ?: space?.let { answers["$it:$path"] } ?: answers[path] ?: ownSettings?.answer(request.method.value, path, request.url.parameters::get, body, space)?.let { said -> { _: String -> 200 to said } }
         when {
             path == "/openapi.json" -> routesHeld?.await().let { respond(
                 (ServerRoute.entries - without).groupBy({ it.path }, { it.method.lowercase() }).entries.joinToString(",", """{"openapi":"3.1.0","paths":{""", "}}") { (route, methods) -> methods.distinct().joinToString(",", "\"$route\":{", "}") { "\"$it\":${described(route, it, without)}" } },

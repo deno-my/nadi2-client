@@ -77,6 +77,24 @@ internal class CallVoiceUiTest : WholeCallTesting() {
     }
 
     @Test
+    fun aVoiceSwitchedToIsTheNextCalls() = app {
+        call()
+        press("Hang up")
+        assertOver()
+        home.voices.account = FakeVoices.own("xai")
+        press("Call")
+        until("the line is open") { home.lines.opened.isNotEmpty() }
+        pass(CallSession.SHORTEST_RING)
+        press("Hang up")
+        assertOver(told = 2)
+        home.voices.account = FakeVoices.INCLUDED
+        call()
+        press("Hang up")
+        assertOver(told = 3)
+        assertEquals(1, home.sentTo("/calls/ticket").size)
+    }
+
+    @Test
     fun aSpacesOwnVoiceLive() {
         home.voices.ofSpaces["home"] = FakeVoices.own("openai")
         goesLive()

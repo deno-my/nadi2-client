@@ -1,8 +1,9 @@
 //! What the helper needs of a desktop. One implementation for each system, and a made-up one for tests.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use axp_cu::{A11ySnapshot, ClickButton, RawFrame};
+use serde::Serialize;
 
 use crate::belonging::{OwnWindows, Related};
 use crate::person::Tell;
@@ -80,6 +81,52 @@ pub struct Permissions {
     pub accessibility: bool,
 }
 
+/// Something of a window that is not in a reading of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LeftOut {
+    /// It is too deep inside the window.
+    Depth,
+    /// One thing has too many in it.
+    Children,
+    /// There is too much in all.
+    Total,
+    /// The app took too long.
+    Time,
+    /// A part of the text.
+    Text,
+    /// Controls that the page gives no name.
+    Unnamed,
+    /// The browser gave no page, or an empty one.
+    Page,
+}
+
+impl LeftOut {
+    /// Whether a control with a name can be missing.
+    pub fn hides_controls(self) -> bool {
+        !matches!(self, Self::Text | Self::Unnamed)
+    }
+}
+
+/// Text of a web page that is on no control.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Text {
+    pub text: String,
+    /// Whether it is a row of a table, with its cells and the names of the controls in it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub row: bool,
+}
+
+/// What was read of a window.
+#[derive(Debug, Clone)]
+pub struct Reading {
+    pub tree: A11ySnapshot,
+    pub texts: Vec<Text>,
+    pub left_out: Vec<LeftOut>,
+    /// Whether a password field was seen that may not be among the controls.
+    pub password: bool,
+}
+
 pub trait Desktop: Send {
     fn platform(&self) -> &'static str;
 
@@ -114,8 +161,11 @@ pub trait Desktop: Send {
 
     fn cursor(&self) -> Option<(i32, i32)>;
 
-    /// The controls of exactly this window. Remembers them for `press` and `set_text`.
-    fn read(&mut self, window: &Window) -> Answer<A11ySnapshot>;
+    /// How long ago a key was last pressed in any app, or None when the system does not say.
+    fn since_key(&self) -> Option<Duration>;
+
+    /// The controls of exactly this window, and the text of a web page in it. Remembers the controls them for `press` and `set_text`.
+    fn read(&mut self, window: &Window) -> Answer<Reading>;
 
     /// Presses a control of the last `read` of this window, or fails. Never looks for it elsewhere.
     fn press(&mut self, window: u32, node: &str) -> Answer<()>;
