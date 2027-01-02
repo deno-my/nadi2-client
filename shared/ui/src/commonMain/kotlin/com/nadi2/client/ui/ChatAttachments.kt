@@ -33,6 +33,9 @@ import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
 import com.nadi2.client.data.thread.PeerConversation
 import com.nadi2.client.data.thread.PeerMessage
+import com.nadi2.client.ui.audio.AudioCard
+import com.nadi2.client.ui.audio.audioKindOf
+import com.nadi2.client.ui.audio.playsHere
 import com.nadi2.client.ui.chat.LocalPictureActions
 import com.nadi2.client.ui.components.MessageSlot
 import com.nadi2.client.ui.components.Nadi2Icon
@@ -149,12 +152,15 @@ internal fun NamedPicture(image: MessagePart.Image) {
     }
 }
 
-/** A file that opens or saves, or a video that plays where the app can play it. */
+/** A file that opens or saves, or a video or a sound that plays where the app can play it. */
 @Composable
 internal fun FileOrVideoCard(file: MessagePart.File, target: ChatTarget) {
     val videos = LocalVideoHost.current
+    val sound = audioKindOf(file.name, file.mimeType)?.takeIf { playsHere(it) && file.artifactId.isNotEmpty() && LocalChatFiles.current != null }
     if (videos != null && file.isVideo && videoPlaybackAvailable && file.artifactId.isNotEmpty()) {
         VideoCard(file, file.size?.let(::formatSize), target, onPlay = { videos.open(file, target) })
+    } else if (sound != null) {
+        AudioCard(file, sound, target)
     } else {
         FileCard(file, describe(file.mimeType, file.size, image = false, attachmentLabels()), target)
     }

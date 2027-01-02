@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_play">Main %1$s</string>
+    <string name="audio_pause">Jeda %1$s</string>
+    <string name="audio_loading">Memuatkan %1$s</string>
+    <string name="audio_position">Kedudukan</string>
+    <string name="audio_position_value">%1$s daripada %2$s</string>
+    <string name="audio_failed">Tidak dapat memainkan fail ini.</string>
+</resources>
