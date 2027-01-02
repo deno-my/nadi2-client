@@ -6,7 +6,7 @@
   },
   "servers": [
     {
-      "url": "https://nadi2.com/api/app"
+      "url": "https://nadi.bot/api/app"
     }
   ],
   "components": {
