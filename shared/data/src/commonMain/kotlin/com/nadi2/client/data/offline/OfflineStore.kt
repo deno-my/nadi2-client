@@ -1,6 +1,7 @@
 package com.nadi2.client.data.offline
 
 import com.nadi2.client.api.Nadi2Json
+import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Sha256
 import com.nadi2.client.data.prefs.LocalPreferences
 import kotlin.concurrent.Volatile
@@ -111,6 +112,8 @@ class OfflineStore(
             // Full, or locked: tried again later.
             if (!disk.write(STAMP, """{"v":$VERSION}""".encodeToByteArray())) return
         }
+        // No session of the former address comes back to read or delete these.
+        for (former in Nadi2Config.FORMER_BASE_URLS) disk.delete(folderName(former))
         for (account in disk.list(serverFolder)) {
             val at = "$serverFolder/${account.name}"
             val bytes = disk.read("$at/$ACCOUNT")

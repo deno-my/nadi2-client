@@ -1,6 +1,7 @@
 package com.nadi2.client.data.meetings
 
 import com.nadi2.client.api.Nadi2Json
+import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.data.offline.OfflineDisk
 import com.nadi2.client.data.offline.OfflineStore
 import com.nadi2.client.data.offline.OfflineStore.Companion.string
@@ -136,13 +137,16 @@ internal class MeetingFolder(private val disk: OfflineDisk, private val path: St
 
 /**
  * The recordings of one account of one server, in a folder of their own on [disk]. They stay when the
- * person signs out, as there is no other copy; only the same account finds them again.
+ * person signs out, as there is no other copy; only the same account finds them again. Those it made
+ * while the server had its former address are still in [former], and are read and deleted there.
  */
-internal class MeetingStore private constructor(private val disk: OfflineDisk, private val path: String, val user: String) {
-    fun folder(id: String) = MeetingFolder(disk, "$path/$id")
+internal class MeetingStore private constructor(private val disk: OfflineDisk, private val path: String, val user: String, private val former: List<String>) {
+    fun folder(id: String) = MeetingFolder(disk, "${former.firstOrNull { disk.list("$it/$id").isNotEmpty() } ?: path}/$id")
+
+    private fun folders() = (former + path).flatMap(disk::list).filter { it.folder }
 
     /** The newest first. One in [live] is still recording; another that never ended was cut off by a crash. */
-    fun list(live: Set<String>): List<SavedMeeting> = disk.list(path).filter { it.folder }.mapNotNull { entry ->
+    fun list(live: Set<String>): List<SavedMeeting> = folders().mapNotNull { entry ->
         val folder = folder(entry.name)
         var record = folder.record()?.takeIf { it.id == entry.name } ?: return@mapNotNull null
         val pieces = folder.pieces()
@@ -157,9 +161,9 @@ internal class MeetingStore private constructor(private val disk: OfflineDisk, p
     }.sortedByDescending { it.record.startedAt }
 
     /** Sound files made for another app the last time. */
-    fun dropExports() = disk.list(path).filter { it.folder }.forEach { folder(it.name).dropExport() }
+    fun dropExports() = folders().forEach { folder(it.name).dropExport() }
 
-    fun deleteAll() = disk.delete(path)
+    fun deleteAll() = (former + path).forEach(disk::delete)
 
     companion object {
         private const val ACCOUNT = "account.json"
@@ -171,7 +175,7 @@ internal class MeetingStore private constructor(private val disk: OfflineDisk, p
             return disk.list(at).filter { it.folder }.firstNotNullOfOrNull { entry ->
                 val card = disk.read("$at/${entry.name}/$ACCOUNT")?.let(OfflineStore::parse)
                 val user = card?.string("user")?.takeIf { card.string("token") == fingerprint && OfflineStore.folderName(it) == entry.name }
-                user?.let { MeetingStore(disk, "$at/${entry.name}", it) }
+                user?.let { MeetingStore(disk, "$at/${entry.name}", it, former(server, it)) }
             }
         }
 
@@ -179,8 +183,12 @@ internal class MeetingStore private constructor(private val disk: OfflineDisk, p
         fun of(disk: OfflineDisk, server: String, token: String, user: String): MeetingStore? {
             val at = "${serverFolder(server)}/${OfflineStore.folderName(user)}"
             val card = JsonObject(mapOf("user" to JsonPrimitive(user), "token" to JsonPrimitive(OfflineStore.folderName(token))))
-            return if (disk.write("$at/$ACCOUNT", OfflineStore.encode(card))) MeetingStore(disk, at, user) else null
+            return if (disk.write("$at/$ACCOUNT", OfflineStore.encode(card))) MeetingStore(disk, at, user, former(server, user)) else null
         }
+
+        /** Where [user] kept recordings before [server] had the address it has now. */
+        private fun former(server: String, user: String): List<String> =
+            if (server.trimEnd('/').equals(Nadi2Config.DEFAULT_BASE_URL, ignoreCase = true)) Nadi2Config.FORMER_BASE_URLS.map { "${serverFolder(it)}/${OfflineStore.folderName(user)}" } else emptyList()
 
         private fun serverFolder(server: String) = OfflineStore.folderName(server.trimEnd('/').lowercase())
     }

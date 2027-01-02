@@ -290,7 +290,7 @@ class MacBotComputer internal constructor(
                 // So that a question asked here says where, also while it is off.
                 pairing.saved(account.config, userId)
                 // Never chosen, a bot can ask; a choice of off, also one the web made, is kept.
-                val chosen = preferences.boolean(choice(account))
+                val chosen = preferences.boolean(choice(account)) ?: false.takeIf { saidNoBefore(account) }
                 this.account.value = account
                 on.value = if (chosen != false) turns.incrementAndGet() else null
                 mutableState.update { it.copy(on = chosen == true, messages = chosen == true && preferences.boolean(messagesChoice(account)) == true) }
@@ -430,6 +430,10 @@ class MacBotComputer internal constructor(
     } catch (_: IOException) {
         false
     }
+
+    /** Off, chosen while the server had its former address. A yes from then is asked for again. */
+    private fun saidNoBefore(account: Account) = account.config.baseUrl == Nadi2Config.DEFAULT_BASE_URL &&
+        Nadi2Config.FORMER_BASE_URLS.any { preferences.boolean(choice(Account(Nadi2Config(it), account.userId))) == false }
 
     private fun choice(account: Account) = "computer.allowed:${account.config.baseUrl.trimEnd('/').lowercase()}:${account.userId}"
 

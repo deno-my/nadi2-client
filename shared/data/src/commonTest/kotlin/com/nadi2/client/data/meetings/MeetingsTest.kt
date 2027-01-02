@@ -350,6 +350,40 @@ class MeetingsTest {
     }
 
     @Test
+    fun recordingsMadeAtTheFormerAddressAreThereAtTheNewOne() = bench {
+        meetings.signedOut()
+        signIn("old", at = "https://nadi2.com")
+        val meeting = begin()
+        speak(1)
+        end(meeting)
+        meetings.signedOut()
+
+        server.user = Nadi2Result.Success("someone else")
+        signIn("t2", at = "https://nadi.bot")
+        assertEquals(emptyList(), meetings.saved.value)
+        meetings.signedOut()
+
+        server.user = Nadi2Result.Success("me")
+        signIn("t3", at = "https://nadi2.com.evil.test")
+        assertEquals(emptyList(), meetings.saved.value)
+        meetings.signedOut()
+
+        signIn("t4", at = "https://nadi.bot")
+        val newer = begin()
+        speak(1)
+        end(newer)
+        assertEquals(listOf(newer.id, meeting.id), meetings.saved.value?.map { it.record.id })
+        assertEquals("w0", assertNotNull(meetings.open(meeting.id)).now.text)
+
+        // Also in the next run, which asks nobody whose they are.
+        val later = MeetingBench(test, disk, FakeMeetingServer().apply { user = Nadi2Result.Failure(offline) }).apply { signIn("t4", at = "https://nadi.bot") }
+        later.meetings.delete(assertNotNull(later.meetings.open(meeting.id)))
+        test.runCurrent()
+        assertEquals(listOf(newer.id), later.meetings.saved.value?.map { it.record.id })
+        assertFalse(disk.paths.any { meeting.id in it })
+    }
+
+    @Test
     fun aKnownSignInFindsItsRecordingsWithoutAConnection() = runTest {
         val disk = MemoryOfflineDisk()
         MeetingBench(this, disk).run {
