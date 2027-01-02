@@ -71,6 +71,8 @@ class WatchExchangeTest {
                         WatchMessage("m3", false, "Aina", "Nice", seq = 3),
                         WatchMessage("m4", false, text = "", prompt = event, seq = 4),
                         WatchMessage("m5", false, text = "", prompt = WatchPrompt(WatchPromptKind.PHONE, "", options = emptyList()), seq = 5),
+                        WatchMessage("m6", false, text = "", prompt = WatchPrompt(WatchPromptKind.PHONE, "Allow Notes add?", options = emptyList()), seq = 6),
+                        WatchMessage("m7", false, text = "", prompt = WatchPrompt(WatchPromptKind.PHONE, "", options = emptyList(), secret = true), seq = 7),
                     ),
                     botWorking = true,
                 ),

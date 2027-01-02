@@ -119,7 +119,9 @@ private struct Request: View {
     var body: some View {
         Group {
             switch prompt.kind {
-            case .phone: PlainState(title: "Open your iPhone", text: "Answer this request there.") { Badge(icon: "Smartphone") }
+            case .phone:
+                let named = !prompt.title.isEmpty || prompt.secret == true
+                PlainState(prompt.onPhone, text: named ? "Open your iPhone to answer." : "Answer this request there.") { Badge(icon: "Smartphone") }
             case .question: question
             }
         }
@@ -162,6 +164,11 @@ private struct Request: View {
     }
 
     private func send(_ answer: String) { Task { await talk.answer(message, answer) } }
+}
+
+extension WatchPrompt {
+    /// What a request for the iPhone is called: the title of a permission, or general words.
+    var onPhone: Text { secret == true ? Text("Your bot needs something private") : title.isEmpty ? Text("Open your iPhone") : Text(verbatim: title) }
 }
 
 /// How sending an answer goes: a line when it is slow, red words when it failed.

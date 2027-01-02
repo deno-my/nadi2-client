@@ -511,12 +511,16 @@ final class WatchTalkTests: XCTestCase {
     }
 
     func testARequestForTheIPhoneIsNeverAnswered() async {
-        let watch = Watch()
-        watch.phone.messages = [WatchMessage(id: "m5", fromUser: false, text: "", prompt: WatchPrompt(kind: .phone, title: "", options: []))]
-        let talk = await watch.talk()
-        let took = await talk.answer(talk.request!, "yes")
-        XCTAssertFalse(took)
-        XCTAssertEqual(watch.phone.count(.answer), 0)
+        for prompt in [WatchPrompt(kind: .phone, title: "", options: []), WatchPrompt(kind: .phone, title: "Allow Notes add?", options: []), WatchPrompt(kind: .phone, title: "", options: [], secret: true)] {
+            let watch = Watch()
+            watch.phone.messages = [WatchMessage(id: "m5", fromUser: false, text: "", prompt: prompt)]
+            let talk = await watch.talk()
+            for answer in ["allow", "deny", "yes"] {
+                let took = await talk.answer(talk.request!, answer)
+                XCTAssertFalse(took)
+            }
+            XCTAssertEqual(watch.phone.count(.answer), 0)
+        }
     }
 
     func testASpokenAnswerIsOnlyReadBackFirst() async throws {

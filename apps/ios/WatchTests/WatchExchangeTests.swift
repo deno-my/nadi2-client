@@ -34,7 +34,13 @@ final class WatchExchangeTests: XCTestCase {
         XCTAssertEqual(list.chats?.map(\.doing), [.quiet, .needsYou])
         XCTAssertEqual(list.spaces?.map(\.unread), [nil, 2])
         let chat = try JSONDecoder().decode(WatchReply.self, from: sample("reply-thread"))
-        XCTAssertEqual(chat.messages?.compactMap(\.prompt?.kind), [.phone, .phone], "a permission of an iPhone app before this one is not answered here")
+        XCTAssertEqual(
+            chat.messages?.compactMap(\.prompt),
+            [
+                // A permission of an iPhone app before this one is not answered here, and nothing of it shows.
+                WatchPrompt(kind: .phone, title: "", options: []), WatchPrompt(kind: .phone, title: "", options: []),
+                WatchPrompt(kind: .phone, title: "Allow Notes add?", options: []), WatchPrompt(kind: .phone, title: "", options: [], secret: true),
+            ])
         XCTAssertEqual(chat.messages?[1].bot, "Writer")
         XCTAssertEqual(try JSONDecoder().decode(WatchReply.self, from: sample("reply-no-plan")).error, .choosePlan)
     }
@@ -42,8 +48,8 @@ final class WatchExchangeTests: XCTestCase {
     func testAWordOfANewerIPhoneDoesNotSpoilItsAnswer() throws {
         let reply = try JSONDecoder().decode(WatchReply.self, from: Data(#"{"error":"tomorrow","later":1}"#.utf8))
         XCTAssertEqual(reply.error, .unavailable)
-        let prompt = try JSONDecoder().decode(WatchPrompt.self, from: Data(#"{"kind":"dance","title":"","options":[]}"#.utf8))
-        XCTAssertEqual(prompt.kind, .phone)
+        let prompt = try JSONDecoder().decode(WatchPrompt.self, from: Data(#"{"kind":"dance","title":"My password?","detail":"x","steps":[1]}"#.utf8))
+        XCTAssertEqual(prompt, WatchPrompt(kind: .phone, title: "", options: []), "nobody knows whether its words may show")
     }
 
     func testTheWatchAppBeforeThisOneReadsTheSameAnswers() throws {
@@ -52,6 +58,15 @@ final class WatchExchangeTests: XCTestCase {
         XCTAssertEqual(list.bots?.first?.spaceId, "s1")
         XCTAssertEqual(list.liveSpace, "", "it offers no calls, and forgets its key")
         let chat = try JSONDecoder().decode(WatchBefore.Reply.self, from: sample("reply-thread"))
-        XCTAssertEqual(chat.messages?.count, 5)
+        XCTAssertEqual(chat.messages?.count, 7)
+        XCTAssertEqual(chat.messages?.compactMap(\.prompt?.kind), [.approval, .phone, .phone, .phone])
+    }
+
+    /// The iPhone compares what comes back with an answer to what it sent.
+    func testAQuestionGoesBackAsItCame() throws {
+        let sent = #"{"detail":"Two nights","kind":"question","options":[{"id":"a","label":"Sea view"}],"title":"Which hotel?"}"#
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        XCTAssertEqual(String(decoding: try encoder.encode(try JSONDecoder().decode(WatchPrompt.self, from: Data(sent.utf8))), as: UTF8.self), sent)
     }
 }

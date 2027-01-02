@@ -353,6 +353,22 @@
         }
       }
     },
+    "Open your iPhone to answer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open your iPhone to answer."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buka iPhone anda untuk menjawab."
+          }
+        }
+      }
+    },
     "Redo": {
       "localizations": {
         "en": {
@@ -685,6 +701,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jawapan"
+          }
+        }
+      }
+    },
+    "Your bot needs something private": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your bot needs something private"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot anda perlukan sesuatu yang peribadi"
           }
         }
       }

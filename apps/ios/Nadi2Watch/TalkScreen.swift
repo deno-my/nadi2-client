@@ -215,7 +215,7 @@ private struct RequestLink: View {
         Button(action: open) {
             HStack(spacing: 6) {
                 Icon("Hand", 14).foregroundStyle(Ink.bad)
-                if prompt.kind == .phone { Text("Open your iPhone") } else { Text(prompt.title.isEmpty ? prompt.detail ?? "" : prompt.title).lineLimit(3) }
+                if prompt.kind == .phone { prompt.onPhone } else { Text(prompt.title.isEmpty ? prompt.detail ?? "" : prompt.title).lineLimit(3) }
             }
         }
         .buttonStyle(.wide(.option))

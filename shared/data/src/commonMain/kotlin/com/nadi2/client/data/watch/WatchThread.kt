@@ -1,7 +1,9 @@
 package com.nadi2.client.data.watch
 
 import com.nadi2.client.api.app.ThreadsGetResponse
+import com.nadi2.client.data.offline.SecretMask
 import com.nadi2.client.data.thread.IMPORT_ACTION
+import com.nadi2.client.data.thread.askPart
 import com.nadi2.client.data.thread.toChatMessage
 import com.nadi2.client.data.thread.transcriptView
 import kotlinx.serialization.json.JsonArray
@@ -13,12 +15,16 @@ import kotlinx.serialization.json.contentOrNull
 /*
  * A chat as the Watch gets it: the last messages as plain words, and the one question it may answer.
  * A question goes to the Watch only when all there is to know about it fits there. Any other request
- * shows as "answer this on your iPhone", and nothing of it is sent. So does every permission: the
- * server does not say which of them act in a connected app, or which of those cost money.
+ * is answered on the iPhone. So is every permission: the server does not say which of them act in a
+ * connected app, or which of those cost money. Of a permission the title goes along, to say what the
+ * iPhone is needed for, and nothing else. Of any other such request nothing does.
  */
 
 /** What answers on the iPhone alone. */
 internal val PHONE_PROMPT = WatchPrompt(WatchPromptKind.PHONE, "", options = emptyList())
+
+/** A secret, a password, a code or a login to type in. Its own words can say what for, so they stay on the iPhone. */
+internal val SECRET_PROMPT = PHONE_PROMPT.copy(secret = true)
 
 /**
  * All that a question can carry and still show on the Watch. One with anything else, such as a login
@@ -31,11 +37,31 @@ private val QUESTION_FIELDS = setOf(
 /** The buttons of a permission. A question's own have other names. */
 private val PERMISSION_IDS = setOf("allow", "deny")
 
+/** What only a request for something secret carries. */
+private val SECRET_FIELDS = setOf("credential", "oneTimeCode", "loginFields", "purpose", "sharedBrowser", "replaces")
+
+/** All that a permission can carry and still be named. One with anything else may be about something this app does not know. */
+private val PERMISSION_FIELDS = setOf(
+    "kind", "text", "approvalEffectId", "actions", "status", "input", "narrationBefore", "staysOpen",
+    "detail", "detailFormat", "detailMarkdown", "commandPurpose", "outgoingDraft", "instructionUpdate", "routineUpdate", "receipt",
+    "emailEnvelope", "emailRecipients", "botComputerAsk", "outsideContent", "site", "anySite",
+    "standingAllowed", "unapprovedRoutine", "alwaysAsks", "uncovered", "rulesCannotApprove", "rulesCannotCover", "ruleDraft", "existingRule",
+)
+
+/** Words of a title that may be about something secret, in English and Malay. Such a title is not sent. */
+private val SECRET_WORDS = Regex(
+    """(?<!\p{L})(?:secret|key|password|passwd|passcode|passphrase|passkey|pin|otp|tac|cvv|cvc|code|login|log[ -]?in|sign[ -]?in|credential|token|jwt""" +
+        """|rahsia|kunci|kata[ -]?(?:laluan|sandi|kunci)|kod|log masuk|daftar masuk)s?(?!\p{L})""",
+    RegexOption.IGNORE_CASE,
+)
+private val BLANKS = Regex("""[\s\p{Cc}]+""")
+
 /** What the iPhone shows and the Watch leaves out. A question after one of these is often about it. */
 private val SEEN_ON_PHONE = setOf("image", "file", "page", "chart", "products", "card", "app")
 
 private const val MOST_OPTIONS = 12
 private const val PROMPT_BYTES = 8_192
+private const val TITLE_LENGTH = 200
 private const val MESSAGES = 16
 private const val MESSAGE_LENGTH = 1_000
 
@@ -69,9 +95,24 @@ private val ThreadsGetResponse.MessagesItem.waitsOnPhone: Boolean
 private val JsonObject.asksPermission: Boolean
     get() = has("approvalEffectId") || (this["actions"] as? JsonArray).orEmpty().any { (it as? JsonObject)?.text("id") in PERMISSION_IDS }
 
-/** [block] as the Watch shows it, or [PHONE_PROMPT]. */
+private val JsonObject.asksSecret: Boolean get() = text("input") == "secret" || SECRET_FIELDS.any(::has)
+
+/** The title of a permission, when it is certain that this is one and that its title names nothing secret. */
+private val JsonObject.permissionTitle: String?
+    get() {
+        if (asksSecret || garbles("text") || garbles("input") || text("input") !in setOf(null, "text") || keys.any { it !in PERMISSION_FIELDS && has(it) }) return null
+        val title = askPart(this)?.takeIf { it.approval }?.text?.replace(BLANKS, " ")?.trim() ?: return null
+        return title.cut(TITLE_LENGTH).takeIf { title.any(Char::isLetterOrDigit) && !SECRET_WORDS.containsMatchIn(title) && !SecretMask().finds(title) }
+    }
+
+/** [block] as the Watch shows it when only the iPhone can answer it. */
+private fun phonePrompt(block: JsonObject): WatchPrompt =
+    if (block.asksSecret) SECRET_PROMPT else block.permissionTitle?.let { PHONE_PROMPT.copy(title = it) } ?: PHONE_PROMPT
+
+/** [block] as the Watch shows it. */
 internal fun watchPrompt(block: JsonObject): WatchPrompt {
-    if (block.asksPermission || listOf("text", "detail", "detailFormat", "input").any(block::garbles)) return PHONE_PROMPT
+    if (block.asksPermission || block.asksSecret) return phonePrompt(block)
+    if (listOf("text", "detail", "detailFormat", "input").any(block::garbles)) return PHONE_PROMPT
     val title = block.text("text").orEmpty()
     val detail = block.text("detail")?.takeIf { it.isNotBlank() }
     val options = when (val actions = block["actions"]) {
@@ -108,17 +149,17 @@ internal fun ThreadsGetResponse.waitsFor(userId: String, message: ThreadsGetResp
 internal fun ThreadsGetResponse.promptFor(userId: String, message: ThreadsGetResponse.MessagesItem): WatchPrompt? {
     val ask = message.pendingAsk?.takeIf { waitsFor(userId, message) } ?: return null
     val before = messages.takeWhile { it.id != message.id }.takeLastWhile { it.role == "bot" }.filter { it.runId == message.runId }
-    return if ((before + message).any { m -> m.cards.any { it.text("kind") in SEEN_ON_PHONE } }) PHONE_PROMPT else watchPrompt(ask)
+    return if ((before + message).any { m -> m.cards.any { it.text("kind") in SEEN_ON_PHONE } }) phonePrompt(ask) else watchPrompt(ask)
 }
 
 internal val ThreadsGetResponse.botWorking: Boolean get() = activeRuns.orEmpty().any { it.status in WORKING }
 
-/** What was said, with questions that were answered. Nothing of a permission goes along, answered or not. */
+/** What was said, with questions that were answered. An answered permission leaves no words, nor does a secret. */
 private val ThreadsGetResponse.MessagesItem.words: String
     get() = cards.mapNotNull { block ->
         when (block.text("kind")) {
             "text" -> block.text("text")
-            "ask" -> block.text("text")?.takeIf { block.text("status") == "answered" && block.text("input") != "secret" && !block.asksPermission }
+            "ask" -> block.text("text")?.takeIf { block.text("status") == "answered" && !block.asksSecret && !block.asksPermission }
             else -> null
         }?.takeIf { it.isNotBlank() }
     }.joinToString("\n\n")
@@ -127,7 +168,7 @@ private val ThreadsGetResponse.MessagesItem.words: String
 private val ThreadsGetResponse.MessagesItem.cardAnswer: String?
     get() {
         val ask = cards.lastOrNull { it.text("kind") == "ask" && it.text("status") == "answered" } ?: return null
-        if (ask.asksPermission || ask.has("answerMessageId") || ask.text("dismissed") == "true" || ask.text("input") == "secret") return null
+        if (ask.asksPermission || ask.asksSecret || ask.has("answerMessageId") || ask.text("dismissed") == "true") return null
         val answer = ask.text("answer")?.takeIf { it.isNotBlank() } ?: return null
         return (ask["actions"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().firstOrNull { it.text("id") == answer }?.text("label") ?: answer
     }

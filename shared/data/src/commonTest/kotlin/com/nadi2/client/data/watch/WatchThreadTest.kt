@@ -28,14 +28,14 @@ class WatchThreadTest {
 
     /**
      * The server does not say which permissions act in a connected app, or cost money, so all go to
-     * the iPhone. These are cards as it writes them.
+     * the iPhone, and only their titles to the Watch. These are cards as it writes them.
      */
     @Test
     fun everyPermissionGoesToTheIPhone() {
         val once = """"actions":[{"id":"allow","label":"Allow once"},{"id":"deny","label":"Deny"}]"""
-        fun card(title: String, detail: String, more: String = "") = prompt(""""text":"$title","detail":"$detail","approvalEffectId":"e1","status":"pending",$once$more""")
+        fun card(title: String, detail: String, more: String = "") = title to prompt(""""text":"$title","detail":"$detail","approvalEffectId":"e1","status":"pending",$once$more""")
         val cards = mapOf(
-            "a plain one" to approval(),
+            "a plain one" to ("Add this event?" to approval()),
             "a built-in connector" to card("Allow Gmail create label → Trips?", "Title: Trips", ""","standingAllowed":true,"ruleDraft":{"toolName":"gmail-create-label"}"""),
             "a charge in a built-in connector" to card("Allow Stripe create payment intent → 2000?", "Amount: 2000\\nCurrency: myr", ""","standingAllowed":true,"ruleDraft":{"toolName":"stripe_create_payment_intent"}"""),
             "an MCP server" to card("Allow Notes add?", "Text: Hi", ""","standingAllowed":true,"ruleDraft":{"toolName":"mcp__notes__add"}"""),
@@ -45,10 +45,94 @@ class WatchThreadTest {
             "an installed app" to card("Allow Create order?", "Item: 7", ""","ruleDraft":{"toolName":"installed__i1__create_order"}"""),
             "one that takes the name of a built-in tool" to card("Allow Feedback?", "Kind: bug", ""","ruleDraft":{"toolName":"feedback"}"""),
             "a website" to card("Fetch a.test?", "GET https://a.test/", ""","site":"a.test","anySite":true"""),
-            "without the mark of a permission" to prompt(""""text":"Go?","detail":"x",$once"""),
-            "only Allow, without the mark" to prompt(""""text":"Go?","actions":[{"id":"allow","label":"Go"}]"""),
+            "a command" to card("Run on your computer?", "rm -rf build", ""","detailFormat":"code","commandPurpose":"Cleans up","alwaysAsks":true,"uncovered":["rm"]"""),
+            "a payment" to card("Pay A Shop RM 20?", "Order 7", ""","receipt":{"items":[],"total":"RM 20"}"""),
         )
+        for ((name, card) in cards) assertEquals(PHONE_PROMPT.copy(title = card.first), card.second, name)
+    }
+
+    /** What is not certain to be a permission that can be named keeps the general words. */
+    @Test
+    fun aPermissionThatCannotBeNamedForCertainIsNot() {
+        fun named(title: String, more: String = "") = approval(more, title)
+        assertEquals(PHONE_PROMPT.copy(title = "Allow Notes add?"), named("Allow Notes add?"), "one that can")
+        val cards = mapOf(
+            "without the mark" to prompt(""""text":"Go?","detail":"x",$allowDeny"""),
+            "only Allow, without the mark" to prompt(""""text":"Go?","actions":[{"id":"allow","label":"Go"}]"""),
+            "without Deny" to prompt(""""text":"Go?","approvalEffectId":"e1","actions":[{"id":"allow","label":"Go"}]"""),
+            "without buttons" to prompt(""""text":"Go?","approvalEffectId":"e1""""),
+            "a button this app does not know" to prompt(""""text":"Go?","approvalEffectId":"e1","actions":[{"id":"allow","label":"Go"},{"id":"deny","label":"No"},{"id":"later","label":"Later"}]"""),
+            "a mark that is no word" to prompt(""""text":"Go?","approvalEffectId":{},$allowDeny"""),
+            "what a later server adds" to named("Go?", ""","riskNote":"Careful""""),
+            "an input this app does not know" to named("Go?", ""","input":"face""""),
+            "an input that is no word" to named("Go?", ""","input":["secret"]"""),
+            "a title that is no word" to prompt(""""text":["Go?"],"detail":"x","approvalEffectId":"e1",$allowDeny"""),
+            "no title" to prompt(""""detail":"Dinner","approvalEffectId":"e1",$allowDeny"""),
+            "a blank title" to named(" \\n "),
+            "a title without words" to named("?!"),
+            "a changed setting" to named("Changed", ""","settingsUpdate":{}"""),
+        ) + listOf(
+            "Allow Vault read password?", "Allow 1Password get item?", "Share your API key?", "Allow Mail send → Your code is 123456?", "Allow Vault get login?", "Allow Github list secrets?",
+            "Log in to a.test?", "Use the access token?", "Benarkan kata laluan?", "Kongsi kunci API?", "Hantar kod pengesahan?", "Allow Notes add → ghp_abcdefghijklmnopqrstuvwxyz0123456789?", "Pay with 4111 1111 1111 1111?",
+        ).associateWith { named(it) }
         assertEquals(emptyList(), cards.filterValues { it != PHONE_PROMPT }.keys.toList())
+        // Words that only hold such a word are no reason.
+        for (title in listOf("Allow Monkey add?", "Allow Spinning add?", "Allow Notes encode?")) assertEquals(title, named(title).title)
+    }
+
+    @Test
+    fun aTitleIsOneShortLineWithoutMarkdownSigns() {
+        assertEquals("Allow “a*b” to run?", approval(title = "  Allow “a\\\\*b”\\n\\tto run? ").title)
+        val long = approval(title = "Allow Notes add → ${"😀".repeat(400)}?")
+        assertTrue(long.title.length in 198..200)
+        assertTrue(long.title.startsWith("Allow Notes add → 😀") && long.title.endsWith("😀…"))
+        assertTrue(bytesOf(WatchPrompt.serializer(), long) < 1_000)
+        // As many as can wait at once still fit one message, with the newest.
+        val many = (1..200).map { message("m$it", "bot", """{"kind":"ask","text":"Allow Notes add → ${"é".repeat(400)}?","approvalEffectId":"e$it",$allowDeny}""", ""","runId":"r1"""") }
+        val shown = thread(many, run("r1", "waiting_input")).watchMessages("me")
+        assertEquals("m200", shown.last().id)
+        assertTrue(shown.sumOf { bytesOf(WatchMessage.serializer(), it) } <= 40_000)
+    }
+
+    /** All that a permission can carry, each with a word of its own to look for in what goes to the Watch. */
+    @Test
+    fun onlyTheTitleOfAPermissionIsInWhatIsSent() {
+        val card = """{"kind":"ask","text":"Allow Notes add?","detail":"DETAIL","detailFormat":"code","commandPurpose":"PURPOSE","approvalEffectId":"EFFECT","status":"pending",
+            "outgoingDraft":{"source":"DRAFT","values":{"body":"BODY"}},"instructionUpdate":{"botId":"BOT","before":"BEFORE","after":"AFTER","reason":"WHY"},"routineUpdate":{"changes":[{"field":"prompt","after":"ROUTINE"}]},
+            "receipt":{"items":[{"name":"ITEM","amount":"AMOUNT"}]},"emailEnvelope":{"to":["to@a.test"]},"emailRecipients":["to@a.test"],"botComputerAsk":{"fromBotName":"FROM","toBotName":"TO","computerName":"MAC","ownerRequest":"OWNER"},
+            "outsideContent":{"botId":"b","computerId":"c","reason":"OUTSIDE"},"site":"SITE","standingAllowed":true,"uncovered":["UNCOVERED"],"ruleDraft":{"toolName":"TOOL","command":"COMMAND","path":"PATH"},"existingRule":"ask_rule",
+            "actions":[{"id":"run","label":"RUN"},{"id":"allow","label":"ALLOW"},{"id":"always","label":"ALWAYS"},{"id":"deny","label":"DENY","outcome":"OUTCOME"}]}"""
+        fun sent(vararg blocks: String) = thread(listOf(message("m5", "bot", blocks.joinToString(","), ""","runId":"r1"""")), run("r1", "waiting_input")).watchMessages("me")
+            .joinToString { WatchJson.encodeToString(WatchMessage.serializer(), it) }
+        val whole = """{"id":"m5","fromUser":false,"text":"","prompt":{"kind":"phone","title":"Allow Notes add?","options":[]},"seq":5}"""
+        assertEquals(whole, sent(card))
+        assertEquals(whole, sent("""{"kind":"image","name":"PICTURE"}""", card), "about a picture")
+    }
+
+    @Test
+    fun noWordOfASecretRequestIsInWhatIsSent() {
+        val secrets = mapOf(
+            "secret" to """"text":"WORDS","input":"secret"""",
+            "API key" to """"text":"WORDS","detail":"WORDS","input":"secret","purpose":"api_key"""",
+            "password" to """"text":"WORDS","input":"secret","purpose":"password"""",
+            "one-time code" to """"text":"Code for WORDS","detail":"WORDS","input":"secret","purpose":"otp","oneTimeCode":{"origin":"https://WORDS"}""",
+            "login" to """"text":"WORDS","input":"secret","credential":{"origin":"https://WORDS","auth":{"type":"login"}},"loginFields":["WORDS"],"replaces":{"id":"WORDS","origin":"WORDS"},"sharedBrowser":true""",
+            "login without its kind" to """"text":"WORDS","credential":{"auth":{"type":"login"}}""",
+            "code without its kind" to """"text":"WORDS","oneTimeCode":{"origin":"https://WORDS"}""",
+            "purpose alone" to """"text":"WORDS","purpose":"password"""",
+            "one that also asks to allow" to """"text":"WORDS","input":"secret","approvalEffectId":"WORDS",$allowDeny""",
+            "a permission with a login" to """"text":"WORDS","credential":{"auth":{"type":"login"}},"approvalEffectId":"WORDS",$allowDeny""",
+        )
+        for ((name, fields) in secrets) {
+            assertEquals(SECRET_PROMPT, prompt(fields), name)
+            fun sent(vararg blocks: String, status: String = "waiting_input") = thread(listOf(message("m5", "bot", blocks.joinToString(","), ""","runId":"r1"""")), run("r1", status)).watchMessages("me")
+                .joinToString { WatchJson.encodeToString(WatchMessage.serializer(), it) }
+            val whole = """{"id":"m5","fromUser":false,"text":"","prompt":{"kind":"phone","title":"","options":[],"secret":true},"seq":5}"""
+            assertEquals(whole, sent("""{"kind":"ask",$fields}"""), name)
+            assertEquals(whole, sent("""{"kind":"image"}""", """{"kind":"ask",$fields}"""), "$name, about a picture")
+            assertEquals("", sent("""{"kind":"ask",$fields,"status":"answered","answer":"WORDS"}""", status = "running"), "$name, answered")
+        }
+        assertTrue(listOf("allow", "deny", "WORDS", "").none(SECRET_PROMPT::takes))
     }
 
     @Test
@@ -64,10 +148,6 @@ class WatchThreadTest {
     @Test
     fun everyOtherRequestGoesToTheIPhone() {
         val cards = mapOf(
-            "secret" to prompt(""""text":"Your API key?","input":"secret""""),
-            "login" to prompt(""""text":"Sign in","input":"secret","credential":{"auth":{"type":"login"}},"loginFields":["Email","Password"]"""),
-            "login without its kind" to prompt(""""text":"Sign in","credential":{"auth":{"type":"login"}}"""),
-            "one-time code" to prompt(""""text":"The code?","oneTimeCode":{"origin":"https://a.test"}"""),
             "an input this app does not know" to prompt(""""text":"Look here","input":"face""""),
             "several answers to tick" to prompt(""""text":"Which?","multiple":true,"actions":[{"id":"a","label":"1"},{"id":"b","label":"2"}]"""),
             "a question with what a later server adds" to prompt(""""text":"Which?","riskNote":"Careful""""),

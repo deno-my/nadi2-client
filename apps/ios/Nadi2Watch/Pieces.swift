@@ -247,17 +247,28 @@ struct SendingLine: View {
 
 /// What stands in the middle when there is nothing else to show: a picture, a title, a sentence, and perhaps a button.
 struct PlainState<Picture: View>: View {
-    let title: LocalizedStringKey
-    var text: LocalizedStringKey?
-    var again: (() -> Void)?
-    @ViewBuilder let picture: Picture
+    let title: Text
+    let text: LocalizedStringKey?
+    let again: (() -> Void)?
+    let picture: Picture
+
+    init(_ title: Text, text: LocalizedStringKey? = nil, again: (() -> Void)? = nil, @ViewBuilder picture: () -> Picture) {
+        self.title = title
+        self.text = text
+        self.again = again
+        self.picture = picture()
+    }
+
+    init(title: LocalizedStringKey, text: LocalizedStringKey? = nil, again: (() -> Void)? = nil, @ViewBuilder picture: () -> Picture) {
+        self.init(Text(title), text: text, again: again, picture: picture)
+    }
 
     var body: some View {
         GeometryReader { space in
             ScrollView {
                 VStack(spacing: 5 * k) {
                     picture
-                    Text(title).words(15.5, .semibold).foregroundStyle(Ink.text).accessibilityAddTraits(.isHeader)
+                    title.words(15.5, .semibold).foregroundStyle(Ink.text).accessibilityAddTraits(.isHeader)
                     if let text { Text(text).words(13.5).foregroundStyle(Ink.soft) }
                     if let again { Button("Try again", action: again).buttonStyle(.wide()).padding(.top, 5 * k) }
                 }

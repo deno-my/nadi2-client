@@ -41,7 +41,7 @@ final class WatchDemo: WatchPhone {
         switch scene {
         case "list", "spaces", "picker", "unreachable", "signed-out", "empty", "locked": nil
         case "question", "question-voice", "check", "answered": "travel"
-        case "phone": "budget"
+        case "phone", "phone-long", "phone-secret", "phone-general": "budget"
         case "group": "trip"
         default: "writer"
         }
@@ -96,7 +96,12 @@ final class WatchDemo: WatchPhone {
             return [message(1, "", prompt: WatchPrompt(kind: .question, title: words("What time do you leave on Friday?", "Pukul berapa anda bertolak pada hari Jumaat?"), options: []))]
         case "answered":
             return [message(1, words("What time do you leave on Friday?", "Pukul berapa anda bertolak pada hari Jumaat?")), message(2, mine: true, words("After lunch, about two.", "Selepas makan tengah hari, dalam pukul dua."))]
-        case "phone": return [message(1, "", prompt: WatchPrompt(kind: .phone, title: "", options: []))]
+        // The server writes the titles of permissions, in English.
+        case "phone": return [message(1, "", prompt: WatchPrompt(kind: .phone, title: "Allow Notes add?", options: []))]
+        case "phone-long":
+            return [message(1, "", prompt: WatchPrompt(kind: .phone, title: "Allow Calendar create event → Dinner with Aina, Farid and everybody from the office who can come, on the last Friday of the month, at the place by the river?", options: []))]
+        case "phone-secret": return [message(1, "", prompt: WatchPrompt(kind: .phone, title: "", options: [], secret: true))]
+        case "phone-general": return [message(1, "", prompt: WatchPrompt(kind: .phone, title: "", options: []))]
         case "working": return [message(1, mine: true, words("Make it a little warmer, please.", "Buat lebih mesra sedikit."))]
         case "slow", "failed", "note", "busy", "large": return [message(1, thanks)]
         case "long":
@@ -140,7 +145,8 @@ final class WatchDemo: WatchPhone {
             said.append(WatchMessage(id: "m9", fromUser: true, text: request.text ?? "", seq: 9))
             return WatchReply(seq: 9)
         case .answer:
-            said = []
+            let answer = request.prompt?.options.first { $0.id == request.text }?.label ?? request.text ?? ""
+            said = [WatchMessage(id: "m1", fromUser: false, text: request.prompt?.title ?? "", seq: 1), WatchMessage(id: "m2", fromUser: true, text: answer, seq: 2)]
             return WatchReply()
         case .picture: return WatchReply(picture: request.pictureUse == .moving ? request.bot.flatMap { picture("\($0)-moving.jpg") } : nil)
         }

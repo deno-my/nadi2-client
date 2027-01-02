@@ -316,7 +316,7 @@ class WatchRelayTest {
         )) {
             phone.server.json("/api/app/thread", chatWith(asks(card), runs = waiting))
             val shown = phone.ask(WatchRequest(WatchAction.THREAD, scope, writer)).messages!!.single().prompt
-            assertEquals(PHONE_PROMPT, shown)
+            assertEquals(if ("receipt" in card) PHONE_PROMPT else SECRET_PROMPT, shown)
             for (prompt in listOf(shown, hotelPrompt, WatchPrompt(WatchPromptKind.QUESTION, "Your key?", options = emptyList()))) {
                 assertEquals(WatchFailure.REJECTED, phone.ask(WatchRequest(WatchAction.ANSWER, scope, writer, text = "choice-1", nonce = nonce, messageId = "m5", prompt = prompt)).error)
             }
@@ -324,17 +324,21 @@ class WatchRelayTest {
         assertEquals(emptyList(), phone.server.paths(answer))
     }
 
-    /** Also when an old screen of the Watch still shows one: neither button reaches the server, and no word of it the Watch. */
+    /** Also when an old screen of the Watch still shows one: neither button reaches the server, and only its title the Watch. */
     @Test
     fun noActionInAConnectedAppIsAllowedOrDeniedFromTheWatch() = runTest {
         val phone = signedIn()
         val scope = phone.scope()
         for (tool in listOf("gmail-create-label", "stripe_create_payment_intent", "mcp__notes__add", "AIRTABLE_CREATE_RECORD", "installed__i1__create_order")) {
             phone.server.json("/api/app/thread", chatWith(asks(permissionCard(tool)), runs = waiting))
-            val message = phone.ask(WatchRequest(WatchAction.THREAD, scope, writer)).messages!!.single()
-            assertEquals(PHONE_PROMPT, message.prompt, tool)
-            assertEquals("", message.text, tool)
-            for (shown in listOf(permission, permission.copy(kind = WatchPromptKind.QUESTION), PHONE_PROMPT, null)) for (answer in listOf("allow", "deny")) {
+            val named = PHONE_PROMPT.copy(title = "Allow Notes add?")
+            // The Watch app before this one shows its own words for it.
+            for (version in listOf(WATCH_VERSION, null)) {
+                val request = WatchJson.encodeToString(WatchRequest.serializer(), WatchRequest(WatchAction.THREAD, scope, writer, version = version))
+                val sent = phone.relay.handle(request.encodeToByteArray()).decodeToString()
+                assertEquals("""{"messages":[{"id":"m5","fromUser":false,"text":"","prompt":{"kind":"phone","title":"Allow Notes add?","options":[]},"seq":5}],"botWorking":false}""", sent, tool)
+            }
+            for (shown in listOf(permission, permission.copy(kind = WatchPromptKind.QUESTION), named, named.copy(kind = WatchPromptKind.QUESTION), PHONE_PROMPT, null)) for (answer in listOf("allow", "deny")) {
                 val request = WatchRequest(WatchAction.ANSWER, scope, writer, text = answer, nonce = nonce, messageId = "m5", prompt = shown)
                 assertEquals(WatchFailure.REJECTED, phone.ask(request).error, "$tool $answer $shown")
             }

@@ -108,7 +108,7 @@ internal enum class WatchPromptKind {
     @SerialName("approval")
     APPROVAL,
 
-    /** Only the iPhone can show and answer it. Nothing of it goes to the Watch. */
+    /** Only the iPhone can show and answer it. Of a permission its title goes to the Watch, of any other nothing does. */
     @SerialName("phone")
     PHONE,
 }
@@ -125,6 +125,8 @@ internal data class WatchPrompt(
     /** Without a default, or an empty list would be left out, which Swift does not take. */
     val options: List<WatchOption>,
     val approvalEffectId: String? = null,
+    /** With [WatchPromptKind.PHONE]: the bot asks for something secret, and [title] is empty. A Watch app that does not know this shows its general words. */
+    val secret: Boolean? = null,
 )
 
 @Serializable

@@ -153,15 +153,27 @@ struct WatchPrompt: Codable, Equatable, Hashable {
 
     enum Kind: String, Codable {
         case question, phone
-
-        /// What this Watch does not know is for the iPhone. So is a permission, which an iPhone app before this one may send.
-        init(from decoder: Decoder) throws {
-            self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .phone
-        }
     }
 
     let kind: Kind
+    /// For `phone`, the title of a permission, or empty when the iPhone says no more.
     let title: String
     var detail: String?
     let options: [Option]
+    /// The bot asks for something secret, which the iPhone does not name.
+    var secret: Bool?
+}
+
+extension WatchPrompt {
+    /// What this Watch does not know is for the iPhone, and nothing of it shows. So is a permission as an iPhone app before this one sends it.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        guard let kind = Kind(rawValue: try values.decode(String.self, forKey: .kind)) else {
+            self.init(kind: .phone, title: "", options: [])
+            return
+        }
+        self.init(
+            kind: kind, title: try values.decode(String.self, forKey: .title), detail: try values.decodeIfPresent(String.self, forKey: .detail),
+            options: try values.decode([Option].self, forKey: .options), secret: try values.decodeIfPresent(Bool.self, forKey: .secret))
+    }
 }
