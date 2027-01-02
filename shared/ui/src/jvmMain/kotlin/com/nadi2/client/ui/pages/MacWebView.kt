@@ -2,7 +2,6 @@ package com.nadi2.client.ui.pages
 
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.nadi2.client.ui.appWindow
 import com.nadi2.client.ui.artifacts.htmlPreviewAllows
 import com.nadi2.client.ui.computers.SCREEN_BRIDGE
@@ -128,7 +127,7 @@ internal class MacWebView(
         val block = PictureBlock { image ->
             done(
                 runCatching {
-                    image?.let { o.objc_msgSend(it, sel("CGImageForProposedRect:context:hints:"), null, null, null) }?.let { MacVideo.picture(it).toComposeImageBitmap() }
+                    image?.let { o.objc_msgSend(it, sel("CGImageForProposedRect:context:hints:"), null, null, null) }?.let { MacVideo.picture(it) }
                 }.getOrNull(),
             )
         }
