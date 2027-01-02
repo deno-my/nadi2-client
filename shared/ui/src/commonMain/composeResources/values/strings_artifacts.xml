@@ -45,6 +45,8 @@
     </plurals>
     <string name="artifact_isolated">Isolated preview: no access to your account</string>
     <string name="artifact_no_preview">There is no preview for this kind of file. Open it in another app.</string>
+    <string name="artifact_not_text">This file cannot be shown as text. Open it in another app.</string>
+    <string name="artifact_empty">This file is empty.</string>
     <string name="artifact_open_in">Open in…</string>
     <string name="artifact_delete_refused">Only this bot's creator or a Space owner can delete its files.</string>
     <string name="artifact_load_failed">Could not load this file.</string>

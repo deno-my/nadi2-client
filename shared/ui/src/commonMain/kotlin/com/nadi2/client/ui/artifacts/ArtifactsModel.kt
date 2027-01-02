@@ -12,6 +12,7 @@ import com.nadi2.client.data.artifacts.ArtifactsStore
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.ui.ChatTimeLabels
 import com.nadi2.client.ui.chatTimeLabels
+import com.nadi2.client.ui.files.namesOtherThanText
 import com.nadi2.client.ui.files.tableTabs
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
@@ -103,22 +104,32 @@ class ArtifactsViewModel(
 /** How a file can be shown in the app. */
 enum class ArtifactKind { MARKDOWN, TEXT, TABLE, HTML, IMAGE, VIDEO, PDF, OTHER }
 
-private val TEXT_TYPES = setOf("json", "xml", "yaml", "yml", "txt", "log", "js", "ts", "kt", "py", "sql", "css", "sh")
+private val TEXT_ENDINGS = setOf("json", "xml", "yaml", "yml", "txt", "log", "js", "ts", "kt", "py", "sql", "css", "sh")
+
+/** The types that are text and do not say so, as upstream has them. */
+private val TEXT_TYPES = setOf("json", "xml", "yaml", "x-yaml", "javascript", "x-sh", "sql").mapTo(HashSet()) { "application/$it" }
 
 fun artifactKind(mimeType: String, name: String): ArtifactKind {
     val mime = mimeType.substringBefore(';').trim().lowercase()
     val ext = name.substringAfterLast('.', "").lowercase()
+    // A wrong type does not make these a page or a PDF.
+    val plain = ext == "txt" || ext == "log"
     return when {
         mime == "text/markdown" || mime == "text/x-markdown" || ext == "md" || ext == "markdown" -> ArtifactKind.MARKDOWN
-        mime == "text/html" || ext == "html" || ext == "htm" -> ArtifactKind.HTML
-        mime == "application/pdf" || ext == "pdf" -> ArtifactKind.PDF
+        mime == "text/html" && !plain || ext == "html" || ext == "htm" -> ArtifactKind.HTML
+        mime == "application/pdf" && !plain || ext == "pdf" -> ArtifactKind.PDF
         mime in setOf("image/png", "image/jpeg", "image/gif", "image/webp") -> ArtifactKind.IMAGE
         mime.startsWith("video/") -> ArtifactKind.VIDEO
         tableTabs(name, mimeType) != null -> ArtifactKind.TABLE
-        mime.startsWith("text/") || mime == "application/json" || mime == "application/xml" || ext in TEXT_TYPES -> ArtifactKind.TEXT
+        mime.startsWith("text/") || mime in TEXT_TYPES || ext in TEXT_ENDINGS -> ArtifactKind.TEXT
         else -> ArtifactKind.OTHER
     }
 }
+
+/** Whether a chat's file opens in the app as words. One whose name says it is something else, such as "trip.zip", does not. */
+internal fun opensAsWords(name: String, mimeType: String): Boolean =
+    artifactKind(mimeType, name).let { it == ArtifactKind.MARKDOWN || it == ArtifactKind.TEXT } &&
+        (name.substringAfterLast('.', "").lowercase() in TEXT_ENDINGS || !namesOtherThanText(name))
 
 val Artifact.kind: ArtifactKind get() = artifactKind(mimeType, name)
 

@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.artifacts.FileWords
 import com.nadi2.client.data.artifacts.TableText
 import com.nadi2.client.data.thread.ChatFileCache
 import com.nadi2.client.data.thread.FileCacheDisk
@@ -94,6 +95,9 @@ class ChatFiles(val cache: ChatFileCache) {
 
     /** The CSV or TSV file at [path] as a table; null when it cannot be shown as one. Only its start is read. */
     suspend fun table(path: String, tabs: Boolean): TableText? = withContext(Dispatchers.Default) { cache.read(path, TableText.MAX_BYTES)?.let { TableText.read(it, tabs) } }
+
+    /** The text file at [path]; null when it is no text. Only its start is read when it is large. */
+    suspend fun words(path: String): FileWords? = withContext(Dispatchers.Default) { cache.read(path, FileWords.READ_BYTES)?.let(FileWords::read) }
 
     /** Forgets every file and picture, as signing out does. */
     fun clear() {

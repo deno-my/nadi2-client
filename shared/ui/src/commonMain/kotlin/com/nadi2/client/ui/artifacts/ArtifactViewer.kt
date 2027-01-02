@@ -71,6 +71,8 @@ import com.nadi2.client.data.artifacts.Artifact
 import com.nadi2.client.data.artifacts.ArtifactVersion
 import com.nadi2.client.data.artifacts.ArtifactsState
 import com.nadi2.client.data.artifacts.ArtifactsStore
+import com.nadi2.client.data.artifacts.FileWords
+import com.nadi2.client.data.thread.FileSource
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.SpaceFiles
 import com.nadi2.client.ui.MarkdownContent
@@ -107,9 +109,11 @@ import com.nadi2.client.ui.resources.artifact_version_row
 import com.nadi2.client.ui.resources.artifact_delete_text
 import com.nadi2.client.ui.resources.artifact_delete_title
 import com.nadi2.client.ui.resources.artifact_download
+import com.nadi2.client.ui.resources.artifact_empty
 import com.nadi2.client.ui.resources.artifact_latest
 import com.nadi2.client.ui.resources.artifact_load_failed
 import com.nadi2.client.ui.resources.artifact_no_preview
+import com.nadi2.client.ui.resources.artifact_not_text
 import com.nadi2.client.ui.resources.artifact_open_in
 import com.nadi2.client.ui.resources.artifact_save_to_files
 import com.nadi2.client.ui.resources.artifact_versions
@@ -117,6 +121,7 @@ import com.nadi2.client.ui.resources.artifact_versions_text
 import com.nadi2.client.ui.resources.common_close
 import com.nadi2.client.ui.resources.files_open_failed
 import com.nadi2.client.ui.resources.files_select_kept
+import com.nadi2.client.ui.resources.table_cut_start
 import com.nadi2.client.ui.resources.table_unreadable
 import com.nadi2.client.ui.theme.LocalReduceMotion
 import com.nadi2.client.ui.theme.Nadi2Spacing
@@ -130,14 +135,17 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** A version read to this device, or how reading it went. [text] is set for the kinds shown as words. */
+/** A version read to this device, or how reading it went. */
 sealed interface FileLoad {
     data object Loading : FileLoad
 
     data object Failed : FileLoad
 
-    /** Read to [path]; [name] is what to open, save or share it under. [table] is a CSV or TSV that can be shown as one. */
-    class Ready(val path: String, val name: String, val text: String?, val table: TableText? = null) : FileLoad
+    /**
+     * Read to [path]; [name] is what to open, save or share it under. [words] are those of a text or Markdown file
+     * and [table] the rows of a CSV or TSV, where they can be shown. [html] is a page's.
+     */
+    class Ready(val path: String, val name: String, val words: FileWords? = null, val table: TableText? = null, val html: String? = null) : FileLoad
 }
 
 /** The newest version of a file, as its list row describes it. */
@@ -145,7 +153,7 @@ fun Artifact.newest(): ArtifactVersion = ArtifactVersion(openId, botId, groupId,
 
 /** One open file: its versions, newest first, the one picked, and that one read to this device. */
 @Stable
-class ArtifactView(val artifact: Artifact, internal val source: SpaceFiles) {
+class ArtifactView(val artifact: Artifact, internal val source: FileSource) {
     var versions: List<ArtifactVersion> by mutableStateOf(listOf(artifact.newest()))
     var picked: ArtifactVersion by mutableStateOf(artifact.newest())
     var file: FileLoad by mutableStateOf(FileLoad.Loading)
@@ -170,16 +178,20 @@ class ArtifactView(val artifact: Artifact, internal val source: SpaceFiles) {
     }
 }
 
-/** Files larger than this are not shown as words; they open in another app. */
-private const val TEXT_MAX_BYTES = 2L * 1024 * 1024
+/** Pages larger than this are not shown; they open in another app. */
+private const val HTML_MAX_BYTES = 2L * 1024 * 1024
 
 /** The file [artifact], read as [store] lists it: its newest version first ([Artifact.openId]), its versions when there are more. */
 @Composable
-fun rememberArtifactView(artifact: Artifact, store: ArtifactsStore): ArtifactView {
-    val view = remember(artifact.id, artifact.openId) { ArtifactView(artifact, SpaceFiles(store.api)) }
+fun rememberArtifactView(artifact: Artifact, store: ArtifactsStore): ArtifactView = rememberArtifactView(artifact, SpaceFiles(store.api), store)
+
+/** The same read from [source], such as the file's chat. Without a [store] it is the one version. */
+@Composable
+internal fun rememberArtifactView(artifact: Artifact, source: FileSource, store: ArtifactsStore? = null): ArtifactView {
+    val view = remember(artifact.id, artifact.openId) { ArtifactView(artifact, source) }
     val files = LocalChatFiles.current
     LaunchedEffect(view) {
-        if (artifact.versionCount <= 1) return@LaunchedEffect
+        if (store == null || artifact.versionCount <= 1) return@LaunchedEffect
         val versions = (store.versions(artifact.id) as? Nadi2Result.Success)?.value.orEmpty()
         if (versions.isNotEmpty()) {
             view.versions = versions
@@ -199,10 +211,14 @@ fun rememberArtifactView(artifact: Artifact, store: ArtifactsStore): ArtifactVie
                 FileLoad.Failed
             }
             is Nadi2Result.Success -> {
-                val words = artifactKind(version.mimeType, version.name).let { it == ArtifactKind.MARKDOWN || it == ArtifactKind.TEXT || it == ArtifactKind.HTML }
-                val text = if (words && version.size <= TEXT_MAX_BYTES) withContext(Dispatchers.Default) { files.cache.read(result.value)?.decodeToString() } else null
-                val table = if (artifactKind(version.mimeType, version.name) == ArtifactKind.TABLE) files.table(result.value, tableTabs(version.name, version.mimeType) == true) else null
-                FileLoad.Ready(result.value, files.openName(result.value, version.name, version.mimeType), text, table)
+                val path = result.value
+                val name = files.openName(path, version.name, version.mimeType)
+                when (artifactKind(version.mimeType, version.name)) {
+                    ArtifactKind.MARKDOWN, ArtifactKind.TEXT -> FileLoad.Ready(path, name, words = files.words(path))
+                    ArtifactKind.TABLE -> FileLoad.Ready(path, name, table = files.table(path, tableTabs(version.name, version.mimeType) == true))
+                    ArtifactKind.HTML -> FileLoad.Ready(path, name, html = if (version.size <= HTML_MAX_BYTES) withContext(Dispatchers.Default) { files.cache.read(path)?.decodeToString() } else null)
+                    else -> FileLoad.Ready(path, name)
+                }
             }
         }
     }
@@ -227,7 +243,7 @@ class ArtifactCommands internal constructor(
 ) {
     val ready: Boolean get() = view.file is FileLoad.Ready
     val canShare: Boolean get() = actions.canShare
-    val canCopy: Boolean get() = view.kind.copies && words() != null
+    val canCopy: Boolean get() = view.kind.copies && !words().isNullOrEmpty()
 
     fun share(anchor: Rect?) {
         val path = view.path ?: return
@@ -251,8 +267,8 @@ class ArtifactCommands internal constructor(
         notice { getString(Res.string.artifact_copied) }
     }
 
-    /** The words of the file, or the rows of a table as a spreadsheet takes them. */
-    private fun words(): String? = (view.file as? FileLoad.Ready)?.let { it.table?.rowsText() ?: it.text }
+    /** All the words of the file, also when only its start shows, or the rows of a table as a spreadsheet takes them. */
+    private fun words(): String? = (view.file as? FileLoad.Ready)?.let { it.table?.rowsText() ?: it.words?.whole }
 }
 
 @Suppress("DEPRECATION") // LocalClipboardManager needs no platform ClipEntry; the text clipboard works on every target.
@@ -280,9 +296,9 @@ fun ArtifactBody(view: ArtifactView, commands: ArtifactCommands, modifier: Modif
             FileLoad.Loading -> Spinner()
             FileLoad.Failed -> RetryLine(stringResource(Res.string.artifact_load_failed), view::retry)
             is FileLoad.Ready -> when (view.kind) {
-                ArtifactKind.MARKDOWN, ArtifactKind.TEXT -> if (file.text == null) NoPreview(view, commands) else WordsBody(file.text, view.kind == ArtifactKind.MARKDOWN)
+                ArtifactKind.MARKDOWN, ArtifactKind.TEXT -> if (file.words == null) NoPreview(view, commands, stringResource(Res.string.artifact_not_text)) else WordsBody(file.words, view.kind == ArtifactKind.MARKDOWN)
                 ArtifactKind.TABLE -> if (file.table == null) NoPreview(view, commands, stringResource(Res.string.table_unreadable)) else TableBody(file.table)
-                ArtifactKind.HTML -> if (file.text != null && pageWebAvailable) HtmlPreview(file.text) else NoPreview(view, commands)
+                ArtifactKind.HTML -> if (file.html != null && pageWebAvailable) HtmlPreview(file.html) else NoPreview(view, commands)
                 ArtifactKind.IMAGE -> PictureBody(view)
                 ArtifactKind.VIDEO -> VideoBody(view)
                 ArtifactKind.PDF -> {
@@ -296,7 +312,7 @@ fun ArtifactBody(view: ArtifactView, commands: ArtifactCommands, modifier: Modif
 }
 
 @Composable
-private fun WordsBody(text: String, markdown: Boolean) {
+private fun WordsBody(words: FileWords, markdown: Boolean) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
     Column(
@@ -304,11 +320,13 @@ private fun WordsBody(text: String, markdown: Boolean) {
             .padding(horizontal = if (desktop) 32.dp else 20.dp, vertical = if (desktop) 24.dp else 16.dp)
             .navigationBarsPadding(),
     ) {
-        SelectionContainer {
+        if (words.shown.isBlank() && !words.cut) Text(stringResource(Res.string.artifact_empty), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
+        else SelectionContainer {
             Column(Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                if (markdown) MarkdownContent(text) else Text(text, color = colors.foreground, style = Nadi2Theme.type.mono)
+                if (markdown) MarkdownContent(words.shown) else Text(words.shown, color = colors.foreground, style = Nadi2Theme.type.mono)
             }
         }
+        if (words.cut) Text(stringResource(Res.string.table_cut_start), Modifier.padding(top = Nadi2Spacing.md), color = colors.mutedForeground, style = Nadi2Theme.type.secondary)
     }
 }
 

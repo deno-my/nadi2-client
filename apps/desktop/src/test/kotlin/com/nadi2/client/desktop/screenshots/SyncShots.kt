@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.getOrNull
 import com.nadi2.client.desktop.fake.FakeBots
 import com.nadi2.client.desktop.fake.FakeNadi2Server
 import com.nadi2.client.desktop.fake.FakeTables
+import com.nadi2.client.desktop.fake.FakeTexts
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.HomeStart
 import com.nadi2.client.ui.computers.LocalScreenDrawing
@@ -16,7 +17,7 @@ import com.nadi2.client.ui.computers.LocalScreenDrawing
 /** One picture of [syncShots]; [window] is its size in points where it is not the device's. */
 internal class SyncShot(val name: String, val malay: Boolean, val window: Pair<Int, Int>?, val setup: () -> Unit, val interact: (ImageComposeScene) -> Unit, val content: @Composable () -> Unit)
 
-/** Erasing a bot's computer (1), a CSV or TSV file as a table (2), and on a Mac the chat beside a computer in the full window (3). */
+/** Erasing a bot's computer (1), a CSV or TSV file as a table (2), Markdown and text files (4), and on a Mac the chat beside a computer in the full window (3). */
 internal fun syncShots(server: FakeNadi2Server, phone: Boolean, dark: Boolean, home: @Composable (HomeStart, Destination) -> Unit, shot: (SyncShot) -> Unit) {
     fun picture(
         name: String, state: String = "running", erase: String = "erased", asks: Boolean = false, listed: Boolean = false, malay: Boolean = false, window: Pair<Int, Int>? = null, thread: String = hotelChat(asks),
@@ -42,9 +43,15 @@ internal fun syncShots(server: FakeNadi2Server, phone: Boolean, dark: Boolean, h
         },
     )
 
-    fun table(name: String, file: FakeTables.Table, malay: Boolean = false) = picture(name, malay = malay, thread = fileChat(file)) { scene ->
+    fun table(name: String, file: FakeTables.Table, malay: Boolean = false) = picture(name, malay = malay, thread = fileChat(file.block)) { scene ->
         scene.press(file.name)
         scene.settle(millis = 1_500)
+    }
+
+    fun text(name: String, file: FakeTexts.Text, malay: Boolean = false, interact: (ImageComposeScene) -> Unit = {}) = picture(name, malay = malay, thread = fileChat(file.block)) { scene ->
+        scene.press(file.name)
+        scene.settle(millis = 1_500)
+        interact(scene)
     }
 
     /** The computer as it is opened, and with [asked] its question; [sure] answers that. */
@@ -65,6 +72,8 @@ internal fun syncShots(server: FakeNadi2Server, phone: Boolean, dark: Boolean, h
 
     erase("1a-erase")
     table("2a-file", FakeTables.ferries)
+    text("4a-markdown", FakeTexts.plan)
+    text("4b-text", FakeTexts.packing)
     if (dark) {
         erase("1b-erase-asleep", state = "suspended")
         erase("1c-erase-error", state = "error")
@@ -78,6 +87,12 @@ internal fun syncShots(server: FakeNadi2Server, phone: Boolean, dark: Boolean, h
         table("2c-long-file-malay", FakeTables.bookings, malay = true)
         table("2d-unreadable-file", FakeTables.broken)
         if (!phone) picture("2e-artifacts-page", listed = true, destination = Destination.ARTIFACTS) { it.press(FakeTables.hotels.name) }
+    }
+    if (dark) {
+        text("4c-long-text", FakeTexts.log) { it.reveal("Showing the start of the file. Open it in another app to see it all.") }
+        text("4d-not-text-malay", FakeTexts.old, malay = true)
+        text("4e-empty", FakeTexts.empty)
+        text("4f-not-loaded", FakeTexts.gone)
     }
     if (phone) return
 
@@ -111,4 +126,4 @@ private fun hotelChat(asks: Boolean) = CardScreen(
     status = if (asks) "waiting_takeover" else null,
 ).json()
 
-private fun fileChat(file: FakeTables.Table) = CardScreen(FakeBots.TRAVEL, "Can you put that in a file for me?", listOf(said("Here it is."), file.block), status = null).json()
+private fun fileChat(file: String) = CardScreen(FakeBots.TRAVEL, "Can you put that in a file for me?", listOf(said("Here it is."), file), status = null).json()

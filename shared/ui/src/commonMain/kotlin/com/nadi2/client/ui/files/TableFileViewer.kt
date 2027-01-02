@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.artifacts.TableText
@@ -72,22 +73,32 @@ class TableFile(val name: String, val openName: String, val size: Long, val path
 internal fun TableText.rowsText(): String = tableTsv(listOf(header) + rows)
 
 /** The rows of [file] over the chat: in a dialog as wide as they need on a computer, in a sheet on a phone. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TableFileViewer(file: TableFile, onClose: () -> Unit) {
     val widths = file.table?.let { rememberTableWidths(it) }
+    val needed = if (widths == null) 0.dp else widths.width() + Nadi2Spacing.lg * 2
+    FileLayer(needed.coerceIn(480.dp, 1_040.dp), onClose) { room ->
+        val edges = if (Nadi2Theme.isDesktop) PaddingValues(Nadi2Spacing.lg) else PaddingValues(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, bottom = Nadi2Spacing.lg)
+        Content(file, widths, onClose, room.padding(edges))
+    }
+}
+
+/**
+ * Where a file of a chat lies over it: a dialog [width] wide on a computer, a sheet on a phone. [content] gets the
+ * height it may take, which on a phone it fills.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun FileLayer(width: Dp, onClose: () -> Unit, content: @Composable (Modifier) -> Unit) {
     if (Nadi2Theme.isDesktop) {
         val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.let { it.width.toDp() to it.height.toDp() } }
-        val needed = if (widths == null) 0.dp else widths.width() + Nadi2Spacing.lg * 2
         Nadi2Dialog(onClose) {
-            DialogSurface(width = needed.coerceIn(480.dp, 1_040.dp).coerceAtMost(window.first - 72.dp), padding = PaddingValues(Nadi2Spacing.lg)) {
-                Content(file, widths, onClose, Modifier.heightIn(max = (window.second * 0.8f).coerceAtLeast(240.dp)))
+            DialogSurface(width = width.coerceAtMost(window.first - 72.dp), padding = PaddingValues(0.dp)) {
+                content(Modifier.heightIn(max = (window.second * 0.8f).coerceAtLeast(240.dp) + Nadi2Spacing.lg * 2))
             }
         }
     } else {
-        Nadi2BottomSheet(onClose) {
-            Content(file, widths, onClose, Modifier.fillMaxHeight(0.92f).padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.lg, bottom = Nadi2Spacing.lg))
-        }
+        Nadi2BottomSheet(onClose) { content(Modifier.fillMaxHeight(0.92f)) }
     }
 }
 
@@ -135,7 +146,7 @@ private fun Content(file: TableFile, widths: TableWidths?, onClose: () -> Unit, 
 
 /** A long name is cut before its ending, which says what kind of file it is. */
 @Composable
-private fun FileTitle(name: String) {
+internal fun FileTitle(name: String) {
     val color = Nadi2Theme.colors.foreground
     val ending = name.substringAfterLast('.', "").takeIf { it.length in 1..5 }?.let { ".$it" }.orEmpty()
     Row(Modifier.clearAndSetSemantics { contentDescription = name; heading() }) {

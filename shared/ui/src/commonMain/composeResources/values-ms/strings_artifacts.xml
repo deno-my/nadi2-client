@@ -45,6 +45,8 @@
     </plurals>
     <string name="artifact_isolated">Pratonton terasing: tiada akses ke akaun anda</string>
     <string name="artifact_no_preview">Tiada pratonton untuk jenis fail ini. Bukanya dalam app lain.</string>
+    <string name="artifact_not_text">Fail ini tidak dapat ditunjukkan sebagai teks. Buka dalam app lain.</string>
+    <string name="artifact_empty">Fail ini kosong.</string>
     <string name="artifact_open_in">Buka dalam…</string>
     <string name="artifact_delete_refused">Hanya pencipta bot ini atau pemilik Ruang boleh memadam failnya.</string>
     <string name="artifact_load_failed">Tidak dapat memuatkan fail ini.</string>
