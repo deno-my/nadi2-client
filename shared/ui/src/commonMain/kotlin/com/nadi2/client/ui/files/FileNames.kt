@@ -51,6 +51,11 @@ private val KNOWN_ENDINGS: Set<String> = ENDINGS.values.flatten().toSet()
 
 private val VIDEO_ENDINGS: Set<String> = ENDINGS.filterKeys { it.startsWith("video/") }.values.flatten().toSet()
 
+private val OTHER_ENDINGS: Set<String> = ENDINGS.filterKeys { !it.startsWith("text/") }.values.flatten().toSet()
+
+/** Whether the ending of [name] is that of a kind of file the app knows, and not one of text. */
+internal fun namesOtherThanText(name: String): Boolean = endingOf(name) in OTHER_ENDINGS
+
 /** How much of a file's start [typeOfBytes] looks at. */
 internal const val FILE_HEAD_BYTES: Int = 16
 

@@ -51,6 +51,7 @@ import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.ui.PlaceAction
+import com.nadi2.client.ui.artifacts.opensAsWords
 import com.nadi2.client.ui.chat.LocalPictureActions
 import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
@@ -95,6 +96,8 @@ class ChatFileHost(
     val onNotice: (String) -> Unit,
     /** Shows a CSV or TSV file as a table over the chat; null has it open as any other file. */
     val onOpenTable: ((TableFile) -> Unit)? = null,
+    /** Shows a Markdown or text file over the chat; null has it open as any other file. */
+    val onOpenText: ((MessagePart.File) -> Unit)? = null,
 )
 
 /** The open chat's [ChatFileHost]; null where a message is drawn outside a chat, such as in previews. */
@@ -295,7 +298,8 @@ private sealed interface PictureLoad {
 
 /**
  * A file in a message, as in mockup 07: its icon, name, and kind and size, with a save button.
- * Tapping the card opens the file in the system's app for it, or a CSV or TSV as a table; the button saves a copy (a save
+ * Tapping the card opens the file in the system's app for it, or in the app a CSV or TSV as a table and Markdown or
+ * text as words; the button saves a copy (a save
  * dialog on a computer, the Files app on a phone). [actions] is null where files cannot be read,
  * and the card then only names the file.
  */
@@ -330,6 +334,8 @@ fun FileCard(
         }
     }
 
+    val tabs = tableTabs(file.name, file.mimeType)
+    val openText = host?.onOpenText?.takeIf { tabs == null && opensAsWords(file.name, file.mimeType) }
     val openLabel = stringResource(Res.string.files_open_file, file.name)
     Row(
         modifier
@@ -340,8 +346,8 @@ fun FileCard(
             .then(
                 if (usable) {
                     Modifier.clickable(onClickLabel = openLabel, role = Role.Button) {
-                        withFile { path, name ->
-                            val tabs = tableTabs(file.name, file.mimeType)
+                        // The viewer reads the file itself, and says how that goes.
+                        if (openText != null) openText(file) else withFile { path, name ->
                             val openTable = host?.onOpenTable
                             if (tabs != null && openTable != null) scope.launch { openTable(TableFile(file.name, name, file.size ?: 0, path, files?.table(path, tabs))) }
                             else actions.open(path, name) { scope.launch { host?.onNotice?.invoke(getString(Res.string.files_open_failed, file.name)) } }

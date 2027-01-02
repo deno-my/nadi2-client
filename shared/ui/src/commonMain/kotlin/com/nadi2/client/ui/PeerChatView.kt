@@ -320,7 +320,7 @@ private fun PeerTranscript(host: PeerChatHost, conversation: PeerConversation, s
     val selfName = selfName(host)
     val chatFiles = LocalChatFileHost.current
     val files = chatFiles?.let { chat ->
-        ChatFileHost(chat.target, onOpenImage = { id -> host.onOpenImage(id, conversation) { if (it.sent) selfName else peerName } }, onNotice = host.onNotice, onOpenTable = chat.onOpenTable)
+        ChatFileHost(chat.target, onOpenImage = { id -> host.onOpenImage(id, conversation) { if (it.sent) selfName else peerName } }, onNotice = host.onNotice, onOpenTable = chat.onOpenTable, onOpenText = chat.onOpenText)
     }
     val openPage = LocalOpenPage.current
     // The page shows in the chat, so the conversation makes room for it.
