@@ -145,11 +145,14 @@ internal fun BotColumn(group: Boolean, showAuthor: Boolean, photo: Boolean, memb
 private fun botName(member: ChatMember?, authorName: String?): String =
     member?.name?.ifBlank { null } ?: authorName?.ifBlank { null } ?: stringResource(Res.string.chat_bot_fallback_name)
 
+/** The name of the person who wrote this, or [member] where it has none. */
+internal fun ChatMessage.personName(member: String): String = authorName?.trim()?.ifEmpty { null } ?: member
+
 /** Who wrote a message on the left of a group; null for any other. */
 @Composable
 internal fun ChatItem.Message.senderName(members: Map<String, ChatMember>): String? = when {
     sender == null -> null
-    ofAnother -> message.authorName?.trim()?.ifEmpty { null } ?: stringResource(Res.string.org_member)
+    ofAnother -> message.personName(stringResource(Res.string.org_member))
     else -> botName(members[message.botId], message.authorName)
 }
 

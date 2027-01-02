@@ -33,6 +33,7 @@ import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.MessageRole
 import com.nadi2.client.data.thread.PeerConversation
 import com.nadi2.client.data.thread.PeerMessage
+import com.nadi2.client.data.thread.isOfAnother
 import com.nadi2.client.ui.chat.LocalPictureActions
 import com.nadi2.client.ui.components.MessageSlot
 import com.nadi2.client.ui.components.Nadi2Icon
@@ -69,7 +70,8 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * Every picture in the chat, oldest first, for the viewer: its file, its name, and who sent it
- * when, such as "You, today 09:30". Pictures still being sent have no file yet and are left out.
+ * when, such as "You, today 09:30". [me] is the reader, and in a group another person has their own
+ * name, or [member] without one. Pictures still being sent have no file yet and are left out.
  */
 fun viewerImages(
     messages: List<ChatMessage>,
@@ -80,11 +82,13 @@ fun viewerImages(
     now: Instant,
     zone: TimeZone,
     labels: ChatTimeLabels = ChatTimeLabels(),
+    me: String?,
+    member: String,
 ): List<ViewerImage> = messages.flatMap { message ->
     val images = message.parts.filterIsInstance<MessagePart.Image>().filter { it.artifactId.isNotEmpty() }
     if (images.isEmpty()) return@flatMap emptyList()
     val who = when (message.role) {
-        MessageRole.USER -> you
+        MessageRole.USER -> if (header.group && message.isOfAnother(me)) message.personName(member) else you
         else -> message.botId?.let { members[it]?.name }?.takeIf { it.isNotBlank() } ?: message.authorName ?: header.title
     }
     val caption = viewerCaption(who, message.createdAt, captionFormat, now, zone, labels)

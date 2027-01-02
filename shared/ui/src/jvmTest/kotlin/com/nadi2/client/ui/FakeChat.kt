@@ -113,6 +113,8 @@ internal class FakeChat(
     /** The same chat as a group's. */
     fun groupStore(scope: CoroutineScope): ThreadStore = ThreadStore(api, ChatTarget(groupId = "g"), scope)
 
+    fun groupPinsStore(): PinsStore = PinsStore(api, ChatTarget(groupId = "g"))
+
     fun pinsStore(botId: String = BOT): PinsStore = PinsStore(api, ChatTarget(botId = botId))
 
     companion object {

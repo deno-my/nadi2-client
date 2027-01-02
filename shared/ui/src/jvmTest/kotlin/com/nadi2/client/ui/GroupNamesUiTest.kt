@@ -1,8 +1,11 @@
 package com.nadi2.client.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -17,10 +20,20 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.thread.ChatFileCache
+import com.nadi2.client.data.thread.MemoryFileCacheDisk
 import com.nadi2.client.data.thread.ThreadStore
+import com.nadi2.client.ui.files.ChatFiles
+import com.nadi2.client.ui.files.ImageViewerHost
+import com.nadi2.client.ui.files.LocalChatFiles
+import com.nadi2.client.ui.files.LocalImageViewerHost
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.http.HttpStatusCode
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -37,6 +50,10 @@ class GroupNamesUiTest {
         """{"ticketBoardEnabled":false,"userId":"me","email":"a@example.test","name":"A","spaceId":"s","needsModel":false,"canChooseHostComputer":false,"sandboxProvider":"x","avatarStyle":"organic","billingEnabled":false}"""
     private val members = ""","members":[{"botId":"${FakeChat.BOT}","name":"Finance","color":"#2A92FE","avatarSet":""}]"""
 
+    private val viewer = ImageViewerHost()
+    private val png = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(80, 60, BufferedImage.TYPE_INT_RGB), "png", it) }.toByteArray()
+    private val files = ChatFiles(ChatFileCache(MemoryFileCacheDisk(), { _, _, onChunk -> onChunk(png, png.size); Nadi2Result.Success("image/png") }))
+
     private fun by(id: String, seq: Int, who: String, text: String, name: String = who.replaceFirstChar(Char::uppercase)) =
         FakeChat.message(id, seq, "user", text, """"author":{"id":"$who","name":"$name"},""")
 
@@ -45,7 +62,12 @@ class GroupNamesUiTest {
     private fun group(chat: FakeChat, form: Nadi2FormFactor, block: ComposeUiTest.(ThreadStore) -> Unit) = runComposeUiTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val store = chat.groupStore(scope).also { it.start() }
-        setContent { Nadi2Theme(darkTheme = false, formFactor = form) { ChatScreen(store, ChatHeader("Office", botColor = null, group = true, avatar = {}), wide = form == Nadi2FormFactor.DESKTOP, onBack = {}) } }
+        val pins = chat.groupPinsStore()
+        setContent {
+            CompositionLocalProvider(LocalImageViewerHost provides viewer, LocalChatFiles provides files) {
+                Nadi2Theme(darkTheme = false, formFactor = form) { ChatScreen(store, ChatHeader("Office", botColor = null, group = true, avatar = {}), wide = form == Nadi2FormFactor.DESKTOP, onBack = {}, pins = pins) }
+            }
+        }
         waitUntil(timeoutMillis = 5_000) { store.state.value.live }
         try { block(store) } finally { scope.cancel() }
     }
@@ -92,6 +114,58 @@ class GroupNamesUiTest {
         val chat = FakeChat(listOf(by("a1", 1, "aina", "Hi everyone!", name = " ")), threadExtra = members)
         chat.answers["/api/app/me"] = me
         group(chat, Nadi2FormFactor.DESKTOP) { await("Member") }
+    }
+
+    private fun picture(id: String, seq: Int, by: String) =
+        """{"id":"$id","threadId":"t","seq":$seq,$by,"blocks":[{"kind":"image","artifactId":"$id","mimeType":"image/png","name":"$id.png"}],"createdAt":"2026-12-09T10:0$seq:00.000Z"}"""
+
+    private val pictures = listOf(
+        picture("mine", 1, """"role":"user","author":{"id":"me","name":"Sara"}"""),
+        picture("ainas", 2, """"role":"user","author":{"id":"aina","name":"Aina"}"""),
+        picture("bots", 3, """"role":"bot","botId":"${FakeChat.BOT}""""),
+        picture("nameless", 4, """"role":"user","author":{"id":"daniel","name":" "}"""),
+    )
+
+    /** Opens a picture in the viewer, where the caption of [picture] starts with [who]. */
+    private fun viewerSays(picture: String, who: String) {
+        val chat = FakeChat(pictures, threadExtra = members)
+        chat.answers["/api/app/me"] = me
+        group(chat, Nadi2FormFactor.DESKTOP) { store ->
+            waitUntil(timeoutMillis = 5_000) { store.state.value.userId == "me" }
+            waitForIdle()
+            val open = hasContentDescription("$picture.png") and hasClickAction()
+            waitUntil(timeoutMillis = 10_000) { onAllNodes(open).fetchSemanticsNodes().isNotEmpty() }
+            onNode(open).performClick()
+            waitForIdle()
+            val caption = viewer.request!!.images.single { it.artifactId == picture }.caption!!
+            assertEquals(who, caption.substringBefore(","), caption)
+        }
+    }
+
+    @Test
+    fun theViewerSaysYouForTheReadersOwnPicture() = viewerSays("mine", "You")
+
+    @Test
+    fun theViewerNamesAnotherPerson() = viewerSays("ainas", "Aina")
+
+    @Test
+    fun theViewerNamesABot() = viewerSays("bots", "Finance")
+
+    @Test
+    fun theViewerSaysMemberForAPersonWithoutAName() = viewerSays("nameless", "Member")
+
+    /** The pinned list of a phone: someone else is never "You", also without a name. */
+    @Test
+    fun aPinOfAPersonWithoutANameIsNotYours() {
+        val chat = FakeChat(listOf(by("a1", 1, "aina", "Hi everyone!", name = " "), by("m1", 2, "me", "Welcome!", name = " ")), threadExtra = members, pins = """[{"messageId":"a1","text":"The first pin"},{"messageId":"m1","text":"The second pin"}]""")
+        chat.answers["/api/app/me"] = me
+        group(chat, Nadi2FormFactor.TOUCH) { store ->
+            waitUntil(timeoutMillis = 5_000) { store.state.value.userId == "me" && onAllNodesWithContentDescription("Pinned messages").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithContentDescription("Pinned messages").performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("The first pin", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(1, onAllNodesWithText("Member, ", substring = true).fetchSemanticsNodes().size)
+            assertEquals(1, onAllNodesWithText("You, ", substring = true).fetchSemanticsNodes().size)
+        }
     }
 
     /** While messages are selected each is one line to a screen reader, which starts with the name. */

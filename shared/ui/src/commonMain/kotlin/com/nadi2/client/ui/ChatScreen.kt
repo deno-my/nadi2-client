@@ -209,6 +209,7 @@ import com.nadi2.client.ui.resources.dictate_speech_refused
 import com.nadi2.client.ui.resources.dictate_timed_out
 import com.nadi2.client.ui.resources.meeting_in_use
 import com.nadi2.client.ui.resources.home_back_unread
+import com.nadi2.client.ui.resources.org_member
 import com.nadi2.client.ui.resources.pins_gone
 import com.nadi2.client.ui.resources.quote_too_long
 import com.nadi2.client.ui.resources.quote_too_many
@@ -394,7 +395,7 @@ fun ChatScreen(
     val onPin: ((ChatMessage) -> Unit)? = if (pins != null && readOnlyBanner == null) ({ message ->
         scope.launch { pins.setPinned(message.id, message.id !in pinnedIds, pageLinksAsTitles(message.plainText.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()).take(140), image = message.parts.any { it is MessagePart.Image }) }
     }) else null
-    val pinDetail = chatPinDetail(state.messages, header, now, zone, timeLabels)
+    val pinDetail = chatPinDetail(state.messages, header, now, zone, timeLabels, me = state.userId)
     // A pin picked from the list or a card that waits: the message, loaded if need be, ringed for a moment.
     var ringed by remember(store) { mutableStateOf<Pair<String, JumpRing>?>(null) }
     var jumpTo by remember(store) { mutableStateOf<Pair<String, JumpRing>?>(null) }
@@ -601,6 +602,7 @@ fun ChatScreen(
     val viewsUnsent = viewer.request?.unsent?.files === store.files && viewer.request?.unsent != null
     if (keyboard && viewsUnsent) DisposableEffect(Unit) { onDispose { runCatching { composerFocus.requestFocus() } } }
     val you = stringResource(Res.string.viewer_you)
+    val member = stringResource(Res.string.org_member)
     val captionFormat = stringResource(Res.string.viewer_by)
     val latestHeader by rememberUpdatedState(header)
     val latestMembers by rememberUpdatedState(members)
@@ -616,11 +618,11 @@ fun ChatScreen(
     }
     // Opened from here, as a table of a message is.
     var tableFile by remember(store) { mutableStateOf<TableFile?>(null) }
-    val fileHost = remember(store.target, viewer, you, captionFormat) {
+    val fileHost = remember(store.target, viewer, you, member, captionFormat) {
         ChatFileHost(
             target = store.target,
             onOpenImage = { id ->
-                val pictures = viewerImages(store.state.value.messages, latestHeader, latestMembers, you, captionFormat, Clock.System.now(), zone, latestLabels)
+                val pictures = viewerImages(store.state.value.messages, latestHeader, latestMembers, you, captionFormat, Clock.System.now(), zone, latestLabels, me = store.state.value.userId, member = member)
                 viewer.open(ViewerRequest(pictures, pictures.indexOfFirst { it.artifactId == id }.coerceAtLeast(0), store.target, more = onPicture))
             },
             onNotice = { fileNotice = it },

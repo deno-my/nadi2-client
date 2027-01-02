@@ -48,6 +48,7 @@ internal fun groupNameShots(server: FakeNadi2Server, phone: Boolean, home: @Comp
     picture("long", { office(LONG) })
     picture("live", { office(HELLO.dropLast(1) + by(FINANCE, text("I looked at last month first.")), writing = "The travel budget has room for two more trips. I am adding the numbers up") })
     picture("one-to-one", { office(ONE_TO_ONE, groupId = null) }, HomeStart(chatWithBot = FINANCE))
+    picture("viewer", { office(HELLO + by(AINA, POSTER)) }) { scene -> scene.press("Poster.png") }
     if (!phone) picture("hover", { office(HELLO) }) { scene -> scene.sendPointerEvent(PointerEventType.Move, scene.messageAt("Hello, welcome!")) }
 }
 
@@ -67,6 +68,8 @@ private fun by(person: Pair<String, String>, vararg blocks: String, answers: Str
 
 private fun by(bot: String, vararg blocks: String) = Said(null, bot, blocks.toList(), null)
 
+private val POSTER = """{"kind":"image","artifactId":"${FakeChatFiles.POSTER}","name":"Poster.png","mimeType":"image/png"}"""
+
 private val HELLO = listOf(
     by(AINA, text("Hi everyone!")),
     by(AINA, text("First day here, excited to start.")),
@@ -79,7 +82,7 @@ private val HELLO = listOf(
 
 private val LONG = listOf(
     by(LONG_NAME, text("Good morning. The notes of yesterday's meeting are long, so here is the short of it: the new shelves come on Thursday, the old ones go to the store room, and whoever is in first opens the side gate for the driver.")),
-    by(LONG_NAME, """{"kind":"image","artifactId":"${FakeChatFiles.POSTER}","name":"Poster.png","mimeType":"image/png"}"""),
+    by(LONG_NAME, POSTER),
     by(DANIEL, """{"kind":"file","artifactId":"art_9","name":"Shelf plan.pdf","mimeType":"application/pdf","size":20480}""", text("This is the plan for the shelves.")),
     by(DANIEL, text("I can open the gate."), answers = "n1"),
     by(ME, text("👍"), answers = "n4"),

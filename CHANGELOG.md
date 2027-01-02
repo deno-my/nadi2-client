@@ -318,6 +318,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- In a group chat, a picture opened from another person's message has their name under it. It said "You". The pinned list on a phone no longer says "You" for another person without a name.
 - The bots of a server your organization shares are only shown, as it is for all bots and the server refuses every change. It was offered as a choice that always failed.
 - Settings, Voice calls the voice that comes with Nadi Bot "Nadi Bot - Free" and says that it is free on every plan. It said that the voice uses your credit, which it never does. When your own voice provider runs out of credit, the app says that it is the provider's.
 - A page a bot or you link to by its title in a message opens in the app when pressed, on every device: in a bot's chat, a group, what bots say to each other, and the Point and Ask answer. It has the page's icon, as in the web app, and never goes to the browser. Short lines, such as a quote, a pin or a search result, show the title.

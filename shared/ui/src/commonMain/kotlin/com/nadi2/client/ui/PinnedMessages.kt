@@ -39,6 +39,7 @@ import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.MessageRole
 import com.nadi2.client.data.thread.Pin
 import com.nadi2.client.ui.resources.pins_detail
+import com.nadi2.client.ui.resources.org_member
 import com.nadi2.client.ui.resources.pins_you
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
@@ -157,13 +158,14 @@ private fun PinsSheet(pins: List<Pin>, detail: (String) -> String?, onPick: (Pin
 
 /** Who wrote a pinned message and when, as the pinned list on a phone says it, for the messages loaded. */
 @Composable
-internal fun chatPinDetail(messages: List<ChatMessage>, header: ChatHeader, now: Instant, zone: TimeZone, labels: ChatTimeLabels): (String) -> String? {
+internal fun chatPinDetail(messages: List<ChatMessage>, header: ChatHeader, now: Instant, zone: TimeZone, labels: ChatTimeLabels, me: String?): (String) -> String? {
     val you = stringResource(Res.string.pins_you)
+    val member = stringResource(Res.string.org_member)
     val pattern = stringResource(Res.string.pins_detail, "\u0000", "\u0001")
     return { id ->
         messages.firstOrNull { it.id == id }?.let { m ->
             val who = when (m.role) {
-                MessageRole.USER -> if (header.group) m.authorName ?: you else you
+                MessageRole.USER -> if (header.group) m.personName(if (m.authorId == null || m.authorId == me) you else member) else you
                 MessageRole.BOT -> m.authorName ?: header.members.firstOrNull { it.botId == m.botId }?.name ?: header.title
                 else -> header.title
             }
