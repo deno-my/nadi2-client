@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_play">Play %1$s</string>
+    <string name="audio_pause">Pause %1$s</string>
+    <string name="audio_loading">Loading %1$s</string>
+    <string name="audio_position">Position</string>
+    <string name="audio_position_value">%1$s of %2$s</string>
+    <string name="audio_failed">Could not play this file.</string>
+</resources>
