@@ -32,6 +32,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlinx.coroutines.channels.Channel
 import kotlin.test.assertTrue
 
 class OnboardingViewModelTest {
@@ -497,5 +498,32 @@ class OnboardingViewModelTest {
         assertEquals(listOf("i1"), joined)
         // The person's own workspace still has to be set up, so it is asked again.
         assertEquals(OnboardingEnd(null, finished = false), done)
+    }
+
+    @Test
+    fun joiningIsSentOnceAndARefusalStaysWithItsInvitation() = runTest {
+        val invitation = OrganizationInvitation("i1", "Rahman Studio")
+        val answers = Channel<Nadi2Result<Unit>>(Channel.UNLIMITED)
+        var asked = 0
+        val model = OnboardingViewModel(
+            api, { newcomer }, { routes }, PlanSale.Browser, openUrl = { opened += it }, onDone = { done = it },
+            loadInvitations = { listOf(invitation) }, join = { asked++; answers.receive() }, scope = TestScope(UnconfinedTestDispatcher(testScheduler)), signedInAs = { signedIn },
+        )
+        model.acceptInvitation(invitation)
+        model.acceptInvitation(invitation)
+        assertEquals(1, asked)
+        assertEquals("i1", model.state.value.joining)
+        val refusal = Nadi2Error.Http(409, "server words", "JOIN_TRY_AGAIN")
+        answers.send(Nadi2Result.Failure(refusal))
+        assertEquals(mapOf("i1" to refusal), model.state.value.notJoined)
+        assertNull(model.state.value.joining)
+        assertNull(model.state.value.error)
+        model.acceptInvitation(invitation)
+        assertEquals(emptyMap(), model.state.value.notJoined)
+        // What has nothing to do with the organization is said where it always was.
+        answers.send(Nadi2Result.Failure(Nadi2Error.Network("down")))
+        assertEquals(emptyMap(), model.state.value.notJoined)
+        assertEquals(Nadi2Error.Network("down"), model.state.value.error)
+        assertEquals(2, asked)
     }
 }

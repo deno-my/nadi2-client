@@ -72,6 +72,7 @@ import com.nadi2.client.data.models.AppApiProviderRepository
 import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.onboarding.InvitationsApi
 import com.nadi2.client.data.onboarding.OrganizationInvitation
+import com.nadi2.client.data.organizations.MembersRefusal
 import com.nadi2.client.data.serverRoutes
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.components.BrandMark
@@ -106,6 +107,7 @@ import com.nadi2.client.ui.resources.billing_buying
 import com.nadi2.client.ui.resources.billing_elsewhere_apple
 import com.nadi2.client.ui.resources.billing_elsewhere_google
 import com.nadi2.client.ui.resources.billing_manage_web
+import com.nadi2.client.ui.resources.home_try_again
 import com.nadi2.client.ui.resources.plan_add_credit
 import com.nadi2.client.ui.resources.plan_add_credit_detail
 import com.nadi2.client.ui.resources.plan_also_month
@@ -414,12 +416,21 @@ private fun Invitations(state: OnboardingUiState, actions: OnboardingActions) {
     val colors = Nadi2Theme.colors
     // Below the account button, which floats over the page of a phone.
     if (state.invitations.isNotEmpty() && !Nadi2Theme.isDesktop) Spacer(Modifier.height(48.dp))
-    for (invitation in state.invitations) Row(
+    for (invitation in state.invitations) Column(
         Modifier.padding(bottom = 18.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.secondary).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(stringResource(Res.string.plan_invited, invitation.organizationName), Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium))
-        Nadi2Button(stringResource(Res.string.plan_join), { actions.acceptInvitation(invitation) }, size = ButtonSize.SMALL, enabled = !state.busy)
+        val refused = state.notJoined[invitation.id]
+        val again = refused?.joinRefusal == MembersRefusal.JOIN_TRY_AGAIN
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(Res.string.plan_invited, invitation.organizationName), Modifier.weight(1f), color = colors.foreground, style = Nadi2Theme.type.body.copy(fontWeight = FontWeight.Medium))
+            // Only the owner can change the other refusals, so there is nothing to press.
+            if (refused == null || again) Nadi2Button(
+                stringResource(if (again) Res.string.home_try_again else Res.string.plan_join), { actions.acceptInvitation(invitation) },
+                size = ButtonSize.SMALL, enabled = !state.busy, busy = state.joining == invitation.id,
+            )
+        }
+        refused?.let { Text(it.joinText(), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.destructive, style = Nadi2Theme.type.caption) }
     }
 }
 

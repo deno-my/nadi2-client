@@ -80,6 +80,44 @@ class JoinQuestionUiTest {
         }
     }
 
+    private fun refused(code: String, status: HttpStatusCode) {
+        server.answers["GET /invitations/i1"] = HttpStatusCode.OK to """{"organizationName":"Bakery","inviterName":"Mei"}"""
+        server.answers["POST /invitations/i1/accept"] = status to """{"defined":false,"code":"$code","status":${status.value},"message":"server words"}"""
+    }
+
+    @Test
+    fun whatOnlyTheOwnerCanChangeIsNotTriedAgain() {
+        for ((code, status, said) in listOf(
+            Triple("JOIN_NEEDS_OWNER", HttpStatusCode.Conflict, "You can't join this organization right now. Ask its owner for help."),
+            Triple("TEAM_PLAN_REQUIRED", HttpStatusCode.Forbidden, "This organization can't take new members right now. Ask its owner for help."),
+        )) {
+            refused(code, status)
+            question(InviteLink.Organization("i1")) {
+                waitUntilExactlyOneExists(hasText("Join Bakery"))
+                onNodeWithText("Join").performClick()
+                waitUntilExactlyOneExists(hasText(said))
+                for (hidden in listOf("Join", "Try again")) onNodeWithText(hidden).assertDoesNotExist()
+                for (word in listOf(code, "server words", "pay", "card")) onNode(hasText(word, substring = true, ignoreCase = true)).assertDoesNotExist()
+                onNodeWithText("Close").assertExists()
+            }
+        }
+        assertEquals(emptyList(), joined.toList())
+    }
+
+    @Test
+    fun joiningThatDidNotFinishIsTriedAgainFromTheSamePage() {
+        refused("JOIN_TRY_AGAIN", HttpStatusCode.Conflict)
+        question(InviteLink.Organization("i1")) {
+            waitUntilExactlyOneExists(hasText("Join Bakery"))
+            onNodeWithText("Join").performClick()
+            waitUntilExactlyOneExists(hasText("Joining didn't finish. Try again in a few minutes."))
+            onNodeWithText("Join Bakery").assertExists()
+            server.answers["POST /invitations/i1/accept"] = HttpStatusCode.OK to """{"spaceId":"s9"}"""
+            onNodeWithText("Try again").performClick()
+            waitUntil { joined.toList() == listOf("s9") }
+        }
+    }
+
     @Test
     fun aFailureCanBeTriedAgain() {
         server.answers["POST /space-invites/preview"] = HttpStatusCode.InternalServerError to """{"message":"Boom"}"""

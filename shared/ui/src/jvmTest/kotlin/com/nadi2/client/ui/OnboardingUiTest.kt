@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.data.bots.ModelChoice
+import com.nadi2.client.data.onboarding.OrganizationInvitation
 import com.nadi2.client.data.onboarding.PlanStatus
 import com.nadi2.client.data.onboarding.StoreCredit
 import com.nadi2.client.ui.theme.Nadi2FormFactor
@@ -129,6 +131,22 @@ class OnboardingUiTest {
     fun missingPricesCanBeAskedForAgain() = page(OnboardingUiState(OnboardingStep.PLAN, offers = offers.take(1), choice = PlanChoice.FREE, plansMissing = true), store = true) {
         onNodeWithText("Could not load the paid plans.").assertExists()
         onNodeWithText("Try again").assertExists()
+    }
+
+    @Test
+    fun anInvitationSaysWhyNobodyJoinedAndOffersAgainWhatCanHelp() {
+        fun refused(code: String) = OnboardingUiState(
+            OnboardingStep.PLAN, offers = offers, choice = PlanChoice.MONTHLY, invitations = listOf(OrganizationInvitation("i1", "Bakery")), notJoined = mapOf("i1" to Nadi2Error.Http(409, "server words", code)),
+        )
+        page(refused("JOIN_TRY_AGAIN")) {
+            onNodeWithText("Joining didn't finish. Try again in a few minutes.").assertExists()
+            onNodeWithText("Try again").assertExists()
+        }
+        for ((code, said) in listOf("JOIN_NEEDS_OWNER" to "You can't join this organization right now. Ask its owner for help.", "TEAM_PLAN_REQUIRED" to "This organization can't take new members right now. Ask its owner for help.")) page(refused(code)) {
+            onNodeWithText(said).assertExists()
+            for (hidden in listOf("Join", "Try again", "server words")) onNodeWithText(hidden).assertDoesNotExist()
+        }
+        page(OnboardingUiState(OnboardingStep.PLAN, offers = offers, choice = PlanChoice.MONTHLY, invitations = listOf(OrganizationInvitation("i1", "Bakery")), joining = "i1", busy = true)) { onNodeWithText("Join").assertIsNotEnabled() }
     }
 
     @Test

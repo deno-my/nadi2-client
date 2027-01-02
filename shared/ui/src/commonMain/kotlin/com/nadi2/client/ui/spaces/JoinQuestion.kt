@@ -11,9 +11,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.organizations.MembersRefusal
 import com.nadi2.client.data.spaces.InviteLink
 import com.nadi2.client.data.spaces.InviteLinksApi
 import com.nadi2.client.data.spaces.InvitePreview
@@ -53,7 +57,8 @@ import com.nadi2.client.ui.resources.spaces_join_private
 import com.nadi2.client.ui.resources.spaces_join_sees
 import com.nadi2.client.ui.resources.spaces_link_gone
 import com.nadi2.client.ui.theme.Nadi2Theme
-import com.nadi2.client.ui.userText
+import com.nadi2.client.ui.joinRefusal
+import com.nadi2.client.ui.joinText
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -61,25 +66,28 @@ import org.jetbrains.compose.resources.stringResource
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun JoinQuestion(api: InviteLinksApi, link: InviteLink, onJoined: (spaceId: String) -> Unit, onDismiss: () -> Unit) {
-    if (Nadi2Theme.isDesktop) Nadi2Dialog(onDismiss) {
+    // It stays while the person joins: closed, nobody would say how it ended, and the link could be taken twice.
+    val joining = remember(link) { mutableStateOf(false) }
+    val close = { if (!joining.value) onDismiss() }
+    if (Nadi2Theme.isDesktop) Nadi2Dialog(close) {
         Box {
-            DialogSurface(width = 384.dp) { JoinContent(api, link, onJoined, onDismiss) }
-            CloseButton(onDismiss, Modifier.align(Alignment.TopEnd).padding(10.dp))
+            DialogSurface(width = 384.dp) { JoinContent(api, link, joining, onJoined, onDismiss) }
+            CloseButton(close, Modifier.align(Alignment.TopEnd).padding(10.dp))
         }
-    } else Nadi2BottomSheet(onDismiss) {
-        Column(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp)) { JoinContent(api, link, onJoined, onDismiss) }
+    } else Nadi2BottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !joining.value })) {
+        Column(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp)) { JoinContent(api, link, joining, onJoined, onDismiss) }
     }
 }
 
 /** The server refused the invitation itself, which trying again does not change. */
-private val Nadi2Error.isRefusal: Boolean get() = this is Nadi2Error.Http && status in 400..499
+private val Nadi2Error.isRefusal: Boolean get() = this is Nadi2Error.Http && status in 400..499 && code != MembersRefusal.JOIN_TRY_AGAIN
 
 @Composable
-private fun ColumnScope.JoinContent(api: InviteLinksApi, link: InviteLink, onJoined: (String) -> Unit, onDismiss: () -> Unit) {
+private fun ColumnScope.JoinContent(api: InviteLinksApi, link: InviteLink, joining: MutableState<Boolean>, onJoined: (String) -> Unit, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var preview by remember(link) { mutableStateOf<InvitePreview?>(null) }
     var problem by remember(link) { mutableStateOf<Nadi2Error?>(null) }
-    var joining by remember(link) { mutableStateOf(false) }
+    var busy by joining
     var attempt by remember(link) { mutableIntStateOf(0) }
     LaunchedEffect(link, attempt) {
         problem = null
@@ -94,7 +102,7 @@ private fun ColumnScope.JoinContent(api: InviteLinksApi, link: InviteLink, onJoi
     when {
         failed != null && (shown == null || failed.isRefusal) -> {
             val gone = (failed as? Nadi2Error.Http)?.status == 404
-            Title(if (gone) stringResource(if (link is InviteLink.Space) Res.string.spaces_link_gone else Res.string.spaces_join_gone) else failed.userText())
+            Title(if (gone) stringResource(if (link is InviteLink.Space) Res.string.spaces_link_gone else Res.string.spaces_join_gone) else failed.joinText())
             Spacer(Modifier.height(20.dp))
             if (failed.isRefusal) FormButton(stringResource(Res.string.common_close), onDismiss) else FormButton(stringResource(Res.string.home_try_again), { attempt++ })
         }
@@ -110,19 +118,20 @@ private fun ColumnScope.JoinContent(api: InviteLinksApi, link: InviteLink, onJoi
                 Rule(Nadi2Icons.Lock, stringResource(Res.string.spaces_join_private))
                 Rule(Nadi2Icons.KeyRound, stringResource(Res.string.spaces_join_accounts))
             }
-            failed?.let { ErrorLine(it.userText()) }
+            failed?.let { ErrorLine(it.joinText()) }
             Spacer(Modifier.height(22.dp))
-            FormButton(stringResource(Res.string.plan_join), {
-                joining = true
+            FormButton(stringResource(if (failed?.joinRefusal == MembersRefusal.JOIN_TRY_AGAIN) Res.string.home_try_again else Res.string.plan_join), press@{
+                if (busy) return@press
+                busy = true
                 problem = null
                 scope.launch {
                     when (val answer = api.accept(link)) {
                         is Nadi2Result.Success -> onJoined(answer.value)
                         is Nadi2Result.Failure -> problem = answer.error
                     }
-                    joining = false
+                    busy = false
                 }
-            }, busy = joining)
+            }, busy = busy)
         }
     }
 }
