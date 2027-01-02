@@ -48,3 +48,7 @@ kotlin-js-store/
 
 # macOS
 .DS_Store
+
+# Swift packages
+.swiftpm/
+.build/

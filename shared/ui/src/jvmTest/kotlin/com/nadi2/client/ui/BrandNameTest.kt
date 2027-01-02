@@ -15,7 +15,7 @@ class BrandNameTest {
 
     private fun sources(vararg extensions: String): List<File> = listOf("shared", "apps").flatMap { top ->
         File(root, top).walk().onEnter { it.name != "build" && it.name != "openapi" && it.name != ".gradle" }
-            .filter { it.isFile && it.extension in extensions && !it.path.contains(TEST_SOURCES) }.toList()
+            .filter { it.isFile && it.extension in extensions && !it.path.contains(TEST_SOURCES) && it.name != "Package.swift" }.toList()
     }
 
     private fun File.at() = relativeTo(root).path
@@ -78,8 +78,8 @@ class BrandNameTest {
     fun theInstalledAppsAreCalledNadiBot() {
         val xcode = File(root, "apps/ios/Nadi2.xcodeproj/project.pbxproj").readText()
         val names = Regex("INFOPLIST_KEY_CFBundleDisplayName = (.*);").findAll(xcode).map { it.groupValues[1].trim('"') }.toList()
-        // The app and its notification, widget and share extensions, each for debug and release.
-        assertEquals(List(8) { "Nadi Bot" }, names)
+        // The app and its notification, widget and share extensions and the Watch app, each for debug and release.
+        assertEquals(List(10) { "Nadi Bot" }, names)
 
         val desktop = File(root, "apps/desktop/build.gradle.kts").readText()
         assertTrue("packageName = \"Nadi Bot\"" in desktop)

@@ -1729,7 +1729,7 @@ private fun HomeContent(
     ComputerAppRequests(session, store, routes, notifications.appActive, openBot = openChat?.takeIf { it.kind == ChatRow.Kind.BOT && destination == Destination.CHATS })
     // The phone's widgets, share sheet, live card and calendar, on an iPhone.
     PhoneSystemLinks(
-        session, store, state.list, routes, drafts, notifications.appActive,
+        session, store, state.list, routes, drafts, notifications.appActive, shownSpace,
         openBot = openChat?.takeIf { it.kind == ChatRow.Kind.BOT && destination == Destination.CHATS },
         onShow = { showCommanded(SearchTarget(it.spaceId.orEmpty(), it.id), it) },
         onElsewhere = { spaceId, botId -> (spaceId != null && organizations.has(spaceId)).also { if (it) organizations.enter(spaceId!!, SearchTarget(spaceId, botId)) } },

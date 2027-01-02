@@ -116,6 +116,17 @@ The names inside them are kept too, so a widget someone placed and the server's 
 
 The app keeps the `audio` background mode for a call, a meeting and a message spoken to Siri: iOS would otherwise stop the recording, and the sending after it, while another app is in front.
 
+### Apple Watch
+
+The iPhone app holds the Watch app, and the Watch app holds its complications. Each has an App ID and a provisioning profile of its own, both with the App Groups capability and the group `group.com.nadi2.app`:
+
+| Target | App ID | For |
+| --- | --- | --- |
+| `Nadi2Watch` | `com.nadi2.app.watchkitapp` | The Watch app |
+| `Nadi2WatchComplications` | `com.nadi2.app.watchkitapp.complications` | Bots on the watch face |
+
+Their version and build number have to be those of the iPhone app. The identifiers are those of the app before this one. So are these names, which watch faces, shortcuts and the Action button save, so do not change them: the widget kind `WatchChatComplication`, the types `ChatComplicationIntent` with its parameter `bot`, `ChatEntity` and `TalkToBotIntent`, the link scheme `nadi2-watch`, and the file `watch-chats.json` in the App Group.
+
 ### Notifications
 
 - iOS: the App ID needs the Push Notifications and Communication Notifications capabilities. The extension that adds the bot's picture has an App ID and a provisioning profile of its own, `com.nadi2.app.notifications`. A Debug build registers with Apple's sandbox and a Release build with production; the server has to send with the same one, for the same bundle ID.

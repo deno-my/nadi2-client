@@ -48,6 +48,8 @@ class PhoneSystem(
     val calendar: DeviceCalendar? = null,
     /** Called with the [Arrival.key] of what is now in its chat's message box, or has no chat any more. */
     val onWordsKept: (key: String) -> Unit = {},
+    /** Called when the chats or the Space shown change, for an Apple Watch that shows them too. */
+    val onChats: () -> Unit = {},
 )
 
 /** The phone the home runs on; null on a computer, on Android and in the browser. */
@@ -56,6 +58,7 @@ val LocalPhoneSystem = staticCompositionLocalOf<PhoneSystem?> { null }
 /**
  * Keeps the phone's own places in step with the home while someone is signed in.
  *
+ * @param shownSpace the Space the home shows.
  * @param openBot the bot whose chat the person has in front of them; null when none.
  * @param onShow opens a chat over whatever is open.
  * @param onElsewhere goes to the organization a chat is in when that is not the one in use; false when the person is in none that has it.
@@ -68,6 +71,7 @@ internal fun PhoneSystemLinks(
     routes: Set<ServerRoute>,
     drafts: ChatDrafts,
     inFront: StateFlow<Boolean>,
+    shownSpace: String?,
     openBot: ChatRow?,
     onShow: (ChatRow) -> Unit,
     onElsewhere: suspend (spaceId: String?, botId: String) -> Boolean,
@@ -78,6 +82,7 @@ internal fun PhoneSystemLinks(
         val language = LocalAppLanguage.current
         LaunchedEffect(shelf, list, language) { if (store.state.value.loaded && !store.state.value.loading) shelf.show(withContext(Dispatchers.Default) { HomeShelf.of(list, language) }, shell.faceOf) }
     }
+    LaunchedEffect(phone, list, shownSpace) { if (store.state.value.loaded && !store.state.value.loading) phone.onChats() }
     phone.work?.let { work -> LaunchedEffect(work, store, routes) { work.follow(routes, store.state.filter { !it.loading }.map { it.list }.distinctUntilChanged(), inFront) } }
     val show by rememberUpdatedState(onShow)
     val elsewhere by rememberUpdatedState(onElsewhere)

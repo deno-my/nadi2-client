@@ -105,7 +105,7 @@ const val ANSWER_ALLOW_ANY_SITE = "always_any_site"
 private val APPROVAL_IDS = setOf(ANSWER_ALLOW, ANSWER_ALWAYS, ANSWER_ALLOW_RUN, ANSWER_DENY)
 
 /** An option that opens a screen only the web app has, so it is not offered here. */
-private const val IMPORT_ACTION = "agent-import"
+internal const val IMPORT_ACTION = "agent-import"
 
 /** A field of a tool's form. Every word in it is the tool server's own, so it is shown as plain text. */
 sealed interface ToolField {

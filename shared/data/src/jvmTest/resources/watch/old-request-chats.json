@@ -1,0 +1,9 @@
+{
+  "action" : "chats",
+  "chat" : {
+    "id" : "b1",
+    "kind" : "bot",
+    "name" : "Writer",
+    "spaceId" : "s1"
+  }
+}

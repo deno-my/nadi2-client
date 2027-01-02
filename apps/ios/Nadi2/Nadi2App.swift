@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         IosPush.shared.start()
         // Also when iOS started the app in the background, for a live card the server put on the Lock Screen.
         IosPhone.shared.start(bridge: PhoneLink())
+        WatchLink.shared.start()
         WorkCards.shared.observe()
         MeetingCard.shared.end()
         StopMeetingIntent.stop = {

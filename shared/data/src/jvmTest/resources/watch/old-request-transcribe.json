@@ -1,0 +1,14 @@
+{
+  "action" : "transcribe",
+  "audio" : "AAEC+vs=",
+  "chat" : {
+    "id" : "b1",
+    "kind" : "bot",
+    "name" : "Writer",
+    "spaceId" : "s1"
+  },
+  "nonce" : "5B2B7C7E-8B8C-4B77-8F5B-0D6B8A2E9F42",
+  "part" : 0,
+  "parts" : 1,
+  "scope" : "0E3A54B1-63A7-4B6E-9C0E-6D9F8B1C2A11"
+}

@@ -49,8 +49,11 @@ class HelperBackendTest {
         return HelperBackend.start(command, timeoutMillis).also { running = it }
     }
 
-    private suspend fun opened(behaviour: String = "normal", timeoutMillis: Long = 20_000) =
-        start(behaviour, timeoutMillis).also { it.open(it.windows().last()) }
+    private suspend fun opened(behaviour: String = "normal") = start(behaviour).also { it.open(it.windows().last()) }
+
+    /** From now on a call may take only this long. Not from the start, as a busy computer can need longer to start the helper. */
+    private fun HelperBackend.limitCalls(millis: Long) =
+        HelperBackend::class.java.getDeclaredField("callTimeoutMillis").apply { isAccessible = true }.setLong(this, millis)
 
     private fun lines() = log.readLines().filter { it.startsWith("{") }.map { helperJson.parseToJsonElement(it).jsonObject }
 
@@ -148,7 +151,8 @@ class HelperBackendTest {
 
     @Test
     fun aCallThatTakesTooLongIsStopped() = runBlocking<Unit> {
-        val backend = opened(timeoutMillis = 700)
+        val backend = opened()
+        backend.limitCalls(700)
         assertFailsWith<ComputerUseException.TimedOut> { backend.type("hello") }
         assertEquals("cancel", methods().last())
         assertTrue(backend.running)
@@ -156,7 +160,8 @@ class HelperBackendTest {
 
     @Test
     fun aHelperThatDoesNotStopItsCallIsEnded() = runBlocking<Unit> {
-        val backend = opened("deaf", timeoutMillis = 700)
+        val backend = opened("deaf")
+        backend.limitCalls(700)
         assertFailsWith<ComputerUseException.TimedOut> { backend.type("hello") }
         assertFalse(alive(backend.processId))
         assertFalse(backend.running)
