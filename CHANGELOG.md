@@ -317,6 +317,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On an iPhone in Malay, "Aktif" on a routine's page stays on one line. It broke over three lines beside "Jalankan sekarang". With large text the button is under it.
 - A routine that only a Space event or a connected app's event starts can be changed and saved, and keeps what starts it. The app said that it needs a trigger.
 - A routine that waits for a product to be back in stock says what its last check saw: in stock, out of stock or stock unknown. It always said out of stock. When the check itself failed, it says that it could not check.
 - The bots of a server your organization shares are only shown, as it is for all bots and the server refuses every change. It was offered as a choice that always failed.

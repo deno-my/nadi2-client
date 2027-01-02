@@ -1,5 +1,11 @@
 package com.nadi2.client.ui.routines
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
@@ -11,7 +17,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.test.waitUntilExactlyOneExists
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.bots.ModelCatalog
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -239,6 +249,40 @@ class RoutineEditorUiTest {
         onNodeWithText("Run now").performClick()
         waitUntil(timeoutMillis = 5_000) { server.sent("/api/app/routines/r1/run").isNotEmpty() }
         assertTrue(server.sent("/api/app/routines/r1/run").single().startsWith("{\"clientNonce\":\"app-run-"))
+    }
+
+    /** The lines [text] is drawn on. */
+    private fun ComposeUiTest.lines(text: String): List<String> {
+        val drawn = mutableListOf<TextLayoutResult>()
+        onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(drawn)
+        val layout = drawn.single()
+        return (0 until layout.lineCount).map { text.substring(layout.getLineStart(it), layout.getLineEnd(it)).trim() }
+    }
+
+    /** On an iPhone 393 wide the switch's label is one line, and the button beside it breaks only between words. */
+    @Test
+    fun activeStaysOnOneLineOnAPhone() {
+        for ((tag, active, run) in listOf(Triple("ms", "Aktif", "Jalankan sekarang"), Triple("en", "Active", "Run now"))) for (text in listOf(1f, 1.2f, 1.35f, 2f, 3f)) {
+            Locale.setDefault(Locale.forLanguageTag(tag))
+            runDesktopComposeUiTest(393 * 2, 852 * 2) {
+                val viewModel = RoutinesViewModel(FakeRoutineServer(listOf(morning)).api, "b1", scope)
+                viewModel.refresh()
+                waitUntil(timeoutMillis = 5_000) { viewModel.state.value.loaded }
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(2f, text)) {
+                        Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.TOUCH) {
+                            Box(Modifier.requiredWidth(393.dp)) {
+                                RoutineEditorPage(viewModel, ProfileStep.Editor("r1"), "Nadi", wide = false, ModelCatalog.EMPTY, onClose = {}, onBack = {}, open = {}, history = {}, lastRun = { null })
+                            }
+                        }
+                    }
+                }
+                waitUntilExactlyOneExists(hasText(run), timeoutMillis = 10_000)
+                assertEquals(listOf(active), lines(active), "$tag at $text")
+                val words = lines(run)
+                assertEquals(run, words.joinToString(" "), "$tag at $text")
+            }
+        }
     }
 
     private companion object {
