@@ -26,7 +26,8 @@ import com.nadi2.client.ui.PlaceAction
 import com.nadi2.client.ui.files.ChatFiles
 import com.nadi2.client.ui.files.LocalChatFiles
 import com.nadi2.client.ui.files.UnsentPictures
-import com.nadi2.client.ui.files.shrink
+import com.nadi2.client.ui.files.freePixels
+import com.nadi2.client.ui.files.shrunk
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.photo.encodeAvatarImage
 import com.nadi2.client.ui.resources.Res
@@ -83,7 +84,7 @@ internal class PictureFeature(
         val store = chat.store
         val sender = MarkedPictureSender(api(chat.row), store.target, store::threadId, message.id, picture.artifactId)
         return MarkRequest(
-            picture.name, gets = chat.row.name, cached = files.cachedImage(picture.artifactId), load = { files.image(picture.artifactId, store.target) },
+            picture.name, gets = chat.row.name, cached = { files.cachedImage(picture.artifactId) }, load = { files.image(picture.artifactId, store.target) },
             onLeft = { scope.launch { sender.abandon() } },
             onFinished = { scope.launch { store.load() } },
         ) { _, marks, _ -> if (sender.send(marks) is Nadi2Result.Success) null else MarkProblem.NOT_SENT }
@@ -111,7 +112,9 @@ private suspend fun keep(unsent: UnsentPictures, id: String, name: String, pictu
     }
     val (copy, small) = withContext(Dispatchers.Default) {
         val drawn = markedCopy(picture, marks.all.map { it.mark }, measurer)
-        encodeAvatarImage(drawn, MARKED_QUALITY) to encodeAvatarImage(shrink(drawn, MARKED_THUMBNAIL_EDGE), MARKED_QUALITY)
+        val full = encodeAvatarImage(drawn, MARKED_QUALITY)
+        val strip = shrunk(drawn, MARKED_THUMBNAIL_EDGE)
+        full to encodeAvatarImage(strip, MARKED_QUALITY).also { freePixels(strip) }
     }
     if (copy == null) return MarkProblem.NOT_KEPT
     val file = AttachmentFile("${name.substringBeforeLast('.')}-marked.${copy.mimeType.substringAfter('/')}", copy.mimeType, BytesUploadBody(copy.bytes), small?.bytes)

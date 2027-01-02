@@ -48,7 +48,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -466,18 +465,12 @@ private fun ViewerPage(
     val close by rememberUpdatedState(onClose)
     val moved = if (current) Modifier.graphicsLayer { translationY = swipe.offset } else Modifier
     var attempt by remember(image.artifactId) { mutableIntStateOf(0) }
-    // A picture that does not load shows a retry in its place.
-    var failed by remember(image.artifactId) { mutableStateOf(false) }
-    val bitmap by produceState(pictures?.cachedImage(image.artifactId), image.artifactId, attempt) {
-        if (value != null || pictures == null) return@produceState
-        failed = false
-        value = pictures.image(image.artifactId)
-        failed = value == null
-    }
+    val shown = rememberMedia(image.artifactId, attempt, pictures, cached = { pictures?.cachedImage(image.artifactId) }, load = pictures?.let { { it.image(image.artifactId) } })
     val density = LocalDensity.current
     // Read here, not inside BoxWithConstraints, so the page redraws when the picture arrives.
-    val picture = bitmap
-    val failedNow = failed
+    val picture = shown.value
+    // A picture that does not load shows a retry in its place.
+    val failedNow = shown.failed
     val closing = if (touch) Modifier.swipesClosed(swipe, ready = { settled() && !zoomed() }, onClose = { close() }) else Modifier
     BoxWithConstraints(Modifier.fillMaxSize().then(closing), contentAlignment = Alignment.Center) {
         if (picture == null) {
@@ -605,9 +598,7 @@ private fun ThumbnailStrip(images: List<ViewerImage>, pictures: ViewerPictures?,
         contentPadding = PaddingValues(horizontal = 16.dp),
     ) {
         itemsIndexed(images, key = { i, _ -> keyOf(i) }) { i, image ->
-            val thumb by produceState(pictures?.cachedThumbnail(image.artifactId), image.artifactId) {
-                if (value == null && pictures != null) value = pictures.thumbnail(image.artifactId)
-            }
+            val thumb = rememberMedia(image.artifactId, pictures, cached = { pictures?.cachedThumbnail(image.artifactId) }, load = pictures?.let { { it.thumbnail(image.artifactId) } }).value
             val selected = i == current
             val label = stringResource(Res.string.viewer_show_picture, i + 1)
             Box(

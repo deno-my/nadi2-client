@@ -16,8 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.ui.files.LocalChatFiles
+import com.nadi2.client.ui.files.rememberMedia
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.video_play
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -49,9 +48,11 @@ fun VideoCard(file: MessagePart.File, size: String?, target: ChatTarget, onPlay:
     val files = LocalChatFiles.current
     val colors = Nadi2Theme.colors
     val type = Nadi2Theme.type
-    val poster by produceState(files?.cachedPoster(file.artifactId), file.artifactId) {
-        if (value == null && (file.size ?: 0) <= POSTER_MAX_BYTES) value = files?.poster(file.artifactId, file.name, file.mimeType, target)
-    }
+    val poster = rememberMedia(
+        file.artifactId, files,
+        cached = { files?.cachedPoster(file.artifactId) },
+        load = files?.takeIf { (file.size ?: 0) <= POSTER_MAX_BYTES }?.let { { it.poster(file.artifactId, file.name, file.mimeType, target) } },
+    ).value
     val label = stringResource(Res.string.video_play, file.name)
     Column(modifier.widthIn(max = if (Nadi2Theme.isDesktop) 320.dp else 300.dp).fillMaxWidth()) {
         Box(

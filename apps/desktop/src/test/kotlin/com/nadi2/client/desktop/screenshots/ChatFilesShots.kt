@@ -22,6 +22,7 @@ import com.nadi2.client.ui.HomeStart
 import com.nadi2.client.ui.chat.MarkHost
 import com.nadi2.client.ui.chat.MarkPictureLayer
 import com.nadi2.client.ui.chat.MarkRequest
+import com.nadi2.client.ui.files.Held
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -110,7 +111,7 @@ internal fun chatFilesShots(
         "5b-mark-picture-before-sending", thread = poster,
         over = {
             val host = remember { MarkHost() }
-            LaunchedEffect(Unit) { host.open(MarkRequest("Jetty.png", gets = null, load = { Image.makeFromEncoded(server.chatFiles.picture(FakeChatFiles.PHOTO)!!).toComposeImageBitmap() }) { _, _, _ -> null }) }
+            LaunchedEffect(Unit) { host.open(MarkRequest("Jetty.png", gets = null, load = { Held(Image.makeFromEncoded(server.chatFiles.picture(FakeChatFiles.PHOTO)!!).toComposeImageBitmap()) }) { _, _, _ -> null }) }
             MarkPictureLayer(host)
         },
     ) { scene, say ->

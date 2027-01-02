@@ -51,6 +51,9 @@ val desktopJvmArgs = listOf(
     "-XX:+UseSerialGC",
     "-Xms16m",
     "-Xmx512m",
+    // Java gives memory back after a busy moment. By default it keeps up to 70% of its heap empty.
+    "-XX:MinHeapFreeRatio=10",
+    "-XX:MaxHeapFreeRatio=25",
     "-XX:ReservedCodeCacheSize=64m",
     "-XX:TieredStopAtLevel=1",
     "-Xss512k",

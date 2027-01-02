@@ -7,23 +7,21 @@ import com.nadi2.client.data.thread.FileSource
 import com.nadi2.client.data.thread.ComposerFiles
 import com.nadi2.client.data.thread.ComposerFilesState
 import com.nadi2.client.ui.photo.decodePhoto
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 
-/** Where the viewer has its pictures from, each by its id. The cached ones are there at once. */
+/** Where the viewer has its pictures from, each by its id and held for the caller. The cached ones are there at once. */
 internal interface ViewerPictures {
-    fun cachedImage(id: String): ImageBitmap?
+    fun cachedImage(id: String): Held<ImageBitmap>?
 
-    suspend fun image(id: String): ImageBitmap?
+    suspend fun image(id: String): Held<ImageBitmap>?
 
     /** The picture's own pixels, where [image] is a smaller copy of it; null when that is not known. */
     fun ownSize(id: String): IntSize? = null
 
-    fun cachedThumbnail(id: String): ImageBitmap?
+    fun cachedThumbnail(id: String): Held<ImageBitmap>?
 
-    suspend fun thumbnail(id: String): ImageBitmap?
+    suspend fun thumbnail(id: String): Held<ImageBitmap>?
 }
 
 /** The pictures of a chat's messages or of the Space's Artifacts. */
@@ -39,48 +37,48 @@ internal class SentPictures(private val files: ChatFiles, private val source: Fi
     override suspend fun thumbnail(id: String) = files.thumbnail(id, source)
 }
 
-/**
- * The pictures waiting in a composer, read from this device as they will be sent. Only the ones
- * looked at last are kept whole.
- */
+/** The pictures waiting in a composer, read from this device as they will be sent. They are in memory only while shown. */
 @Stable
 class UnsentPictures(internal val files: ComposerFiles) : ViewerPictures {
-    private val whole = Lru<String, ImageBitmap>(MAX_WHOLE)
-    private val small = HashMap<String, ImageBitmap>()
+    private val whole = MediaShelf<String, ImageBitmap>(spareBytes = 0, bytesOf = { it.pixelBytes }, free = ::freePixels)
+    private val small = MediaShelf<String, ImageBitmap>(SPARE_SMALL_BYTES, bytesOf = { it.pixelBytes }, free = ::freePixels)
     private val decodeLock = Mutex()
 
-    /** How many pictures are held whole, for tests. */
+    /** How many pictures are in memory whole, for tests. */
     internal val held: Int get() = whole.size
 
     // Kept by what is read, as marks put on a picture give it another look.
-    override fun cachedImage(id: String): ImageBitmap? = whole[files.shownKey(id)]
+    override fun cachedImage(id: String): Held<ImageBitmap>? = whole.hold(files.shownKey(id))
 
-    override suspend fun image(id: String): ImageBitmap? = decodeLock.withLock {
+    override suspend fun image(id: String): Held<ImageBitmap>? = decodeLock.withLock {
         val key = files.shownKey(id)
-        whole[key] ?: decoded(files.readShown(id))?.also { whole[key] = it }
+        whole.hold(key) ?: decoded(files.readShown(id))?.let { whole.put(key, it) }
     }
 
     /** The picture without the marks on it. */
-    internal suspend fun original(id: String): ImageBitmap? = decodeLock.withLock { decoded(files.read(id)) }
+    internal suspend fun original(id: String): Held<ImageBitmap>? = decodeLock.withLock { decoded(files.read(id))?.let { Held(it, ::freePixels) } }
 
-    private suspend fun decoded(bytes: ByteArray?): ImageBitmap? =
-        bytes?.let { withContext(Dispatchers.Default) { decodePhoto(it)?.let { picture -> shrink(picture, ChatFiles.VIEWER_EDGE) } } }
+    private suspend fun decoded(bytes: ByteArray?): ImageBitmap? = bytes?.let { made { decodePhoto(it)?.let { picture -> shrunk(picture, ChatFiles.VIEWER_EDGE) } } }
 
-    override fun cachedThumbnail(id: String): ImageBitmap? = small[files.shownKey(id)]
+    override fun cachedThumbnail(id: String): Held<ImageBitmap>? = small.hold(files.shownKey(id))
 
-    override suspend fun thumbnail(id: String): ImageBitmap? {
+    override suspend fun thumbnail(id: String): Held<ImageBitmap>? {
         val key = files.shownKey(id)
-        small[key]?.let { return it }
+        small.hold(key)?.let { return it }
         // The picker made one for most pictures.
         val bytes = files.state.value.files.firstOrNull { it.id == id }?.thumbnail
-        val made = bytes?.let { withContext(Dispatchers.Default) { decodePhoto(it) } }
-            ?: image(id)?.let { withContext(Dispatchers.Default) { shrink(it, STRIP_EDGE) } }
-        return made?.also { small[key] = it }
+        val made = bytes?.let { made { decodePhoto(it) } } ?: image(id)?.let { shown ->
+            try {
+                made { shrunkCopy(shown.value, STRIP_EDGE) }
+            } finally {
+                shown.letGo()
+            }
+        }
+        return made?.let { small.put(key, it) }
     }
 
     private companion object {
-        /** The one shown and those beside it, which the viewer has ready. */
-        const val MAX_WHOLE = 3
+        const val SPARE_SMALL_BYTES = 4_000_000L
         const val STRIP_EDGE = 160
     }
 }

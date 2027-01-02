@@ -14,10 +14,14 @@ import androidx.compose.ui.unit.IntSize
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.bots.BOT_PHOTO_MAX_LENGTH
 import com.nadi2.client.data.bots.isBotPhoto
+import com.nadi2.client.ui.files.decodedPicture
+import com.nadi2.client.ui.files.freeCanvas
+import com.nadi2.client.ui.files.made
+import com.nadi2.client.ui.files.pixelBytes
+import com.nadi2.client.ui.files.shrunk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.jetbrains.compose.resources.decodeToImageBitmap
 import kotlin.io.encoding.Base64
 import kotlin.math.max
 import kotlin.math.min
@@ -39,7 +43,7 @@ internal expect fun encodeAvatarImage(image: ImageBitmap, quality: Int): Encoded
  * callers must not turn it again (RotatedPhotoChecks). Android's decoder does not do this.
  */
 fun decodePhoto(bytes: ByteArray): ImageBitmap? = try {
-    bytes.decodeToImageBitmap()
+    decodedPicture(bytes)
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
@@ -105,6 +109,7 @@ fun renderCircle(image: ImageBitmap, source: Rect, size: Int): ImageBitmap {
             filterQuality = FilterQuality.High
         },
     )
+    freeCanvas(canvas)
     return out
 }
 
@@ -151,8 +156,8 @@ class BotPhotos(private val load: suspend (String) -> Nadi2Result<ByteArray>) {
         return lock.withLock {
             images[value] ?: read(value)?.also { image ->
                 images[value] = image
-                // Keep the most recent photos; a space rarely has more bots than this.
-                while (images.size > MAX_PHOTOS) images.remove(images.keys.first())
+                // Keep the most recent photos; a space rarely has more bots than this. Lists draw them all the time.
+                while (images.size > 1 && images.values.sumOf { it.pixelBytes } > MAX_BYTES) images.remove(images.keys.first())
             }
         }
     }
@@ -163,11 +168,14 @@ class BotPhotos(private val load: suspend (String) -> Nadi2Result<ByteArray>) {
         } else {
             (load(value) as? Nadi2Result.Success)?.value
         }
-        return bytes?.let(::decodePhoto)
+        return bytes?.let { made { decodePhoto(it)?.let { photo -> shrunk(photo, PHOTO_EDGE) } } }
     }
 
     private companion object {
-        const val MAX_PHOTOS = 200
+        const val MAX_BYTES = 32_000_000L
+
+        /** Longest edge of a photo in memory: sharp at 3x where a bot's photo is largest. */
+        const val PHOTO_EDGE = 512
     }
 }
 

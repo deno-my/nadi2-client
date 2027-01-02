@@ -35,7 +35,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -44,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -90,6 +88,7 @@ import com.nadi2.client.ui.files.LocalImageViewerHost
 import com.nadi2.client.ui.files.ViewerImage
 import com.nadi2.client.ui.files.ViewerRequest
 import com.nadi2.client.ui.files.rememberFileActions
+import com.nadi2.client.ui.files.rememberMedia
 import com.nadi2.client.ui.files.rememberTableWidths
 import com.nadi2.client.ui.files.rowsText
 import com.nadi2.client.ui.files.safeFileName
@@ -326,8 +325,7 @@ private fun PictureBody(view: ArtifactView) {
     val files = LocalChatFiles.current
     val viewer = LocalImageViewerHost.current
     val id = view.picked.id
-    val picture by produceState<ImageBitmap?>(files?.cachedImage(id), id) { if (value == null) value = files?.image(id, view.source) }
-    val image = picture
+    val image = rememberMedia(id, files, cached = { files?.cachedImage(id) }, load = files?.let { { it.image(id, view.source) } }).value
     Box(Modifier.fillMaxSize().padding(Nadi2Spacing.xl), contentAlignment = Alignment.Center) {
         if (image == null) {
             Spinner()
@@ -346,7 +344,7 @@ private fun VideoBody(view: ArtifactView) {
     val files = LocalChatFiles.current
     val videos = LocalVideoHost.current
     val version = view.picked
-    val poster by produceState(files?.cachedPoster(version.id), version.id) { if (value == null) value = files?.poster(version.id, version.name, version.mimeType, view.source) }
+    val poster = rememberMedia(version.id, files, cached = { files?.cachedPoster(version.id) }, load = files?.let { { it.poster(version.id, version.name, version.mimeType, view.source) } }).value
     val play = { videos?.open(MessagePart.File(version.id, version.name, version.mimeType, version.size), view.source) }
     Box(Modifier.fillMaxSize().padding(Nadi2Spacing.xl), contentAlignment = Alignment.Center) {
         Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black).clickable(role = Role.Button) { play() }, contentAlignment = Alignment.Center) {

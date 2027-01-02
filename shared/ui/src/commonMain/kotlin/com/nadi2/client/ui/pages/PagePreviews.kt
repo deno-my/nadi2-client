@@ -8,6 +8,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.thread.MessagePart
+import com.nadi2.client.ui.files.Held
+import com.nadi2.client.ui.files.MediaShelf
+import com.nadi2.client.ui.files.freePixels
+import com.nadi2.client.ui.files.pixelBytes
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
@@ -49,43 +53,39 @@ fun rememberPagePreviewRenderer(): PagePreviewRenderer? {
 class PagePreviews(private val reads: PageReads, private val renderer: PagePreviewRenderer) {
     private data class Key(val spaceId: String?, val pageId: String, val version: Int, val size: PagePreviewSize)
 
-    private val kept = LinkedHashMap<Key, PagePreview>()
+    // Slow to draw again, so the latest stay while none shows.
+    private val kept = MediaShelf<Key, PagePreview>(KEPT_BYTES, stays = true, mostSpare = KEPT_PREVIEWS, bytesOf = { it.image.pixelBytes }, free = { freePixels(it.image) })
     private val drawing = Semaphore(DRAWN_AT_ONCE)
 
-    internal fun kept(request: PageRequest, version: Int, size: PagePreviewSize): PagePreview? {
-        val key = Key(request.spaceId, request.pageId, version, size)
-        // Last again, as the first goes first.
-        return kept.remove(key)?.also { kept[key] = it }
-    }
+    /** The picture if it is there, held for the caller. */
+    internal fun kept(request: PageRequest, version: Int, size: PagePreviewSize): Held<PagePreview>? = kept.hold(Key(request.spaceId, request.pageId, version, size))
 
-    internal suspend fun preview(request: PageRequest, version: Int, size: PagePreviewSize): PagePreview? {
+    internal fun isKept(request: PageRequest, version: Int, size: PagePreviewSize): Boolean = kept(request, version, size)?.letGo() != null
+
+    /** The picture, drawn when it is not there, held for the caller. */
+    internal suspend fun preview(request: PageRequest, version: Int, size: PagePreviewSize): Held<PagePreview>? {
         kept(request, version, size)?.let { return it }
         val page = (reads.read(request, version) as? Nadi2Result.Success)?.value ?: return null
         return drawing.withPermit {
-            kept(request, version, size) ?: renderer.render(page.html, size)?.also { keep(Key(request.spaceId, request.pageId, version, size), it) }
+            kept(request, version, size) ?: renderer.render(page.html, size)?.let { kept.put(Key(request.spaceId, request.pageId, version, size), it) }
         }
     }
-
-    private fun keep(key: Key, preview: PagePreview) {
-        kept[key] = preview
-        while (kept.size > KEPT_PREVIEWS || (kept.size > 1 && kept.values.sumOf { it.bytes } > KEPT_BYTES)) kept.remove(kept.keys.first())
-    }
-
-    private val PagePreview.bytes: Long get() = image.width.toLong() * image.height * 4
 
     private companion object {
         const val DRAWN_AT_ONCE = 2
         const val KEPT_PREVIEWS = 24
-        const val KEPT_BYTES = 100_000_000L
+        const val KEPT_BYTES = 40_000_000L
     }
 }
 
 /** The previews of the pages in one chat, whose space they are read in. */
 @Stable
 class ChatPagePreviews(private val all: PagePreviews, private val spaceId: String?) {
-    internal fun kept(page: MessagePart.Page, size: PagePreviewSize): PagePreview? = all.kept(request(page), page.version, size)
+    internal fun kept(page: MessagePart.Page, size: PagePreviewSize): Held<PagePreview>? = all.kept(request(page), page.version, size)
 
-    internal suspend fun preview(page: MessagePart.Page, size: PagePreviewSize): PagePreview? = all.preview(request(page), page.version, size)
+    internal fun isKept(page: MessagePart.Page, size: PagePreviewSize): Boolean = all.isKept(request(page), page.version, size)
+
+    internal suspend fun preview(page: MessagePart.Page, size: PagePreviewSize): Held<PagePreview>? = all.preview(request(page), page.version, size)
 
     private fun request(page: MessagePart.Page) = PageRequest(page.pageId, page.title, spaceId)
 }

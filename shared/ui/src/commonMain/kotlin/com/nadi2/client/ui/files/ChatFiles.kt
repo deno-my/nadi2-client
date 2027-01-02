@@ -19,7 +19,9 @@ import com.nadi2.client.data.thread.FileSource
 import com.nadi2.client.ui.photo.decodePhoto
 import com.nadi2.client.ui.video.VideoPoster
 import com.nadi2.client.ui.video.videoPoster
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -28,14 +30,14 @@ import kotlinx.coroutines.withContext
 
 /**
  * The chat files of the signed-in session: each file read once and kept on disk by id
- * ([ChatFileCache]), and pictures decoded for the chat (small) and the viewer (whole), the most
- * recent kept in memory.
+ * ([ChatFileCache]). Pictures are decoded for the chat (small) and the viewer (whole) while they are
+ * shown, and freed when nothing shows them any more.
  */
 @Stable
 class ChatFiles(val cache: ChatFileCache) {
-    private val small = Lru<String, ImageBitmap>(MAX_SMALL)
-    private val whole = Lru<String, ImageBitmap>(MAX_WHOLE)
-    private val posters = Lru<String, VideoPoster>(MAX_POSTERS)
+    private val small = MediaShelf<String, ImageBitmap>(SPARE_SMALL_BYTES, bytesOf = { it.pixelBytes }, free = ::freePixels)
+    private val whole = MediaShelf<String, ImageBitmap>(spareBytes = 0, bytesOf = { it.pixelBytes }, free = ::freePixels)
+    private val posters = MediaShelf<String, VideoPoster>(SPARE_SMALL_BYTES, bytesOf = { it.image.pixelBytes }, free = { freePixels(it.image) })
     private val decodeLock = Mutex()
 
     /** The pixels of each picture read so far, before it was shrunk. Kept for all of them, so a row that comes back has its size at once. */
@@ -44,37 +46,39 @@ class ChatFiles(val cache: ChatFileCache) {
     /** The picture's own width and height; null until it has been read once, as the server does not say it with the message. */
     fun ownSize(artifactId: String): IntSize? = sizes[artifactId]
 
+    /** What decoded pictures and posters take in memory now. */
+    internal val decodedBytes: Long get() = small.bytes + whole.bytes + posters.bytes
+
     /** The picture for a chat bubble, at most [THUMBNAIL_EDGE] pixels on its longest edge, if already decoded. */
-    fun cachedThumbnail(artifactId: String): ImageBitmap? = small[artifactId]
+    internal fun cachedThumbnail(artifactId: String): Held<ImageBitmap>? = small.hold(artifactId)
 
     /** The picture for the viewer, if already decoded. */
-    fun cachedImage(artifactId: String): ImageBitmap? = whole[artifactId]
+    internal fun cachedImage(artifactId: String): Held<ImageBitmap>? = whole.hold(artifactId)
 
     /** The picture for a chat bubble; null when it cannot be read or is not a picture. */
-    suspend fun thumbnail(artifactId: String, source: FileSource?): ImageBitmap? {
-        small[artifactId]?.let { return it }
-        val image = whole[artifactId] ?: decoded(artifactId, source) ?: return null
-        val thumb = withContext(Dispatchers.Default) { shrink(image, THUMBNAIL_EDGE) }
-        small[artifactId] = thumb
-        return thumb
+    internal suspend fun thumbnail(artifactId: String, source: FileSource?): Held<ImageBitmap>? {
+        small.hold(artifactId)?.let { return it }
+        val shown = whole.hold(artifactId)
+        val thumb = if (shown == null) decoded(artifactId, source, THUMBNAIL_EDGE) else try {
+            made { shrunkCopy(shown.value, THUMBNAIL_EDGE) }
+        } finally {
+            shown.letGo()
+        }
+        return thumb?.let { small.put(artifactId, it) }
     }
 
     /** The whole picture for the viewer, at most [VIEWER_EDGE] pixels on its longest edge. */
-    suspend fun image(artifactId: String, source: FileSource?): ImageBitmap? {
-        whole[artifactId]?.let { return it }
-        val image = decoded(artifactId, source) ?: return null
-        whole[artifactId] = image
-        return image
-    }
+    internal suspend fun image(artifactId: String, source: FileSource?): Held<ImageBitmap>? =
+        whole.hold(artifactId) ?: decoded(artifactId, source, VIEWER_EDGE)?.let { whole.put(artifactId, it) }
 
     /** A video's poster, if already read. */
-    fun cachedPoster(artifactId: String): VideoPoster? = posters[artifactId]
+    internal fun cachedPoster(artifactId: String): Held<VideoPoster>? = posters.hold(artifactId)
 
     /** The first picture and length of the video [name]; null when it cannot be read or played here. */
-    suspend fun poster(artifactId: String, name: String, mimeType: String, source: FileSource?): VideoPoster? {
-        posters[artifactId]?.let { return it }
+    internal suspend fun poster(artifactId: String, name: String, mimeType: String, source: FileSource?): Held<VideoPoster>? {
+        posters.hold(artifactId)?.let { return it }
         val path = (cache.file(artifactId, source) as? Nadi2Result.Success)?.value ?: return null
-        return videoPoster(path, openFileName(name, mimeType, fallback = "video"))?.also { posters[artifactId] = it }
+        return videoPoster(path, openFileName(name, mimeType, fallback = "video"))?.let { posters.put(artifactId, it) }
     }
 
     /** Where the file is on this device, reading it first when needed. */
@@ -104,14 +108,14 @@ class ChatFiles(val cache: ChatFileCache) {
         cache.clear()
     }
 
-    private suspend fun decoded(artifactId: String, source: FileSource?): ImageBitmap? {
+    private suspend fun decoded(artifactId: String, source: FileSource?, edge: Int): ImageBitmap? {
         val path = (cache.file(artifactId, source) as? Nadi2Result.Success)?.value ?: return null
         // One big decode at a time keeps memory steady when a chat opens with many pictures.
         return decodeLock.withLock {
-            withContext(Dispatchers.Default) {
+            made {
                 cache.read(path)?.let(::decodePhoto)?.let {
                     sizes[artifactId] = IntSize(it.width, it.height)
-                    shrink(it, VIEWER_EDGE)
+                    shrunk(it, edge)
                 }
             }
         }
@@ -124,21 +128,42 @@ class ChatFiles(val cache: ChatFileCache) {
         /** Longest edge of a picture in the viewer. */
         const val VIEWER_EDGE: Int = 4096
 
-        private const val MAX_SMALL = 80
-        private const val MAX_WHOLE = 4
-        private const val MAX_POSTERS = 24
+        /** What may stay of pictures just out of sight while others of the chat still show: about seven of them. */
+        private const val SPARE_SMALL_BYTES = 12_000_000L
     }
 }
+
+/** Runs [make] off the main thread. A picture made for someone who no longer waits is freed. */
+internal suspend fun made(make: suspend () -> ImageBitmap?): ImageBitmap? {
+    var done: ImageBitmap? = null
+    try {
+        withContext(Dispatchers.Default) { done = make() }
+    } catch (e: CancellationException) {
+        done?.let(::freePixels)
+        throw e
+    }
+    return done
+}
+
+/** [image] as [shrink] makes it. Frees [image] when that is another. */
+internal fun shrunk(image: ImageBitmap, edge: Int): ImageBitmap = shrink(image, edge).also { if (it !== image) freePixels(image) }
+
+/** As [shrink], and a copy also when [image] already fits. */
+internal fun shrunkCopy(image: ImageBitmap, edge: Int): ImageBitmap = drawnAt(image, min(1f, edge.toFloat() / max(image.width, image.height)))
 
 /** [image] drawn smaller so its longest edge is at most [edge]; the same image when it already fits. */
 fun shrink(image: ImageBitmap, edge: Int): ImageBitmap {
     val longest = max(image.width, image.height)
     if (longest <= edge) return image
-    val scale = edge.toFloat() / longest
+    return drawnAt(image, edge.toFloat() / longest)
+}
+
+private fun drawnAt(image: ImageBitmap, scale: Float): ImageBitmap {
     val width = (image.width * scale).roundToInt().coerceAtLeast(1)
     val height = (image.height * scale).roundToInt().coerceAtLeast(1)
     val out = ImageBitmap(width, height)
-    Canvas(out).drawImageRect(
+    val canvas = Canvas(out)
+    canvas.drawImageRect(
         image,
         srcOffset = IntOffset.Zero,
         srcSize = IntSize(image.width, image.height),
@@ -149,24 +174,8 @@ fun shrink(image: ImageBitmap, edge: Int): ImageBitmap {
             filterQuality = FilterQuality.High
         },
     )
+    freeCanvas(canvas)
     return out
-}
-
-/** A small map that forgets its least recently used entry past [capacity]. */
-internal class Lru<K, V>(private val capacity: Int) {
-    private val map = LinkedHashMap<K, V>()
-
-    val size: Int get() = map.size
-
-    operator fun get(key: K): V? = map.remove(key)?.also { map[key] = it }
-
-    operator fun set(key: K, value: V) {
-        map.remove(key)
-        map[key] = value
-        while (map.size > capacity) map.remove(map.keys.first())
-    }
-
-    fun clear() = map.clear()
 }
 
 /** The chat files of the signed-in session; null in previews and tests, which then show file cards. */
