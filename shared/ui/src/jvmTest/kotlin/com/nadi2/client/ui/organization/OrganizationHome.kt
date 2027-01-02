@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performScrollTo
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.FakeHome
+import com.nadi2.client.ui.PlanSale
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 
 /** The app on a made-up server where the person is [role] in the organization Bakery. */
@@ -68,7 +69,7 @@ internal class OrganizationHome(private val role: String, without: Set<ServerRou
         return """{"members":[${members.joinToString(",")}],"invitations":[$invitations],"canManage":$manages,"allowedDomains":["example.com"]}"""
     }
 
-    fun section(form: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, name: String = "People and sharing", test: ComposeUiTest.() -> Unit) = home.open(form, chat = null, shown = name, destination = Destination.SETTINGS) {
+    fun section(form: Nadi2FormFactor = Nadi2FormFactor.DESKTOP, name: String = "People and sharing", test: ComposeUiTest.() -> Unit) = home.open(form, chat = null, shown = name, destination = Destination.SETTINGS, sale = if (form == Nadi2FormFactor.DESKTOP) PlanSale.Browser else PlanSale.None) {
         press(name)
         test()
     }

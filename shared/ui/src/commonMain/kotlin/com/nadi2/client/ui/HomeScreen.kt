@@ -1856,6 +1856,10 @@ private fun HomeContent(
         organizations = organizations,
         providers = connect.repository,
         onArtifacts = { destination = Destination.ARTIFACTS },
+        onPlans = {
+            billing.openPlansOnOpening()
+            settingsModel.openPage(SettingsPage.BILLING)
+        },
         open = destination == Destination.SETTINGS,
     )
     LaunchedEffect(settingsAreas) { settingsModel.serve(settingsAreas.keys) }

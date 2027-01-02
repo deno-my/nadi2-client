@@ -10,6 +10,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.organizations.MAX_ORGANIZATION_NAME
+import com.nadi2.client.data.organizations.MembersRefusal
 import com.nadi2.client.data.organizations.OrganizationApp
 import com.nadi2.client.ui.LabelledField
 import com.nadi2.client.ui.NameQuestion
@@ -26,6 +27,7 @@ import com.nadi2.client.ui.components.SettingsTrailing
 import com.nadi2.client.ui.icon
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.extra_members_refused_plan
 import com.nadi2.client.ui.resources.org_and
 import com.nadi2.client.ui.resources.org_and_more
 import com.nadi2.client.ui.resources.org_apps_other
@@ -61,9 +63,6 @@ import com.nadi2.client.ui.resources.org_new_text
 import com.nadi2.client.ui.resources.org_people
 import com.nadi2.client.ui.resources.org_people_count
 import com.nadi2.client.ui.resources.org_people_invited
-import com.nadi2.client.ui.resources.org_remove_confirm
-import com.nadi2.client.ui.resources.org_remove_text
-import com.nadi2.client.ui.resources.org_remove_title
 import com.nadi2.client.ui.resources.org_rename
 import com.nadi2.client.ui.resources.org_rename_title
 import com.nadi2.client.ui.resources.org_shared
@@ -85,6 +84,8 @@ class OrganizationArea(
     private val model: OrganizationSettings,
     /** The colour or photo of a bot the app knows. */
     private val lookOf: (botId: String) -> String? = { null },
+    /** Shows the plans to choose from. */
+    private val onPlans: () -> Unit = {},
 ) : SettingsArea {
     override fun open() = model.open()
 
@@ -102,8 +103,8 @@ class OrganizationArea(
 
     @Composable
     private fun page(page: OrganizationPage, state: OrganizationUi, all: OrganizationsState): SettingsAreaPage? = when (page) {
-        OrganizationPage.Members -> SettingsAreaPage(page, stringResource(Res.string.org_members)) { MembersPage(model, state) }
-        OrganizationPage.Invite -> SettingsAreaPage(page, stringResource(Res.string.org_invite_people)) { InvitePage(model, state) }
+        OrganizationPage.Members -> SettingsAreaPage(page, stringResource(Res.string.org_members)) { MembersPage(model, state, onPlans.takeIf { all.active?.canManage == true }) }
+        OrganizationPage.Invite -> if (state.people.value?.changesPeopleOn(Nadi2Theme.isDesktop) != true) null else SettingsAreaPage(page, stringResource(Res.string.org_invite_people)) { InvitePage(model, state) }
         is OrganizationPage.Member -> state.people.value?.members?.firstOrNull { it.userId == page.userId }?.let { SettingsAreaPage(page, it.label) { MemberPage(model, state, it) } }
         OrganizationPage.Domains -> SettingsAreaPage(page, stringResource(Res.string.org_domains)) { DomainsPage(model, state) }
         OrganizationPage.Models -> SettingsAreaPage(page, stringResource(Res.string.org_models)) { ModelsPage(model, state, all.active?.name.orEmpty()) }
@@ -135,9 +136,8 @@ class OrganizationArea(
             ) { model.rename(it.take(MAX_ORGANIZATION_NAME)) }
             OrganizationQuestion.Delete -> if (now != null) DeleteQuestion(now.name, state)
             is OrganizationQuestion.Budget -> BudgetQuestion(model, state, asked.member)
-            is OrganizationQuestion.RemoveMember -> Sure(
-                stringResource(Res.string.org_remove_title, asked.member.label), stringResource(Res.string.org_remove_text), stringResource(Res.string.org_remove_confirm), state,
-            ) { model.removeMember(asked.member) }
+            is OrganizationQuestion.Invite -> InviteQuestion(model, state, asked)
+            is OrganizationQuestion.RemoveMember -> RemoveQuestion(model, state, asked.member)
             is OrganizationQuestion.RemoveModel -> Sure(
                 stringResource(Res.string.org_model_remove_title, asked.model.label.ifEmpty { asked.model.modelId }), stringResource(Res.string.org_model_remove_text), stringResource(Res.string.org_model_remove), state,
             ) { model.removeModel(asked.model) }
@@ -175,16 +175,18 @@ class OrganizationArea(
  * nothing of plans.
  */
 @Composable
-internal fun Nadi2Error.organizationText(): String =
-    if (this is Nadi2Error.Http && code == TEAM_PLAN_REQUIRED && message.isNotBlank() && Nadi2Theme.isDesktop) message else userText()
-
-private const val TEAM_PLAN_REQUIRED = "TEAM_PLAN_REQUIRED"
+internal fun Nadi2Error.organizationText(state: OrganizationUi? = null): String = when {
+    this !is Nadi2Error.Http || code != MembersRefusal.PLAN || !Nadi2Theme.isDesktop -> userText()
+    state?.people?.value?.extra != null -> stringResource(Res.string.extra_members_refused_plan)
+    message.isNotBlank() -> message
+    else -> userText()
+}
 
 /** Why the last change failed, or that someone else was first. A question shows its own. */
 @Composable
 internal fun Problem(state: OrganizationUi) {
     if (state.changedElsewhere) Said(stringResource(Res.string.org_changed_elsewhere))
-    else if (state.asking == null) state.problem?.let { ErrorLine(it.organizationText()) }
+    else if (state.asking == null) state.problem?.let { ErrorLine(it.organizationText(state)) }
 }
 
 @Composable

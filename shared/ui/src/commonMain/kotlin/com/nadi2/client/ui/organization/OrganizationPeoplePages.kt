@@ -28,6 +28,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.organizations.InvitationsSent
+import com.nadi2.client.data.organizations.MemberCost
 import com.nadi2.client.data.organizations.MonthlyUsage
 import com.nadi2.client.data.organizations.OrganizationInvitation
 import com.nadi2.client.data.organizations.OrganizationMember
@@ -58,6 +59,7 @@ import com.nadi2.client.ui.grouped
 import com.nadi2.client.ui.icon
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
+import com.nadi2.client.ui.resources.extra_members_cost
 import com.nadi2.client.ui.resources.org_admin
 import com.nadi2.client.ui.resources.org_admin_footer
 import com.nadi2.client.ui.resources.org_budget
@@ -125,26 +127,36 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 
-private val USED = 190.dp
+private val COST = 128.dp
 private val BUDGET = 90.dp
 
-/** The people of the organization. Whoever looks after them also invites, and sees what each has used. */
+/** What the table of members has besides their names. */
+private class Columns(people: OrganizationPeople, desktop: Boolean) {
+    /** Only the owner is told what each costs, and only a computer says it. */
+    val cost = desktop && people.extra != null && (people.members.any { it.cost != null } || people.invitations.any { it.cost != null })
+    val usage = people.members.any { it.monthlyUsage != null }
+    val used = if (cost) 150.dp else 190.dp
+    val bill = people.extra?.bill
+}
+
+/** The people of the organization. Whoever looks after them also invites, and sees what each has used. [onPlans] is null for whoever cannot choose the plan. */
 @Composable
-internal fun MembersPage(model: OrganizationSettings, state: OrganizationUi) {
+internal fun MembersPage(model: OrganizationSettings, state: OrganizationUi, onPlans: (() -> Unit)? = null) {
     val people = state.people.value ?: return state.people.error?.let { RetryLine(it.organizationText(), model::retry) } ?: Spinner()
     val desktop = Nadi2Theme.isDesktop
-    val manages = people.canManage
-    if (manages) {
-        if (desktop) InviteFields(model, state) else {
-            val invite = stringResource(Res.string.org_invite_people)
-            SettingsSection(null) { row(invite, icon = Nadi2Icons.UserRoundPlus, trailing = SettingsTrailing.Chevron, onClick = { model.go(OrganizationPage.Invite) }) }
-        }
+    val manages = people.changesPeopleOn(desktop)
+    // Where the plan takes nobody the fields still show, with the reason.
+    if (desktop && people.canManage) InviteFields(model, state, onPlans)
+    else if (manages) {
+        val invite = stringResource(Res.string.org_invite_people)
+        SettingsSection(null) { row(invite, icon = Nadi2Icons.UserRoundPlus, trailing = SettingsTrailing.Chevron, onClick = { model.go(OrganizationPage.Invite) }) }
     }
+    if (desktop) people.extra?.let { extra -> extra.bill?.let { ExtraMembersCard(it, extra.planName) } }
     val words = model.search.text.toString()
     val filter = model.filter.takeIf { it in people.filters } ?: PeopleFilter.EVERYONE
     val members = people.members(filter, words)
-    val invited = if (manages) people.invited(filter, words) else emptyList()
-    val withUsage = people.members.any { it.monthlyUsage != null }
+    val invited = if (people.canManage) people.invited(filter, words) else emptyList()
+    val columns = Columns(people, desktop)
     val none = stringResource(Res.string.org_no_match)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -153,15 +165,17 @@ internal fun MembersPage(model: OrganizationSettings, state: OrganizationUi) {
                 stringResource(Res.string.org_filter), people.filters.map { SelectOption(it.name, stringResource(it.label)) }, filter.name, { model.filter = PeopleFilter.valueOf(it) }, Modifier.width(150.dp),
             )
         }
-        SettingsSection(null, footer = stringResource(Res.string.org_usage_footer).takeIf { withUsage }) {
-            if (desktop && withUsage && members.isNotEmpty()) custom { Headings() }
-            for (person in members) custom { MemberRow(model, person, withUsage) }
-            for (invitation in invited) custom { InvitationRow(model, invitation) }
+        SettingsSection(null, footer = stringResource(Res.string.org_usage_footer).takeIf { columns.usage }) {
+            if (desktop && (columns.usage || columns.cost) && members.isNotEmpty()) custom { Headings(columns) }
+            for (person in members) custom { MemberRow(model, person, columns, manages) }
+            for (invitation in invited) custom { InvitationRow(model, invitation, columns, manages) }
             if (members.isEmpty() && invited.isEmpty()) row(none)
         }
     }
     Problem(state)
-    if (model.parts.domains && (manages || people.allowedDomains.isNotEmpty())) DomainsSection(model, people)
+    // Domains say who can join, so they too are only shown where people are.
+    val edits = people.canManage && (people.extra == null || desktop)
+    if (model.parts.domains && (edits || people.allowedDomains.isNotEmpty())) DomainsSection(model, people, edits)
 }
 
 private val PeopleFilter.label
@@ -175,10 +189,13 @@ private val PeopleFilter.label
     }
 
 @Composable
-private fun Headings() = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Headings(columns: Columns) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
     Quiet(stringResource(Res.string.org_member), Modifier.weight(1f))
-    Quiet(stringResource(Res.string.org_used), Modifier.width(USED))
-    Quiet(stringResource(Res.string.org_budget), Modifier.width(BUDGET))
+    if (columns.cost) Quiet(stringResource(Res.string.extra_members_cost), Modifier.width(COST))
+    if (columns.usage) {
+        Quiet(stringResource(Res.string.org_used), Modifier.width(columns.used))
+        Quiet(stringResource(Res.string.org_budget), Modifier.width(BUDGET))
+    }
     Spacer(Modifier.width(28.dp))
 }
 
@@ -191,15 +208,22 @@ private fun OrganizationMember.tag(): String? = when {
 }
 
 /** There is more of [this] to see or change than its row shows. */
-private val OrganizationMember.opens: Boolean get() = monthlyUsage != null || manageable || roleChangeable
+private fun OrganizationMember.opens(manages: Boolean): Boolean = monthlyUsage != null || manages && (manageable || roleChangeable)
+
+/** The cell of the monthly cost. A price that is paid now stands out from the rest. */
+@Composable
+private fun CostCell(cost: MemberCost?, columns: Columns) = Text(
+    costText(cost, columns.bill), Modifier.width(COST), color = if (cost == MemberCost.PAID) Nadi2Theme.colors.foreground else Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary,
+)
 
 @Composable
-private fun MemberRow(model: OrganizationSettings, person: OrganizationMember, withUsage: Boolean) {
+private fun MemberRow(model: OrganizationSettings, person: OrganizationMember, columns: Columns, manages: Boolean) {
     val desktop = Nadi2Theme.isDesktop
     val colors = Nadi2Theme.colors
     val usage = person.monthlyUsage
     val open = { model.go(OrganizationPage.Member(person.userId)) }
-    PartsRow(onClick = open.takeIf { person.opens }) {
+    val opens = person.opens(manages)
+    PartsRow(onClick = open.takeIf { opens }) {
         PersonAvatar(person.label, if (desktop) 32.dp else 36.dp, picture = person.image)
         val address = person.email.takeIf { it.isNotEmpty() && it != person.label }
         if (!desktop) {
@@ -207,12 +231,13 @@ private fun MemberRow(model: OrganizationSettings, person: OrganizationMember, w
                 Named(person.label, usage?.let { usedText(it) } ?: address, tag = person.tag())
                 usage?.share?.let { Meter(it, Modifier.fillMaxWidth(), 4.dp) }
             }
-            if (person.opens) GoOn()
+            if (opens) GoOn()
             return@PartsRow
         }
         Named(person.label, address, Modifier.weight(1f), person.tag())
-        if (withUsage) {
-            Column(Modifier.width(USED), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (columns.cost) CostCell(person.cost, columns)
+        if (columns.usage) {
+            Column(Modifier.width(columns.used), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (usage != null) Text(money(usage.usedCents), color = colors.foreground, style = Nadi2Theme.type.secondary)
                 usage?.share?.let { Meter(it, Modifier.width(150.dp)) }
             }
@@ -222,12 +247,12 @@ private fun MemberRow(model: OrganizationSettings, person: OrganizationMember, w
                 Modifier.width(BUDGET), color = if (budget != null) colors.foreground else colors.mutedForeground, style = Nadi2Theme.type.secondary,
             )
         }
-        if (withUsage || person.opens) MemberMenu(model, person, open)
+        if (columns.usage || opens) MemberMenu(model, person, manages, open)
     }
 }
 
 @Composable
-private fun MemberMenu(model: OrganizationSettings, person: OrganizationMember, open: () -> Unit) {
+private fun MemberMenu(model: OrganizationSettings, person: OrganizationMember, manages: Boolean, open: () -> Unit) {
     val details = stringResource(Res.string.org_details)
     val admin = stringResource(if (person.isAdmin) Res.string.org_no_admin else Res.string.org_make_admin)
     val remove = stringResource(Res.string.org_remove)
@@ -235,8 +260,8 @@ private fun MemberMenu(model: OrganizationSettings, person: OrganizationMember, 
         person.label,
         listOfNotNull(
             MenuItem(details, Nadi2Icons.ChartColumn) { open() }.takeIf { person.monthlyUsage != null },
-            MenuItem(admin, Nadi2Icons.ShieldCheck) { model.setAdmin(person, !person.isAdmin) }.takeIf { person.roleChangeable },
-            MenuItem(remove, Nadi2Icons.Trash2, destructive = true, startsGroup = person.monthlyUsage != null || person.roleChangeable) { model.ask(OrganizationQuestion.RemoveMember(person)) }.takeIf { person.manageable },
+            MenuItem(admin, Nadi2Icons.ShieldCheck) { model.setAdmin(person, !person.isAdmin) }.takeIf { manages && person.roleChangeable },
+            MenuItem(remove, Nadi2Icons.Trash2, destructive = true, startsGroup = person.monthlyUsage != null || person.roleChangeable) { model.ask(OrganizationQuestion.RemoveMember(person)) }.takeIf { manages && person.manageable },
         ),
     )
 }
@@ -248,11 +273,20 @@ private fun usedText(usage: MonthlyUsage): String {
 }
 
 @Composable
-private fun InvitationRow(model: OrganizationSettings, invitation: OrganizationInvitation) = PartsRow {
+private fun InvitationRow(model: OrganizationSettings, invitation: OrganizationInvitation, columns: Columns, manages: Boolean) = PartsRow {
     val desktop = Nadi2Theme.isDesktop
     Box(Modifier.size(if (desktop) 32.dp else 36.dp).clip(CircleShape).background(if (desktop) Nadi2Theme.colors.secondary else Nadi2Theme.colors.background), Alignment.Center) { Nadi2Icon(Nadi2Icons.Mail, 16.dp, Nadi2Theme.colors.mutedForeground) }
     val until = invitation.expiresAt?.let { dayOf(it) }
-    Named(invitation.email, if (until != null) stringResource(Res.string.org_invited_until, until) else stringResource(Res.string.org_invited), Modifier.weight(1f))
+    Named(invitation.email, if (until != null) stringResource(Res.string.org_invited_until, until) else stringResource(Res.string.org_invited), Modifier.weight(1f), lines = 2)
+    if (columns.cost) {
+        CostCell(invitation.cost, columns)
+        // Nothing is used yet; the cost stays under its heading.
+        if (columns.usage) Spacer(Modifier.width(columns.used + 12.dp + BUDGET))
+    }
+    if (!manages) {
+        if (desktop) RowMenu(invitation.email, emptyList())
+        return@PartsRow
+    }
     val hand = rememberHandOver()
     val link = stringResource(if (hand.shares) Res.string.org_invite_share else Res.string.org_invite_copy)
     val cancel = stringResource(Res.string.org_invite_cancel)
@@ -289,10 +323,12 @@ internal fun InvitePage(model: OrganizationSettings, state: OrganizationUi) = In
 
 /** Where addresses are typed, and what became of the last ones. */
 @Composable
-private fun InviteFields(model: OrganizationSettings, state: OrganizationUi) {
+private fun InviteFields(model: OrganizationSettings, state: OrganizationUi, onPlans: (() -> Unit)? = null) {
     val desktop = Nadi2Theme.isDesktop
+    val extra = state.people.value?.extra
+    val open = extra == null || extra.canManage
     var wrong by remember { mutableStateOf(false) }
-    val ready = model.invitees.text.isNotBlank() && !state.busy
+    val ready = open && model.invitees.text.isNotBlank() && !state.busy
     val send = { if (ready) wrong = !model.invite() }
     val label = stringResource(Res.string.org_invite_label)
     val hint = stringResource(Res.string.org_invite_hint)
@@ -300,12 +336,13 @@ private fun InviteFields(model: OrganizationSettings, state: OrganizationUi) {
     val keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Email)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (desktop) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Nadi2TextField(model.invitees, hint, Modifier.weight(1f), keyboardOptions = keyboard, label = label)
+            Nadi2TextField(model.invitees, hint, Modifier.weight(1f), enabled = open, keyboardOptions = keyboard, label = label)
             Nadi2Button(invite, send, icon = Nadi2Icons.UserRoundPlus, enabled = ready)
         } else {
             Nadi2TextField(model.invitees, hint, singleLine = false, minHeight = 96.dp, keyboardOptions = keyboard, label = label)
             Nadi2Button(invite, send, Modifier.fillMaxWidth(), enabled = ready, busy = state.busy)
         }
+        extra?.let { ExtraMembersLine(it, onPlans) }
         if (wrong) ErrorLine(stringResource(Res.string.org_invite_wrong))
         else state.invited?.let { Invited(it) }
         if (!desktop) Problem(state)
@@ -333,7 +370,7 @@ private fun Invited(sent: InvitationsSent) {
 }
 
 @Composable
-private fun DomainsSection(model: OrganizationSettings, people: OrganizationPeople) {
+private fun DomainsSection(model: OrganizationSettings, people: OrganizationPeople, edits: Boolean) {
     val desktop = Nadi2Theme.isDesktop
     val any = stringResource(Res.string.org_domains_any)
     val edit = stringResource(Res.string.org_domains_edit)
@@ -342,11 +379,11 @@ private fun DomainsSection(model: OrganizationSettings, people: OrganizationPeop
         row(
             people.allowedDomains.joinToString(", ").ifEmpty { any }, icon = Nadi2Icons.Globe,
             trailing = when {
-                !people.canManage -> null
+                !edits -> null
                 desktop -> SettingsTrailing.Button(edit, open)
                 else -> SettingsTrailing.Chevron
             },
-            onClick = open.takeIf { people.canManage && !desktop },
+            onClick = open.takeIf { edits && !desktop },
         )
     }
 }
@@ -385,7 +422,8 @@ internal fun MemberPage(model: OrganizationSettings, state: OrganizationUi, pers
             person.tag()?.let { Quiet(it) }
         }
     }
-    if (person.roleChangeable) {
+    val manages = state.people.value?.changesPeopleOn(desktop) == true
+    if (manages && person.roleChangeable) {
         val admin = stringResource(Res.string.org_admin)
         SettingsSection(null, footer = stringResource(Res.string.org_admin_footer)) {
             row(admin, icon = Nadi2Icons.ShieldCheck, trailing = SettingsTrailing.Switch(person.isAdmin, enabled = !state.busy) { model.setAdmin(person, it) })
@@ -393,7 +431,7 @@ internal fun MemberPage(model: OrganizationSettings, state: OrganizationUi, pers
     }
     person.monthlyUsage?.let { UsageSections(model, person, it) }
     Problem(state)
-    if (person.manageable) {
+    if (manages && person.manageable) {
         val remove = stringResource(Res.string.org_remove)
         SettingsSection(null) { row(remove, icon = Nadi2Icons.Trash2, titleColor = red, iconTint = red, onClick = { model.ask(OrganizationQuestion.RemoveMember(person)) }) }
     }

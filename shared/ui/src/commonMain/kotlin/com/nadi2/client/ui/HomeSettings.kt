@@ -83,6 +83,8 @@ internal fun rememberSettingsAreas(
     /** Where a model can be shared from. */
     providers: ProviderRepository,
     onArtifacts: () -> Unit,
+    /** Shows the plans to choose from. */
+    onPlans: () -> Unit,
     /** Settings is open. */
     open: Boolean,
 ): Map<SettingsPage, SettingsArea> {
@@ -110,6 +112,7 @@ internal fun rememberSettingsAreas(
     val administered = organization.active?.takeIf { it.administers && ServerRoute.STORAGE_USAGE in routes }?.id
     val storage = administered?.let { id -> viewModel(key = "storage-$id") { StorageViewModel({ session.appTransport().storageUsage(id) }) } }
     val showArtifacts by rememberUpdatedState(onArtifacts)
+    val showPlans by rememberUpdatedState(onPlans)
     val lookOf: (String) -> String? = remember(store) { { id -> store.state.value.list.botRow(id)?.color } }
     val updates = LocalAppUpdates.current
     return remember(voice, routes, memoryProvider, provides, approvals, vault, activityLog, accountModel, updates, computers, more, organizationModel, organization.active == null, storage) {
@@ -120,7 +123,7 @@ internal fun rememberSettingsAreas(
             if (ServerRoute.VOICE_SETTINGS in routes) put(SettingsPage.VOICE, VoiceArea(voice, speechSpeed))
             if (computers != null && (ServerRoute.PAIR_COMPUTER in routes || ServerRoute.PAIRED_DEVICES in routes)) put(SettingsPage.COMPUTERS, computers)
             if (ServerRoute.ACTIVITY_LOG in routes) put(SettingsPage.ACTIVITY_LOG, ActivityLogArea(activityLog))
-            if (organizationModel != null && organization.active != null) put(SettingsPage.ORGANIZATION, OrganizationArea(organizationModel, lookOf))
+            if (organizationModel != null && organization.active != null) put(SettingsPage.ORGANIZATION, OrganizationArea(organizationModel, lookOf, onPlans = { showPlans() }))
             if (storage != null) put(SettingsPage.STORAGE, StorageArea(storage, { showArtifacts() }, lookOf))
             if (updates != null) put(SettingsPage.UPDATES, UpdatesArea(updates))
             putAll(more)

@@ -187,6 +187,7 @@ class BillingViewModel(
 
     private var routesKnown = false
     private var askForCredit = false
+    private var showPlans = false
     private var redeemNext: String? = null
 
     /** The page opens, on the plan rather than on the plans to buy. */
@@ -215,7 +216,13 @@ class BillingViewModel(
         askForCredit = true
     }
 
+    /** The next [open] goes on to the plans, for whoever can buy one. */
+    fun openPlansOnOpening() {
+        showPlans = true
+    }
+
     private suspend fun read(plan: Nadi2Result<PlanStatus>) {
+        val showPlans = showPlans.also { showPlans = false }
         val askForCredit = askForCredit.also { askForCredit = false }
         if (!routesKnown) loadRoutes()?.let { routes ->
             routesKnown = true
@@ -233,6 +240,7 @@ class BillingViewModel(
                 if (plan.value.subscribed) closePlans()
                 if (askForCredit) askToAddCredit()
                 readOffers(plan.value)
+                if (showPlans) openPlans()
                 readTransactions(plan.value)
             }
         }
