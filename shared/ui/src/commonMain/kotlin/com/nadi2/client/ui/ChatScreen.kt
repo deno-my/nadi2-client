@@ -428,7 +428,7 @@ fun ChatScreen(
             ringed = null
         }
     }
-    val items = remember(transcript, now, header.group, timeLabels, choices.toolActivity, state.readUpTo) {
+    val items = remember(transcript, now, header.group, timeLabels, choices.toolActivity, state.readUpTo, state.userId) {
         val shown = transcript.messages.filter { choices.toolActivity || !it.isStepsOnly }
         val unreadFrom = unreadDividerId(shown, state.readUpTo, if (state.hasOlder) state.messages.firstOrNull()?.seq else null, state.userId)
         chatItems(shown, now, zone, header.group, timeLabels, transcript.reactions, transcript.peerLines, unreadFrom, me = state.userId)
