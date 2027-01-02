@@ -904,6 +904,16 @@ fun main(args: Array<String>) {
                     Home(HomeStart(chatWithBot = bot.id))
                 }
             }
+            for ((screen, cards) in COST_SCREENS) for (kind in listOf("", "-malay", "-large")) {
+                shot(screen + kind, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = cards.json() }) {
+                    val chat: @Composable () -> Unit = { Home(HomeStart(chatWithBot = Bot.NADI.id)) }
+                    when (kind) {
+                        "-malay" -> InMalay(chat)
+                        "-large" -> CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.35f)) { chat() }
+                        else -> chat()
+                    }
+                }
+            }
             for ((screen, cards) in SECRET_SCREENS) {
                 val bot = if (cards.bot == FakeBots.NADI) Bot.NADI else Bot.TRAVEL
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = cards.json() }, interact = { scene ->

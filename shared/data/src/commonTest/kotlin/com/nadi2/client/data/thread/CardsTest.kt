@@ -423,6 +423,39 @@ class CardsTest {
     }
 
     @Test
+    fun theCodeOfAnEarlierQuoteIsNotForThePerson() {
+        val code = "quote:hf_9f8e7d6c-5b4a.3210:video"
+        val ask = assertIs<MessagePart.Ask>(
+            part(
+                """{"kind":"ask","text":"Make a video?","approvalEffectId":"e","actions":[{"id":"allow","label":"Allow once"},{"id":"deny","label":"Deny"}],""" +
+                    """"detail":"From an earlier quote: $code\nCost: 12.5 credits","detailFormat":"text",""" +
+                    """"receipt":{"amountSource":"quote","quotedBy":"Video Lab","credits":12.5,"items":[{"name":"From an earlier quote","key":"earlierQuote","amount":"$code"}]}}""",
+            ),
+        )
+        assertEquals(JobQuote("Video Lab", 12.5, earlier = true), ask.receipt!!.quote)
+        assertEquals(emptyList(), ask.receipt!!.items)
+        assertEquals("From an earlier quote\nCost: 12.5 credits", ask.detail)
+        assertFalse(code in ask.toString())
+    }
+
+    @Test
+    fun aPermissionsTitleIsPlainWords() {
+        fun title(text: String) = assertIs<MessagePart.Ask>(
+            part("""{"kind":"ask","text":${JsonPrimitive(text)},"approvalEffectId":"e","actions":[{"id":"allow","label":"Allow once"},{"id":"deny","label":"Deny"}]}"""),
+        ).text
+        assertEquals("Make a video with Higgsfield?", title("Make a video with **Higgsfield**?"))
+        assertEquals("Retry the image with Higgsfield?", title("Retry the image with Higgsfield?"))
+        assertEquals("Let Aina use Studio Mac?", title("Let **Aina** use **Studio Mac**?"))
+        // What is escaped is part of the name, also at its ends.
+        assertEquals("Make a video with Star*Lab_2 [beta]?", title("""Make a video with **Star\*Lab\_2 \[beta\]**?"""))
+        assertEquals("Make a video with **Lab**?", title("""Make a video with **\*\*Lab\*\***?"""))
+        assertEquals("""Make a video with C:\Lab\?""", title("""Make a video with **C:\\Lab\\**?"""))
+        // Stars that are not around a name are the text's own.
+        assertEquals("Use Foo*app for 2 ** 3 ** 4?", title("Use Foo*app for 2 ** 3 ** 4?"))
+        assertEquals("Read **/a.kt and **/b.kt?", title("Read **/a.kt and **/b.kt?"))
+    }
+
+    @Test
     fun newInstructionsCanBeChangedBeforeTheyApply() {
         val ask = assertIs<MessagePart.Ask>(part(approval + ""","instructionUpdate":{"botId":"b1","before":"Old","after":"New","reason":""}}"""))
         assertTrue(ask.instructionUpdate)

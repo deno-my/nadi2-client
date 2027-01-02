@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -75,6 +76,7 @@ import com.nadi2.client.data.thread.isHeld
 import com.nadi2.client.data.thread.waitsForPerson
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.*
+import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -186,6 +188,7 @@ private fun WorkCard(card: MessagePart, message: ChatMessage, access: CardAccess
  * A question or a request for permission, as in mockup 04. With [onAlwaysAllow] a permission can also
  * be allowed by saving a rule for it; [draftingRule] while that is being drafted.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AskCard(
     ask: MessagePart.Ask,
@@ -203,6 +206,7 @@ fun AskCard(
     // A bot's own note on its question sits under the title; what a permission covers has its own block.
     val note = ask.detail?.takeIf { !ask.approval && !ask.detailIsCode }
     val computer = ask.computer
+    val quote = ask.receipt?.quote
     CardShell(
         icon = if (ask.approval) Nadi2Icons.ShieldCheck else Nadi2Icons.CircleQuestionMark,
         title = askTitle(ask),
@@ -220,6 +224,8 @@ fun AskCard(
         modifier = modifier,
         asks = true,
         subIsMarkdown = ask.detailIsMarkdown,
+        under = if (quote?.earlier == true && !ask.answered && access != CardAccess.CLOSED) stringResource(Res.string.card_quote_earlier) else null,
+        centered = quote != null && !ask.answered,
         end = if (open && ask.approval && !ask.instructionUpdate && ask.email == null) ({ ApprovalMenu(ask, enabled = !busy, onAnswer) }) else null,
     ) {
         if (!ask.answered) ask.unapprovedRoutine?.let { UnapprovedRoutineNote(it) }
@@ -239,18 +245,17 @@ fun AskCard(
             !open -> CardWaiting(access)
             ask.instructionUpdate -> InstructionAnswers(ask, sent, onAnswer)
             ask.approval -> {
-                val answers = @Composable {
+                val answers = @Composable { place: Modifier ->
                     val main = if (ask.actions.any { it.id == ANSWER_ALLOW_RUN }) ANSWER_ALLOW_RUN else ANSWER_ALLOW
                     for (action in ask.actions) {
-                        CardButton(
-                            approvalLabel(ask, action),
-                            when (action.id) {
-                                main -> ButtonVariant.PRIMARY
-                                ANSWER_DENY -> ButtonVariant.GHOST
-                                else -> ButtonVariant.OUTLINE
-                            },
-                            enabled = !busy,
-                        ) { onAnswer(action.id) }
+                        val label = approvalLabel(ask, action)
+                        val variant = when (action.id) {
+                            main -> ButtonVariant.PRIMARY
+                            ANSWER_DENY -> if (quote != null) ButtonVariant.SECONDARY else ButtonVariant.GHOST
+                            else -> ButtonVariant.OUTLINE
+                        }
+                        if (quote != null) CostButton(label, variant, enabled = !busy, place) { onAnswer(action.id) }
+                        else CardButton(label, variant, enabled = !busy) { onAnswer(action.id) }
                         if (action.id == ANSWER_ALLOW && onAlwaysAllow != null) {
                             CardButton(stringResource(Res.string.card_always_allow), ButtonVariant.OUTLINE, enabled = !busy && !draftingRule, onClick = onAlwaysAllow)
                         }
@@ -258,9 +263,12 @@ fun AskCard(
                     ReviewRoutineButton(ask, enabled = !busy)
                 }
                 if (onAlwaysAllow != null) {
-                    StackedAnswers(answers)
+                    StackedAnswers { answers(Modifier) }
                 } else {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) { answers() }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+                        // On a phone the answers to a cost share the card's width.
+                        answers(if (quote != null && !Nadi2Theme.isDesktop) Modifier.weight(1f).fillMaxRowHeight() else Modifier)
+                    }
                 }
                 CardSendLine(sent)
             }
@@ -541,6 +549,10 @@ internal fun CardShell(
     asks: Boolean = false,
     subIsDetail: Boolean = asks,
     subIsMarkdown: Boolean = false,
+    /** A short quiet line right under the title, before [sub]. */
+    under: String? = null,
+    /** The icon and [end] stand at the middle of the title and its lines, not at their top. */
+    centered: Boolean = false,
     /** At the right of the title. */
     end: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -558,7 +570,7 @@ internal fun CardShell(
             .padding(horizontal = if (desktop) 16.dp else 14.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(if (desktop) 10.dp else 12.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = if (centered) Alignment.CenterVertically else Alignment.Top) {
             Box(Modifier.size(if (desktop) 30.dp else 34.dp).clip(RoundedCornerShape(9.dp)).background(colors.muted), contentAlignment = Alignment.Center) {
                 if (tile != null) tile() else Nadi2Icon(icon, 17.dp, colors.mutedForeground)
             }
@@ -575,6 +587,7 @@ internal fun CardShell(
                         ),
                     )
                 }
+                if (under != null) Text(under, color = colors.mutedForeground, style = if (desktop) Nadi2Theme.type.secondary else Nadi2Theme.type.caption)
                 if (sub.isNotBlank() && subIsMarkdown) MarkdownContent(sub)
                 else if (sub.isNotBlank()) Text(sub, color = if (subIsDetail) colors.foreground else colors.mutedForeground, style = if (subIsDetail) askTextStyle() else Nadi2Theme.type.caption)
             }
@@ -594,6 +607,12 @@ internal fun CardShell(
 @Composable
 internal fun CardButton(text: String, variant: ButtonVariant, enabled: Boolean, onClick: () -> Unit) {
     Nadi2Button(text, onClick, variant = variant, size = ButtonSize.SMALL, enabled = enabled, height = if (Nadi2Theme.isDesktop) null else 40.dp)
+}
+
+/** An answer to a cost: a fingertip high on a phone, and long words wrap. */
+@Composable
+private fun CostButton(text: String, variant: ButtonVariant, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Nadi2Button(text, onClick, modifier, variant, ButtonSize.SMALL, enabled = enabled, height = if (Nadi2Theme.isDesktop) null else Nadi2Layout.touchTarget, wrap = true)
 }
 
 @Composable

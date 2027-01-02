@@ -1,13 +1,17 @@
 package com.nadi2.client.ui.cards
 
 import com.nadi2.client.ui.apps.LocalChatBot
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.maxLength
@@ -22,8 +26,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.thread.ANSWER_ALLOW
 import com.nadi2.client.data.thread.ANSWER_ALLOW_ANY_SITE
@@ -57,7 +65,6 @@ import com.nadi2.client.ui.resources.card_quote_cheapest
 import com.nadi2.client.ui.resources.card_quote_cost
 import com.nadi2.client.ui.resources.card_quote_credit
 import com.nadi2.client.ui.resources.card_quote_credits
-import com.nadi2.client.ui.resources.card_quote_earlier
 import com.nadi2.client.ui.resources.card_quote_images
 import com.nadi2.client.ui.resources.card_quote_length
 import com.nadi2.client.ui.resources.card_quote_model
@@ -78,6 +85,7 @@ import com.nadi2.client.ui.resources.card_unapproved_one
 import com.nadi2.client.ui.resources.card_unapproved_outside_many
 import com.nadi2.client.ui.resources.card_unapproved_outside_one
 import com.nadi2.client.ui.resources.card_unapproved_title
+import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -119,24 +127,50 @@ internal fun PageReceipt(receipt: AskReceipt) {
     }
 }
 
-/** A paid job as its service quoted it: what it makes, what that costs, and who said so. */
+/** A paid job as its service quoted it: what it makes and what that costs in one panel, and who said so under it. */
 @Composable
 internal fun QuoteReceipt(receipt: AskReceipt, quote: JobQuote) {
-    Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.xs)) {
+    val colors = Nadi2Theme.colors
+    val credits = quote.credits
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Nadi2Radius.inset))
+            .background(colors.secondary)
+            .padding(horizontal = if (Nadi2Theme.isDesktop) 12.dp else 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         for (item in receipt.items) {
-            ReceiptLine(quoteRow(item.key) ?: item.name, if (item.cheapest) stringResource(Res.string.card_quote_cheapest, item.amount) else item.amount)
+            QuoteLine(
+                quoteRow(item.key) ?: item.name,
+                if (item.cheapest) stringResource(Res.string.card_quote_cheapest, item.amount) else item.amount,
+                nameInk = colors.mutedForeground,
+            )
         }
-        val credits = quote.credits
-        ReceiptLine(
+        if (receipt.items.isNotEmpty()) Box(Modifier.padding(vertical = Nadi2Spacing.xxs).fillMaxWidth().height(Nadi2Layout.hairline).background(colors.border).testTag(QUOTE_RULE_TAG))
+        QuoteLine(
             stringResource(Res.string.card_quote_cost),
             when (credits) {
                 null -> stringResource(Res.string.card_quote_unknown)
                 1.0 -> stringResource(Res.string.card_quote_credit)
                 else -> stringResource(Res.string.card_quote_credits, if (credits % 1.0 == 0.0) formatCount(credits.toInt()) else credits.toString())
             },
-            strong = true,
+            valueInk = if (credits == null) colors.warning else colors.foreground,
+            valueStyle = Nadi2Theme.type.headline,
         )
-        CardHint(stringResource(if (credits == null) Res.string.card_quote_none else Res.string.card_quote_by, quote.service))
+    }
+    CardHint(stringResource(if (credits == null) Res.string.card_quote_none else Res.string.card_quote_by, quote.service))
+}
+
+/** The line above a paid job's cost, for tests. */
+internal const val QUOTE_RULE_TAG = "quote rule"
+
+/** One fact of a paid job. A value with a word too long for the room beside its name goes under it. */
+@Composable
+private fun QuoteLine(name: String, value: String, nameInk: Color = Nadi2Theme.colors.foreground, valueInk: Color = Nadi2Theme.colors.foreground, valueStyle: TextStyle = Nadi2Theme.type.secondary) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.md)) {
+        Text(name, Modifier.align(Alignment.CenterVertically), color = nameInk, style = Nadi2Theme.type.secondary)
+        Text(value, Modifier.weight(1f).align(Alignment.CenterVertically), color = valueInk, style = valueStyle, textAlign = TextAlign.End)
     }
 }
 
@@ -148,7 +182,6 @@ private fun quoteRow(key: String?): String? = when (key) {
     "aspectRatio" -> Res.string.card_quote_ratio
     "videos" -> Res.string.card_quote_videos
     "images" -> Res.string.card_quote_images
-    "earlierQuote" -> Res.string.card_quote_earlier
     else -> null
 }?.let { stringResource(it) }
 

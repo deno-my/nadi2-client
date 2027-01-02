@@ -242,6 +242,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The question before a paid job, such as a video with Higgsfield, is easier to read. What it makes and what it costs are in one panel with the cost the largest, and a cost nobody knows stands out. The name of the service has no stars around it, and an earlier quote is said in words and not by its long code. On a phone Allow once and Deny are equally wide.
 - The apps use only nadi.bot. Someone still signed in at nadi2.com, the address before it, signs in once more after the update. Recordings of meetings stay on the device for the same account. What was kept to read offline is read from the server again, and a Mac asks again before bots use it, unless that was off.
 - On a computer, "Shared with me" is a place of its own under the line of the icon bar, because what others share with you is in no Space. Artifacts there has files only.
 - On an iPhone, "Shared with me" moved from Artifacts to Pages, and Artifacts has files only.

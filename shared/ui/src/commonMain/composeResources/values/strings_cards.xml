@@ -202,8 +202,8 @@
     <string name="card_quote_unknown">Unknown</string>
     <string name="card_quote_credit">1 credit</string>
     <string name="card_quote_credits">%1$s credits</string>
-    <string name="card_quote_by">Quoted by %1$s. This covers this one job only; a retry asks again.</string>
-    <string name="card_quote_none">%1$s gave no quote, so the cost is unknown. This covers this one job only.</string>
+    <string name="card_quote_by">Quoted by %1$s. For this one job only, a retry asks again.</string>
+    <string name="card_quote_none">%1$s gave no quote, so the cost is unknown. For this one job only.</string>
     <string name="card_routine_needs_approval">%1$s (needs your approval)</string>
     <string name="card_routine_webhook">Show webhook address and key</string>
     <string name="card_open">Open</string>

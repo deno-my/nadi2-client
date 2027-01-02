@@ -201,8 +201,8 @@
     <string name="card_quote_unknown">Tidak diketahui</string>
     <string name="card_quote_credit">1 kredit</string>
     <string name="card_quote_credits">%1$s kredit</string>
-    <string name="card_quote_by">Sebut harga daripada %1$s. Ini untuk kerja ini sahaja; kalau cuba semula, kami tanya lagi.</string>
-    <string name="card_quote_none">%1$s tidak beri sebut harga, jadi kosnya tidak diketahui. Ini untuk kerja ini sahaja.</string>
+    <string name="card_quote_by">Sebut harga daripada %1$s. Untuk kerja ini sahaja, kalau cuba semula, kami tanya lagi.</string>
+    <string name="card_quote_none">%1$s tidak beri sebut harga, jadi kosnya tidak diketahui. Untuk kerja ini sahaja.</string>
     <string name="card_routine_needs_approval">%1$s (perlukan kelulusan anda)</string>
     <string name="card_routine_webhook">Tunjukkan alamat dan kunci webhook</string>
     <string name="card_open">Buka</string>
