@@ -187,6 +187,20 @@ class RoutineEditorUiTest {
         waitUntilExactlyOneExists(hasText("This bot has no email address yet. Ask it in chat to set one up."))
     }
 
+    @Test
+    fun aRoutineWithOnlyASpaceEventSavesWithoutTouchingIt() = runComposeUiTest {
+        val alerts = FakeRoutineServer.routine("r5", "CPU alerts", crons = "[]", extra = ",\"subscriptions\":[{\"kind\":\"event\",\"topic\":\"server.cpu.high\"}]")
+        val server = FakeRoutineServer(listOf(alerts))
+        server.json("/api/app/routines/r5", alerts)
+        val seen = show(server, ProfileStep.Editor("r5"))
+        val name = onNode(hasSetTextAction() and hasContentDescription("Name"))
+        name.performTextClearance()
+        name.performTextInput("CPU news")
+        onNodeWithText("Save").performClick()
+        waitUntil(timeoutMillis = 5_000) { seen.backs == 1 }
+        assertEquals("""{"name":"CPU news"}""", server.sent("/api/app/routines/r5").single())
+    }
+
     /** Opens a restock routine whose last check said [availability], and checks that its card says [shown] and no other stock. */
     private fun checkStock(availability: String, shown: String, outcome: String = "unchanged", tag: String = "en") {
         Locale.setDefault(Locale.forLanguageTag(tag))

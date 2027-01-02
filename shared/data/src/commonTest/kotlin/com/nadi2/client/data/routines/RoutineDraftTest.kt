@@ -101,6 +101,49 @@ class RoutineDraftTest {
         assertEquals(true, mine.webhookEnabled)
     }
 
+    /** A routine with only what [triggers] adds to start it. */
+    private fun startedBy(triggers: String, crons: String = "[]") = Nadi2Json.decodeFromString(
+        Routine.serializer(),
+        """{"id":"r2","botId":"b1","name":"CPU alerts","prompt":"Look into it.","crons":$crons,"timezone":"Asia/Kuala_Lumpur","active":true,
+           "webhookEnabled":false,"githubEnabled":false,"messageProvider":null,"emailSenders":null,"eventFilters":{},"watch":null,
+           "createdAt":"2026-12-01T00:00:00.000Z"$triggers}""",
+    )
+
+    private val spaceEvent = ""","subscriptions":[{"kind":"event","topic":"server.cpu.high","contains":["prod"],"where":{"region":["my"]}}]"""
+
+    @Test
+    fun aSpaceEventAloneIsATriggerAndASaveLeavesItAlone() {
+        for (crons in listOf("[]", """["0 9 * * *"]""")) {
+            val original = RoutineDraft.from(startedBy(spaceEvent, crons))
+            assertEquals(emptyList(), original.problems(), crons)
+            assertEquals(JsonObject(emptyMap()), original.updateBody(original))
+            assertEquals("""{"name":"CPU news"}""", original.copy(name = "CPU news").updateBody(original).toString())
+        }
+        val both = RoutineDraft.from(startedBy(spaceEvent, """["0 9 * * *"]"""))
+        val eventOnly = both.copy(crons = emptyList())
+        assertEquals(emptyList(), eventOnly.problems(), "the Space event is left to start it")
+        assertEquals("""{"crons":[],"timezone":"Asia/Kuala_Lumpur"}""", eventOnly.updateBody(both).toString())
+    }
+
+    @Test
+    fun aConnectedAppsEventAloneIsATrigger() {
+        val app = ""","subscriptions":[{"kind":"app","provider":"example","app":"crm","event":"deal.won","accountId":"a1"}]"""
+        assertEquals(emptyList(), RoutineDraft.from(startedBy(app)).problems())
+    }
+
+    @Test
+    fun withoutAnyTriggerItIsStillRefused() {
+        for (none in listOf("", ""","subscriptions":[]""")) {
+            assertEquals(listOf(DraftProblem.TRIGGER_MISSING), RoutineDraft.from(startedBy(none)).problems(), none)
+        }
+        // The server lists a webhook there too, so one taken away here must not count as left.
+        val webhook = RoutineDraft.from(startedBy(""","subscriptions":[{"kind":"webhook"}]""").copy(webhookEnabled = true))
+        assertEquals(emptyList(), webhook.problems())
+        assertEquals(listOf(DraftProblem.TRIGGER_MISSING), webhook.copy(webhookEnabled = false).problems())
+        // A copy is made without the Space event, so it needs a trigger of its own.
+        assertEquals(listOf(DraftProblem.TRIGGER_MISSING), RoutineDraft.copyOf(startedBy(spaceEvent)).problems())
+    }
+
     @Test
     fun theSummarySaysWhyItIsPaused() {
         assertEquals(RoutineSummary.Paused, routine().copy(active = false).summary())

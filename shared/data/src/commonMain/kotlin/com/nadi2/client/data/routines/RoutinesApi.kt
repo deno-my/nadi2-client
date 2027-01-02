@@ -36,6 +36,8 @@ data class Routine(
     val emailSenders: String? = null,
     /** Each trigger's conditions, by trigger: `{"email":{"contains":[...],"where":{...}}}`. */
     val eventFilters: JsonObject = JsonObject(emptyMap()),
+    /** Everything but a schedule and a watch that starts it. The fields above have all kinds but those of [RoutineSubscription.onlyHere]. */
+    val subscriptions: List<RoutineSubscription> = emptyList(),
     val modelProvider: String? = null,
     val modelId: String? = null,
     val thinkingLevel: String? = null,
@@ -58,6 +60,16 @@ data class Routine(
 
 @Serializable
 data class RunsAs(val name: String, val isViewer: Boolean)
+
+/** One event that starts a routine, by its kind alone: the app never sends it back. */
+@Serializable
+data class RoutineSubscription(
+    /** `webhook`, `git`, `email`, `chat`, `event` or `app`. */
+    val kind: String,
+) {
+    /** A Space event or a connected app's event, which no other field of the routine has. */
+    val onlyHere: Boolean get() = kind == "event" || kind == "app"
+}
 
 /** A change trigger. The app shows it and can remove it; the chat sets it up. */
 @Serializable
