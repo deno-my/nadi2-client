@@ -33,29 +33,23 @@ final class WatchConnection: NSObject, WatchPhone, WCSessionDelegate {
     }
 
     func request(_ request: WatchRequest) async throws -> WatchReply {
-        guard WCSession.default.activationState == .activated, WCSession.default.isReachable else { throw WatchFailure.unavailable }
+        let session = WCSession.default
+        let reached = session.isReachable
+        // A message can wake the iPhone app, so what the person did is sent also when the iPhone does not seem to be there.
+        guard session.activationState == .activated, reached || request.action.changes else { throw WatchFailure.unavailable }
         let data = try JSONEncoder().encode(request)
         let answer: Data = try await withCheckedThrowingContinuation { done in
-            WCSession.default.sendMessageData(data) {
+            session.sendMessageData(data) {
                 done.resume(returning: $0)
-            } errorHandler: { _ in
-                done.resume(throwing: request.action.lost)
+            } errorHandler: { error in
+                let code = (error as NSError).code
+                WatchLog.write(request.action, code: code, reachable: reached)
+                // It never left when there was no iPhone from the start.
+                done.resume(throwing: !reached && code == WCError.Code.notReachable.rawValue ? WatchFailure.unavailable : request.action.lost)
             }
         }
         guard let reply = try? JSONDecoder().decode(WatchReply.self, from: answer) else { throw request.action.lost }
         if let error = reply.error { throw error }
         return reply
-    }
-}
-
-private extension WatchRequest.Action {
-    /// What a request without an answer means. A message may have gone out all the same.
-    var lost: WatchFailure {
-        switch self {
-        case .send: .sendUnconfirmed
-        case .answer: .answerUnconfirmed
-        case .transcribe: .voiceFailed
-        case .chats, .thread, .wait, .picture: .unavailable
-        }
     }
 }

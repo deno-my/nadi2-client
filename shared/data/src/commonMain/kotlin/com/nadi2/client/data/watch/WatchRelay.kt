@@ -343,8 +343,11 @@ class WatchRelay(
             if (prompt == null && shown != null && message.tookAnswer(text, shown)) return WatchReply()
             if (runId == null || prompt == null || prompt != shown || !prompt.takes(text)) throw WatchRefusal(WatchFailure.REJECTED)
             val answered = within(WRITE_TIME) { api(spaceId, scope).threadsAnswer(ThreadsAnswerRequest(botId = botId, groupId = groupId, runId = runId, messageId = message.id, answer = text)) }
-            if (answered is Nadi2Result.Failure) throw written(answered.error, WatchFailure.ANSWER_UNCONFIRMED, WatchFailure.REJECTED)
-            return WatchReply()
+            if (answered is Nadi2Result.Success) return WatchReply()
+            val refusal = written((answered as Nadi2Result.Failure).error, WatchFailure.ANSWER_UNCONFIRMED, WatchFailure.REJECTED)
+            // The Watch asks again when it waited long, and the try before can have arrived just now.
+            if (refusal.failure == WatchFailure.REJECTED && shown != null && read().messages.any { it.id == messageId && it.tookAnswer(text, shown) }) return WatchReply()
+            throw refusal
         }
 
         suspend fun transcribe(audio: ByteArray): String {

@@ -34,7 +34,10 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
 
     /// Reads what may have changed while nobody looked.
     var active = false {
-        didSet { if active, !oldValue { Task { await home.load() } } }
+        didSet {
+            home.tries.active = active
+            if active, !oldValue { Task { await home.load() } }
+        }
     }
 
     override init() {
@@ -57,6 +60,7 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
             Nadi2Shortcuts.updateAppShortcutParameters()
         }
         home = WatchHome(phone: connection, shelf: shelf) { WKInterfaceDevice.current().play($0.haptic) }
+        home.tries.stayAwake = { Awake.hold() }
         ear = WatchRecorder()
         super.init()
     }
@@ -96,12 +100,25 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
             Task { @MainActor in self?.follow(connection) }
         }
         Task {
+            if reachable { home.tries.goOn() }
             await home.heard(news, active: active)
             // More may be on its way, such as a sign-out. `handle` ends the wait for it.
             let session = WCSession.default
             if session.activationState == .activated, !session.hasContentPending { finish() }
             if reachable, active, home.scope == nil || home.failure != nil { await home.load() }
         }
+    }
+}
+
+/// Keeps watchOS from putting the app to sleep while the iPhone is asked, as when the wrist drops. watchOS says when it must sleep all
+/// the same. What was asked then counts as lost once the app is awake again, and is tried anew.
+private enum Awake {
+    static func hold() -> () -> Void {
+        let over = DispatchSemaphore(value: 0)
+        ProcessInfo.processInfo.performExpiringActivity(withReason: "Sending to the iPhone") { expired in
+            if expired { over.signal() } else { over.wait() }
+        }
+        return { over.signal() }
     }
 }
 

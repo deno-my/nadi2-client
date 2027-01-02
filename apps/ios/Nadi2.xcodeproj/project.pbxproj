@@ -63,6 +63,9 @@
 		A1000000000000000000007B /* WatchLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005D /* WatchLink.swift */; };
 		A1000000000000000000007C /* WatchNote.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005E /* WatchNote.swift */; };
 		A1000000000000000000007D /* WatchExchange.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005C /* WatchExchange.swift */; };
+		A10000000000000000000090 /* WatchLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000090 /* WatchLog.swift */; };
+		A10000000000000000000091 /* WatchLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000090 /* WatchLog.swift */; };
+		A10000000000000000000092 /* WatchTries.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000092 /* WatchTries.swift */; };
 		A1000000000000000000007E /* Nadi2Watch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005F /* Nadi2Watch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A1000000000000000000007F /* Nadi2WatchComplications.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A20000000000000000000060 /* Nadi2WatchComplications.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -187,6 +190,7 @@
 		A20000000000000000000048 /* WatchShelf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchShelf.swift; sourceTree = "<group>"; };
 		A20000000000000000000049 /* WatchShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchShortcuts.swift; sourceTree = "<group>"; };
 		A2000000000000000000004A /* WatchText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchText.swift; sourceTree = "<group>"; };
+		A20000000000000000000092 /* WatchTries.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchTries.swift; sourceTree = "<group>"; };
 		A2000000000000000000004B /* Pieces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pieces.swift; sourceTree = "<group>"; };
 		A2000000000000000000004C /* ChatsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatsScreen.swift; sourceTree = "<group>"; };
 		A2000000000000000000004D /* TalkScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TalkScreen.swift; sourceTree = "<group>"; };
@@ -206,6 +210,7 @@
 		A2000000000000000000005A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A2000000000000000000005B /* Nadi2WatchComplications.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Nadi2WatchComplications.entitlements; sourceTree = "<group>"; };
 		A2000000000000000000005C /* WatchExchange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchExchange.swift; sourceTree = "<group>"; };
+		A20000000000000000000090 /* WatchLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLog.swift; sourceTree = "<group>"; };
 		A2000000000000000000005D /* WatchLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLink.swift; sourceTree = "<group>"; };
 		A2000000000000000000005E /* WatchNote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchNote.swift; sourceTree = "<group>"; };
 		A2000000000000000000005F /* Nadi2Watch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Nadi2Watch.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -323,6 +328,7 @@
 			children = (
 				A20000000000000000000028 /* AppGroup.swift */,
 				A2000000000000000000005C /* WatchExchange.swift */,
+				A20000000000000000000090 /* WatchLog.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -382,6 +388,7 @@
 				A20000000000000000000048 /* WatchShelf.swift */,
 				A20000000000000000000049 /* WatchShortcuts.swift */,
 				A2000000000000000000004A /* WatchText.swift */,
+				A20000000000000000000092 /* WatchTries.swift */,
 				A2000000000000000000004B /* Pieces.swift */,
 				A2000000000000000000004C /* ChatsScreen.swift */,
 				A2000000000000000000004D /* TalkScreen.swift */,
@@ -634,6 +641,7 @@
 				A1000000000000000000007B /* WatchLink.swift in Sources */,
 				A1000000000000000000007C /* WatchNote.swift in Sources */,
 				A1000000000000000000007D /* WatchExchange.swift in Sources */,
+				A10000000000000000000090 /* WatchLog.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -678,6 +686,7 @@
 				A10000000000000000000068 /* WatchShelf.swift in Sources */,
 				A10000000000000000000069 /* WatchShortcuts.swift in Sources */,
 				A1000000000000000000006A /* WatchText.swift in Sources */,
+				A10000000000000000000092 /* WatchTries.swift in Sources */,
 				A1000000000000000000006B /* Pieces.swift in Sources */,
 				A1000000000000000000006C /* ChatsScreen.swift in Sources */,
 				A1000000000000000000006D /* TalkScreen.swift in Sources */,
@@ -685,6 +694,7 @@
 				A1000000000000000000006F /* RequestScreen.swift in Sources */,
 				A10000000000000000000070 /* WatchDemo.swift in Sources */,
 				A10000000000000000000071 /* WatchExchange.swift in Sources */,
+				A10000000000000000000091 /* WatchLog.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

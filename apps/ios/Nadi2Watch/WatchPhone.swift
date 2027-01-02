@@ -8,25 +8,6 @@ protocol WatchPhone: AnyObject {
     func request(_ request: WatchRequest) async throws -> WatchReply
 }
 
-extension WatchPhone {
-    /// Sends a recording in parts that each fit one message, and answers its words.
-    func words(of audio: Data, scope: UUID, chat: WatchChat) async throws -> String {
-        let id = UUID()
-        let size = 40_000
-        let parts = (audio.count + size - 1) / size
-        var reply = WatchReply()
-        for part in 0..<parts {
-            try Task.checkCancellation()
-            let start = audio.startIndex + part * size
-            reply = try await request(
-                WatchRequest(
-                    action: .transcribe, scope: scope, chat: chat, nonce: id,
-                    audio: Data(audio[start..<min(start + size, audio.endIndex)]), part: part, parts: parts))
-        }
-        return (reply.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-}
-
 /// What the wrist feels.
 enum WatchTap { case started, stopped, sent, failed, news }
 

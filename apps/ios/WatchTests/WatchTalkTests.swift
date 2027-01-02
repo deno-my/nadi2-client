@@ -7,6 +7,14 @@ final class WatchTalkTests: XCTestCase {
     private let event = WatchPrompt(
         kind: .question, title: "Add this event?", detail: "Dinner", options: [.init(id: "yes", label: "Yes"), .init(id: "no", label: "No")])
 
+    /// An open chat in time that stands still.
+    private func made(_ messages: [WatchMessage] = []) async -> (Watch, FakeTime, WatchTalk) {
+        let time = FakeTime()
+        let watch = Watch(time: time)
+        watch.phone.messages = messages
+        return (watch, time, await watch.talk(slowAfter: WatchTalk.slow))
+    }
+
     // Voice notes
 
     func testAVoiceNoteShowsAtOnceAndIsSentAsWords() async {
@@ -45,36 +53,37 @@ final class WatchTalkTests: XCTestCase {
     }
 
     func testAFailedVoiceNoteIsSentOnceByARetry() async {
-        let watch = Watch()
-        let talk = await watch.talk()
-        // The server took it, and the answer was lost.
-        watch.phone.refusals[.send] = [.sendUnconfirmed]
+        let (watch, time, talk) = await made()
+        // The server took it, and the answers were lost.
+        watch.phone.losses[.send] = 99
         talk.send(voice, seconds: 2)
-        await talk.settled()
+        await time.pass(WatchTries.patience)
         XCTAssertEqual(talk.outgoing.first?.state, .failed(.sendUnconfirmed))
         XCTAssertEqual(talk.outgoing.first?.text, "Hello")
         XCTAssertEqual(watch.taps.all, [.failed])
         let id = talk.outgoing[0].id
+        let before = watch.phone.count(.send)
+        watch.phone.losses = [:]
         talk.retry(id)
         talk.retry(id)
-        await talk.settled()
-        let sent = watch.phone.asked.filter { $0.action == .send }
-        XCTAssertEqual(sent.map(\.nonce), [id, id], "the same number, so it is one message")
+        await time.settle()
+        XCTAssertEqual(watch.phone.count(.send), before + 1)
+        XCTAssertEqual(Set(watch.phone.asked.filter { $0.action == .send }.map(\.nonce)), [id], "the same number, so it is one message")
         XCTAssertEqual(watch.phone.count(.transcribe), 3, "its words are known")
         XCTAssertEqual(talk.messages.map(\.text), ["Hello"])
         XCTAssertTrue(talk.outgoing.isEmpty)
     }
 
     func testARecordingThatCouldNotBeReadIsKeptForARetry() async {
-        let watch = Watch()
-        let talk = await watch.talk()
-        watch.phone.refusals[.transcribe] = [.voiceFailed]
+        let (watch, time, talk) = await made()
+        watch.phone.unsure = [.transcribe]
         talk.send(Data([1]), seconds: 2)
-        await talk.settled()
+        await time.pass(WatchTries.patience)
         XCTAssertEqual(talk.outgoing.first?.state, .failed(.voiceFailed))
         XCTAssertNil(talk.obstacle)
+        watch.phone.unsure = []
         talk.retry(talk.outgoing[0].id)
-        await talk.settled()
+        await time.settle()
         XCTAssertEqual(talk.messages.map(\.text), ["Hello"])
     }
 
@@ -142,20 +151,19 @@ final class WatchTalkTests: XCTestCase {
     }
 
     func testAVoiceNoteThatFailedWaitsForThePersonToComeBack() async {
-        let watch = Watch()
-        let talk = await watch.talk()
-        watch.phone.delays[.transcribe] = .milliseconds(60)
-        watch.phone.refusals[.transcribe] = [.voiceFailed]
+        let (watch, time, talk) = await made()
+        watch.phone.unsure = [.transcribe]
         talk.send(Data([1]), seconds: 3)
         watch.home.open = nil
-        await talk.settled()
+        await time.pass(WatchTries.patience)
+        watch.phone.unsure = []
         watch.home.open(watch.home.rows[1])
         XCTAssertTrue(watch.home.talk!.outgoing.isEmpty, "another chat has nothing of it")
         watch.home.open(watch.home.rows[0])
         let again = watch.home.talk!
         XCTAssertEqual(again.outgoing.first?.state, .failed(.voiceFailed))
         again.retry(again.outgoing[0].id)
-        await again.settled()
+        await time.settle()
         XCTAssertEqual(watch.phone.messages.map(\.text), ["Hello"])
     }
 
@@ -168,6 +176,220 @@ final class WatchTalkTests: XCTestCase {
         _ = try await answer
         await talk.settled()
         XCTAssertEqual(watch.phone.asked.filter { $0.action == .transcribe }.map(\.part), [0, 1, 2, 0, 1, 2])
+    }
+
+    // Trying again by itself
+
+    /// When each request of an action went, in seconds.
+    private func times(_ watch: Watch, _ action: WatchRequest.Action) -> [Double] {
+        zip(watch.phone.asked, watch.phone.askedAt).filter { $0.0.action == action }.map { $0.1 / .seconds(1) }
+    }
+
+    func testAMessageIsTriedForHalfAMinuteAndOnlyThenNotSent() async {
+        let (watch, time, talk) = await made()
+        watch.phone.reachable = false
+        talk.send(Data([1]), seconds: 2)
+        await time.settle()
+        XCTAssertEqual(talk.outgoing.first?.state, .sending)
+        await time.pass(.seconds(3))
+        XCTAssertEqual(talk.outgoing.first?.state, .slow)
+        await time.pass(.milliseconds(26900))
+        XCTAssertEqual(talk.outgoing.first?.state, .slow)
+        XCTAssertEqual(watch.taps.all, [])
+        await time.pass(.milliseconds(100))
+        XCTAssertEqual(talk.outgoing.first?.state, .failed(.unavailable))
+        XCTAssertEqual(watch.taps.all, [.failed])
+        XCTAssertEqual(times(watch, .transcribe), [0, 0.5, 1.5, 3.5, 6.5, 11.5, 16.5, 21.5, 26.5, 30])
+        await time.pass(.seconds(600))
+        XCTAssertEqual(watch.phone.count(.transcribe), 10, "and nothing more")
+        // A tap then sends it once, and has its own half minute.
+        talk.retry(talk.outgoing[0].id)
+        await time.pass(.seconds(10))
+        watch.phone.reachable = true
+        await time.pass(.seconds(5))
+        XCTAssertEqual(watch.phone.messages.map(\.text), ["Hello"])
+        XCTAssertTrue(talk.outgoing.isEmpty)
+    }
+
+    func testAnIPhoneThatComesBackGetsTheMessageOnceAndAtOnce() async {
+        let (watch, time, talk) = await made()
+        watch.phone.reachable = false
+        talk.send(Data([1]), seconds: 2)
+        await time.pass(.seconds(12))
+        XCTAssertEqual(talk.outgoing.first?.state, .slow)
+        watch.phone.reachable = true
+        watch.home.tries.goOn()
+        await time.settle()
+        XCTAssertEqual(watch.phone.messages.map(\.text), ["Hello"], "no time passed")
+        XCTAssertTrue(talk.outgoing.isEmpty)
+        XCTAssertEqual(watch.taps.all, [.sent])
+        await time.pass(.seconds(60))
+        XCTAssertEqual(watch.phone.count(.send), 1)
+    }
+
+    func testEveryTryOfAMessageHasItsNumberAndItsWordsAreAskedForOnce() async {
+        let (watch, time, talk) = await made()
+        watch.phone.losses[.transcribe] = 1
+        watch.phone.losses[.send] = 3
+        watch.phone.words = ["Hello", "Hello", "Something else"]
+        talk.send(Data([1]), seconds: 2)
+        let id = talk.outgoing[0].id
+        await time.pass(.seconds(10))
+        let sent = watch.phone.asked.filter { $0.action == .send }
+        XCTAssertEqual(sent.map(\.nonce), [id, id, id, id])
+        XCTAssertEqual(sent.map(\.text), ["Hello", "Hello", "Hello", "Hello"])
+        XCTAssertEqual(sent.map(\.attempt), [1, 2, 3, 4])
+        XCTAssertEqual(watch.phone.count(.transcribe), 2)
+        XCTAssertEqual(watch.phone.messages.count, 1, "the server took it once")
+        XCTAssertTrue(talk.outgoing.isEmpty)
+    }
+
+    func testTheWordsAndTheMessageShareTheirHalfMinute() async {
+        let (watch, time, talk) = await made()
+        watch.phone.unsure = [.transcribe]
+        talk.send(Data([1]), seconds: 2)
+        await time.pass(.seconds(20))
+        watch.phone.unsure = [.send]
+        await time.pass(.seconds(10))
+        XCTAssertEqual(talk.outgoing.first?.state, .failed(.sendUnconfirmed))
+        XCTAssertEqual(times(watch, .send).last, 30)
+    }
+
+    func testARefusalIsNotTriedAgain() async {
+        let refusals: [WatchFailure] = [
+            .unlockPhone, .signIn, .consent, .rejected, .sendRejected, .noVoice, .voiceAccount, .choosePlan, .voiceBusy, .microphone, .nothingHeard,
+        ]
+        for action in [WatchRequest.Action.transcribe, .send] {
+            for refusal in refusals {
+                let (watch, time, talk) = await made()
+                watch.phone.refusals[action] = [refusal]
+                talk.send(Data([1]), seconds: 2)
+                await time.pass(.seconds(60))
+                XCTAssertEqual(watch.phone.count(action), 1, "\(action) \(refusal)")
+                XCTAssertTrue(watch.phone.messages.isEmpty)
+            }
+        }
+        let (watch, time, talk) = await made()
+        watch.phone.words = [""]
+        talk.send(Data([1]), seconds: 2)
+        await time.pass(.seconds(60))
+        XCTAssertEqual(watch.phone.count(.transcribe), 1, "nobody spoke")
+    }
+
+    func testMessagesKeepTheirOrderWhileTheFirstIsTriedAgain() async {
+        let (watch, time, talk) = await made()
+        watch.phone.words = ["First", "Second"]
+        watch.phone.losses[.send] = 2
+        talk.send(voice, seconds: 1)
+        talk.send(voice, seconds: 1)
+        await time.pass(.seconds(1))
+        XCTAssertEqual(watch.phone.count(.transcribe), 3, "the second recording waits")
+        await time.pass(.seconds(5))
+        XCTAssertEqual(watch.phone.messages.map(\.text), ["First", "Second"])
+        XCTAssertEqual(watch.phone.asked.filter { $0.action == .transcribe }.map(\.part), [0, 1, 2, 0, 1, 2])
+    }
+
+    func testASignOutOrAnotherSignInEndsEveryTry() async {
+        for other in [false, true] {
+            let (watch, time, talk) = await made()
+            await watch.home.heard(WatchNews([WatchContext.identityRevision: "a"]), active: false)
+            watch.phone.reachable = false
+            talk.send(Data([1]), seconds: 2)
+            talk.send(Data([2]), seconds: 2)
+            await time.pass(.seconds(4))
+            let before = watch.phone.count(.transcribe)
+            if other {
+                await watch.home.heard(WatchNews([WatchContext.identityRevision: "b"]), active: false)
+            } else {
+                watch.home.signedOut()
+            }
+            watch.phone.reachable = true
+            await time.pass(.seconds(60))
+            XCTAssertEqual(watch.phone.count(.transcribe), before)
+            XCTAssertEqual(watch.phone.count(.send), 0)
+            XCTAssertEqual(watch.taps.all, [])
+            await talk.settled()
+        }
+    }
+
+    func testAnIPhoneThatNeverAnswersIsNotWaitedForWithoutEnd() async {
+        let (watch, time, talk) = await made()
+        watch.phone.hangs[.send] = 1
+        talk.send(Data([1]), seconds: 2)
+        talk.send(Data([2]), seconds: 2)
+        await time.pass(.milliseconds(11900))
+        XCTAssertEqual(watch.phone.count(.send), 1)
+        await time.pass(.seconds(1))
+        XCTAssertTrue(talk.outgoing.isEmpty)
+        XCTAssertEqual(watch.phone.messages.count, 2, "the one that hung had arrived, and is there once")
+        // Its answer comes after all.
+        watch.phone.letGo()
+        await time.settle()
+        XCTAssertEqual(watch.phone.messages.count, 2)
+    }
+
+    /// The wrist drops: the iPhone cannot be reached from there, and the app sleeps.
+    func testNothingIsGivenUpWhileNobodyLooksAndItGoesOnceThePersonIsBack() async {
+        let (watch, time, talk) = await made()
+        watch.phone.reachable = false
+        talk.send(Data([1]), seconds: 2)
+        await time.pass(.seconds(2))
+        watch.home.tries.active = false
+        await time.pass(.seconds(300))
+        XCTAssertEqual(talk.outgoing.first?.state, .slow)
+        XCTAssertEqual(watch.taps.all, [])
+        // Back, and still without the iPhone: it is tried at once, and for the whole time.
+        let before = watch.phone.count(.transcribe)
+        watch.home.tries.active = true
+        await time.settle()
+        XCTAssertEqual(watch.phone.count(.transcribe), before + 1)
+        await time.pass(.seconds(29))
+        XCTAssertEqual(talk.outgoing.first?.state, .slow)
+        watch.phone.reachable = true
+        await time.pass(.seconds(1))
+        XCTAssertEqual(watch.phone.messages.map(\.text), ["Hello"])
+    }
+
+    func testTheAppStaysAwakeOnlyWhileTheIPhoneIsAskedToDoSomething() async {
+        let (watch, time, talk) = await made()
+        var held = 0, most = 0
+        watch.home.tries.stayAwake = {
+            held += 1
+            most = max(most, held)
+            return { held -= 1 }
+        }
+        watch.phone.hangs[.send] = 1
+        talk.send(Data([1]), seconds: 2)
+        await time.pass(.seconds(5))
+        XCTAssertEqual(held, 1)
+        await time.pass(.milliseconds(7200))
+        XCTAssertEqual(held, 0, "not in a pause")
+        await time.pass(.seconds(5))
+        XCTAssertEqual([held, most], [0, 1])
+        XCTAssertTrue(talk.outgoing.isEmpty)
+        watch.phone.letGo()
+    }
+
+    func testTheLogSaysWhyATryFailedAndHoldsNoWords() async {
+        let (watch, time, talk) = await made([WatchMessage(id: "m5", fromUser: false, text: "", prompt: event)])
+        watch.phone.reachable = false
+        talk.send(Data([1]), seconds: 2)
+        await time.pass(.seconds(1))
+        watch.phone.reachable = true
+        watch.phone.losses = [.send: 1, .answer: 1]
+        await time.pass(.seconds(2))
+        await talk.refresh()
+        let given = Task { await talk.answer(talk.request!, "yes") }
+        await time.pass(.seconds(2))
+        _ = await given.value
+        XCTAssertEqual(
+            watch.log.all.map(\.description),
+            [
+                "transcribe try 1 failed: unavailable, reachable no, 0.0 s", "transcribe try 2 failed: unavailable, reachable no, 0.0 s",
+                "transcribe try 3 came through, reachable yes, 0.0 s", "send try 1 failed: sendUnconfirmed, reachable yes, 0.0 s",
+                "send try 2 came through, reachable yes, 0.0 s", "answer try 1 failed: answerUnconfirmed, reachable yes, 0.0 s",
+                "answer try 2 came through, reachable yes, 0.0 s",
+            ])
     }
 
     // The microphone
@@ -319,6 +541,120 @@ final class WatchTalkTests: XCTestCase {
         XCTAssertEqual(watch.phone.count(.answer), 1)
     }
 
+    func testAnAnswerIsTriedAgainByItselfAndTakenOnce() async {
+        let (watch, time, talk) = await made([WatchMessage(id: "m5", fromUser: false, text: "", prompt: event)])
+        let request = talk.request!
+        watch.phone.reachable = false
+        let given = Task { await talk.answer(request, "yes") }
+        await time.pass(.seconds(4))
+        XCTAssertEqual(talk.answering(request), .slow("yes"))
+        let other = await talk.answer(request, "no")
+        XCTAssertFalse(other)
+        // The first that arrives is taken, and its reply is lost.
+        watch.phone.reachable = true
+        watch.phone.losses[.answer] = 1
+        await time.pass(.seconds(10))
+        let took = await given.value
+        XCTAssertTrue(took)
+        let asked = watch.phone.asked.filter { $0.action == .answer }
+        XCTAssertEqual(Set(asked.map(\.text)), ["yes"])
+        XCTAssertEqual(Set(asked.map(\.nonce)).count, 1)
+        XCTAssertEqual(watch.phone.answers, ["m5": "yes"])
+        XCTAssertNil(talk.request)
+        XCTAssertEqual(watch.taps.all, [.sent])
+    }
+
+    func testAnAnswerIsGivenUpAfterHalfAMinuteAndATapSendsIt() async {
+        let (watch, time, talk) = await made([WatchMessage(id: "m5", fromUser: false, text: "", prompt: event)])
+        let request = talk.request!
+        watch.phone.reachable = false
+        let given = Task { await talk.answer(request, "yes") }
+        await time.pass(.milliseconds(29900))
+        XCTAssertEqual(talk.answering(request), .slow("yes"))
+        await time.pass(.milliseconds(100))
+        XCTAssertEqual(talk.answering(request), .failed("yes", .unavailable))
+        _ = await given.value
+        watch.phone.reachable = true
+        let took = await talk.answer(request, "yes")
+        XCTAssertTrue(took)
+        XCTAssertEqual(watch.phone.answers, ["m5": "yes"])
+    }
+
+    /// One try may have arrived. That the iPhone is out of reach after it does not change that.
+    func testAfterALostTryNoOtherAnswerIsSentAlsoWhenTheIPhoneIsGoneLater() async {
+        let (watch, time, talk) = await made([WatchMessage(id: "m5", fromUser: false, text: "", prompt: event)])
+        let request = talk.request!
+        watch.phone.unsure = [.answer]
+        let given = Task { await talk.answer(request, "yes") }
+        await time.settle()
+        watch.phone.reachable = false
+        await time.pass(.seconds(30))
+        _ = await given.value
+        XCTAssertEqual(talk.answering(request), .failed("yes", .answerUnconfirmed))
+        // Nor after a tap that did not reach the iPhone at all.
+        let again = Task { await talk.answer(request, "yes") }
+        await time.pass(.seconds(30))
+        _ = await again.value
+        XCTAssertEqual(talk.answering(request), .failed("yes", .answerUnconfirmed))
+        watch.phone.reachable = true
+        watch.phone.unsure = []
+        let other = await talk.answer(request, "no")
+        XCTAssertFalse(other)
+        XCTAssertEqual(Set(watch.phone.asked.filter { $0.action == .answer }.map(\.text)), ["yes"])
+    }
+
+    func testAnAnswerIsNotTriedForARequestThatIsGone() async {
+        let (watch, time, talk) = await made([WatchMessage(id: "m5", fromUser: false, text: "", prompt: event)])
+        let request = talk.request!
+        watch.phone.unsure = [.answer]
+        let given = Task { await talk.answer(request, "yes") }
+        await time.pass(.seconds(2))
+        // It is answered on the iPhone, and the bot asks the next thing.
+        watch.phone.messages = [WatchMessage(id: "m6", fromUser: false, text: "", prompt: event)]
+        await talk.refresh()
+        let before = watch.phone.count(.answer)
+        watch.phone.unsure = []
+        await time.pass(.seconds(60))
+        let took = await given.value
+        XCTAssertFalse(took)
+        XCTAssertEqual(watch.phone.count(.answer), before)
+        XCTAssertEqual(talk.answering(talk.request!), .no)
+        XCTAssertFalse(talk.busy)
+        XCTAssertFalse(watch.taps.all.contains(.failed))
+    }
+
+    func testARefusedAnswerIsNotTriedAgain() async {
+        for refusal in [WatchFailure.rejected, .unlockPhone, .signIn, .consent, .choosePlan] {
+            let (watch, time, talk) = await made([WatchMessage(id: "m5", fromUser: false, text: "", prompt: event)])
+            watch.phone.refusals[.answer] = [refusal]
+            let request = talk.request!
+            let given = Task { await talk.answer(request, "yes") }
+            await time.pass(.seconds(60))
+            _ = await given.value
+            XCTAssertEqual(watch.phone.count(.answer), 1, "\(refusal)")
+        }
+    }
+
+    func testASpokenAnswerIsTurnedIntoWordsAgainByItself() async throws {
+        let (watch, time, talk) = await made()
+        watch.phone.reachable = false
+        let heard = Task { try await talk.words(of: voice) }
+        await time.pass(.seconds(8))
+        watch.phone.reachable = true
+        await time.pass(.seconds(5))
+        let words = try await heard.value
+        XCTAssertEqual(words, "Hello")
+        // Closing its page ends the tries.
+        watch.phone.reachable = false
+        let closed = Task { try await talk.words(of: voice) }
+        await time.pass(.seconds(1))
+        closed.cancel()
+        await time.settle()
+        let before = watch.phone.count(.transcribe)
+        await time.pass(.seconds(60))
+        XCTAssertEqual(watch.phone.count(.transcribe), before)
+    }
+
     func testARequestThatChangedMeanwhileIsReadAgain() async {
         let (watch, talk, request) = await asked()
         var other = event
@@ -331,24 +667,34 @@ final class WatchTalkTests: XCTestCase {
         XCTAssertEqual(talk.request?.prompt?.detail, "Lunch")
     }
 
+    /// "yes" was given, and nobody knows whether it arrived.
+    private func lostAnswer() async -> (Watch, FakeTime, WatchTalk, WatchMessage) {
+        let (watch, time, talk) = await made([WatchMessage(id: "m5", fromUser: false, text: "", prompt: event)])
+        let request = talk.request!
+        watch.phone.unsure = [.answer]
+        let given = Task { await talk.answer(request, "yes") }
+        await time.pass(WatchTries.patience)
+        let took = await given.value
+        XCTAssertFalse(took)
+        watch.phone.unsure = []
+        return (watch, time, talk, request)
+    }
+
     func testAnIPhoneLostWhileSendingAllowsOnlyTheSameAnswerAgain() async {
-        let (watch, talk, request) = await asked()
-        watch.phone.refusals[.answer] = [.answerUnconfirmed]
-        let lost = await talk.answer(request, "yes")
-        XCTAssertFalse(lost)
+        let (watch, _, talk, request) = await lostAnswer()
+        let before = watch.phone.count(.answer)
         XCTAssertEqual(talk.answering(request), .failed("yes", .answerUnconfirmed))
         let other = await talk.answer(request, "no")
         XCTAssertFalse(other)
-        XCTAssertEqual(watch.phone.count(.answer), 1)
+        XCTAssertEqual(watch.phone.count(.answer), before)
         let same = await talk.answer(request, "yes")
         XCTAssertTrue(same)
         XCTAssertEqual(watch.phone.asked.last { $0.action == .answer }?.prompt, event, "what was shown goes along")
     }
 
     func testALostAnswerIsNeverGivenToTheNextRequest() async {
-        let (watch, talk, first) = await asked()
-        watch.phone.refusals[.answer] = [.answerUnconfirmed]
-        await talk.answer(first, "yes")
+        let (watch, _, talk, _) = await lostAnswer()
+        let before = watch.phone.count(.answer)
         // The server had it, and the bot asks for something else now.
         var other = event
         other.detail = "Delete all events"
@@ -357,13 +703,11 @@ final class WatchTalkTests: XCTestCase {
             await talk.refresh()
             XCTAssertEqual(talk.answering(talk.request!), .no, "nothing to try again here")
         }
-        XCTAssertEqual(watch.phone.count(.answer), 1)
+        XCTAssertEqual(watch.phone.count(.answer), before)
     }
 
     func testTheNextRequestCanBeAnsweredAfterALostAnswer() async {
-        let (watch, talk, first) = await asked()
-        watch.phone.refusals[.answer] = [.answerUnconfirmed]
-        await talk.answer(first, "yes")
+        let (watch, _, talk, _) = await lostAnswer()
         var other = event
         other.detail = "Lunch"
         watch.phone.messages = [WatchMessage(id: "m6", fromUser: false, text: "", prompt: other)]
@@ -390,9 +734,7 @@ final class WatchTalkTests: XCTestCase {
     }
 
     func testAfterALostAnswerAnotherNeedsAChatThatStillAsks() async {
-        let (watch, talk, request) = await asked()
-        watch.phone.refusals[.answer] = [.answerUnconfirmed]
-        await talk.answer(request, "yes")
+        let (watch, time, talk, request) = await lostAnswer()
         await talk.refresh()
         XCTAssertEqual(talk.answering(request), .failed("yes", .answerUnconfirmed), "it still shows")
         // Leaving the request does not make it known what came of the answer.
@@ -400,27 +742,32 @@ final class WatchTalkTests: XCTestCase {
         talk.forgetAnswer()
         let early = await talk.answer(request, "no")
         XCTAssertFalse(early)
-        let read = await soon { talk.answering(request) == .no }
-        XCTAssertTrue(read)
+        await time.pass(.milliseconds(50))
+        XCTAssertEqual(talk.answering(request), .no)
+        watch.phone.delays[.thread] = nil
         let denied = await talk.answer(request, "no")
         XCTAssertTrue(denied)
     }
 
+    /// Whoever began the read under way does the one after it too. Their being gone must not take it from the person who waits for it.
     func testLeavingALostAnswerReadsAnewAlsoWhenTheReadUnderWayIsCancelled() async {
-        let (watch, talk, request) = await asked()
-        watch.phone.refusals[.answer] = [.answerUnconfirmed]
-        await talk.answer(request, "yes")
-        watch.phone.delays[.thread] = .milliseconds(80)
-        let before = watch.phone.count(.thread)
-        let reading = Task { await talk.refresh() }
-        _ = await soon { watch.phone.count(.thread) > before }
-        talk.forgetAnswer()
-        // Its own refresh finds the one under way.
-        try? await Task.sleep(for: .milliseconds(20))
-        watch.phone.delays[.thread] = nil
-        reading.cancel()
-        let free = await soon { talk.answering(request) == .no }
-        XCTAssertTrue(free)
+        for cancelled in ["the first read", "the second read"] {
+            let (watch, time, talk, request) = await lostAnswer()
+            watch.phone.delays[.thread] = .milliseconds(80)
+            let before = watch.phone.count(.thread)
+            let reading = Task { await talk.refresh() }
+            await time.settle()
+            XCTAssertEqual(watch.phone.count(.thread), before + 1)
+            // Its own refresh finds the one under way.
+            talk.forgetAnswer()
+            await time.settle()
+            XCTAssertEqual(watch.phone.count(.thread), before + 1)
+            if cancelled == "the second read" { await time.pass(.milliseconds(80)) }
+            reading.cancel()
+            await time.pass(.milliseconds(200))
+            XCTAssertEqual(watch.phone.count(.thread), before + 2)
+            XCTAssertEqual(talk.answering(request), .no, cancelled)
+        }
     }
 
     func testAWaitOfTheOneBeforeSignsNobodyOut() async {

@@ -85,6 +85,8 @@ struct WatchRequest: Codable {
     var version: Int? = currentVersion
     var space: String?
     var known: [String]?
+    /// Which try of a message or an answer this is, for the iPhone's log alone.
+    var attempt: Int?
 }
 
 struct WatchReply: Codable {

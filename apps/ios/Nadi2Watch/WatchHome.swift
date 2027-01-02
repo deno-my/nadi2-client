@@ -32,7 +32,8 @@ final class WatchHome {
     /// Starts a recording as soon as this chat shows, for a tap on the watch face.
     var listensIn: String?
 
-    @ObservationIgnored let phone: WatchPhone
+    /// The way to the iPhone.
+    @ObservationIgnored let tries: WatchTries
     @ObservationIgnored let shelf: WatchShelf
     @ObservationIgnored let tap: (WatchTap) -> Void
     @ObservationIgnored private let kept: UserDefaults
@@ -51,8 +52,11 @@ final class WatchHome {
     /// The sign-in that what is kept here, and the bots on the watch face, belong to.
     private static let ownerKey = "watch.owner"
 
-    init(phone: WatchPhone, shelf: WatchShelf, kept: UserDefaults = .standard, tap: @escaping (WatchTap) -> Void = { _ in }) {
-        self.phone = phone
+    init(
+        phone: WatchPhone, shelf: WatchShelf, kept: UserDefaults = .standard, time: WatchTime = RealTime(),
+        note: @escaping (WatchTrouble) -> Void = { WatchLog.write($0) }, tap: @escaping (WatchTap) -> Void = { _ in }
+    ) {
+        tries = WatchTries(phone: phone, time: time, note: note)
         self.shelf = shelf
         self.kept = kept
         self.tap = tap
@@ -92,7 +96,7 @@ final class WatchHome {
         let wanted = wanted?.chat
         let chosen = space
         do {
-            let reply = try await phone.request(WatchRequest(action: .chats, chat: wanted ?? open, space: chosen, known: Array(pictures.keys.prefix(200))))
+            let reply = try await tries.ask(WatchRequest(action: .chats, chat: wanted ?? open, space: chosen, known: Array(pictures.keys.prefix(200))))
             guard turn == self.turn else { return }
             // Another Space was chosen, or another bot tapped, since this was asked.
             guard chosen == space, wanted == self.wanted?.chat else {
@@ -177,6 +181,8 @@ final class WatchHome {
         talk?.drop()
         last?.drop()
         for talk in unsent.values { talk.drop() }
+        // What waits to try again sees that it is over.
+        tries.goOn()
         open = nil
         unsent = [:]
         rows = []
@@ -238,7 +244,7 @@ final class WatchHome {
     private func fetch(_ id: String, _ look: String, _ use: WatchRequest.PictureUse, _ turn: Int) async -> Data? {
         guard turn == self.turn, let scope, asked.insert("\(use.rawValue) \(look)").inserted else { return nil }
         do {
-            let picture = try await phone.request(WatchRequest(action: .picture, scope: scope, bot: id, pictureKey: look, pictureUse: use)).picture
+            let picture = try await tries.ask(WatchRequest(action: .picture, scope: scope, bot: id, pictureKey: look, pictureUse: use)).picture
             return turn == self.turn ? picture : nil
         } catch {
             asked.remove("\(use.rawValue) \(look)")

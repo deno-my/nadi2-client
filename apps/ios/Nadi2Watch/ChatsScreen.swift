@@ -6,7 +6,7 @@ struct Following: ViewModifier {
     @Environment(\.scenePhase) private var phase
 
     func body(content: Content) -> some View {
-        content.task(id: "\(home.talk.map { "\(ObjectIdentifier($0))" } ?? "") \(phase == .active) \(home.phone.reachable)") { if phase == .active { await home.talk?.follow() } }
+        content.task(id: "\(home.talk.map { "\(ObjectIdentifier($0))" } ?? "") \(phase == .active) \(home.tries.reachable)") { if phase == .active { await home.talk?.follow() } }
     }
 }
 

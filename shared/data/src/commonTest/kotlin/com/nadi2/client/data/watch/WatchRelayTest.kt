@@ -378,6 +378,35 @@ class WatchRelayTest {
         assertEquals(1, phone.server.paths(answer).size)
     }
 
+    /** The Watch gave up waiting for the first try, which still runs here. */
+    @Test
+    fun twoTriesOfAnAnswerAtOnceAreBothTaken() = runTest {
+        val phone = signedIn()
+        val scope = phone.scope()
+        fun request(text: String) = WatchRequest(WatchAction.ANSWER, scope, writer, text = text, nonce = nonce, messageId = "m5", prompt = hotelPrompt)
+        suspend fun twice(second: String): List<WatchFailure?> {
+            phone.server.json("/api/app/thread", chatWith(asks(hotelCard), runs = waiting))
+            var taken = false
+            // As the server does: the first is taken, and for the other the request is over.
+            phone.server.routes[answer] = {
+                delay(1_000)
+                if (taken) {
+                    respond("""{"message":"No."}""", HttpStatusCode.Conflict, FakeThreadServer.JSON)
+                } else {
+                    taken = true
+                    phone.server.json("/api/app/thread", chatWith(asks(hotelCard.replace("\"Two nights\"", "\"Two nights\",\"status\":\"answered\",\"answer\":\"choice-2\""))))
+                    respond("""{"ok":true}""", HttpStatusCode.OK, FakeThreadServer.JSON)
+                }
+            }
+            val first = async { phone.ask(request("choice-2")).error }
+            val other = async { delay(10); phone.ask(request(second)).error }
+            return listOf(first.await(), other.await())
+        }
+        assertEquals(listOf(null, null), twice("choice-2"))
+        assertEquals(listOf(null, WatchFailure.REJECTED), twice("choice-1"), "another answer is still refused")
+        assertEquals(4, phone.server.paths(answer).size, "both had read the request before either was taken")
+    }
+
     @Test
     fun anAnswerIsNotGivenForWhoeverSignedInMeanwhile() = runTest {
         val phone = signedIn()
