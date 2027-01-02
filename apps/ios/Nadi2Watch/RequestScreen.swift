@@ -1,43 +1,120 @@
 import SwiftUI
 
-/// What a bot asks: a question, or something only the iPhone can show.
+/// What a bot asks: a question, or something only the iPhone can show. It closes itself once the request is gone,
+/// because watchOS tells the chat under it of a change only when that shows again.
 struct RequestScreen: View {
     let home: WatchHome
     let talk: WatchTalk
     let ear: WatchEar
+    /// Whether the chat has this page open.
+    @Binding var asking: Bool
+    /// Whether this page shows, or is still on its way out.
+    @Binding var stands: Bool
+    /// The request that the chat does not open by itself any more.
+    @Binding var opened: String?
+    @State private var page: WatchRequestPage
+    /// The request that the person speaks an answer to.
+    @State private var speaking: WatchMessage?
+    @State private var spoken: Spoken?
+    /// A sheet is over this page, or still on its way out.
+    @State private var covered = false
+    @Environment(\.dismiss) private var dismiss
+
+    private struct Spoken: Identifiable {
+        let id = UUID()
+        let message: WatchMessage
+        let audio: Data
+    }
+
+    init(home: WatchHome, talk: WatchTalk, ear: WatchEar, message: WatchMessage, asking: Binding<Bool>, stands: Binding<Bool>, opened: Binding<String?>) {
+        self.home = home
+        self.talk = talk
+        self.ear = ear
+        _asking = asking
+        _stands = stands
+        _opened = opened
+        _page = State(initialValue: WatchRequestPage(message))
+    }
 
     var body: some View {
+        let message = page.message
         Group {
-            if let message = talk.request, let prompt = message.prompt {
-                if case .failed(_, let reason) = talk.answering(message), reason.isObstacle {
-                    FailureState(failure: reason) { talk.forgetAnswer() }
-                } else {
-                    Request(home: home, talk: talk, ear: ear, message: message, prompt: prompt)
-                        // Another request is another screen: what was tapped or said for one never goes to the next.
-                        .id("\(message.id) \(prompt)")
-                }
+            if case .failed(_, let reason) = talk.answering(message), reason.isObstacle {
+                FailureState(failure: reason) { talk.forgetAnswer() }
+            } else if let prompt = message.prompt {
+                Request(talk: talk, message: message, prompt: prompt) { speaking = message }
+                    // Another request is another screen: what was tapped or said for one never goes to the next.
+                    .id("\(message.id) \(prompt)")
             }
         }
         .screenTitle(name: talk.chat.name)
-        .onDisappear { talk.forgetAnswer() }
+        .onChange(of: talk.request, initial: true) { _, request in
+            page.follow(request)
+            // The same message can ask again later, and that opens by itself.
+            opened = page.closes ? nil : page.message.id
+        }
+        .sheet(item: $speaking, onDismiss: uncover) { message in
+            VoiceScreen(name: talk.chat.name, ear: ear, tap: home.tap) { audio, _ in spoken = Spoken(message: message, audio: audio) }
+                .modifier(Until(gone: { !talk.asksFor(message) }) { speaking = nil })
+                .onAppear { covered = true }
+        }
+        .sheet(item: $spoken, onDismiss: uncover) { said in
+            AnswerCheck(talk: talk, audio: said.audio) {
+                spoken = nil
+                // The other sheet opens once this one is gone.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    if talk.asksFor(said.message) { speaking = said.message }
+                }
+            } send: { text in
+                spoken = nil
+                Task { await talk.answer(said.message, text) }
+            }
+            .modifier(Until(gone: { !talk.asksFor(said.message) }) { spoken = nil })
+            .onAppear { covered = true }
+        }
+        .task(id: page.closes) {
+            guard page.closes else { return }
+            // watchOS keeps what is asked while a sheet closes for later. Asked twice, it would close the chat too.
+            for _ in 0..<20 where covered { try? await Task.sleep(for: .milliseconds(100)) }
+            guard !Task.isCancelled else { return }
+            // At a sign-out the chat closes too, and this with it.
+            if home.talk === talk { dismiss() }
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { asking = false }
+        }
+        .onAppear { stands = true }
+        .onDisappear {
+            stands = false
+            talk.forgetAnswer()
+        }
+        #if DEBUG
+        .onAppear { if WatchDemo.chosen?.scene == "check" { spoken = Spoken(message: message, audio: Data([1])) } }
+        #endif
+    }
+
+    /// One sheet can follow the other.
+    private func uncover() { covered = speaking != nil || spoken != nil }
+}
+
+/// On a sheet for a request: closes it once that is `gone`. The page under the sheet would hear of it too late.
+private struct Until: ViewModifier {
+    let gone: () -> Bool
+    let close: () -> Void
+
+    func body(content: Content) -> some View {
+        let now = gone()
+        content.onChange(of: now, initial: true) { if now { close() } }
     }
 }
 
 private struct Request: View {
-    let home: WatchHome
     let talk: WatchTalk
-    let ear: WatchEar
     let message: WatchMessage
     let prompt: WatchPrompt
-    @State private var listening = false
-    @State private var spoken: Spoken?
+    let speak: () -> Void
     /// A tap that was meant for the request before this one is not taken.
     @State private var ready = false
-
-    private struct Spoken: Identifiable {
-        let id = UUID()
-        let audio: Data
-    }
 
     var body: some View {
         Group {
@@ -46,14 +123,11 @@ private struct Request: View {
             case .question: question
             }
         }
-        .allowsHitTesting(ready)
+        .allowsHitTesting(ready && talk.asksFor(message))
         .task {
             try? await Task.sleep(for: .milliseconds(500))
             ready = true
         }
-        #if DEBUG
-        .onAppear { if WatchDemo.chosen?.scene == "check" { spoken = Spoken(audio: Data([1])) } }
-        #endif
     }
 
     private var words: some View {
@@ -77,29 +151,13 @@ private struct Request: View {
             .padding(.horizontal, 5 * k)
         }
         .foot(shown: prompt.options.isEmpty) {
-            Button { listening = true } label: {
+            Button(action: speak) {
                 HStack(spacing: 6) {
                     Icon("Mic", 16)
                     Text("Speak")
                 }
             }
             .buttonStyle(.wide(.main)).disabled(talk.busy)
-        }
-        .sheet(isPresented: $listening) {
-            VoiceScreen(name: talk.chat.name, ear: ear, tap: home.tap) { audio, _ in spoken = Spoken(audio: audio) }
-        }
-        .sheet(item: $spoken) { said in
-            AnswerCheck(talk: talk, audio: said.audio) {
-                spoken = nil
-                // The other sheet opens once this one is gone.
-                Task {
-                    try? await Task.sleep(for: .milliseconds(400))
-                    listening = true
-                }
-            } send: { text in
-                spoken = nil
-                send(text)
-            }
         }
     }
 

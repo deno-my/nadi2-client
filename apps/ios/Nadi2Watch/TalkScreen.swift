@@ -7,13 +7,19 @@ struct TalkScreen: View {
     let ear: WatchEar
     @State private var listening = false
     @State private var asking = false
+    /// The request that `asking` opens.
+    @State private var asked: WatchMessage?
+    /// The page of a request shows, or is still on its way out. Another one that opened then would be lost.
+    @State private var stands = false
     /// The request that opened by itself. Gone back from, it opens again only when tapped.
     @State private var opened: String?
 
     var body: some View {
         content
             .screenTitle(name: talk.chat.name)
-            .navigationDestination(isPresented: $asking) { RequestScreen(home: home, talk: talk, ear: ear) }
+            .navigationDestination(isPresented: $asking) {
+                if let asked { RequestScreen(home: home, talk: talk, ear: ear, message: asked, asking: $asking, stands: $stands, opened: $opened) }
+            }
             .sheet(isPresented: $listening) {
                 VoiceScreen(name: talk.chat.name, ear: ear, tap: home.tap) { audio, seconds in talk.send(audio, seconds: seconds) }
             }
@@ -26,9 +32,9 @@ struct TalkScreen: View {
                     .screenTitle(name: talk.chat.name)
                 }
             }
-            .onChange(of: talk.request?.id, initial: true) { _, request in
-                guard let request else { return asking = false }
-                if request != opened, home.listensIn == nil, !listening { show(request) }
+            // While a request stands on top of this, no change comes here. So the request closes itself.
+            .onChange(of: Waiting(request: talk.request?.id, free: !asking && !stands), initial: true) { _, waiting in
+                if waiting.free, let request = talk.request, request.id != opened, home.listensIn == nil, !listening { show(request) }
             }
             .onChange(of: home.listensIn, initial: true) {
                 guard home.listensIn == talk.chat.id else { return }
@@ -38,8 +44,14 @@ struct TalkScreen: View {
             }
     }
 
-    private func show(_ request: String) {
-        opened = request
+    private struct Waiting: Equatable {
+        let request: String?
+        let free: Bool
+    }
+
+    private func show(_ request: WatchMessage) {
+        asked = request
+        opened = request.id
         asking = true
     }
 
@@ -53,7 +65,7 @@ struct TalkScreen: View {
                         if !talk.loaded, talk.outgoing.isEmpty { ProgressView().accessibilityLabel("Loading").padding(.top, 30 * k) }
                         ForEach(talk.messages) { message in
                             if !message.text.isEmpty { MessageBubble(message: message, row: talk.row) }
-                            if let prompt = message.prompt, message.id == talk.request?.id { RequestLink(prompt: prompt) { show(message.id) } }
+                            if let prompt = message.prompt, message.id == talk.request?.id { RequestLink(prompt: prompt) { show(message) } }
                         }
                         ForEach(talk.outgoing) { message in OutgoingBubble(message: message, row: talk.row) { talk.retry(message.id) } }
                         if talk.botWorking, let row = talk.row {

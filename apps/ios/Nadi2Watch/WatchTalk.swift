@@ -62,6 +62,9 @@ final class WatchTalk {
     /// The request that waits for the person: the oldest, as on the iPhone.
     var request: WatchMessage? { messages.first(where: waits) }
 
+    /// Whether `message` is the request that waits, and not one before or after it.
+    func asksFor(_ message: WatchMessage) -> Bool { request?.asks(message) == true }
+
     private func waits(_ message: WatchMessage) -> Bool { message.prompt != nil && !closed.contains { $0.asks(message) } }
 
     // Reading
@@ -135,11 +138,12 @@ final class WatchTalk {
         }
     }
 
-    /// Somebody signed out, or another person signed in: nothing more of this goes out.
+    /// Somebody signed out, or another person signed in: nothing more of this goes out, and a request that is open closes.
     func drop() {
         dropped = true
         line?.cancel()
         outgoing = []
+        messages = []
     }
 
     // Sending
@@ -258,7 +262,8 @@ final class WatchTalk {
         guard !busy else { return false }
         // After a lost answer only the same one may be tried again.
         if case .failed(let given, .answerUnconfirmed) = answering(message), given != answer { return false }
-        guard let prompt = message.prompt, prompt.kind != .phone, waits(message) else { return false }
+        // Not one that is gone, as from a tap while its page closes.
+        guard let prompt = message.prompt, prompt.kind != .phone, asksFor(message) else { return false }
         answered = message
         leftUnsure = false
         answering = .sending(answer)
@@ -297,6 +302,21 @@ final class WatchTalk {
             return
         }
         if case .failed = answering { answering = .no }
+    }
+}
+
+/// What the page of a request shows. It is never empty: a request that is gone stays there until the page has closed.
+struct WatchRequestPage: Equatable {
+    private(set) var message: WatchMessage
+    /// The request is gone, so the page closes. One that comes meanwhile opens a page of its own.
+    private(set) var closes = false
+
+    init(_ message: WatchMessage) { self.message = message }
+
+    /// Takes in the request that waits now.
+    mutating func follow(_ request: WatchMessage?) {
+        guard !closes else { return }
+        if let request { message = request } else { closes = true }
     }
 }
 

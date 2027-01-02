@@ -431,6 +431,85 @@ final class WatchTalkTests: XCTestCase {
         XCTAssertEqual(watch.home.rows.count, 2)
     }
 
+    // The page of a request
+
+    func testAPageIsNeverEmptyAndClosesOnceItsRequestIsGone() {
+        let first = WatchMessage(id: "m5", fromUser: false, text: "", prompt: event)
+        var page = WatchRequestPage(first)
+        page.follow(first)
+        XCTAssertFalse(page.closes)
+        page.follow(nil)
+        XCTAssertTrue(page.closes)
+        XCTAssertEqual(page.message, first, "it stays until the page has closed")
+        // What comes while it closes opens a page of its own.
+        page.follow(WatchMessage(id: "m6", fromUser: false, text: "", prompt: event))
+        XCTAssertTrue(page.closes)
+        XCTAssertEqual(page.message, first)
+    }
+
+    func testAPageShowsTheNextRequestInPlaceOfTheFirst() {
+        var page = WatchRequestPage(WatchMessage(id: "m5", fromUser: false, text: "", prompt: event))
+        let next = WatchMessage(id: "m6", fromUser: false, text: "", prompt: event)
+        page.follow(next)
+        XCTAssertEqual(page.message, next)
+        XCTAssertFalse(page.closes)
+    }
+
+    /// Answered here or on the iPhone, dropped by the server, or signed out: the page hears of each.
+    func testEveryWayARequestGoesClosesItsPage() async {
+        func closes(_ go: (Watch, WatchTalk, WatchMessage) async -> Void) async -> Bool {
+            let (watch, talk, request) = await asked()
+            var page = WatchRequestPage(request)
+            page.follow(talk.request)
+            XCTAssertFalse(page.closes)
+            await go(watch, talk, request)
+            page.follow(talk.request)
+            XCTAssertEqual(page.message, request)
+            return page.closes
+        }
+        let here = await closes { _, talk, request in await talk.answer(request, "yes") }
+        let elsewhere = await closes { watch, talk, _ in
+            watch.phone.messages = []
+            await talk.refresh()
+        }
+        let signedOut = await closes { watch, _, _ in watch.home.signedOut() }
+        let another = await closes { watch, _, _ in
+            await watch.home.heard(WatchNews([WatchContext.identityRevision: "a"]), active: false)
+            await watch.home.heard(WatchNews([WatchContext.identityRevision: "b"]), active: false)
+        }
+        XCTAssertEqual([here, elsewhere, signedOut, another], [true, true, true, true])
+    }
+
+    func testAnAnswerToARequestThatIsGoneIsNotSentAlsoNotToTheNext() async {
+        let (watch, talk, request) = await asked()
+        for next in [[], [WatchMessage(id: "m6", fromUser: false, text: "", prompt: event)]] {
+            watch.phone.messages = next
+            await talk.refresh()
+            XCTAssertFalse(talk.asksFor(request))
+            // Tapped, or spoken and sent, while the page still closed.
+            let took = await talk.answer(request, "yes")
+            XCTAssertFalse(took)
+        }
+        XCTAssertEqual(watch.phone.count(.answer), 0)
+        XCTAssertEqual(talk.answering(talk.request!), .no)
+    }
+
+    func testAChatThatClosesIsStillThereForItsScreensAndEmptyAfterASignOut() async {
+        let watch = Watch()
+        watch.phone.messages = [WatchMessage(id: "m5", fromUser: false, text: "", prompt: event)]
+        await watch.home.load()
+        watch.home.open(watch.home.rows[0])
+        let talk = watch.home.talk!
+        await talk.refresh()
+        XCTAssertNotNil(talk.request)
+        watch.home.open = nil
+        XCTAssertNil(watch.home.talk)
+        XCTAssertTrue(watch.home.last === talk)
+        watch.home.signedOut()
+        XCTAssertTrue(talk.messages.isEmpty, "nothing of the person's stays")
+        XCTAssertNil(talk.request)
+    }
+
     func testARequestForTheIPhoneIsNeverAnswered() async {
         let watch = Watch()
         watch.phone.messages = [WatchMessage(id: "m5", fromUser: false, text: "", prompt: WatchPrompt(kind: .phone, title: "", options: []))]

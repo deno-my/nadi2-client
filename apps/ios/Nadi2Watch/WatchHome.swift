@@ -19,9 +19,12 @@ final class WatchHome {
             // A voice note that is not sent yet, or an answer nobody knows the fate of, waits for the person to come back to its chat.
             if let talk, !talk.outgoing.isEmpty || talk.unsure { unsent[talk.chat.key] = talk }
             talk = open.map { chat in unsent.removeValue(forKey: chat.key) ?? WatchTalk(chat: chat, home: self) }
+            if let talk { last = talk }
         }
     }
     private(set) var talk: WatchTalk?
+    /// The chat that was open last, for its screens to show while they close.
+    private(set) var last: WatchTalk?
     /// The pictures of chats, by the name of their look.
     private(set) var pictures: [String: Data] = [:]
     /// Bots at work, by the same name: `watchFrames` pictures side by side.
@@ -168,6 +171,7 @@ final class WatchHome {
     private func clear() {
         turn += 1
         talk?.drop()
+        last?.drop()
         for talk in unsent.values { talk.drop() }
         open = nil
         unsent = [:]

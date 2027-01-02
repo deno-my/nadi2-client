@@ -14,7 +14,7 @@ struct ChatsScreen: View {
             content
                 .screenTitle("Chats", leaves: false)
                 .navigationDestination(isPresented: Binding(get: { home.open != nil }, set: { if !$0 { home.open = nil } })) {
-                    if let talk = home.talk { TalkScreen(home: home, talk: talk, ear: ear).id(talk.chat.id) }
+                    if let talk = home.talk ?? home.last { TalkScreen(home: home, talk: talk, ear: ear).id(talk.chat.id) }
                 }
         }
         .sheet(isPresented: $choosing) { SpacesScreen(home: home) }
