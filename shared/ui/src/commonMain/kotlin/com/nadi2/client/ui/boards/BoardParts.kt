@@ -303,7 +303,7 @@ internal fun linkOf(type: ColumnType?, value: String): String? {
     }
 }
 
-/** The views of a board as tabs, drawn as the Spaces' tabs are; [end] stands at the end of the row. */
+/** The views of a board as tabs; [end] stands at the end of the row. */
 @Composable
 internal fun ViewTabs(views: List<BoardView>, selected: BoardView, onSelect: (BoardView) -> Unit, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) {
     val colors = Nadi2Theme.colors

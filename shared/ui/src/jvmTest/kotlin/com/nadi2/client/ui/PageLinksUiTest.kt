@@ -18,8 +18,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.longClick
@@ -224,7 +222,7 @@ class PageLinksUiTest {
             home.hasSpaces("Personal", "Work", "School")
             home.answer("work:/thread", """{"threadId":"t","cursor":1,"messages":[{"id":"m1","threadId":"t","seq":1,"role":"bot","blocks":[{"kind":"text","text":"$reply"}],"createdAt":"2026-12-09T10:00:00.000Z"}],"activeRuns":[]}""")
             home.open(form, chat = null, shown = "Personal bot") {
-                if (form == Nadi2FormFactor.TOUCH) chooseSpace("Work") else onAllNodes((hasContentDescription("Work") or hasText("Work")) and hasClickAction())[0].performClick()
+                chooseSpace("Work")
                 waitFor("Work bot")
                 onAllNodesWithText("Work bot")[0].performClick()
                 waitUntil("the reply", 8_000) { onAllNodes(hasText("Weekly plan", substring = true)).fetchSemanticsNodes().isNotEmpty() }

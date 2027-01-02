@@ -624,7 +624,7 @@ internal class MacWebView(
 }
 
 /** A message that answers a rectangle. JNA overloads cannot differ by what they return alone. */
-private fun MacWebView.WebObjC.bounds(receiver: Pointer?, selector: Pointer): NSRect =
+internal fun MacWebView.WebObjC.bounds(receiver: Pointer?, selector: Pointer): NSRect =
     NativeLibrary.getInstance("objc").getFunction("objc_msgSend").invoke(NSRect.ByValue::class.java, arrayOf(receiver, selector)) as NSRect
 
 /**

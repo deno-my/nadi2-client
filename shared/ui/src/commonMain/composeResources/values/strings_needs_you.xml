@@ -44,8 +44,6 @@
     <!-- A Space's tab, the arrow to the tabs out of view, and a pinned chat, for screen readers -->
     <string name="needs_you_space">%1$s, needs you</string>
     <string name="needs_you_space_unread">%1$s, needs you, %2$s unread</string>
-    <string name="needs_you_more_spaces">More Spaces, needs you</string>
-    <string name="needs_you_more_spaces_unread">More Spaces, needs you, %1$s unread</string>
     <string name="needs_you_space_menu">%1$s, opens the Spaces menu, another Space needs you</string>
     <string name="needs_you_space_menu_unread">%1$s, opens the Spaces menu, another Space needs you, %2$s unread in other Spaces</string>
     <string name="needs_you_pinned">Pinned, needs you</string>

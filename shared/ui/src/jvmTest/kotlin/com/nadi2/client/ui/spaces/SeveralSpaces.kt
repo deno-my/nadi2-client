@@ -1,5 +1,6 @@
 package com.nadi2.client.ui.spaces
 
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.SemanticsMatcher
@@ -8,14 +9,19 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
-import com.nadi2.client.ui.components.MENU_TAG
+import androidx.compose.ui.test.pressKey
 import com.nadi2.client.ui.FakeHome
+import com.nadi2.client.ui.components.MENU_LAYER_TAG
+import com.nadi2.client.ui.components.MENU_TAG
 import java.awt.EventQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
 
@@ -55,13 +61,26 @@ internal object OneMainThread : CoroutineDispatcher() {
     override fun dispatch(context: CoroutineContext, block: Runnable) = EventQueue.invokeLater(block)
 }
 
-/** What says the shown Space on a phone, and opens the menu of the others. */
+/** What says the shown Space, and opens the menu of the others. */
 internal val spaceSwitcher: SemanticsMatcher = hasContentDescription(", opens the Spaces menu", substring = true)
 
-/** What the name on top of a phone says. */
+/** What the name on top says. */
 internal fun ComposeUiTest.saidOfSpaces(): String = onNode(spaceSwitcher).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
 
-/** Chooses the Space called [name] on a phone, from the menu under the shown one's name. */
+/** The shown Space is the one called [name]. */
+internal fun ComposeUiTest.assertSpaceShown(name: String) = assertTrue(saidOfSpaces().startsWith("$name, opens the Spaces menu"), saidOfSpaces())
+
+/** What the menu of the Spaces says of each, read by opening and closing it. */
+internal fun ComposeUiTest.saidOfEachSpace(): List<String> {
+    onNode(spaceSwitcher).performClick()
+    waitForIdle()
+    val rows = onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(MENU_TAG))).fetchSemanticsNodes().map { it.config[SemanticsProperties.ContentDescription].single() }
+    onNodeWithTag(MENU_LAYER_TAG).performKeyInput { pressKey(Key.Escape) }
+    waitForIdle()
+    return rows
+}
+
+/** Chooses the Space called [name], from the menu under the shown one's name. */
 internal fun ComposeUiTest.chooseSpace(name: String) {
     onNode(spaceSwitcher).performClick()
     waitForIdle()

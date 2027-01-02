@@ -54,6 +54,8 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.util.Locale
 import java.util.UUID
+import org.jetbrains.skia.Image
+import org.junit.Assume.assumeTrue
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -73,8 +75,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.jetbrains.skia.Image
-import org.junit.Assume.assumeTrue
 
 /**
  * Where plugins work and which bots use them, against a real server that runs on this computer, in the
@@ -194,11 +194,8 @@ class RealPluginsTest {
                 }
             }
             press("Plugins")
-            // The tab is of the Space that shows, so the Spaces are waited for first.
-            if (form == Nadi2FormFactor.DESKTOP) press("Work") else {
-                see(spaceSwitcher)
-                chooseSpace("Work")
-            }
+            see(spaceSwitcher)
+            chooseSpace("Work")
             press(hasText("Added", substring = true), "Added")
             see(hasText("In Work"))
             test()

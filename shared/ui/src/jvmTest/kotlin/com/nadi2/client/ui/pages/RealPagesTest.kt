@@ -33,9 +33,9 @@ import com.nadi2.client.data.bots.AppApiBotRepository
 import com.nadi2.client.data.bots.NewBot
 import com.nadi2.client.data.chats.ChatListStore
 import com.nadi2.client.data.pages.PagesApi
-import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.HomeScreen
 import com.nadi2.client.ui.shows
+import com.nadi2.client.ui.spaces.chooseSpace
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
 import java.io.File
@@ -45,6 +45,8 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.util.Locale
 import java.util.UUID
+import org.jetbrains.skia.Image
+import org.junit.Assume.assumeTrue
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -59,10 +61,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonObject
-import org.jetbrains.skia.Image
-import org.junit.Assume.assumeTrue
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The pages of two Spaces against a real server that runs on this computer, in the whole app. Skipped unless
@@ -179,7 +179,7 @@ class RealPagesTest {
             search.performTextReplacement("")
             see("Trip note 1")
 
-            press("Work")
+            chooseSpace("Work")
             see("Supplier prices")
             assertFalse(shows("Penang weekend") || shows("Packing list"), "only the pages of the shown Space")
             shot("3-work")

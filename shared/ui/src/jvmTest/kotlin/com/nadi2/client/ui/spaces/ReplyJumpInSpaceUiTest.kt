@@ -6,13 +6,11 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
@@ -77,7 +75,7 @@ class ReplyJumpInSpaceUiTest {
     }
 
     private fun ComposeUiTest.openWork(form: Nadi2FormFactor) {
-        if (form == Nadi2FormFactor.TOUCH) chooseSpace("Work") else press("Work")
+        chooseSpace("Work")
         press("Work bot")
         waitFor("Work answer")
         waitForIdle()
@@ -102,9 +100,9 @@ class ReplyJumpInSpaceUiTest {
             assertEquals(setOf<String?>("work"), home.askedIn("/thread/messages").toSet(), "$form")
             assertFalse(shows("Personal photo"))
             if (form == Nadi2FormFactor.DESKTOP) {
-                // Under the tabs and the bar with the chat's name.
-                assertTrue(onNodeWithText("Work photo").fetchSemanticsNode().boundsInRoot.top >= 88f)
-                onNodeWithContentDescription("Work").assertIsSelected()
+                // Under the strip with the chat's name.
+                assertTrue(onNodeWithText("Work photo").fetchSemanticsNode().boundsInRoot.top >= 44f)
+                assertSpaceShown("Work")
             } else {
                 press("Back")
                 waitFor("Work bot")
@@ -113,9 +111,9 @@ class ReplyJumpInSpaceUiTest {
         }
     }
 
-    /** The tab changes while the page with the picture is still being read. */
+    /** Another Space is chosen while the page with the picture is still being read. */
     @Test
-    fun aTabThatIsPressedMeanwhileWins() {
+    fun aSpaceThatIsChosenMeanwhileWins() {
         val late = Held(older("Work")).also { home.answers["work:/thread/messages"] = it }
         open(Nadi2FormFactor.DESKTOP) {
             press("Personal bot")
@@ -123,7 +121,7 @@ class ReplyJumpInSpaceUiTest {
             openWork(Nadi2FormFactor.DESKTOP)
             pressTheLine(Nadi2FormFactor.DESKTOP)
             waitUntil("the older page is asked for", 5_000) { "work" in home.askedIn("/thread/messages") }
-            press("Personal")
+            chooseSpace("Personal")
             waitFor("Personal answer")
             late.letGo()
             mainClock.advanceTimeBy(4_000)
@@ -131,7 +129,7 @@ class ReplyJumpInSpaceUiTest {
             assertTrue(isInSight("Personal answer"))
             assertFalse(shows("Work photo") || shows("Personal photo"))
             assertFalse(shows("That message is no longer in the chat."))
-            onNodeWithContentDescription("Personal").assertIsSelected()
+            assertSpaceShown("Personal")
         }
     }
 }

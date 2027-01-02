@@ -1,8 +1,8 @@
 package com.nadi2.client.ui
 
 import androidx.compose.foundation.layout.offset
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import com.nadi2.client.data.ServerRoute
@@ -155,35 +155,43 @@ internal fun windowButtonStart(): Dp = LocalWindowChrome.current.titleBarInset.l
  * The strip across the top of the computer's window, in the window's own colour. On a Mac it
  * takes the title bar's place: the traffic lights sit at its start, and the window is dragged by
  * it. After the lights comes the sidebar button ([onToggleSidebar]; none on pages that have no
- * list to collapse), then [title], which starts over the page's panel at [titleStart] or right
- * after the button when the list is collapsed. [trailing] sits at the far end. With several Spaces
- * their [tabs] have the strip, at the same place on every page, and there is no title.
+ * list to collapse), then with several Spaces the way to choose one ([spaces]), at the same place on
+ * every page and no further than [spacesEnd]. [title] starts over the page's panel at [titleStart], or
+ * right after those two when the list is collapsed. [trailing] sits at the far end.
  */
 @Composable
 fun WindowStrip(
     titleStart: Dp,
+    spacesEnd: Dp,
     modifier: Modifier = Modifier,
     sidebarOpen: Boolean = true,
     onToggleSidebar: (() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
-    tabs: (@Composable () -> Unit)? = null,
+    spaces: (@Composable () -> Unit)? = null,
     title: @Composable () -> Unit = {},
 ) {
     val chrome = LocalWindowChrome.current
     val buttonStart = windowButtonStart()
-    val afterButton = if (onToggleSidebar != null) buttonStart + Nadi2Theme.dimens.iconButton + Nadi2Spacing.sm else buttonStart
+    val buttonEnd = buttonStart + Nadi2Theme.dimens.iconButton
+    val afterButton = if (onToggleSidebar != null) buttonEnd + Nadi2Spacing.sm else buttonStart
+    val spacesStart = buttonEnd + Nadi2Spacing.xs
     chrome.dragArea(modifier.fillMaxWidth().height(Nadi2Layout.windowStripHeight)) {
         Box(Modifier.fillMaxSize()) {
             if (onToggleSidebar != null) {
                 SidebarToggleButton(listOpen = sidebarOpen, onClick = onToggleSidebar, Modifier.align(Alignment.CenterStart).padding(start = buttonStart))
             }
-            // Room is left at the end to drag the window by, however many Spaces there are.
-            if (tabs != null) Box(
-                Modifier.fillMaxSize().padding(start = buttonStart + Nadi2Theme.dimens.iconButton + Nadi2Spacing.xxs, end = Nadi2Layout.touchTarget + Nadi2Spacing.lg),
-                contentAlignment = Alignment.BottomStart,
-            ) { tabs() } else Box(
-                Modifier.align(Alignment.CenterStart).padding(start = titleStart.coerceAtLeast(afterButton), end = Nadi2Layout.touchTarget + Nadi2Spacing.lg),
-            ) { title() }
+            // Room is left at the end to drag the window by.
+            Layout(listOf(spaces ?: {}, title), Modifier.fillMaxSize().padding(end = Nadi2Layout.touchTarget + Nadi2Spacing.lg)) { (spacesParts, titleParts), room ->
+                val loose = room.copy(minWidth = 0, minHeight = 0)
+                val chosen = spacesParts.map { it.measure(loose.copy(maxWidth = (spacesEnd - spacesStart).roundToPx().coerceIn(0, room.maxWidth))) }
+                val afterSpaces = chosen.maxOfOrNull { spacesStart.roundToPx() + it.width + Nadi2Spacing.sm.roundToPx() } ?: 0
+                val start = maxOf(titleStart.coerceAtLeast(afterButton).roundToPx(), afterSpaces)
+                val titles = titleParts.map { it.measure(loose.copy(maxWidth = (room.maxWidth - start).coerceAtLeast(0))) }
+                layout(room.maxWidth, room.maxHeight) {
+                    chosen.forEach { it.placeRelative(spacesStart.roundToPx(), (room.maxHeight - it.height) / 2) }
+                    titles.forEach { it.placeRelative(start, (room.maxHeight - it.height) / 2) }
+                }
+            }
             Row(
                 Modifier.align(Alignment.CenterEnd).padding(end = Nadi2Layout.panelGap + Nadi2Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
@@ -232,7 +240,7 @@ fun AppRail(selected: Destination, account: Account, onSelect: (Destination) -> 
     }
 }
 
-/** What the strip says where the Spaces' tabs stand, on what is of all of them: the search, or the person's own settings. */
+/** What the strip says in the place of the [SpaceSwitcher], on what is of all Spaces: the search, or the person's own settings. */
 @Composable
 internal fun StripTitle(icon: ImageVector, title: String) = Row(
     Modifier.height(Nadi2Layout.windowStripHeight).padding(start = Nadi2Spacing.xs),
@@ -241,19 +249,6 @@ internal fun StripTitle(icon: ImageVector, title: String) = Row(
 ) {
     Nadi2Icon(icon, 15.dp, Nadi2Theme.colors.foreground)
     Text(title, color = Nadi2Theme.colors.foreground, style = Nadi2Theme.type.control.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
-}
-
-/** The bar on top of a chat while the Spaces' tabs have the window's strip: its [title], and its buttons at the end. */
-@Composable
-internal fun ChatBar(trailing: @Composable RowScope.() -> Unit, title: @Composable () -> Unit) = Column {
-    Row(
-        Modifier.fillMaxWidth().height(Nadi2Layout.windowStripHeight - Nadi2Layout.hairline).padding(start = Nadi2Spacing.lg, end = Nadi2Spacing.sm + Nadi2Spacing.xxs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f)) { title() }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.xxs), content = trailing)
-    }
-    HorizontalDivider(thickness = Nadi2Layout.hairline, color = Nadi2Theme.colors.paneDivider)
 }
 
 /** One place in the icon bar: its icon as a tab, named in a tooltip. */

@@ -7,6 +7,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.FrameWindowScope
+import com.nadi2.client.ui.MacWindowButtons
 import com.nadi2.client.ui.TitleBarAction
 import com.nadi2.client.ui.components.LocalWindowChrome
 import com.nadi2.client.ui.components.WindowChrome
@@ -14,6 +15,7 @@ import com.nadi2.client.ui.files.LocalTrackpadPinch
 import com.nadi2.client.ui.files.TrackpadPinch
 import com.nadi2.client.ui.macSetting
 import com.nadi2.client.ui.onDoublePress
+import com.nadi2.client.ui.theme.Nadi2Layout
 import com.nadi2.client.ui.titleBarAction
 import java.awt.Frame
 import java.lang.reflect.Proxy
@@ -24,12 +26,13 @@ val isMac: Boolean = System.getProperty("os.name").orEmpty().lowercase().startsW
 
 /**
  * The native window around the app. On macOS the title bar turns transparent and the app's content
- * runs up under it: the traffic lights stay where they are, the app's 52-point top bars take the
- * title bar's place, the window can be dragged by them, and a double-click on them does what System Settings
+ * runs up under it: the traffic lights stand in the middle of the app's top strip ([MacWindowButtons]), which
+ * takes the title bar's place, the window can be dragged by them, and a double-click on them does what System Settings
  * has for title bars. Other systems keep their own title bar.
  */
 @Composable
 fun FrameWindowScope.NativeWindowChrome(/** What the content is drawn larger by; the window's own buttons stay as they are. */ scale: Float = 1f, content: @Composable () -> Unit) {
+    val buttons = remember(window) { if (isMac) MacWindowButtons(window) else null }
     val chrome = remember(window, scale) {
         if (isMac) {
             window.rootPane.putClientProperty("apple.awt.fullWindowContent", true)
@@ -44,6 +47,11 @@ fun FrameWindowScope.NativeWindowChrome(/** What the content is drawn larger by;
             WindowChrome()
         }
     }
+    DisposableEffect(window, scale) {
+        buttons?.center(Nadi2Layout.windowStripHeight.value * scale)
+        onDispose {}
+    }
+    DisposableEffect(buttons) { onDispose { buttons?.stop() } }
     val pinch = remember(window) { if (isMac) TrackpadPinch() else null }
     DisposableEffect(pinch) {
         val stop = pinch?.let { onTrackpadPinch(window.rootPane, it::zoomBy) }

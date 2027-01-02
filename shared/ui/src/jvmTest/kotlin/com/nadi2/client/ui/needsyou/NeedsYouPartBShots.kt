@@ -24,7 +24,7 @@ import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.chats.ChatSpace
 import com.nadi2.client.ui.ChatAvatar
 import com.nadi2.client.ui.PinnedChats
-import com.nadi2.client.ui.SpaceTabs
+import com.nadi2.client.ui.SpaceSwitcher
 import com.nadi2.client.ui.components.ChatRowItem
 import com.nadi2.client.ui.components.LocalAvatarClock
 import com.nadi2.client.ui.key
@@ -33,9 +33,9 @@ import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import java.io.File
 import java.util.Locale
+import org.jetbrains.skia.EncodedImageFormat
 import kotlin.test.Test
 import kotlin.time.Instant
-import org.jetbrains.skia.EncodedImageFormat
 
 /**
  * The states of the red dots on a Space's tab and on a pinned chat, and the button over them, as
@@ -54,7 +54,7 @@ class NeedsYouPartBShots {
                 val end = "$device-${if (dark) "dark" else "light"}"
                 fun shot(name: String, wide: Int, height: Int, content: @Composable () -> Unit) = draw(File(folder, "$name-$end.png"), wide, height) { Nadi2Theme(darkTheme = dark, formFactor = form, content = content) }
                 shot("1-in-the-list", width, if (form == Nadi2FormFactor.DESKTOP) 330 else 420) { InTheList() }
-                shot("2-tab-states", if (form == Nadi2FormFactor.DESKTOP) 520 else 620, if (form == Nadi2FormFactor.DESKTOP) 340 else 400) { TabStates() }
+                shot("2-space-states", if (form == Nadi2FormFactor.DESKTOP) 520 else 620, if (form == Nadi2FormFactor.DESKTOP) 340 else 400) { SpaceStates() }
                 shot("3-pinned-states", if (form == Nadi2FormFactor.DESKTOP) 520 else 620, if (form == Nadi2FormFactor.DESKTOP) 290 else 340) { PinnedStates() }
             }
         } finally {
@@ -87,13 +87,13 @@ class NeedsYouPartBShots {
     private fun space(name: String, unread: Int = 0, first: Boolean = false) = ChatSpace(name, name, isCurrent = first, rows = List(unread) { bot("$name-$it", "Bot", "#2A92FE", unread = true) }, isDefault = first)
 
     @Composable
-    private fun Tabs(spaces: List<ChatSpace>, needing: Set<String> = emptySet(), modifier: Modifier = Modifier, origins: Map<String, String> = emptyMap()) =
-        SpaceTabs(spaces, spaces.first().spaceId.takeIf { origins.isEmpty() }, Instant.DISTANT_FUTURE, onSelect = {}, modifier, origins, needsYou = { it.spaceId in needing })
+    private fun Shown(spaces: List<ChatSpace>, needing: Set<String> = emptySet(), origins: Map<String, String> = emptyMap()) =
+        SpaceSwitcher(spaces, spaces.first().spaceId.takeIf { origins.isEmpty() }, Instant.DISTANT_FUTURE, onSelect = {}, origins = origins, needsYou = { it.spaceId in needing }, inStrip = true)
 
-    /** The button, the tabs and the pinned bots where they stand, among the rows. */
+    /** The button, the shown Space and the pinned bots where they stand, among the rows. */
     @Composable
     private fun InTheList() = Column(Modifier.fillMaxSize().background(Nadi2Theme.colors.background).padding(top = 8.dp)) {
-        Tabs(listOf(space("Personal", 2, first = true), space("Family"), space("Work", 4)), setOf("Personal", "Family"))
+        Shown(listOf(space("Personal", 2, first = true), space("Family"), space("Work", 4)), setOf("Personal", "Family"))
         NeedsYouButton(3, isOpen = false) {}
         PinnedChats(
             listOf(bot("n", "Nadi", "#2A92FE"), bot("b", "Budget", "#3FA266", working = true), bot("g", "Garden", "#E5484D", unread = true)),
@@ -104,18 +104,17 @@ class NeedsYouPartBShots {
         ChatRowItem("Recipes", "Three soups for the week", "8:20", unread = false, avatar = { ChatAvatar(bot("r", "Recipes", "#F76B15"), avatar) }, onClick = {})
     }
 
-    /** Each state on the open tab and on another one. */
+    /** Each state of the shown Space and another one. */
     @Composable
-    private fun TabStates() = Column(Modifier.fillMaxSize().background(Nadi2Theme.colors.background).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    private fun SpaceStates() = Column(Modifier.fillMaxSize().background(Nadi2Theme.colors.background).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         fun two(unread: Int) = listOf(space("Family", unread), space("Work", unread))
         val both = setOf("Family", "Work")
-        State("Quiet") { Tabs(two(0)) }
-        State("Unread") { Tabs(two(3)) }
-        State("Needs you") { Tabs(two(0), both) }
-        State("Both") { Tabs(two(3), both) }
-        State("Both, many") { Tabs(two(120), both) }
-        State("All") { Tabs(two(3), setOf("Work"), origins = mapOf("Family" to "One", "Work" to "Two")) }
-        State("Past the edge") { Tabs(listOf(space("Personal", first = true), space("Family", 2), space("Work", 6)), setOf("Work"), Modifier.width(if (Nadi2Theme.isDesktop) 178.dp else 230.dp)) }
+        State("Quiet") { Shown(two(0)) }
+        State("Unread") { Shown(two(3)) }
+        State("Needs you") { Shown(two(0), both) }
+        State("Both") { Shown(two(3), both) }
+        State("Both, many") { Shown(two(120), both) }
+        State("All") { Shown(two(3), setOf("Work"), origins = mapOf("Family" to "One", "Work" to "Two")) }
     }
 
     @Composable

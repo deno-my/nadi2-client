@@ -3,17 +3,18 @@ package com.nadi2.client.ui.pages
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -25,7 +26,6 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -36,17 +36,20 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.rightClick
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.ui.AppCommands
 import com.nadi2.client.ui.Destination
 import com.nadi2.client.ui.FakeHome
+import com.nadi2.client.ui.components.MENU_TAG
 import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.spaces.Held
 import com.nadi2.client.ui.spaces.OneMainThread
+import com.nadi2.client.ui.spaces.chooseSpace
 import com.nadi2.client.ui.spaces.hasSpaces
+import com.nadi2.client.ui.spaces.saidOfSpaces
+import com.nadi2.client.ui.spaces.spaceSwitcher
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.waitFor
 import com.nadi2.client.ui.waitGone
@@ -335,11 +338,13 @@ class PagesPlaceUiTest {
             press("Artifacts")
             press("Pages")
             mainClock.autoAdvance = false
-            onAllNodes(hasContentDescription("Work") and hasClickAction()).onFirst().performClick()
+            onNode(spaceSwitcher).performClick()
+            mainClock.advanceTimeByFrame()
+            onNode(hasContentDescription("Work") and hasAnyAncestor(hasTestTag(MENU_TAG))).performClick()
             var ofWork = 0
             repeat(30) { frame ->
                 mainClock.advanceTimeByFrame()
-                if (!onNode(hasContentDescription("Work") and isSelectable()).fetchSemanticsNode().config[SemanticsProperties.Selected]) return@repeat
+                if (!saidOfSpaces().startsWith("Work")) return@repeat
                 ofWork++
                 for (old in listOf<String>("House budget", "Flight prices", "page p2")) assertFalse(shows(old), "$old at frame $frame")
             }
@@ -353,7 +358,7 @@ class PagesPlaceUiTest {
             waitForIdle()
             assertFalse(shows("Late from Personal") || shows("House budget"))
             assertEquals("work", server.askedIn("/pages").last())
-            press("Personal")
+            chooseSpace("Personal")
             waitFor("Late from Personal")
             assertFalse(shows("Invoices"))
         }

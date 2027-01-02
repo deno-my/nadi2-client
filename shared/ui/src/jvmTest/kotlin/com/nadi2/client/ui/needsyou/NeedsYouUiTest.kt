@@ -5,9 +5,9 @@ import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.platform.LocalPlatformWindowInsets
 import androidx.compose.ui.platform.PlatformInsets
 import androidx.compose.ui.platform.PlatformWindowInsets
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
@@ -16,7 +16,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -26,6 +25,9 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.ui.FakeHome
 import com.nadi2.client.ui.shows
+import com.nadi2.client.ui.spaces.chooseSpace
+import com.nadi2.client.ui.spaces.saidOfEachSpace
+import com.nadi2.client.ui.spaces.saidOfSpaces
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.waitFor
 import com.nadi2.client.ui.waitGone
@@ -475,10 +477,11 @@ class NeedsYouUiTest {
         }
         server.open(Nadi2FormFactor.DESKTOP) {
             until("the dot") { dots() == 1 }
-            assertTrue(shows("Shop, needs you") && shows("Home"), "the tab of the other Space says it")
+            assertEquals("Home, opens the Spaces menu, another Space needs you", saidOfSpaces())
+            assertEquals(listOf("Home", "Shop, needs you"), saidOfEachSpace())
             assertFalse(shows("Needs you, 1 card"), "the button is of the open Space")
             assertFalse(has("Needs you:"))
-            onNodeWithText("Shop").performClick()
+            chooseSpace("Shop, needs you")
             waitFor("Needs you, 1 card")
         }
         server.open(Nadi2FormFactor.TOUCH) {

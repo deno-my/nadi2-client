@@ -769,7 +769,7 @@ private fun HomeContent(
     // The space whose chats show, kept between launches, and the chat left open in each of the others.
     var shownSpace by remember { mutableStateOf(preferences.string(SPACE_KEY)) }
     val leftOpen = remember { HashMap<String?, ChatRow?>() }
-    // With the unified inbox on, its "All" tab is the one chosen until the person picks a space.
+    // With the unified inbox on, its "All" is the one chosen until the person picks a space.
     var allChats by remember { mutableStateOf(organizations.state.value.turn == 0) }
     // Asked for each time, as commands are heard by a composition long past.
     fun spaceNow() = state.list.spaces.let { all -> all.firstOrNull { it.spaceId == shownSpace } ?: all.firstOrNull { it.isCurrent } ?: all.firstOrNull() }
@@ -793,7 +793,7 @@ private fun HomeContent(
             state.list.spaces.firstOrNull { it.spaceId == id }?.let(organizations::follow)
         }
     }
-    // From the tabs or a phone's menu: a space, or null for "All".
+    // From the menu of the Spaces: one of them, or null for "All".
     val selectSpace: (String?) -> Unit = { id ->
         allChats = id == null
         showSpace(id)
@@ -1905,7 +1905,7 @@ private fun HomeContent(
         // "All" is of the chats. Any other page is of one Space, also while "All" is chosen for them.
         val all = state.list.origins.isNotEmpty() && place == Destination.CHATS
         val chosen = space?.spaceId.takeUnless { allChats && all }
-        if (wide) HomeSpaceTabs(state.list, chosen, needsYouState, selectSpace, all = all) else HomeSpaceSwitcher(state.list, chosen, needsYouState, selectSpace, all = all)
+        HomeSpaceSwitcher(state.list, chosen, needsYouState, selectSpace, all = all, inStrip = wide)
     })
     val chatSearch = rememberTextFieldState()
     // Only a person with several Spaces reads the name of one.
@@ -1971,7 +1971,7 @@ private fun HomeContent(
             val toggleProfile: (() -> Unit)? = if (readingArchived != null) null else open?.let { row -> { panel = if (panel == row.key) null else row.key } }
             // An iPad's clock and battery have the row over the strip. On a computer there is none.
             Column(Modifier.fillMaxSize().background(colors.rail).windowInsetsPadding(LocalWindowChrome.current.topInsets())) {
-                // What is said of the open chat, and done with it. One Space leaves the strip to it, and otherwise it is a bar on the chat.
+                // What the strip says of the open chat, and has to do with it.
                 val chatTitle: (@Composable () -> Unit)? = when {
                     destination != Destination.CHATS -> null
                     readingArchived != null -> ({ ChatTitle(readingArchived.toChatRow().header(), 24.dp, null) })
@@ -1990,10 +1990,12 @@ private fun HomeContent(
                     }
                 }
                 // A chat beside its bot's computer in the full window keeps to itself, without the way to another Space.
-                val stripTabs = spaceChoice.takeUnless { besideFull }
+                val stripSpaces = spaceChoice.takeUnless { besideFull }
                 WindowStrip(
                     // The chat's name starts over the right pane, and follows the divider as it is dragged.
                     titleStart = RailWidth + rightPaneStart + Nadi2Spacing.md,
+                    // Over the chat list, and as wide on the pages that have another list or none.
+                    spacesEnd = RailWidth + splitRightPaneStart(splitWidthsState.widthOf(SplitScreen.BOTS), windowWidth, 1f) - Nadi2Spacing.sm,
                     sidebarOpen = when (destination) {
                         Destination.BOARDS -> boardsSidebarState.expanded
                         Destination.PAGES, Destination.SHARED_PAGES -> pagesSidebarState.expanded
@@ -2001,13 +2003,13 @@ private fun HomeContent(
                         else -> sidebarState.expanded
                     },
                     onToggleSidebar = toggleSidebar,
-                    trailing = { if (stripTabs == null) chatButtons() },
-                    tabs = when {
-                        stripTabs == null -> null
+                    trailing = chatButtons,
+                    spaces = when {
+                        stripSpaces == null -> null
                         destination == Destination.SETTINGS || destination == Destination.SHARED_PAGES -> ({ StripTitle(Nadi2Icons.CircleUser, stringResource(Res.string.settings_your_account)) })
-                        // What is found is of every Space, so no tab is true for it.
+                        // What is found is of every Space, so no one Space is true for it.
                         destination == Destination.CHATS && !showArchived && chatSearch.text.isNotBlank() -> ({ StripTitle(Nadi2Icons.Search, stringResource(Res.string.home_all_spaces)) })
-                        else -> stripTabs
+                        else -> stripSpaces
                     },
                 ) { chatTitle?.invoke() }
                 // All under the strip ends over the keyboard, and the strip stays.
@@ -2129,8 +2131,7 @@ private fun HomeContent(
                                 val listOffline = if (state.offline) ListOffline(state.trying) { scope.launch { store.refresh(userInitiated = true) } } else null
                                 // The bar of a call stands on the message box where there is one.
                                 val hasBox = recorder?.page == null && (readingArchived != null || open != null && (questions == null || teamChat == null) && (!needsYouOpen || needsYou == null))
-                                Column { if (stripTabs != null && chatTitle != null) ChatBar(chatButtons, chatTitle)
-                                CallBarUnder(Modifier.weight(1f).fillMaxWidth(), shown = !hasBox) { room -> Box(room) { CompositionLocalProvider(LocalListOffline provides listOffline) { when {
+                                CallBarUnder(shown = !hasBox) { room -> Box(room) { CompositionLocalProvider(LocalListOffline provides listOffline) { when {
                                     recorder?.page != null -> meetingPage(true)
                                     readingArchived != null -> askingLinks { CompositionLocalProvider(LocalOpenMeeting provides openMeeting) { OpenChat(
                                         session, signedIn, readingArchived.toChatRow(), wide = true,
@@ -2161,7 +2162,7 @@ private fun HomeContent(
                                         onFromTemplate = openTemplates,
                                         modifier = Modifier.fillMaxSize(),
                                     )
-                                } } } } }
+                                } } } }
                             },
                         )
                         destination == Destination.PAGES -> pagesPlace(space?.spaceId.takeIf { destination in pagePlaces }).let { place ->
