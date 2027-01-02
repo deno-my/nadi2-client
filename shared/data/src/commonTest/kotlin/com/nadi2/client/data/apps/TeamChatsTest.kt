@@ -2,6 +2,7 @@ package com.nadi2.client.data.apps
 
 import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Config
+import com.nadi2.client.data.thread.AskPicks
 import com.nadi2.client.data.thread.CardError
 import com.nadi2.client.data.thread.FakeThreadServer
 import com.nadi2.client.data.thread.LoginValue
@@ -109,6 +110,8 @@ class TeamChatsTest {
         server.json("/api/app/channels/conversations/c1/asks", """{"title":"","messages":[$ask]}""")
         val store = TeamChatAsksStore(api(server), "c1")
         store.refresh()
+        store.answer("m1", AskPicks(listOf("yes"), "Both"))
+        assertEquals("""{"runId":"r1","messageId":"m1","answer":{"selectedIds":["yes"],"otherAnswer":"Both"}}""", server.bodies.last())
         store.dismiss("m1")
         assertEquals("""{"runId":"r1","messageId":"m1","answer":"","dismiss":true}""", server.bodies.last())
         store.answerLogin("m1", listOf(LoginValue("Password", "x", hidden = true)), remember = false)

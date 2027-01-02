@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -69,6 +70,9 @@ internal class ChatBottomRoom(private val list: LazyListState, private val densi
         if (list.isAwayFromNewest(density(), workingRoom())) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset + grown)
     }
 }
+
+/** How much of the end of the list around it the message box covers, in pixels, for what has to be brought into view over the box. */
+internal val LocalCoveredBelow = staticCompositionLocalOf<() -> Int> { { 0 } }
 
 /** Over the row for the bots at work, which is nearer to the newest message than two messages are to each other. */
 internal val WorkingGap = 6.dp

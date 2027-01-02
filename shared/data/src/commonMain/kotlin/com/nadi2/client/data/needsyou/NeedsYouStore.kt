@@ -5,6 +5,7 @@ import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.chats.ChatSpace
 import com.nadi2.client.data.thread.ANSWER_ALLOW
+import com.nadi2.client.data.thread.AskPicks
 import com.nadi2.client.data.thread.CardError
 import com.nadi2.client.data.thread.CardSend
 import com.nadi2.client.data.thread.ChatTarget
@@ -145,6 +146,10 @@ class NeedsYouStore(private val apiIn: (spaceId: String) -> WaitingCardsApi, pri
     /** Answers a question or a permission. [written] is a draft as it goes out, for what the card then shows. */
     suspend fun answer(id: String, answer: String, written: DraftEdit? = null): Boolean =
         send(id, answer, { it.answered(answer, written) }) { api, card -> api.answer(card, answer) }
+
+    /** Answers a question that takes several options. */
+    suspend fun answer(id: String, picks: AskPicks): Boolean =
+        send(id, picks.json().toString(), { if (it is MessagePart.Ask) it.copy(answered = true, selectedIds = picks.selectedIds, otherAnswer = picks.otherAnswer) else it }) { api, card -> api.answer(card, picks) }
 
     suspend fun dismiss(id: String): Boolean =
         send(id, "", { if (it is MessagePart.Ask) it.copy(answered = true, dismissed = true) else it }) { api, card -> api.dismiss(card) }

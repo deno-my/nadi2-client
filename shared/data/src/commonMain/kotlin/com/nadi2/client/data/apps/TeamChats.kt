@@ -4,6 +4,7 @@ import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.api.app.ThreadsGetResponse
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
+import com.nadi2.client.data.thread.AskPicks
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.LoginValue
 import com.nadi2.client.data.thread.toChatMessage
@@ -151,6 +152,10 @@ class TeamChatsApi(private val transport: AppApiTransport) {
             if (remember) null else "remember" to JsonPrimitive(false),
         ),
     )
+
+    /** Answers a question that takes several options. */
+    suspend fun answer(chatId: String, runId: String, messageId: String, picks: AskPicks): Nadi2Result<Unit> =
+        send("${path(chatId)}/answer", answerBody(runId, messageId, "") + ("answer" to picks.json()))
 
     suspend fun dismiss(chatId: String, runId: String, messageId: String): Nadi2Result<Unit> =
         send("${path(chatId)}/answer", answerBody(runId, messageId, "") + ("dismiss" to JsonPrimitive(true)))

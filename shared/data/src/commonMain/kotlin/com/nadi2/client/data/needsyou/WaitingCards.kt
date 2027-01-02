@@ -9,6 +9,7 @@ import com.nadi2.client.api.app.ThreadsMessagesResponse
 import com.nadi2.client.core.map
 import com.nadi2.client.data.apps.TeamChatsApi
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.data.thread.AskPicks
 import com.nadi2.client.data.thread.ChatMessage
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.MessagePart
@@ -16,6 +17,7 @@ import com.nadi2.client.data.thread.toChatMessage
 import kotlin.time.Instant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** A card that waits for the signed-in person, and the chat it is in. */
 data class WaitingCard(
@@ -83,11 +85,15 @@ class WaitingCardsApi(private val spaceId: String, private val transport: (sideC
 
     /** Answers a question or a permission with an action's or an option's id, or a draft as it is to go. */
     suspend fun answer(card: WaitingCard, answer: String): Nadi2Result<Unit> = card.teamChatId?.let { TeamChatsApi(transport(null)).answer(it, card.runId, card.id, answer) }
-        ?: Nadi2AppApi(transport(card.sideChatId)).threadsAnswer(ThreadsAnswerRequest(card.chat.botId, card.groupId, card.runId, card.id, answer)).map { }
+        ?: Nadi2AppApi(transport(card.sideChatId)).threadsAnswer(ThreadsAnswerRequest(card.chat.botId, card.groupId, card.runId, card.id, JsonPrimitive(answer))).map { }
+
+    /** Answers a question that takes several options. */
+    suspend fun answer(card: WaitingCard, picks: AskPicks): Nadi2Result<Unit> = card.teamChatId?.let { TeamChatsApi(transport(null)).answer(it, card.runId, card.id, picks) }
+        ?: Nadi2AppApi(transport(card.sideChatId)).threadsAnswer(ThreadsAnswerRequest(card.chat.botId, card.groupId, card.runId, card.id, picks.json())).map { }
 
     /** Turns down a question that can be dismissed. */
     suspend fun dismiss(card: WaitingCard): Nadi2Result<Unit> = card.teamChatId?.let { TeamChatsApi(transport(null)).dismiss(it, card.runId, card.id) }
-        ?: Nadi2AppApi(transport(card.sideChatId)).threadsAnswer(ThreadsAnswerRequest(card.chat.botId, card.groupId, card.runId, card.id, answer = "", dismiss = true)).map { }
+        ?: Nadi2AppApi(transport(card.sideChatId)).threadsAnswer(ThreadsAnswerRequest(card.chat.botId, card.groupId, card.runId, card.id, answer = JsonPrimitive(""), dismiss = true)).map { }
 
     /** Sends a tool's form back filled in ([values]), or declines it (null). */
     suspend fun answerTool(card: WaitingCard, values: JsonObject?): Nadi2Result<Unit> = Nadi2AppApi(transport(card.sideChatId))

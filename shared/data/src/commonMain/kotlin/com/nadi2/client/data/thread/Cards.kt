@@ -20,6 +20,15 @@ import kotlinx.serialization.json.intOrNull
 /** One button or option of an ask card. [outcome] is `created` or `cancelled` where the server names one. */
 data class AskAction(val id: String, val label: String, val outcome: String? = null)
 
+/** The answer to a question that takes several: the options picked and, with [otherAnswer], the person's own words. */
+data class AskPicks(val selectedIds: List<String>, val otherAnswer: String? = null) {
+    /** As the server takes it, in place of an answer's text. */
+    fun json(): JsonObject = buildJsonObject {
+        put("selectedIds", JsonArray(selectedIds.map(::JsonPrimitive)))
+        otherAnswer?.let { put("otherAnswer", JsonPrimitive(it)) }
+    }
+}
+
 /** One change to a routine, as the server names its [field]. */
 data class RoutineChange(val field: String, val before: JsonPrimitive?, val after: JsonPrimitive?)
 
@@ -263,6 +272,9 @@ internal fun askPart(o: JsonObject): MessagePart.Ask? {
         site = o.str("site"),
         answered = o.str("status") == "answered",
         answer = o.str("answer")?.takeIf { it.isNotEmpty() },
+        multiple = !approval && o.bool("multiple"),
+        selectedIds = (o["selectedIds"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+        otherAnswer = o.str("otherAnswer")?.takeIf { it.isNotBlank() },
         answeredByMessage = o.str("answerMessageId") != null,
         dismissed = o.bool("dismissed"),
         expired = o.bool("expired"),

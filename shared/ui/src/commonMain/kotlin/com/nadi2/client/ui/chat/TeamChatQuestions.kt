@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,6 +55,7 @@ import com.nadi2.client.data.vault.VaultItem
 import com.nadi2.client.data.vault.savedContacts
 import com.nadi2.client.ui.apps.title
 import com.nadi2.client.ui.cards.CardHost
+import com.nadi2.client.ui.cards.AskFormState
 import com.nadi2.client.ui.cards.DraftFormState
 import com.nadi2.client.ui.cards.LocalCardHost
 import com.nadi2.client.ui.cards.LoginFormHost
@@ -197,6 +199,7 @@ internal fun TeamChatQuestionsPane(questions: TeamChatQuestions, open: WaitingTe
     val then = { sent: Boolean -> if (sent) scope.launch { questions.load() } }
     val forms = remember(store) { HashMap<String, ToolFormState>() }
     val drafts = remember(store) { HashMap<String, DraftFormState>() }
+    val asks = remember(store) { HashMap<String, AskFormState>() }
     var formFor by remember(store) { mutableStateOf<String?>(null) }
     val host = CardHost(
         access = { _, _ -> CardAccess.OPEN },
@@ -206,7 +209,7 @@ internal fun TeamChatQuestionsPane(questions: TeamChatQuestions, open: WaitingTe
         onChoose = { _, _ -> }, onDismissChoice = { }, onConnectApp = { _, _ -> }, onToolAnswer = { _, _ -> },
         onSecret = { id, value -> scope.launch { then(store.answerSecret(id, value)) } },
         onOpenForm = { formFor = it },
-        forms = forms, drafts = drafts,
+        forms = forms, drafts = drafts, asks = asks, onPicks = { id, picks -> scope.launch { then(store.answer(id, picks)) } },
     )
     val messages = state.asks?.messages
     val asked = messages?.firstOrNull { it.id == formFor }?.parts?.firstNotNullOfOrNull { part -> (part as? MessagePart.Secret)?.takeIf { it.waitsForAnswer } }
@@ -241,7 +244,7 @@ internal fun TeamChatQuestionsPane(questions: TeamChatQuestions, open: WaitingTe
             messages.isEmpty() -> Quiet(stringResource(Res.string.team_asks_empty))
             else -> androidx.compose.runtime.CompositionLocalProvider(LocalCardHost provides host) {
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Nadi2Spacing.lg),
+                    Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(Nadi2Spacing.lg),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.lg),
                 ) {
                     for (message in messages) androidx.compose.runtime.key(message.id) {
@@ -282,8 +285,8 @@ private fun Question(message: ChatMessage, busy: Boolean, onAnswer: (answer: Str
     val waiting = message.copy(parts = message.parts.filter { it.waitsForAnswer })
     Column(Modifier.widthIn(max = COLUMN).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
         MessageCards(waiting)
-        // A question takes the person's own words too; a permission only its buttons.
-        if (waiting.parts.none { it is MessagePart.Ask && !it.approval && it.draft == null }) return@Column
+        // A question with options has a row for the person's own words; a permission takes only its buttons.
+        if (waiting.parts.none { it is MessagePart.Ask && !it.approval && it.draft == null && it.actions.isEmpty() }) return@Column
         val typed = remember { TextFieldState() }
         val send = {
             val answer = typed.text.toString().trim()

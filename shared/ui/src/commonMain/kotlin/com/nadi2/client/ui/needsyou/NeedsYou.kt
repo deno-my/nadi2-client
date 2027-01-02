@@ -20,6 +20,7 @@ import com.nadi2.client.data.needsyou.NeedsYouStore
 import com.nadi2.client.data.needsyou.WaitingCardsApi
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.ui.cards.CardRules
+import com.nadi2.client.ui.cards.AskFormState
 import com.nadi2.client.ui.cards.DraftFormState
 import com.nadi2.client.ui.cards.RuleCards
 import com.nadi2.client.ui.cards.ToolFormState
@@ -45,6 +46,7 @@ internal class NeedsYou(
     /** What is filled in on the page's cards so far. */
     val forms = HashMap<String, ToolFormState>()
     val drafts = HashMap<String, DraftFormState>()
+    val asks = HashMap<String, AskFormState>()
 
     private val rules = HashMap<String, CardRules>()
 

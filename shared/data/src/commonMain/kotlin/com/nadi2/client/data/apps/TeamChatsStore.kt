@@ -2,6 +2,7 @@ package com.nadi2.client.data.apps
 
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.thread.AskPicks
 import com.nadi2.client.data.thread.CardError
 import com.nadi2.client.data.thread.CardSend
 import com.nadi2.client.data.thread.LoginValue
@@ -85,6 +86,9 @@ class TeamChatAsksStore(private val api: TeamChatsApi, val chatId: String) {
     }
 
     suspend fun answer(messageId: String, answer: String): Boolean = send(messageId, answer) { api.answer(chatId, it, messageId, answer) }
+
+    /** Answers a question that takes several options. */
+    suspend fun answer(messageId: String, picks: AskPicks): Boolean = send(messageId, picks.json().toString()) { api.answer(chatId, it, messageId, picks) }
 
     suspend fun dismiss(messageId: String): Boolean = send(messageId, "") { api.dismiss(chatId, it, messageId) }
 

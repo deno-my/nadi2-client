@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Cards a bot sends: questions, requests for permission and tool forms. Malay is in values-ms. No em dashes or middle dots in copy. -->
 <resources>
-    <string name="card_type_own">Or type your own answer below.</string>
+    <string name="card_something_else">Something else</string>
+    <string name="card_your_answer">Your answer</string>
     <string name="card_answer_below">Answer in the message box below.</string>
     <string name="card_dismiss">Dismiss</string>
     <string name="card_allow_once">Allow once</string>

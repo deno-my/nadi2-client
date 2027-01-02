@@ -78,6 +78,12 @@ sealed interface MessagePart {
         /** Another ask of its message comes first: an answer now would go to that one. */
         val held: Boolean = false,
         val answer: String? = null,
+        /** It takes several of its [actions] at once. */
+        val multiple: Boolean = false,
+        /** The actions picked in answer to one that takes [multiple]; null while the server names none. */
+        val selectedIds: List<String>? = null,
+        /** The person's own words beside [selectedIds]. */
+        val otherAnswer: String? = null,
         /** The answer is a message of its own in the chat. */
         val answeredByMessage: Boolean = false,
         val dismissed: Boolean = false,
