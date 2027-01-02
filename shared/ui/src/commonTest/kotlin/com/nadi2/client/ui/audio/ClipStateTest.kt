@@ -18,14 +18,11 @@ import kotlinx.coroutines.test.runTest
 /** A player that plays in the test's time: its position moves with the clock while it plays. */
 internal class FakeAudioPlayer(override val durationMillis: Long = 84_000, private val starts: Boolean = true, private val now: () -> Long) : AudioPlayer {
     var closed = false
-    var rate = 1f
-        private set
-    val speeds = mutableListOf<Float>()
     val seeks = mutableListOf<Long>()
     private var from = 0L
     private var since: Long? = null
 
-    override val positionMillis: Long get() = since?.let { (from + ((now() - it) * rate).toLong()).coerceAtMost(durationMillis) } ?: from
+    override val positionMillis: Long get() = since?.let { (from + now() - it).coerceAtMost(durationMillis) } ?: from
     override val playing: Boolean get() = since != null && positionMillis < durationMillis
 
     /** As a call would: the system pauses it. */
@@ -55,13 +52,6 @@ internal class FakeAudioPlayer(override val durationMillis: Long = 84_000, priva
         if (playing) since = now()
     }
 
-    override fun setSpeed(speed: Float) {
-        from = positionMillis
-        if (since != null) since = now()
-        rate = speed
-        speeds += speed
-    }
-
     override fun close() {
         closed = true
     }
@@ -71,12 +61,11 @@ class ClipStateTest {
     private class Setup(val scope: TestScope) {
         val turn = SoundTurn()
         val made = mutableListOf<FakeAudioPlayer>()
-        var speed = 1f
         val others = MutableStateFlow(false)
         var allowed = true
         var opens: suspend () -> AudioPlayer? = { FakeAudioPlayer(now = { scope.testScheduler.currentTime }).also { made += it } }
 
-        fun clip() = ClipState({ opens() }, scope.backgroundScope, { speed }, others, { allowed }, turn)
+        fun clip() = ClipState({ opens() }, scope.backgroundScope, others, { allowed }, turn)
 
         val open: Int get() = made.count { !it.closed }
     }
@@ -217,23 +206,6 @@ class ClipStateTest {
         assertEquals(60_250, clip.positionMillis)
         // Played again, it starts where the bar is.
         assertEquals(listOf(42_000L, 84_000L, 0L, 60_000L, 60_000L), s.made.single().seeks)
-        clip.release()
-    }
-
-    @Test
-    fun theSpeedFollowsTheSettingWhileItPlays() = test { s ->
-        s.speed = 1.5f
-        val clip = s.clip()
-        clip.play()
-        runCurrent()
-        val player = s.made.single()
-        assertEquals(1.5f, player.rate)
-        advanceTimeBy(1_001)
-        assertEquals(1_500, clip.positionMillis)
-        s.speed = 2f
-        advanceTimeBy(250)
-        assertEquals(2f, player.rate)
-        assertEquals(listOf(1.5f, 2f), player.speeds)
         clip.release()
     }
 

@@ -43,7 +43,6 @@ private const val END_MS = 300L
 class ClipState(
     private val open: suspend () -> AudioPlayer?,
     private val scope: CoroutineScope,
-    private val speed: () -> Float = { 1f },
     /** Said true when something else wants the sound: a reading aloud, a video, a call. Heard while it plays. */
     private val others: Flow<Boolean> = emptyFlow(),
     /** Asked before it plays; false keeps it from playing, as during a call. */
@@ -87,8 +86,6 @@ class ClipState(
             durationMillis = p.durationMillis
             if (durationMillis <= 0) return@launch fail()
             if (positionMillis in 1 until durationMillis) p.seek(positionMillis) else positionMillis = 0
-            var rate = speed()
-            p.setSpeed(rate)
             if (!p.play()) return@launch fail()
             status = ClipStatus.PLAYING
             val watch = launch {
@@ -98,10 +95,6 @@ class ClipState(
             try {
                 while (true) {
                     delay(tickMillis)
-                    if (speed() != rate) {
-                        rate = speed()
-                        p.setSpeed(rate)
-                    }
                     val at = p.positionMillis
                     if (p.playing) {
                         positionMillis = at

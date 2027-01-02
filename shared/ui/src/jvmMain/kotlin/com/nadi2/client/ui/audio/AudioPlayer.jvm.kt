@@ -48,12 +48,6 @@ internal class MacAudioPlayer private constructor(private var player: Pointer?) 
         objc.objc_msgSend(p, MacVideo.sel("setCurrentTime:"), millis.coerceAtLeast(0) / 1000.0)
     }
 
-    override fun setSpeed(speed: Float) {
-        // AVAudioPlayer plays from half to twice as fast.
-        val p = player ?: return
-        if (speed.isFinite()) MacVideo.o.objc_msgSend(p, MacVideo.sel("setRate:"), speed.coerceIn(0.5f, 2f))
-    }
-
     /** Plays without sound, for tests on a Mac someone is using. */
     internal fun mute() {
         player?.let { MacVideo.o.objc_msgSend(it, MacVideo.sel("setVolume:"), 0f) }
@@ -87,7 +81,6 @@ internal class MacAudioPlayer private constructor(private var player: Pointer?) 
                 val made = objc.objc_msgSend(MacVideo.send(MacVideo.cls("AVAudioPlayer"), "alloc"), MacVideo.sel("initWithContentsOfURL:fileTypeHint:error:"), MacVideo.url(path), hint, null)
                     ?: return@pool null
                 live.incrementAndGet()
-                MacVideo.o.objc_msgSend(made, MacVideo.sel("setEnableRate:"), 1)
                 val player = MacAudioPlayer(made)
                 if (player.durationMillis <= 0 || !player.yes(made, "prepareToPlay")) {
                     player.close()

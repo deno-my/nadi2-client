@@ -69,8 +69,6 @@ interface AudioPlayer {
 
     fun seek(millis: Long)
 
-    fun setSpeed(speed: Float)
-
     fun close()
 }
 

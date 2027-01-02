@@ -56,10 +56,6 @@ internal class IosAudioPlayer private constructor(private var player: AVAudioPla
         player?.currentTime = millis.coerceAtLeast(0) / 1000.0
     }
 
-    override fun setSpeed(speed: Float) {
-        if (speed.isFinite()) player?.rate = speed.coerceIn(0.5f, 2f)
-    }
-
     override fun close() {
         val p = player ?: return
         player = null
@@ -84,7 +80,6 @@ internal class IosAudioPlayer private constructor(private var player: AVAudioPla
                 return null
             }
             live.incrementAndGet()
-            made.enableRate = true
             val player = IosAudioPlayer(made)
             if (player.durationMillis <= 0 || !made.prepareToPlay()) {
                 player.close()

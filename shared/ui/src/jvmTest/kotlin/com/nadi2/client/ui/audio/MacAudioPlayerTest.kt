@@ -33,7 +33,7 @@ class MacAudioPlayerTest {
     }
 
     @Test
-    fun anMp3AnM4aAndAWavPlaySeekAndChangeSpeed() {
+    fun anMp3AnM4aAndAWavPlayAndSeek() {
         if (!MacVideo.available) return
         val before = MacAudioPlayer.live.get()
         for ((name, kind) in listOf("clip.mp3" to AudioKind.MP3, "clip.m4a" to AudioKind.M4A, "clip.wav" to AudioKind.WAV)) {
@@ -44,11 +44,6 @@ class MacAudioPlayerTest {
             waitFor("$name plays on") { player.playing && player.positionMillis > 150 }
             player.seek(3_000)
             assertTrue(player.positionMillis in 3_000..3_400, "$name jumped to ${player.positionMillis}")
-            player.setSpeed(2f)
-            val at = player.positionMillis
-            Thread.sleep(400)
-            val moved = player.positionMillis - at
-            assertTrue(moved in 600..1_100, "$name at twice the speed moved $moved ms in 400 ms")
             player.pause()
             assertFalse(player.playing)
             val paused = player.positionMillis

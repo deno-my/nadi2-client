@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -84,9 +83,7 @@ import com.nadi2.client.ui.resources.files_loading
 import com.nadi2.client.ui.resources.files_open_failed
 import com.nadi2.client.ui.resources.files_save_file
 import com.nadi2.client.ui.resources.read_in_call
-import com.nadi2.client.ui.resources.speech_speed_button
 import com.nadi2.client.ui.speech.LocalReadAloud
-import com.nadi2.client.ui.speech.LocalSpeechSpeed
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Theme
 import com.nadi2.client.ui.video.LocalVideoHost
@@ -99,7 +96,6 @@ import org.jetbrains.compose.resources.stringResource
 
 internal const val AUDIO_PLAY_TAG = "audio-play"
 internal const val AUDIO_BAR_TAG = "audio-bar"
-internal const val AUDIO_SPEED_TAG = "audio-speed"
 
 /** A jump of the arrow keys on the bar. */
 private const val KEY_STEP_MS = 5_000L
@@ -110,7 +106,7 @@ internal val LocalAudioOpener = staticCompositionLocalOf<suspend (path: String, 
 /**
  * A sound file in a message, played where it is: a round play button, its name, and its kind and
  * size, with a download button. Once played, a bar to drag or click, the time passed and the
- * whole, and the speed of spoken replies. Only [kind]s that [playsHere] get this card.
+ * whole. Only [kind]s that [playsHere] get this card.
  */
 @Composable
 fun AudioCard(file: MessagePart.File, kind: AudioKind, target: ChatTarget, modifier: Modifier = Modifier) {
@@ -118,7 +114,6 @@ fun AudioCard(file: MessagePart.File, kind: AudioKind, target: ChatTarget, modif
     val host = LocalChatFileHost.current
     val readAloud by rememberUpdatedState(LocalReadAloud.current)
     val videos by rememberUpdatedState(LocalVideoHost.current)
-    val speed = LocalSpeechSpeed.current
     val scope = rememberCoroutineScope()
     val inCall = stringResource(Res.string.read_in_call)
     val latestHost by rememberUpdatedState(host)
@@ -132,7 +127,6 @@ fun AudioCard(file: MessagePart.File, kind: AudioKind, target: ChatTarget, modif
                 }
             },
             scope = scope,
-            speed = { speed.value },
             others = combine(
                 snapshotFlow { readAloud?.messageId != null },
                 snapshotFlow { videos?.request != null },
@@ -182,11 +176,9 @@ fun AudioCard(file: MessagePart.File, kind: AudioKind, target: ChatTarget, modif
         started = clip.started,
         positionMillis = clip.positionMillis,
         durationMillis = clip.durationMillis,
-        speedLabel = speed.label,
         saving = saving,
         onToggle = clip::toggle,
         onSeek = clip::seek,
-        onSpeed = speed::next,
         onDownload = download,
         modifier = modifier,
     )
@@ -201,11 +193,9 @@ internal fun AudioCardView(
     started: Boolean,
     positionMillis: Long,
     durationMillis: Long,
-    speedLabel: String,
     saving: Boolean,
     onToggle: () -> Unit,
     onSeek: (Long) -> Unit,
-    onSpeed: () -> Unit,
     onDownload: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
@@ -234,7 +224,6 @@ internal fun AudioCardView(
                 Text(detail, color = colors.mutedForeground, style = type.caption, maxLines = 1)
             }
         }
-        if (started) SpeedButton(speedLabel, onSpeed)
         if (onDownload != null) {
             if (saving) {
                 val loading = stringResource(Res.string.files_loading)
@@ -342,33 +331,6 @@ private fun SeekBar(positionMillis: Long, durationMillis: Long, onSeek: (Long) -
             Text(clock(shown), color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1)
             Text(clock(durationMillis), color = colors.mutedForeground, style = Nadi2Theme.type.caption, maxLines = 1)
         }
-    }
-}
-
-@Composable
-private fun SpeedButton(label: String, onClick: () -> Unit) {
-    val colors = Nadi2Theme.colors
-    val name = stringResource(Res.string.speech_speed_button, label)
-    Box(
-        Modifier
-            .heightIn(min = if (Nadi2Theme.isDesktop) 28.dp else 32.dp)
-            .widthIn(min = 36.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(colors.secondary)
-            .clickable(onClick = onClick)
-            .testTag(AUDIO_SPEED_TAG)
-            .clearAndSetSemantics {
-                contentDescription = name
-                role = Role.Button
-                onClick {
-                    onClick()
-                    true
-                }
-            }
-            .padding(horizontal = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = colors.foreground, style = Nadi2Theme.type.caption.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
     }
 }
 

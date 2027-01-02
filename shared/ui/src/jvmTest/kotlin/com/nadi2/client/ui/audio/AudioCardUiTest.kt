@@ -22,6 +22,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -73,17 +74,15 @@ class AudioCardUiTest {
         status: ClipStatus,
         started: Boolean = false,
         dark: Boolean = true,
-        speed: String = "1x",
         onToggle: () -> Unit = {},
         onSeek: (Long) -> Unit = {},
-        onSpeed: () -> Unit = {},
         form: Nadi2FormFactor = Nadi2FormFactor.DESKTOP,
     ) = setContent {
         Nadi2Theme(darkTheme = dark, formFactor = form) {
             Box(Modifier.padding(16.dp)) {
                 AudioCardView(
-                    "launch-voiceover.mp3", "MP3, 1.3 MB", status, started, positionMillis = 32_000, durationMillis = 84_000, speedLabel = speed, saving = false,
-                    onToggle = onToggle, onSeek = onSeek, onSpeed = onSpeed, onDownload = {},
+                    "launch-voiceover.mp3", "MP3, 1.3 MB", status, started, positionMillis = 32_000, durationMillis = 84_000, saving = false,
+                    onToggle = onToggle, onSeek = onSeek, onDownload = {},
                 )
             }
         }
@@ -97,30 +96,38 @@ class AudioCardUiTest {
         onNodeWithText("MP3, 1.3 MB").assertExists()
         onNodeWithContentDescription("Download launch-voiceover.mp3").assertExists()
         onNodeWithTag(AUDIO_BAR_TAG).assertDoesNotExist()
-        onNodeWithTag(AUDIO_SPEED_TAG).assertDoesNotExist()
         onNodeWithContentDescription("Play launch-voiceover.mp3").performClick()
         assertEquals(1, toggled)
     }
 
     @Test
-    fun playingItHasPauseTheBarTheTimesAndTheSpeed() = runComposeUiTest {
+    fun playingItHasPauseTheBarAndTheTimes() = runComposeUiTest {
         view(ClipStatus.PLAYING, started = true)
         onNodeWithContentDescription("Pause launch-voiceover.mp3").assertExists()
         onNodeWithText("0:32").assertExists()
         onNodeWithText("1:24").assertExists()
         onNodeWithText("MP3, 1.3 MB").assertDoesNotExist()
-        onNodeWithContentDescription("Playback speed: 1x").assertExists()
         onNodeWithContentDescription("Position").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "0:32 of 1:24"))
     }
 
     @Test
-    fun pausedItShowsPlayAndItsSpeed() = runComposeUiTest {
-        var speeds = 0
-        view(ClipStatus.PAUSED, started = true, speed = "1.5x", onSpeed = { speeds++ })
+    fun pausedItShowsPlayAndKeepsTheBar() = runComposeUiTest {
+        view(ClipStatus.PAUSED, started = true)
         onNodeWithContentDescription("Play launch-voiceover.mp3").assertExists()
-        onNodeWithText("1.5x", useUnmergedTree = true).assertExists()
-        onNodeWithContentDescription("Playback speed: 1.5x").performClick()
-        assertEquals(1, speeds)
+        onNodeWithTag(AUDIO_BAR_TAG).assertExists()
+    }
+
+    /** The bar ends where the download begins, with the card's usual gap and nothing between. */
+    @Test
+    fun theBarHasTheRoomUpToTheDownload() {
+        for (form in Nadi2FormFactor.entries) runComposeUiTest {
+            view(ClipStatus.PLAYING, started = true, form = form)
+            val play = onNodeWithTag(AUDIO_PLAY_TAG).getUnclippedBoundsInRoot()
+            val bar = onNodeWithTag(AUDIO_BAR_TAG).getUnclippedBoundsInRoot()
+            val download = onNodeWithContentDescription("Download launch-voiceover.mp3").getUnclippedBoundsInRoot()
+            assertEquals(12f, (bar.left - play.right).value, 0.6f, "$form")
+            assertEquals(12f, (download.left - bar.right).value, 0.6f, "$form")
+        }
     }
 
     @Test
@@ -177,7 +184,7 @@ class AudioCardUiTest {
         setContent {
             Nadi2Theme(darkTheme = false, formFactor = Nadi2FormFactor.TOUCH) {
                 InChat(replies, menus) {
-                    AudioCardView("launch-voiceover.mp3", "MP3, 1.3 MB", ClipStatus.PLAYING, true, 32_000, 84_000, "1x", false, {}, { seeks += it }, {}, {})
+                    AudioCardView("launch-voiceover.mp3", "MP3, 1.3 MB", ClipStatus.PLAYING, true, 32_000, 84_000, false, {}, { seeks += it }, {})
                 }
             }
         }
@@ -189,13 +196,11 @@ class AudioCardUiTest {
         onNodeWithContentDescription("Pause launch-voiceover.mp3").performTouchInput { swipeRight(startX = centerX, endX = centerX + 200f, durationMillis = 300) }
         assertEquals(listOf("m1"), replies, "from the play button")
         waitForIdle()
-        onNodeWithContentDescription("Playback speed: 1x").performTouchInput { swipeRight(startX = centerX, endX = centerX + 200f, durationMillis = 300) }
-        assertEquals(listOf("m1", "m1"), replies, "from the speed")
         assertEquals(1, seeks.size)
         onNodeWithText("launch-voiceover.mp3").performTouchInput { longClick() }
         onNodeWithContentDescription("Pause launch-voiceover.mp3").performTouchInput { longClick() }
         assertEquals(listOf("m1", "m1"), menus)
-        assertEquals(listOf("m1", "m1"), replies, "a long press is no swipe")
+        assertEquals(listOf("m1"), replies, "a long press is no swipe")
     }
 
     @Test
@@ -225,13 +230,13 @@ class AudioCardUiTest {
     private val silent: suspend (String, AudioKind) -> AudioPlayer? = { path, kind -> openAudio(path, kind)?.also { (it as? MacAudioPlayer)?.mute() } }
 
     @Composable
-    private fun Chat(notices: MutableList<String> = mutableListOf(), videos: VideoHost? = null, content: @Composable () -> Unit) {
+    private fun Chat(notices: MutableList<String> = mutableListOf(), videos: VideoHost? = null, speech: SpeechSpeed = SpeechSpeed(), opener: suspend (String, AudioKind) -> AudioPlayer? = silent, content: @Composable () -> Unit) {
         Nadi2Theme(darkTheme = true, formFactor = Nadi2FormFactor.DESKTOP) {
             CompositionLocalProvider(
                 LocalChatFiles provides files,
                 LocalChatFileHost provides ChatFileHost(target, onOpenImage = {}, onNotice = { notices += it }),
-                LocalAudioOpener provides silent,
-                LocalSpeechSpeed provides SpeechSpeed(),
+                LocalAudioOpener provides opener,
+                LocalSpeechSpeed provides speech,
                 LocalVideoHost provides videos,
                 content = content,
             )
@@ -258,12 +263,33 @@ class AudioCardUiTest {
         assertEquals(before + 1, MacAudioPlayer.live.get())
         onNodeWithTag(AUDIO_BAR_TAG).performMouseInput { click(centerLeft.copy(x = width * 0.6f)) }
         waitUntil(timeoutMillis = 3_000) { onAllNodesWithText("0:03").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithContentDescription("Playback speed: 1x").performClick()
-        onNodeWithContentDescription("Playback speed: 1.25x").assertExists()
         // The chat changes: the player goes with the card.
         shown = false
         waitForIdle()
         assertEquals(before, MacAudioPlayer.live.get())
+    }
+
+    /** The speed of spoken replies, set before it plays and changed while it does, is not for sound files. */
+    @Test
+    fun aChangedSpeechSpeedDoesNotChangeASoundFile() = runComposeUiTest {
+        if (!MacVideo.available) return@runComposeUiTest
+        val speech = SpeechSpeed().apply { set(2f) }
+        var player: AudioPlayer? = null
+        setContent { Chat(speech = speech, opener = { path, kind -> silent(path, kind).also { player = it } }) { FileOrVideoCard(mp3, target) } }
+        onNodeWithContentDescription("Play launch-voiceover.mp3").performClick()
+        waitForLabel("Pause launch-voiceover.mp3")
+        assertEquals(0, onAllNodesWithContentDescription("Playback speed", substring = true).fetchSemanticsNodes().size)
+        for (next in listOf(2f, 1.5f)) {
+            speech.set(next)
+            // Longer than the card looks at its player.
+            mainClock.advanceTimeBy(CLIP_TICK_MS * 2)
+            waitUntil(timeoutMillis = 3_000) { player!!.positionMillis > 50 }
+            val from = player!!.positionMillis
+            val since = System.nanoTime()
+            Thread.sleep(1_000)
+            val played = (player!!.positionMillis - from) / ((System.nanoTime() - since) / 1e6)
+            assertEquals(1.0, played, 0.15, "with replies at ${next}x")
+        }
     }
 
     @Test
