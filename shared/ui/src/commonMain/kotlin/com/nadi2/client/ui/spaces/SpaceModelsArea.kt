@@ -47,6 +47,6 @@ internal class SpaceModelsArea(repository: ProviderRepository, private val model
             if (state.atRoot) KeepOwnNotice(models, modelsState)
         }
         val first = SettingsAreaPage("space-models", stringResource(Res.string.own_models)) { if (state.atRoot) content() }
-        return if (state.atRoot) listOf(first) else listOf(first, SettingsAreaPage(state.page, providerPageTitle(state), content))
+        return if (state.atRoot) listOf(first) else listOf(first, SettingsAreaPage(state.page, providerPageTitle(state), content = content))
     }
 }

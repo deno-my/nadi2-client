@@ -29,4 +29,14 @@ interface SettingsArea {
 }
 
 /** One page of a [SettingsArea]; pages with the same [id] are the same page. */
-class SettingsAreaPage(val id: Any, val title: String, val content: @Composable () -> Unit)
+class SettingsAreaPage(
+    val id: Any,
+    val title: String,
+    /** Under the title, on a computer. */
+    val subtitle: String? = null,
+    /** Has figures side by side, so a computer gives it more width. */
+    val wide: Boolean = false,
+    /** Fills a phone's sheet and scrolls by itself, as with a button that stays at the bottom. */
+    val fills: Boolean = false,
+    val content: @Composable () -> Unit,
+)

@@ -115,6 +115,18 @@ class AccountApiTest {
     }
 
     @Test
+    fun aServerWithReferralCodesSaysHowLongOneCanBeAdded() = runTest {
+        val said = """{"passwordAuth":true,"providers":[],"referralCode":{"windowDays":30}}"""
+        assertEquals(30, HttpAccountApi(config, engine("/api/auth/capabilities" to (200 to said))).options().getOrNull()?.referralCodeDays)
+        // One whose options leave it out is asked beside them.
+        val both = HttpAccountApi(config, engine("/api/app/auth/options" to (200 to """{"password":true,"signUp":true}"""), "/api/auth/capabilities" to (200 to said)))
+        assertNull(both.options().getOrNull()?.referralCodeDays)
+        assertEquals(30, both.referralCodeDays())
+        assertNull(HttpAccountApi(config, engine("/api/auth/capabilities" to (200 to """{"passwordAuth":true,"providers":[]}"""))).referralCodeDays())
+        assertNull(HttpAccountApi(config, engine()).referralCodeDays())
+    }
+
+    @Test
     fun aResetLinkAndAVerificationLinkAreAskedForByEmail() = runTest {
         val manager = manager("/api/auth/request-password-reset" to (200 to """{"status":true}"""), "/api/auth/send-verification-email" to (200 to """{"status":true}"""))
         assertEquals(Nadi2Result.Success(Unit), manager.requestPasswordReset("aina@example.com", "https://example.test/reset"))

@@ -4,6 +4,7 @@ import com.nadi2.client.api.AppApiTransport
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.map
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.serialization.KSerializer
@@ -36,7 +37,13 @@ data class SignInOptions(
     val emailCode: Boolean = false,
     /** This kind of app can use a passkey on the server. */
     val passkeys: Boolean = false,
+    /** For how many days a new account can add the code of who invited it; null where the server takes none. */
+    val referralCodeDays: Int? = null,
 )
+
+/** What a server says of referral codes, where it takes them. */
+@Serializable
+internal class ReferralCodeAnswer(val windowDays: Int)
 
 enum class SignInStep {
     SIGNED_IN,
@@ -79,6 +86,9 @@ enum class EmailLinkAnswer {
 /** Signing in and up inside the app, before there is a session. */
 interface AccountApi {
     suspend fun options(): Nadi2Result<SignInOptions>
+
+    /** [SignInOptions.referralCodeDays], for a server whose [options] do not say it. */
+    suspend fun referralCodeDays(): Int? = null
     suspend fun signIn(email: String, password: String): Nadi2Result<SignInAnswer>
     suspend fun signUp(name: String, email: String, password: String): Nadi2Result<SignInAnswer>
     suspend fun signInWith(credential: SocialCredential): Nadi2Result<SignInAnswer>
@@ -121,11 +131,13 @@ class HttpAccountApi(config: Nadi2Config, engine: HttpClientEngine? = null) : Ac
 
     override suspend fun options(): Nadi2Result<SignInOptions> {
         val own = app.get("/auth/options", emptyList(), OptionsAnswer.serializer())
-        if (own is Nadi2Result.Failure && (own.error as? Nadi2Error.Http)?.status == 404) {
-            return site.get("/capabilities", emptyList(), CapabilitiesAnswer.serializer()).map { it.options() }
-        }
+        if (own is Nadi2Result.Failure && (own.error as? Nadi2Error.Http)?.status == 404) return capabilities()
         return own.map { it.options() }
     }
+
+    override suspend fun referralCodeDays(): Int? = capabilities().getOrNull()?.referralCodeDays
+
+    private suspend fun capabilities() = site.get("/capabilities", emptyList(), CapabilitiesAnswer.serializer()).map { it.options() }
 
     override suspend fun signIn(email: String, password: String) = enter("/auth/sign-in/email", EmailSignIn(email, password), EmailSignIn.serializer())
 
@@ -222,11 +234,12 @@ class HttpAccountApi(config: Nadi2Config, engine: HttpClientEngine? = null) : Ac
         val googleClientId: String? = null,
         val emailCode: Boolean = false,
         val passkeys: Boolean = false,
+        val referralCode: ReferralCodeAnswer? = null,
     ) {
         fun options() = SignInOptions(
             password, signUp, passwordReset, resetUrl,
             providers = setOfNotNull(SocialProvider.APPLE.takeIf { apple }, SocialProvider.GOOGLE.takeIf { googleClientId != null }),
-            googleClientId, emailCode, passkeys,
+            googleClientId, emailCode, passkeys, referralCode?.windowDays,
         )
     }
 
@@ -238,10 +251,11 @@ class HttpAccountApi(config: Nadi2Config, engine: HttpClientEngine? = null) : Ac
         val resetUrl: String? = null,
         val registrationOpen: Boolean = true,
         val providers: List<Provider> = emptyList(),
+        val referralCode: ReferralCodeAnswer? = null,
     ) {
         @Serializable
         class Provider(val id: String)
 
-        fun options() = SignInOptions(passwordAuth, registrationOpen, passwordReset, resetUrl, SocialProvider.entries.filterTo(mutableSetOf()) { p -> providers.any { it.id == p.id } })
+        fun options() = SignInOptions(passwordAuth, registrationOpen, passwordReset, resetUrl, SocialProvider.entries.filterTo(mutableSetOf()) { p -> providers.any { it.id == p.id } }, referralCodeDays = referralCode?.windowDays)
     }
 }

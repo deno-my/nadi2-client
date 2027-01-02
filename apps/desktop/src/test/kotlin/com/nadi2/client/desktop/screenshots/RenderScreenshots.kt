@@ -259,6 +259,13 @@ fun main(args: Array<String>) {
                 scene.press("Sign in")
             }
             signInShot("c2-create-account") { it.press("Sign up") }
+            shot("affiliate-create-account", setup = { server.account = FakeAccount(referralCodeDays = 7) }, interact = { scene ->
+                scene.settle(millis = 600)
+                scene.press("Sign up")
+                scene.settle(millis = 600)
+                scene.typeInto("Referral code (optional)", "sample24")
+                scene.settle(millis = 400)
+            }, content = signInPage)
             signInShot("c3-forgot") { it.press("Forgot password?") }
             signInShot("c3-forgot-sent") { scene ->
                 scene.press("Forgot password?")
@@ -713,6 +720,9 @@ fun main(args: Array<String>) {
                     val asked: @Composable () -> Unit = { WithComputer(remember { askingComputer() }) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) } }
                     if (malay) InMalay(asked) else asked()
                 }
+            }
+            affiliateShots(server, phone) { screen, malay, setup, interact ->
+                shot(screen, ready = inSettings, setup = setup, interact = interact) { if (malay) InMalay { Home(Destination.SETTINGS) } else Home(Destination.SETTINGS) }
             }
             if (!phone) settingsMenuShots(server, settings = { Home(Destination.SETTINGS) }) { screen, malay, setup, content ->
                 shot(screen, ready = inSettings, setup = setup, interact = { it.settle(millis = 1_000) }) { if (malay) InMalay(content) else content() }
@@ -1837,6 +1847,11 @@ internal fun ImageComposeScene.press(text: String) {
     val node = nodes().last { n -> SemanticsActions.OnClick in n.config && (text in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() || n.children.any { text in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() } || (n.config.getOrNull(SemanticsProperties.Text).orEmpty() + n.children.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }).any { it.text == text }) }
     node.config[SemanticsActions.OnClick].action?.invoke()
     settle(millis = 700)
+}
+
+/** The same for the last thing that says [text]. */
+internal fun ImageComposeScene.pressLast(text: String) {
+    click(nodes().last { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }.boundsInRoot.center)
 }
 
 /** Presses the link [words] in the text that starts with [text]. */

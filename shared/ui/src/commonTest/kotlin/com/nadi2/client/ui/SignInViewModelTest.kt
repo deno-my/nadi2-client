@@ -4,6 +4,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.affiliate.SignUpCode
 import com.nadi2.client.data.auth.AccountApi
 import com.nadi2.client.data.auth.DevicePasskeys
 import com.nadi2.client.data.auth.EmailLinkAnswer
@@ -108,6 +109,65 @@ class SignInViewModelTest {
         model.submit()
         assertEquals(SignInError.Field(FieldProblem.SHORT_PASSWORD), model.state.value.error)
         assertEquals(emptyList(), accounts.calls)
+    }
+
+    @Test
+    fun aReferralCodeIsKeptUntilTheAccountExists() = runTest {
+        accounts.options = Nadi2Result.Success(SignInOptions(referralCodeDays = 30))
+        accounts.answer = Nadi2Result.Success(SignInAnswer.VerifyEmail)
+        val model = model()
+        model.open(SignInPage.SIGN_UP)
+        model.fill()
+        model.referralCode.setTextAndPlaceCursorAtEnd("FARID20")
+        model.submit()
+        // The address is verified first. Signing in afterwards leaves the code as it is, also after a restart.
+        assertEquals("farid20", SignUpCode(preferences).typed)
+        model.open(SignInPage.SIGN_IN)
+        accounts.answer = Nadi2Result.Success(SignInAnswer.Token("t"))
+        model.submit()
+        assertEquals("farid20", SignUpCode(preferences).typed)
+        // Who opens the form next may be someone else, and is not shown it.
+        assertEquals("", model().referralCode.text.toString())
+        assertEquals("farid20", SignUpCode(preferences).typed)
+    }
+
+    @Test
+    fun aReferralCodeIsKeptForAppleAndGoogleAndNeverStopsAnyone() = runTest {
+        accounts.options = Nadi2Result.Success(SignInOptions(referralCodeDays = 30))
+        val model = model(FakeSocial(Nadi2Result.Success(SocialCredential.Apple("i", "n", null))))
+        model.open(SignInPage.SIGN_UP)
+        model.referralCode.setTextAndPlaceCursorAtEnd("no!")
+        model.signInWith(SocialProvider.APPLE)
+        assertIs<SessionState.SignedIn>(session.state.value)
+        assertEquals("no!", SignUpCode(preferences).typed)
+    }
+
+    @Test
+    fun aReferralCodeIsDroppedWhenAppleOrGoogleMadeNoAccount() = runTest {
+        accounts.options = Nadi2Result.Success(SignInOptions(referralCodeDays = 30))
+        for (answer in listOf(Nadi2Result.Success(null), Nadi2Result.Failure(Nadi2Error.Unexpected("No")))) {
+            val model = model(FakeSocial(answer))
+            model.open(SignInPage.SIGN_UP)
+            model.referralCode.setTextAndPlaceCursorAtEnd("farid20")
+            model.signInWith(SocialProvider.APPLE)
+            assertEquals("", SignUpCode(preferences).typed)
+            // It is still in the form for the next try.
+            assertEquals("farid20", model.referralCode.text.toString())
+        }
+        // The app was closed while Apple asked.
+        SignUpCode(preferences).keep("farid20", 30, null)
+        model()
+        assertEquals("", SignUpCode(preferences).typed)
+    }
+
+    @Test
+    fun aServerWithoutReferralCodesKeepsNone() = runTest {
+        val model = model()
+        model.open(SignInPage.SIGN_UP)
+        model.fill()
+        model.referralCode.setTextAndPlaceCursorAtEnd("farid20")
+        model.submit()
+        assertEquals("", SignUpCode(preferences).typed)
     }
 
     @Test

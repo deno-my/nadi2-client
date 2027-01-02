@@ -67,7 +67,6 @@ import com.nadi2.client.ui.meetings.MeetingInSettings
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.common_back
 import com.nadi2.client.ui.resources.common_close
-import com.nadi2.client.ui.resources.invite_open
 import com.nadi2.client.ui.resources.meeting_settings
 import com.nadi2.client.ui.resources.meeting_title
 import com.nadi2.client.ui.resources.settings_change_password
@@ -171,7 +170,7 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
     add(
         PhonePage("settings") {
             SheetPage(stringResource(Res.string.settings_your_account), onBack = null, onClose = close) {
-                SettingsHome(state, usageState, viewModel::openPage, viewModel::requestSignOut, models.onInvite, models.organizations, models.onUsage)
+                SettingsHome(state, usageState, viewModel::openPage, viewModel::requestSignOut, models.organizations, models.onUsage)
             }
         },
     )
@@ -255,7 +254,9 @@ private fun phoneSettingsPages(models: SettingsModels, state: SettingsUiState, p
             )
             if (usageState.page == UsagePage.CREDIT) add(creditPage)
         }
-        areaPages != null -> for (page in areaPages) add(PhonePage(page.id) { SheetPage(page.title, onBack = back, onClose = close) { page.content() } })
+        areaPages != null -> for (page in areaPages) add(
+            PhonePage(page.id) { if (page.fills) SheetFrame(page.title, onBack = back, onClose = close) { page.content() } else SheetPage(page.title, onBack = back, onClose = close) { page.content() } },
+        )
     }
 }
 
@@ -304,17 +305,13 @@ internal fun SheetButton(icon: ImageVector, label: String, iconSize: Dp, modifie
 
 /** The first page: who is signed in, the sections, Sign out, and the app with its version. */
 @Composable
-private fun SettingsHome(state: SettingsUiState, usage: UsageUiState, onOpen: (SettingsPage) -> Unit, onSignOut: () -> Unit, onInvite: (() -> Unit)?, organizations: Organizations?, onUsage: () -> Unit) {
+private fun SettingsHome(state: SettingsUiState, usage: UsageUiState, onOpen: (SettingsPage) -> Unit, onSignOut: () -> Unit, organizations: Organizations?, onUsage: () -> Unit) {
     val colors = Nadi2Theme.colors
     ProfileCard(state.account) { onOpen(SettingsPage.ACCOUNT) }
     organizations?.let { OrganizationSection(it) }
     if (usage.hasLimits) SettingsSection(null) { custom { LimitRows(usage, { onOpen(SettingsPage.BILLING) }, onUsage) } }
     for (group in settingsGroups(state.pages, organizations?.state?.collectAsStateWithLifecycle()?.value?.active?.name)) SettingsSection(group.title) {
         for (entry in group.rows) row(entry.name, icon = entry.icon, trailing = SettingsTrailing.Chevron, onClick = { onOpen(entry.value) })
-    }
-    if (onInvite != null) {
-        val invite = stringResource(Res.string.invite_open)
-        SettingsSection(null) { row(invite, icon = Nadi2Icons.Gift, onClick = onInvite) }
     }
     Nadi2Button(
         stringResource(if (state.signingOut) Res.string.settings_signing_out else Res.string.settings_sign_out),

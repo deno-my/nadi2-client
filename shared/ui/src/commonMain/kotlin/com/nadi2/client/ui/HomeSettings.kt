@@ -11,6 +11,7 @@ import com.nadi2.client.core.currentClientKind
 import com.nadi2.client.core.getOrNull
 import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
+import com.nadi2.client.data.affiliate.AppApiAffiliate
 import com.nadi2.client.data.approvals.AppApiApprovals
 import com.nadi2.client.data.audit.AppApiActivityLog
 import com.nadi2.client.data.auth.AppApiAccountData
@@ -23,6 +24,7 @@ import com.nadi2.client.data.memory.AppApiMemoryProvider
 import com.nadi2.client.data.memory.MemoryOwner
 import com.nadi2.client.data.models.AppApiProviderRepository
 import com.nadi2.client.data.models.ProviderRepository
+import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.organizations.OrganizationsApi
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.spaces.SpacesApi
@@ -31,6 +33,9 @@ import com.nadi2.client.data.thread.ChatApi
 import com.nadi2.client.data.vault.AppApiVault
 import com.nadi2.client.data.vault.VaultBot
 import com.nadi2.client.data.voice.VoiceApi
+import com.nadi2.client.ui.affiliate.AffiliateArea
+import com.nadi2.client.ui.affiliate.AffiliateViewModel
+import com.nadi2.client.ui.affiliate.Payouts
 import com.nadi2.client.ui.approvals.ApprovalsArea
 import com.nadi2.client.ui.approvals.ApprovalsViewModel
 import com.nadi2.client.ui.audit.ActivityLogArea
@@ -80,11 +85,15 @@ internal fun rememberSettingsAreas(
     /** The sections features bring. */
     more: Map<SettingsPage, SettingsArea>,
     organizations: Organizations,
+    /** Null while it is not known whose are in doubt, so that none is made a second time. */
+    payouts: Payouts?,
     /** Where a model can be shared from. */
     providers: ProviderRepository,
     onArtifacts: () -> Unit,
     /** Shows the plans to choose from. */
     onPlans: () -> Unit,
+    /** What shows the credit is out of date. */
+    onCreditAdded: () -> Unit,
     /** Settings is open. */
     open: Boolean,
 ): Map<SettingsPage, SettingsArea> {
@@ -113,9 +122,25 @@ internal fun rememberSettingsAreas(
     val storage = administered?.let { id -> viewModel(key = "storage-$id") { StorageViewModel({ session.appTransport().storageUsage(id) }) } }
     val showArtifacts by rememberUpdatedState(onArtifacts)
     val showPlans by rememberUpdatedState(onPlans)
+    val creditAdded by rememberUpdatedState(onCreditAdded)
+    // Each organization has an owner's page of its own, and what is asked there stays in it whatever is chosen next.
+    // Before it is known which one shows there is no page, so that a form never changes under what it sent.
+    val unknown = organization.active == null && ServerRoute.CREATE_ORGANIZATION in routes
+    val affiliate = if (ServerRoute.AFFILIATE !in routes || unknown || payouts == null) null else organization.active.let { of ->
+        viewModel(key = "affiliate-${of?.id}") {
+            val transport = session.appTransport { of?.home }
+            val api = AppApiAffiliate(transport)
+            AffiliateViewModel(api, AppApiOnboarding(transport)::plan, onCreditAdded = { creditAdded() }, forms = payouts.of(of?.id) { api })
+        }
+    }
+    if (affiliate != null) LaunchedEffect(affiliate, open) { affiliate.check() }
+    val has = affiliate?.state?.collectAsStateWithLifecycle()?.value?.offered == true
+    // Whose the payouts are is known before there is a page to make one on, as the session may end at any time.
+    val offered = has && payouts?.owner != null
+    if (has && payouts != null) LaunchedEffect(payouts) { payouts.know { session.appApi().me().getOrNull()?.userId } }
     val lookOf: (String) -> String? = remember(store) { { id -> store.state.value.list.botRow(id)?.color } }
     val updates = LocalAppUpdates.current
-    return remember(voice, routes, memoryProvider, provides, approvals, vault, activityLog, accountModel, updates, computers, more, organizationModel, organization.active == null, storage) {
+    return remember(voice, routes, memoryProvider, provides, approvals, vault, activityLog, accountModel, updates, computers, more, organizationModel, organization.active == null, storage, affiliate, offered) {
         buildMap<SettingsPage, SettingsArea> {
             if (ServerRoute.APPROVAL_RULES in routes) put(SettingsPage.APPROVALS, ApprovalsArea(approvals))
             if (ServerRoute.VAULT in routes) put(SettingsPage.VAULT, VaultArea(vault, accountModel))
@@ -124,6 +149,7 @@ internal fun rememberSettingsAreas(
             if (computers != null && (ServerRoute.PAIR_COMPUTER in routes || ServerRoute.PAIRED_DEVICES in routes)) put(SettingsPage.COMPUTERS, computers)
             if (ServerRoute.ACTIVITY_LOG in routes) put(SettingsPage.ACTIVITY_LOG, ActivityLogArea(activityLog))
             if (organizationModel != null && organization.active != null) put(SettingsPage.ORGANIZATION, OrganizationArea(organizationModel, lookOf, onPlans = { showPlans() }))
+            if (affiliate != null && offered) put(SettingsPage.AFFILIATE, AffiliateArea(affiliate))
             if (storage != null) put(SettingsPage.STORAGE, StorageArea(storage, { showArtifacts() }, lookOf))
             if (updates != null) put(SettingsPage.UPDATES, UpdatesArea(updates))
             putAll(more)

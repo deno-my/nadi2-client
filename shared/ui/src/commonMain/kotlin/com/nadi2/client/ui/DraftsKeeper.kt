@@ -5,6 +5,7 @@ import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SessionState
 import com.nadi2.client.data.thread.FileUploader
 import com.nadi2.client.data.chats.ChatRow
+import com.nadi2.client.ui.affiliate.PayoutsKeeper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -17,6 +18,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * when the person signs out or the account is deleted. They are in memory only and nothing is sent meanwhile.
  */
 class DraftsKeeper {
+    internal val payouts = PayoutsKeeper()
+
     private class Held(val drafts: ChatDrafts, val server: String, val token: String)
 
     private var held: Held? = null

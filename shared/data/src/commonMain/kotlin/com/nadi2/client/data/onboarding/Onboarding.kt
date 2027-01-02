@@ -127,6 +127,8 @@ data class PlanStatus(
     val canEndTrial: Boolean = false,
     /** Ending the trial gives up days an invitation added. */
     val trialHasBonusDays: Boolean = false,
+    /** The person has a page in the affiliate program. */
+    val affiliate: Boolean = false,
 ) {
     /** How many times the plan's price is billed. Pro and Max have one price, and bill their extra members apart from it. */
     val pricedSeats: Int get() = if (plan == "pro" || plan == "max") 1 else seats.coerceAtLeast(1)
