@@ -532,6 +532,36 @@ final class WatchTalkTests: XCTestCase {
         XCTAssertNil(talk.request)
     }
 
+    func testOnlyTheOpenChatOpensItsRequest() async {
+        for prompt in [event, WatchPrompt(kind: .phone, title: "Allow Notes add?", options: [])] {
+            let watch = Watch()
+            watch.phone.messages = [WatchMessage(id: "m5", fromUser: false, text: "", prompt: prompt)]
+            await watch.home.load()
+            watch.home.open(watch.home.rows[0])
+            let first = watch.home.talk!
+            await first.refresh()
+            XCTAssertEqual(watch.home.request(for: first)?.id, "m5")
+            // Back to the list. Its screen still shows it while it closes.
+            watch.home.open = nil
+            XCTAssertTrue(watch.home.last === first)
+            XCTAssertNotNil(first.request, "it still waits")
+            XCTAssertNil(watch.home.request(for: first))
+            watch.phone.messages = []
+            watch.home.open(watch.home.rows[1])
+            let second = watch.home.talk!
+            await second.refresh()
+            XCTAssertNil(watch.home.request(for: first), "not on top of the next chat")
+            XCTAssertNil(watch.home.request(for: second))
+            // The same chat again opens its request again.
+            watch.phone.messages = first.messages
+            watch.home.open(watch.home.rows[0])
+            let again = watch.home.talk!
+            await again.refresh()
+            XCTAssertEqual(watch.home.request(for: again)?.id, "m5")
+            XCTAssertNil(watch.home.request(for: first))
+        }
+    }
+
     func testARequestForTheIPhoneIsNeverAnswered() async {
         for prompt in [WatchPrompt(kind: .phone, title: "", options: []), WatchPrompt(kind: .phone, title: "Allow Notes add?", options: []), WatchPrompt(kind: .phone, title: "", options: [], secret: true)] {
             let watch = Watch()

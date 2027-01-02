@@ -33,8 +33,8 @@ struct TalkScreen: View {
                 }
             }
             // While a request stands on top of this, no change comes here. So the request closes itself.
-            .onChange(of: Waiting(request: talk.request?.id, free: !asking && !stands), initial: true) { _, waiting in
-                if waiting.free, let request = talk.request, request.id != opened, home.listensIn == nil, !listening { show(request) }
+            .onChange(of: Waiting(request: home.request(for: talk)?.id, free: !asking && !stands), initial: true) { _, waiting in
+                if waiting.free, let request = home.request(for: talk), request.id != opened, home.listensIn == nil, !listening { show(request) }
             }
             .onChange(of: home.listensIn, initial: true) {
                 guard home.listensIn == talk.chat.id else { return }

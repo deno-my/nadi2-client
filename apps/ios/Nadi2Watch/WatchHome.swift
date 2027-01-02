@@ -61,6 +61,10 @@ final class WatchHome {
 
     var spaceName: String? { spaces.first { $0.id == space }?.name }
 
+    /// The request that the screen of `talk` may open by itself: none unless `talk` is the open chat.
+    /// As the next chat opens, watchOS first draws the one before it anew, with its request still waiting.
+    func request(for talk: WatchTalk) -> WatchMessage? { self.talk === talk ? talk.request : nil }
+
     /// Opens the same chat with another wait before the line. Only for tests.
     func slowLine(after: Duration) { talk = open.map { WatchTalk(chat: $0, home: self, slowAfter: after) } }
 
