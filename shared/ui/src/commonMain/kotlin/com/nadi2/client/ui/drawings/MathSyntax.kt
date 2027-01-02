@@ -18,7 +18,11 @@ internal fun mathAt(text: String, start: Int): MathSpan? = when (text[start]) {
     else -> null
 }
 
-private fun startsLine(text: String, at: Int): Boolean = text.substring(text.lastIndexOf('\n', at - 1) + 1, at).isBlank()
+private fun startsLine(text: String, at: Int): Boolean {
+    var before = at - 1
+    while (before >= 0 && text[before] != '\n') if (!text[before--].isWhitespace()) return false
+    return true
+}
 
 private fun fencedMath(text: String, start: Int): MathSpan? {
     if (!text.startsWith("$$\n", start) || !startsLine(text, start)) return null

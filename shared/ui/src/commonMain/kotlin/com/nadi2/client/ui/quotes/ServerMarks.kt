@@ -49,7 +49,10 @@ internal fun linkAt(text: String, start: Int): LinkSpan? {
     return LinkSpan(label, end + 1, destination?.let { it.groupValues[1] + it.groupValues[2] } ?: written, valid = destination != null)
 }
 
-/** Where the bracket opened at [start] is closed. */
+/** How many brackets deep a link is looked for. Without an end to it a file of nothing but `[` would take minutes. */
+private const val MAX_BRACKETS = 32
+
+/** Where the bracket opened at [start] is closed; null also when more than [MAX_BRACKETS] are open inside it. */
 private fun closing(text: String, start: Int, open: Char, close: Char): Int? {
     var depth = 0
     var i = start
@@ -58,7 +61,7 @@ private fun closing(text: String, start: Int, open: Char, close: Char): Int? {
         when {
             code != null -> i = code.end - 1
             isEscape(text, i) -> i++
-            text[i] == open -> depth++
+            text[i] == open -> if (++depth > MAX_BRACKETS) return null
             text[i] == close -> if (--depth == 0) return i
         }
         i++
@@ -66,10 +69,15 @@ private fun closing(text: String, start: Int, open: Char, close: Char): Int? {
     return null
 }
 
-private val HTML = Regex("""<(?:[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*/?|/[A-Za-z][A-Za-z0-9-]*\s*|!--.*?--)>""", RegexOption.DOT_MATCHES_ALL)
+/** The attributes give nothing back (`*+`): Java calls itself for each turn of a group that may, and a long tag would be too much for its stack. */
+private val HTML = Regex("""<(?:[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*+\s*/?|/[A-Za-z][A-Za-z0-9-]*\s*)>""")
 
 /** Where the HTML tag or comment at [start] ends. The server leaves it out. */
-internal fun htmlEnd(text: String, start: Int): Int? = if (text[start] != '<') null else HTML.matchAt(text, start)?.let { it.range.last + 1 }
+internal fun htmlEnd(text: String, start: Int): Int? = when {
+    text[start] != '<' -> null
+    text.startsWith("<!--", start) -> text.indexOf("-->", start + 4).takeIf { it >= 0 }?.let { it + 3 }
+    else -> HTML.matchAt(text, start)?.let { it.range.last + 1 }
+}
 
 private val ENTITY = Regex("""&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|(amp|lt|gt|quot|apos|nbsp|copy|reg|trade|hellip|mdash|ndash|middot|bull|times|deg|euro|rarr|larr));""")
 private val NAMED = mapOf(

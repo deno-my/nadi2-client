@@ -57,4 +57,19 @@ class MarkdownTest {
         assertEquals(code, text.text)
         assertTrue(text.spanStyles.isNotEmpty())
     }
+
+    /** A file can hold anything, and each of these took minutes or ran out of stack. */
+    @Test
+    fun aFileMadeToBeSlowIsReadToo() {
+        for (text in listOf("[".repeat(50_000), "\\[ x\n".repeat(5_000), "\\[ \\[ a \\]\n".repeat(5_000), "\\[".repeat(25_000), "<!--".repeat(10_000), "<a" + " b".repeat(40_000))) {
+            assertTrue(markdownFindSegments(text).isNotEmpty(), text.take(8))
+        }
+    }
+
+    @Test
+    fun aFormulaOverLinesAndACommentEndWhereTheyDid() {
+        assertEquals(listOf(MdBlock.Math("a\nb", "\\[ a\nb \\]"), MdBlock.Paragraph("after")), parseMarkdown("\\[ a\nb \\]\nafter"))
+        assertEquals("one  two", markdownFindSegments("one <!-- a > b --> two").single())
+        assertEquals("one  two", markdownFindSegments("one <a b=\"c\" d/> two").single())
+    }
 }

@@ -143,14 +143,22 @@ private fun tableAlignments(header: String, rule: String?): List<MdAlign>? {
     }
 }
 
+/** Whether [line] ends with `\]`, and not with the `]` after an escaped backslash. */
+private fun endsMath(line: String): Boolean {
+    val words = line.trimEnd()
+    return words.endsWith(']') && words.dropLast(1).let { it.length - it.trimEnd('\\').length } % 2 == 1
+}
+
 /** Where the lines of the `\\[...\\]` formula that starts at [from] end; null when none does. No blank line is inside one. */
 private fun mathLines(lines: List<String>, from: Int): Int? {
     if (!lines[from].trimStart().startsWith("\\[")) return null
     var end = from
     while (end < lines.size && lines[end].isNotBlank()) {
         end++
+        if (!endsMath(lines[end - 1])) continue
+        // The first line that ends one decides: a later one gives the same answer.
         val source = lines.subList(from, end).joinToString("\n").trim()
-        if (mathAt(source, 0)?.end == source.length) return end
+        return end.takeIf { mathAt(source, 0)?.end == source.length }
     }
     return null
 }
