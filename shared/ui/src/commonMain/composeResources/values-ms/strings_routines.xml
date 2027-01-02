@@ -100,6 +100,7 @@
     <string name="routine_watch_last">Semakan terakhir %1$s: %2$s</string>
     <string name="routine_watch_in_stock">Ada stok</string>
     <string name="routine_watch_out_of_stock">Habis stok</string>
+    <string name="routine_watch_stock_unknown">Stok tidak diketahui</string>
     <string name="routine_watch_unchanged">Tiada perubahan</string>
     <string name="routine_watch_changed">Berubah</string>
     <string name="routine_watch_failed">Tidak dapat menyemak</string>

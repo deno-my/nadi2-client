@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import java.util.Locale
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,8 +31,14 @@ import kotlin.test.assertTrue
 class RoutineEditorUiTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private val language = Locale.getDefault()
+
+    /** A language is set for the whole process. */
     @AfterTest
-    fun stop() = scope.cancel()
+    fun stop() {
+        scope.cancel()
+        Locale.setDefault(language)
+    }
 
     private class Seen {
         var backs = 0
@@ -180,6 +187,36 @@ class RoutineEditorUiTest {
         waitUntilExactlyOneExists(hasText("This bot has no email address yet. Ask it in chat to set one up."))
     }
 
+    /** Opens a restock routine whose last check said [availability], and checks that its card says [shown] and no other stock. */
+    private fun checkStock(availability: String, shown: String, outcome: String = "unchanged", tag: String = "en") {
+        Locale.setDefault(Locale.forLanguageTag(tag))
+        runComposeUiTest {
+            val server = FakeRoutineServer(listOf(FakeRoutineServer.restock(availability, outcome)))
+            show(server, ProfileStep.Editor("r6"))
+            waitUntilExactlyOneExists(hasText(shown, substring = true), timeoutMillis = 10_000)
+            for (other in STOCK_WORDS - shown) onNodeWithText(other, substring = true).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aRestockCardSaysWhatTheLastCheckSaw() {
+        checkStock("available", "In stock")
+        checkStock("unavailable", "Out of stock")
+        checkStock("unknown", "Stock unknown")
+        checkStock("backorder", "Stock unknown")
+    }
+
+    @Test
+    fun aRestockCardSaysItInMalay() {
+        checkStock("available", "Ada stok", tag = "ms")
+        checkStock("unavailable", "Habis stok", tag = "ms")
+        checkStock("unknown", "Stok tidak diketahui", tag = "ms")
+    }
+
+    /** The server keeps the stock it saw before on a check that failed. */
+    @Test
+    fun aFailedRestockCheckDoesNotSayTheOldStock() = checkStock("available", "Could not check", outcome = "failed")
+
     @Test
     fun aRunGoingToAGroupOffersItsChat() = runComposeUiTest {
         val server = FakeRoutineServer(listOf(morning))
@@ -188,5 +225,9 @@ class RoutineEditorUiTest {
         onNodeWithText("Run now").performClick()
         waitUntil(timeoutMillis = 5_000) { server.sent("/api/app/routines/r1/run").isNotEmpty() }
         assertTrue(server.sent("/api/app/routines/r1/run").single().startsWith("{\"clientNonce\":\"app-run-"))
+    }
+
+    private companion object {
+        val STOCK_WORDS = listOf("In stock", "Out of stock", "Stock unknown", "Ada stok", "Habis stok", "Stok tidak diketahui")
     }
 }

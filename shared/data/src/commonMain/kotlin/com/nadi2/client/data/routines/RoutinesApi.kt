@@ -75,13 +75,18 @@ data class RoutineWatch(
 @Serializable
 data class RoutineWatchState(
     val checkedAt: String,
-    /** `baseline`, `unchanged`, `changed` or `failed`. */
+    /** `baseline`, `unchanged`, `changed` or `failed`. A failed check keeps the [restock] of the one before. */
     val outcome: String,
     val detail: String? = null,
     val restock: Restock? = null,
 ) {
     @Serializable
-    data class Restock(val availability: String, val price: String? = null, val productName: String? = null)
+    data class Restock(
+        /** `available`, `unavailable` or `unknown`. */
+        val availability: String,
+        val price: String? = null,
+        val productName: String? = null,
+    )
 }
 
 /** One run of a routine. */

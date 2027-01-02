@@ -53,5 +53,12 @@ class FakeRoutineServer(var routines: List<String> = emptyList()) {
             extra: String = "",
         ) = """{"id":"$id","botId":"b1","name":"$name","prompt":"Do it.","crons":$crons,"timezone":"Asia/Kuala_Lumpur","active":$active,""" +
             """"webhookEnabled":false,"githubEnabled":false,"nextRunAt":${next?.let { "\"$it\"" } ?: "null"},"createdAt":"2026-12-01T00:00:00.000Z","failurePaused":false$extra}"""
+
+        /** A routine that waits for a product to be back in stock, as its last check left it. */
+        fun restock(availability: String, outcome: String = "unchanged") = routine(
+            "r6", "Trail tumbler restock", crons = "[]",
+            extra = ""","watch":{"kind":"restock","url":"https://shop.example/products/trail-tumbler","everyMinutes":15},""" +
+                """"watchState":{"checkedAt":"2026-12-20T01:00:00.000Z","outcome":"$outcome","detail":null,"restock":{"availability":"$availability"}}""",
+        )
     }
 }
