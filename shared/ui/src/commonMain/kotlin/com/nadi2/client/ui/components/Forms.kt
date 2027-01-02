@@ -222,7 +222,12 @@ fun FormLink(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     }
 }
 
-enum class FormFieldKind { NAME, EMAIL, PASSWORD, NEW_PASSWORD }
+enum class FormFieldKind {
+    NAME, EMAIL, PASSWORD, NEW_PASSWORD,
+
+    /** Letters and numbers that no device fills in. */
+    CODE,
+}
 
 /**
  * A field of a form. On a computer its [label] stands over it and [hint] is in it while it is
@@ -268,7 +273,7 @@ fun FormField(
     val keyboard = KeyboardOptions(
         capitalization = if (kind == FormFieldKind.NAME) KeyboardCapitalization.Words else KeyboardCapitalization.None,
         autoCorrectEnabled = false,
-        keyboardType = if (kind == FormFieldKind.EMAIL) KeyboardType.Email else if (password) KeyboardType.Password else KeyboardType.Text,
+        keyboardType = if (kind == FormFieldKind.EMAIL) KeyboardType.Email else if (password) KeyboardType.Password else if (kind == FormFieldKind.CODE) KeyboardType.Ascii else KeyboardType.Text,
         imeAction = if (onDone != null) ImeAction.Go else ImeAction.Next,
     )
     val onKeyboard = KeyboardActionHandler { default -> if (onDone != null) onDone() else default() }
@@ -279,6 +284,7 @@ fun FormField(
             FormFieldKind.PASSWORD -> contentType = ContentType.Password
             FormFieldKind.NEW_PASSWORD -> contentType = ContentType.NewPassword
             FormFieldKind.NAME -> contentType = ContentType.PersonFullName
+            FormFieldKind.CODE -> Unit
         }
     }
     Row(

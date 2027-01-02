@@ -333,7 +333,7 @@ class SettingsPagesTest {
             mapOf(
                 SettingsGroup.YOU to listOf("GENERAL", "MODELS", "APPROVALS", "VAULT", "VOICE", "MEMORY", "COMPUTERS", "IMPORT"),
                 SettingsGroup.DEVICE to listOf("APPEARANCE", "UPDATES"),
-                SettingsGroup.ORGANIZATION to listOf("ORGANIZATION", "BILLING", "STORAGE", "ACTIVITY_LOG"),
+                SettingsGroup.ORGANIZATION to listOf("ORGANIZATION", "BILLING", "AFFILIATE", "STORAGE", "ACTIVITY_LOG"),
             ),
             ListedSettingsPages.groupBy({ it.group }, { it.name }),
         )

@@ -125,6 +125,8 @@ data class PlanStatus(
     val canEndTrial: Boolean = false,
     /** Ending the trial gives up days an invitation added. */
     val trialHasBonusDays: Boolean = false,
+    /** The person has a page in the affiliate program. */
+    val affiliate: Boolean = false,
 ) {
     val billedEvery: PlanInterval? get() = PlanInterval.entries.firstOrNull { it.wire == interval }
 

@@ -57,6 +57,8 @@ import com.nadi2.client.core.AppMessages
 import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.affiliate.AFFILIATE_CODE_LENGTH
+import com.nadi2.client.data.affiliate.affiliateCode
 import com.nadi2.client.data.auth.AiConsent
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SignInProblem
@@ -159,6 +161,9 @@ import com.nadi2.client.ui.resources.signin_with_apple
 import com.nadi2.client.ui.resources.signin_with_google
 import com.nadi2.client.ui.resources.signin_with_passkey
 import com.nadi2.client.ui.resources.signup_accept
+import com.nadi2.client.ui.resources.signup_code
+import com.nadi2.client.ui.resources.signup_code_hint
+import com.nadi2.client.ui.resources.signup_code_wrong
 import com.nadi2.client.ui.resources.signup_have_account
 import com.nadi2.client.ui.resources.signup_privacy
 import com.nadi2.client.ui.resources.signup_submit
@@ -170,6 +175,7 @@ import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -287,7 +293,13 @@ private fun ColumnScope.SignUpForm(model: SignInViewModel, state: SignInUiState)
         FormField(model.email, stringResource(Res.string.signin_email), stringResource(Res.string.signin_email_hint), FormFieldKind.EMAIL, onFocus = { model.checkEmail(typed = !it) })
         EmailSuggestion(state.emailSuggestion, model::acceptSuggestion)
         FieldGap()
-        FormField(model.password, stringResource(Res.string.signin_password), stringResource(Res.string.signin_password), FormFieldKind.NEW_PASSWORD, onDone = submitting(model))
+        FormField(model.password, stringResource(Res.string.signin_password), stringResource(Res.string.signin_password), FormFieldKind.NEW_PASSWORD, onDone = submitting(model).takeIf { state.options.referralCodeDays == null })
+    }
+    state.options.referralCodeDays?.let {
+        if (state.options.password) FieldGap()
+        ReferralCodeField(model.referralCode, it, onDone = submitting(model).takeIf { state.options.password })
+    }
+    if (state.options.password) {
         Spacer(Modifier.height(if (desktop) 16.dp else 14.dp))
         SubmitButton(stringResource(Res.string.signup_submit), model, state)
     }
@@ -296,6 +308,22 @@ private fun ColumnScope.SignUpForm(model: SignInViewModel, state: SignInUiState)
     AcceptTerms()
     Spacer(Modifier.height(if (desktop) 12.dp else 2.dp))
     FormLink(stringResource(Res.string.signin_submit), model::back, before = stringResource(Res.string.signup_have_account))
+}
+
+/** The code of who invited the person. One that cannot be right is only pointed out: it never keeps anyone from signing up. */
+@Composable
+private fun ReferralCodeField(state: TextFieldState, days: Int, onDone: (() -> Unit)?) {
+    val desktop = Nadi2Theme.isDesktop
+    // One kept from before is judged at once, and one being typed when the field is left.
+    var left by remember { mutableStateOf(true) }
+    val wrong = left && state.text.isNotBlank() && affiliateCode(state.text.toString()) == null
+    FormField(state, stringResource(Res.string.signup_code), "", FormFieldKind.CODE, maxLength = 64, onDone = onDone, onFocus = { left = !it })
+    Text(
+        if (wrong) stringResource(Res.string.signup_code_wrong, AFFILIATE_CODE_LENGTH.first, AFFILIATE_CODE_LENGTH.last) else pluralStringResource(Res.plurals.signup_code_hint, days, days),
+        Modifier.fillMaxWidth().padding(top = 6.dp, start = if (desktop) 0.dp else 16.dp, end = if (desktop) 0.dp else 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        color = if (wrong) Nadi2Theme.colors.destructive else Nadi2Theme.colors.mutedForeground,
+        style = Nadi2Theme.type.caption,
+    )
 }
 
 @Composable
