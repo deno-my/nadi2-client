@@ -207,6 +207,23 @@ internal val DETAIL_CARDS = linkedMapOf(
     ),
 )
 
+private fun paidJob(items: String, credits: String? = "12.5") = CardScreen(
+    FakeBots.NADI, "Make a short video of the jetties.",
+    listOf(
+        """{"kind":"ask","text":"Make a video with **Higgsfield**?","approvalEffectId":"e","actions":[{"id":"allow","label":"Allow once"},{"id":"deny","label":"Deny"}],""" +
+            """"receipt":{"amountSource":"quote","quotedBy":"Higgsfield"${credits?.let { ",\"credits\":$it" }.orEmpty()},"items":[$items]}}""",
+    ),
+)
+
+private const val MODEL = """{"name":"Model","key":"model","amount":"Kling 3.0"},{"name":"Length","key":"length","amount":"5 seconds"}"""
+
+/** The approval of a paid job: priced by an earlier quote, with its details, and without a price. */
+internal val COST_SCREENS = linkedMapOf(
+    "cost-earlier" to paidJob("""{"name":"From an earlier quote","key":"earlierQuote","amount":"quote:hf_9f8e7d6c-5b4a-3210-video"}"""),
+    "cost-details" to paidJob("""$MODEL,{"name":"Resolution","key":"resolution","amount":"1080p"},{"name":"Aspect ratio","key":"aspectRatio","amount":"16:9"}"""),
+    "cost-unknown" to paidJob(MODEL, credits = null),
+)
+
 /** A helper at work beside its bot's chat. */
 internal val HELPER = CardScreen(
     FakeBots.TRAVEL, "Find us a hotel in George Town.",

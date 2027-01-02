@@ -44,6 +44,12 @@ class SettledApprovalTest {
     }
 
     @Test
+    fun aNameInBoldIsPlainInSettledApprovalTitles() {
+        val ask = ask("""{"kind":"ask","approvalEffectId":"e","text":"Allow **Star\\*Lab** to read it?","status":"answered","answer":"allow",$actions}""")
+        assertEquals("Star*Lab to read it", settledApprovalTitle(ask.text))
+    }
+
+    @Test
     fun aNoACancelAndAnExpiryAreNotAccepted() {
         val base = """"approvalEffectId":"e","text":"Run on your computer?","status":"answered""""
         assertTrue(ask("""{"kind":"ask",$base,"answer":"allow",$actions}""").accepted)

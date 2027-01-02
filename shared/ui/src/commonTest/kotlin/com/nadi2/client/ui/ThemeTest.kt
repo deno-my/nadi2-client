@@ -123,6 +123,15 @@ class ThemeTest {
         for ((name, colors) in palettes) for (surface in listOf(colors.background, colors.card)) assertTrue(contrastRatio(colors.mutedForeground, colors.secondary.compositeOver(surface)) >= 4.5, name)
     }
 
+    /** What a paid job costs, or that nobody knows, and its details. */
+    @Test
+    fun theWordsInACostPanelRead() {
+        for ((name, colors) in palettes) for (ink in listOf(colors.warning, colors.foreground, colors.mutedForeground)) {
+            val contrast = contrastRatio(ink, colors.secondary.compositeOver(colors.dialog))
+            assertTrue(contrast >= 4.5, "$name: $contrast for $ink")
+        }
+    }
+
     @Test
     fun theUsageRingsShowOnTheIconBarAndOnWhite() {
         fun rings(colors: Nadi2Colors) = listOf(colors.ringGreen, colors.ringAmber, colors.ringRed)

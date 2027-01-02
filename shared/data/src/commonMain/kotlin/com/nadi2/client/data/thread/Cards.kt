@@ -43,8 +43,8 @@ data class AskReceipt(
     val quote: JobQuote? = null,
 )
 
-/** What a service asks for a job: [credits], or null when it did not say. */
-data class JobQuote(val service: String, val credits: Double?)
+/** What a service asks for a job: [credits], or null when it did not say. [earlier] when it is priced by a quote it gave before. */
+data class JobQuote(val service: String, val credits: Double?, val earlier: Boolean = false)
 
 /** Why a command asks every time: it is one that [ALWAYS] does, or no rule can speak for it. */
 enum class RuleLimit { ALWAYS, NO_RULE }
@@ -251,8 +251,10 @@ internal fun askPart(o: JsonObject): MessagePart.Ask? {
     val approval = effect && ANSWER_ALLOW in ids && ANSWER_DENY in ids && APPROVAL_IDS.containsAll(ids)
     // A permission in a shape this app does not know is never offered as a plain question.
     if (!approval && (effect || instructions != null)) return null
-    val text = unescaped(o.str("text").orEmpty())
-    val detail = o.str("detail")?.takeIf { it.isNotBlank() }
+    val text = o.str("text").orEmpty().let { if (approval) plainTitle(it) else unescaped(it) }
+    val receipt = (o["receipt"] as? JsonObject)?.let(::receiptOf)
+    // The same job in words, where the service's own code for an earlier quote says nothing to a person.
+    val detail = o.str("detail")?.let { if (receipt?.quote?.earlier == true) it.replace(QUOTE_CODE, "") else it }?.takeIf { it.isNotBlank() }
     if (text.isBlank() && detail == null) return null
     return MessagePart.Ask(
         text = text,
@@ -271,7 +273,7 @@ internal fun askPart(o: JsonObject): MessagePart.Ask? {
         routine = (o["routineUpdate"] as? JsonObject)?.objects("changes").orEmpty().map {
             RoutineChange(it.str("field").orEmpty(), it["before"] as? JsonPrimitive, it["after"] as? JsonPrimitive)
         },
-        receipt = (o["receipt"] as? JsonObject)?.let(::receiptOf),
+        receipt = receipt,
         computer = (o["botComputerAsk"] as? JsonObject)?.let {
             ComputerAsk(it.str("fromBotName").orEmpty(), it.str("toBotName").orEmpty(), it.str("computerName").orEmpty(), it.str("app"), it.str("ownerRequest"))
         },
@@ -332,17 +334,23 @@ private fun emailOf(o: JsonObject, detail: String?): EmailAsk? {
 
 private fun receiptOf(r: JsonObject): AskReceipt {
     val more = r["more"] as? JsonObject
+    val quoted = r.str("amountSource") == "quote"
+    val (earlier, items) = r.objects("items").partition { quoted && it.str("key") == EARLIER_QUOTE }
     return AskReceipt(
-        items = r.objects("items").map { ReceiptItem(it.str("name").orEmpty(), it.str("amount").orEmpty(), it.str("key"), it.bool("cheapest")) },
+        items = items.map { ReceiptItem(it.str("name").orEmpty(), it.str("amount").orEmpty(), it.str("key"), it.bool("cheapest")) },
         amount = r.str("amount"),
         total = r.str("total"),
         more = (more?.get("count") as? JsonPrimitive)?.intOrNull ?: 0,
         moreAtLeast = more?.bool("atLeast") == true,
         button = r.str("button")?.takeIf { it.isNotBlank() },
         amountOnButton = r.str("amountSource") == "button",
-        quote = if (r.str("amountSource") == "quote") JobQuote(r.str("quotedBy").orEmpty(), (r["credits"] as? JsonPrimitive)?.doubleOrNull) else null,
+        quote = if (quoted) JobQuote(r.str("quotedBy").orEmpty(), (r["credits"] as? JsonPrimitive)?.doubleOrNull, earlier = earlier.isNotEmpty()) else null,
     )
 }
+
+/** The server's word for the line that holds a service's code for a quote it gave before. */
+private const val EARLIER_QUOTE = "earlierQuote"
+private val QUOTE_CODE = Regex(""":?\s*\bquote:\S+""")
 
 /** The lines of a page's order, without those that pose as the card's own, such as "Total due" for [own] "Total". */
 fun List<ReceiptItem>.withoutOwnRows(own: List<String>): List<ReceiptItem> = filterNot { item ->
@@ -397,6 +405,18 @@ internal fun setupItemOf(o: JsonObject): SetupItem? {
 internal fun unescaped(text: String): String = text.replace(ESCAPED, "$1")
 
 private val ESCAPED = Regex("""\\([\\`*_{}\[\]()#+\-.!|>~<])""")
+
+/**
+ * A permission's title as plain words: the server sets names in bold and escapes the Markdown in
+ * them, so a star that is part of a name stays.
+ */
+internal fun plainTitle(text: String): String = text.replace(ESCAPED_OR_BOLD) { found ->
+    val bold = found.groups[1]?.value ?: return@replace unescaped(found.value)
+    // Stars around spaces are not bold.
+    if (bold.last().isWhitespace()) "**${unescaped(bold)}**" else unescaped(bold)
+}
+
+private val ESCAPED_OR_BOLD = Regex("""\\.|\*\*(?![\s*])((?:\\.|[^\\])+?)\*\*""")
 
 /** A `tool_question` block as a card, or null when its form holds a field this app does not know. */
 internal fun toolQuestionPart(o: JsonObject): MessagePart.ToolQuestion? {
