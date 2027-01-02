@@ -3,6 +3,7 @@ package com.nadi2.client.core
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import kotlin.test.assertNull
 
 class Nadi2ConfigTest {
@@ -63,5 +64,23 @@ class Nadi2ConfigTest {
         val failure: Nadi2Result<Int> = Nadi2Result.Failure(Nadi2Error.Network("offline"))
         assertNull(failure.map { it + 1 }.getOrNull())
         assertEquals(2, Nadi2Result.Success(1).map { it + 1 }.getOrNull())
+    }
+
+    @Test
+    fun theFormerAddressGivesWayToTheNewOne() {
+        for (former in listOf(
+            "https://nadi2.com", "https://www.nadi2.com", "HTTPS://Nadi2.COM", " https://WWW.nadi2.com/ ", "https://nadi2.com//", "https://nadi2.com:443/",
+            "https://nadi2.com./", "https://nadi2.com/app/b1", "https://me@nadi2.com", "http://nadi2.com", "nadi2.com", "www.nadi2.com/",
+        )) assertEquals(Nadi2Config.DEFAULT_BASE_URL, Nadi2Config.fromUserInput(former).baseUrl, former)
+        for (former in Nadi2Config.FORMER_BASE_URLS) assertTrue(Nadi2Config.isFormerAddress(former), former)
+    }
+
+    @Test
+    fun anAddressThatOnlyLooksLikeTheFormerOneIsLeftAlone() {
+        for (other in listOf(
+            "https://notnadi2.com", "https://nadi2.com.evil.test", "https://app.nadi2.com", "https://www.www.nadi2.com", "https://nadi2.com@evil.test",
+            "https://nadi2.com:443@evil.test", "https://evil.test/nadi2.com", "https://evil.test/@nadi2.com", "https://evil.test?https://nadi2.com", "https://nadi2xcom",
+            "https://nadi.bot", "https://nadi.example.test:8443", "http://127.0.0.1:3100",
+        )) assertEquals(other, Nadi2Config.fromUserInput(other).baseUrl)
     }
 }

@@ -34,8 +34,14 @@ data class Nadi2Config(
     companion object {
         const val DEFAULT_BASE_URL: String = "https://nadi.bot"
 
-        /** The address before [DEFAULT_BASE_URL]. People signed in there stay so until they sign out. */
+        /** The address before [DEFAULT_BASE_URL]. Only webhooks use it now: no app signs in or asks anything there. */
         const val FORMER_BASE_URL: String = "https://nadi2.com"
+
+        /** Every address [DEFAULT_BASE_URL] took the place of, for what a device still keeps under one of them. */
+        val FORMER_BASE_URLS: List<String> = listOf(FORMER_BASE_URL, "https://www.nadi2.com")
+
+        /** The host alone decides, however the address is written. */
+        private val FORMER_ADDRESS = Regex("""(https?://)?([^/?#@\\]*@)?(www\.)?nadi2\.com\.?(:\d*)?([/?#\\].*)?""", RegexOption.IGNORE_CASE)
 
         /** A Nadi2 server running on this machine for development. */
         const val DEV_BASE_URL: String = "http://127.0.0.1:3100"
@@ -54,7 +60,13 @@ data class Nadi2Config(
             return host.lowercase() in DEV_HOSTS && port.all { it.isDigit() }
         }
 
-        /** Builds a config from user input, trimming spaces and any trailing slash. */
-        fun fromUserInput(input: String): Nadi2Config = Nadi2Config(input.trim().trimEnd('/'))
+        /** Whether [url] is at the address before [DEFAULT_BASE_URL], with or without `www`. */
+        fun isFormerAddress(url: String): Boolean = FORMER_ADDRESS.matches(url.trim())
+
+        /**
+         * Builds a config from an address that was typed, saved or set for the app, trimming spaces and any
+         * trailing slash. The former address gives way to [DEFAULT_BASE_URL].
+         */
+        fun fromUserInput(input: String): Nadi2Config = if (isFormerAddress(input)) Nadi2Config() else Nadi2Config(input.trim().trimEnd('/'))
     }
 }
