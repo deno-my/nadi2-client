@@ -139,12 +139,17 @@ fun AudioCard(file: MessagePart.File, kind: AudioKind, target: ChatTarget, modif
                 MicrophoneTurn.device.user.map { it == MicrophoneUser.CALL || it == MicrophoneUser.DICTATION },
             ) { reading, video, microphone -> reading || video || microphone },
             mayPlay = {
-                if (MicrophoneTurn.device.user.value == MicrophoneUser.CALL) {
-                    latestHost?.onNotice?.invoke(inCall)
-                    false
-                } else {
-                    readAloud?.stop()
-                    true
+                when (MicrophoneTurn.device.user.value) {
+                    MicrophoneUser.CALL -> {
+                        latestHost?.onNotice?.invoke(inCall)
+                        false
+                    }
+                    // The microphone would hear it.
+                    MicrophoneUser.DICTATION -> false
+                    else -> {
+                        readAloud?.stop()
+                        true
+                    }
                 }
             },
         )
