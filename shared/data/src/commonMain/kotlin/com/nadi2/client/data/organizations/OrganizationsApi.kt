@@ -32,7 +32,9 @@ class OrganizationsApi(private val transport: AppApiTransport) {
     /** Deletes it with everything in it, and answers the space to open next. */
     suspend fun remove(id: String): Nadi2Result<String> = send(path(id, "remove"), Removed.serializer()).map { it.activeSpaceId }
 
-    suspend fun people(id: String): Nadi2Result<OrganizationPeople> = read(path(id, "members"), OrganizationPeople.serializer())
+    /** With [accepting], what the extra members cost is also said for when that many more have joined. */
+    suspend fun people(id: String, accepting: Int? = null): Nadi2Result<OrganizationPeople> =
+        read(path(id, "members"), OrganizationPeople.serializer(), listOfNotNull(accepting?.let { "accepting" to it.toString() }))
 
     suspend fun setAdmin(id: String, userId: String, admin: Boolean): Nadi2Result<Unit> =
         tell(path(id, "members", userId, "role"), "role" to JsonPrimitive(if (admin) "admin" else "member"))
@@ -97,7 +99,8 @@ class OrganizationsApi(private val transport: AppApiTransport) {
 
     private fun path(vararg parts: String) = parts.joinToString("") { "/" + it.encodeURLPathPart() }
 
-    private suspend fun <T> read(path: String, answer: KSerializer<T>): Nadi2Result<T> = transport.get("/organizations$path", emptyList(), answer)
+    private suspend fun <T> read(path: String, answer: KSerializer<T>, query: List<Pair<String, String>> = emptyList()): Nadi2Result<T> =
+        transport.get("/organizations$path", query, answer)
 
     private suspend fun <T> send(path: String, answer: KSerializer<T>, vararg fields: Pair<String, JsonElement>): Nadi2Result<T> =
         transport.send("POST", "/organizations$path", emptyList(), JsonObject(fields.toMap()), JsonObject.serializer(), answer)

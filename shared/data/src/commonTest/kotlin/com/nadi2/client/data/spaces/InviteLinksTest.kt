@@ -5,9 +5,9 @@ import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.getOrNull
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -36,7 +36,7 @@ class InviteLinksTest {
                 Nadi2Config(server), token = { "t" }, spaceId = { null },
                 engine = MockEngine { request ->
                     val path = request.url.encodedPath.removePrefix("/api/app")
-                    sent += "${request.headers["x-nadi2-space-id"]}: ${request.method.value} $path ${(request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()}".trim()
+                    sent += "${request.headers["x-nadi2-space-id"]}: ${request.method.value} $path ${request.body.toByteArray().decodeToString()}".trim()
                     val answer = when (path) {
                         "/space-invites/preview" -> """{"spaceId":"s1","spaceName":"Work","inviterName":"Aina","alreadyMember":true}"""
                         "/invitations/i1" -> """{"organizationName":"Bakery","inviterName":"Mei"}"""
