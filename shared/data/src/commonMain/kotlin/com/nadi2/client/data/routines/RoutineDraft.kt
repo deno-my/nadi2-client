@@ -37,6 +37,8 @@ data class RoutineDraft(
     val emailSenders: String? = null,
     /** A change trigger can be removed here but not added or changed. */
     val watch: RoutineWatch? = null,
+    /** A Space event or a connected app's event starts it. The editor does not show these, and a save leaves them as they are. */
+    val hasOtherEvents: Boolean = false,
     val contains: Map<EventTrigger, String> = emptyMap(),
     val savedFilters: JsonObject = JsonObject(emptyMap()),
     val endsAt: String? = null,
@@ -47,7 +49,7 @@ data class RoutineDraft(
     val rememberItems: Boolean = false,
 ) {
     val hasTrigger: Boolean
-        get() = crons.isNotEmpty() || webhookEnabled || githubEnabled || messageProvider != null || emailSenders != null || watch != null
+        get() = crons.isNotEmpty() || webhookEnabled || githubEnabled || messageProvider != null || emailSenders != null || watch != null || hasOtherEvents
 
     /** Whether each trigger that a condition can narrow is there. */
     fun has(trigger: EventTrigger): Boolean = when (trigger) {
@@ -175,6 +177,7 @@ data class RoutineDraft(
             messageProvider = routine.messageProvider,
             emailSenders = routine.emailSenders,
             watch = routine.watch,
+            hasOtherEvents = routine.subscriptions.any { it.onlyHere },
             contains = EventTrigger.entries.associateWith { trigger ->
                 (routine.eventFilters[trigger.key] as? JsonObject)?.get("contains")?.jsonArray?.joinToString(", ") { it.jsonPrimitive.content }.orEmpty()
             }.filterValues { it.isNotEmpty() },
@@ -189,7 +192,7 @@ data class RoutineDraft(
 
         /**
          * "Make a copy" of someone else's routine: off, named "X (copy)", without a change trigger,
-         * and without the webhook, Git and email triggers unless this person may add them.
+         * a Space event or a connected app's event, and without the webhook, Git and email triggers unless this person may add them.
          */
         fun copyOf(routine: Routine, copyName: (String) -> String = { "$it (copy)" }): RoutineDraft {
             val inbound = routine.canUseInboundTriggers
@@ -198,6 +201,7 @@ data class RoutineDraft(
                 name = copyName(routine.name).take(ROUTINE_NAME_MAX),
                 active = false,
                 watch = null,
+                hasOtherEvents = false,
                 webhookEnabled = draft.webhookEnabled && inbound,
                 githubEnabled = draft.githubEnabled && inbound,
                 emailSenders = draft.emailSenders?.takeIf { inbound },

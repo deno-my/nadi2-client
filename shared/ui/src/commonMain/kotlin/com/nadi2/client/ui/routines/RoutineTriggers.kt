@@ -120,8 +120,12 @@ internal fun EventTriggerCards(
             if (what != null) Text(what, color = colors.foreground, style = Nadi2Theme.type.mono, maxLines = 3, overflow = TextOverflow.Ellipsis)
             watch.everyMinutes?.let { Text(stringResource(Res.string.routine_watch_every, it.toInt()), color = colors.mutedForeground, style = Nadi2Theme.type.secondary) }
             viewModel.store.state.value.routines.firstOrNull { it.watch == watch }?.watchState?.let { checked ->
-                val outcome = checked.restock?.let {
-                    if (it.availability == "in_stock") stringResource(Res.string.routine_watch_in_stock) else stringResource(Res.string.routine_watch_out_of_stock)
+                val outcome = checked.restock?.takeIf { checked.outcome != "failed" }?.let {
+                    when (it.availability) {
+                        "available" -> stringResource(Res.string.routine_watch_in_stock)
+                        "unavailable" -> stringResource(Res.string.routine_watch_out_of_stock)
+                        else -> stringResource(Res.string.routine_watch_stock_unknown)
+                    }
                 } ?: when (checked.outcome) {
                     "changed" -> stringResource(Res.string.routine_watch_changed)
                     "failed" -> stringResource(Res.string.routine_watch_failed)

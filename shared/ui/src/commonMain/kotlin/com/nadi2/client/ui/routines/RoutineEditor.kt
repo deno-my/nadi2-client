@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -64,6 +65,7 @@ import com.nadi2.client.data.routines.isOneShot
 import com.nadi2.client.data.routines.presetFromCron
 import com.nadi2.client.data.routines.scheduleUsesTime
 import com.nadi2.client.ui.ProfilePage
+import com.nadi2.client.ui.apps.LARGE_ROW_TEXT
 import com.nadi2.client.ui.chatTimeLabels
 import com.nadi2.client.ui.components.ButtonSize
 import com.nadi2.client.ui.components.ButtonVariant
@@ -297,33 +299,43 @@ private fun TopActions(
 ) {
     val colors = Nadi2Theme.colors
     val desktop = Nadi2Theme.isDesktop
-    Row(Modifier.fillMaxWidth().padding(top = if (desktop) 0.dp else Nadi2Spacing.xs), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-        Nadi2Switch(live?.active ?: draft.active, onActive)
-        Text(stringResource(Res.string.routine_active), Modifier.weight(1f).padding(start = Nadi2Spacing.xs), color = colors.foreground, style = Nadi2Theme.type.control)
-        if (live == null) return@Row
-        val size = if (desktop) ButtonSize.SMALL else ButtonSize.DEFAULT
-        if (desktop && editable) Nadi2Button(stringResource(Res.string.routine_delete_short), onDelete, variant = ButtonVariant.SECONDARY, size = size)
+    // Large words leave no room beside the label, so the button goes under it.
+    val stacked = !desktop && LocalDensity.current.fontScale > LARGE_ROW_TEXT
+    val runNow: @Composable (Modifier) -> Unit = { modifier ->
         Nadi2Button(
-            stringResource(Res.string.routine_run_now), onRunNow,
-            variant = ButtonVariant.SECONDARY, size = size, icon = Nadi2Icons.Play,
-            enabled = !starting, busy = starting, pill = !desktop,
+            stringResource(Res.string.routine_run_now), onRunNow, modifier,
+            variant = ButtonVariant.SECONDARY, size = if (desktop) ButtonSize.SMALL else ButtonSize.DEFAULT, icon = Nadi2Icons.Play,
+            enabled = !starting, busy = starting, pill = !desktop, wrap = !desktop,
         )
-        if (!desktop && editable) {
-            var menu by remember { mutableStateOf(false) }
-            Box {
-                Nadi2IconButton(Nadi2Icons.Ellipsis, stringResource(Res.string.routine_more), { menu = true }, Modifier.clip(RoundedCornerShape(50)).background(colors.secondary))
-                Nadi2Dropdown(menu, { menu = false }) {
-                    DropdownChoice(stringResource(Res.string.routine_make_copy), icon = Nadi2Icons.Copy) {
-                        menu = false
-                        onCopy()
-                    }
-                    DropdownChoice(stringResource(Res.string.routine_delete), icon = Nadi2Icons.Trash2, destructive = true) {
-                        menu = false
-                        onDelete()
+    }
+    Column(Modifier.fillMaxWidth().padding(top = if (desktop) 0.dp else Nadi2Spacing.xs), verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
+            Nadi2Switch(live?.active ?: draft.active, onActive)
+            // The label takes the room it needs first, and the buttons share what is left.
+            Text(stringResource(Res.string.routine_active), Modifier.padding(start = Nadi2Spacing.xs), color = colors.foreground, style = Nadi2Theme.type.control, maxLines = 1)
+            if (live == null) return@Row
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm, Alignment.End)) {
+                if (desktop && editable) Nadi2Button(stringResource(Res.string.routine_delete_short), onDelete, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL)
+                if (!stacked) runNow(Modifier)
+            }
+            if (!desktop && editable) {
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    Nadi2IconButton(Nadi2Icons.Ellipsis, stringResource(Res.string.routine_more), { menu = true }, Modifier.clip(RoundedCornerShape(50)).background(colors.secondary))
+                    Nadi2Dropdown(menu, { menu = false }) {
+                        DropdownChoice(stringResource(Res.string.routine_make_copy), icon = Nadi2Icons.Copy) {
+                            menu = false
+                            onCopy()
+                        }
+                        DropdownChoice(stringResource(Res.string.routine_delete), icon = Nadi2Icons.Trash2, destructive = true) {
+                            menu = false
+                            onDelete()
+                        }
                     }
                 }
             }
         }
+        if (stacked && live != null) runNow(Modifier.fillMaxWidth())
     }
 }
 
