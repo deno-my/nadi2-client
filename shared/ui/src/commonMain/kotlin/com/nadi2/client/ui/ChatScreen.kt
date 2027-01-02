@@ -748,7 +748,7 @@ fun ChatScreen(
         { listArea[0]?.takeIf { it.isAttached }?.boundsInWindow()?.let { it.copy(bottom = it.bottom - room.covered) } }
     }
     CompositionLocalProvider(
-        LocalShownArea provides shownArea,
+        LocalShownArea provides shownArea, LocalCoveredBelow provides room::covered,
         LocalTextSelecting provides selecting,
         LocalChatFileHost provides fileHost, LocalCardHost provides cardHost, LocalOpenSteps provides openSteps, LocalOpenAppCards provides openAppCards, LocalOnCopied provides onCopied, LocalMessagePicking provides picking.takeUnless { Nadi2Theme.isDesktop }, LocalSelections provides selections,
         LocalRichCardHost provides richCards, LocalChatCards provides cards, LocalReadAloud provides readAloud, LocalExpandTable provides { table = it },

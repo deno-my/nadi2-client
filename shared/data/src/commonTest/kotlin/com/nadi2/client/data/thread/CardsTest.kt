@@ -171,6 +171,35 @@ class CardsTest {
     }
 
     @Test
+    fun aQuestionWithSeveralAnswersSendsThePicksAndTheOwnWords() = runTest {
+        for ((picks, sent) in listOf(
+            AskPicks(listOf("a")) to """{"selectedIds":["a"]}""",
+            AskPicks(listOf("a", "b")) to """{"selectedIds":["a","b"]}""",
+            AskPicks(listOf("b"), "Kites") to """{"selectedIds":["b"],"otherAnswer":"Kites"}""",
+            AskPicks(emptyList(), "Kites") to """{"selectedIds":[],"otherAnswer":"Kites"}""",
+        )) {
+            val (server, store) = waiting("""$question,"multiple":true}""")
+            store.load()
+            assertTrue(assertIs<MessagePart.Ask>(store.state.value.messages.single().parts.single()).multiple)
+            assertTrue(store.answer("m1", picks))
+            assertEquals("""{"botId":"b1","runId":"r1","messageId":"m1","answer":$sent}""", server.bodies.first { "answer" in it })
+        }
+    }
+
+    @Test
+    fun picksTakenElsewhereShowTheAnswerTheServerHas() = runTest {
+        val (server, store) = waiting("""$question,"multiple":true}""")
+        store.load()
+        server.routes["/api/app/thread/answer"] = {
+            server.json("/api/app/thread", thread(listOf(card("m1", """$question,"multiple":true,"status":"answered","answer":"Seven, Kites","selectedIds":["b"],"otherAnswer":"Kites"}"""))))
+            respond("""{"code":"CONFLICT","status":409,"message":"gone"}""", HttpStatusCode.Conflict, JSON)
+        }
+        assertFalse(store.answer("m1", AskPicks(listOf("a"))))
+        val ask = assertIs<MessagePart.Ask>(store.state.value.messages.single().parts.single())
+        assertEquals(listOf("b") to "Kites", ask.selectedIds to ask.otherAnswer)
+    }
+
+    @Test
     fun dismissingSendsAnEmptyAnswer() = runTest {
         val (server, store) = waiting("$question}")
         store.load()

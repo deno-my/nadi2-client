@@ -404,7 +404,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
                 // A secret that was asked for: told by its length only, and its card is then answered.
                 "/api/app/thread/answer" -> {
                     val body = Json.parseToJsonElement(bodyText(request)).jsonObject
-                    val answer = body["answer"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val answer = (body["answer"] as? JsonPrimitive)?.contentOrNull ?: body["answer"].toString()
                     val dismissed = body["dismiss"]?.jsonPrimitive?.contentOrNull == "true"
                     if (refusesAnswers) {
                         if (showcase) println("Demo server: an answer was refused")

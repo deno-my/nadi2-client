@@ -241,3 +241,28 @@ internal val CARD_SCREENS = linkedMapOf(
         status = null,
     ),
 )
+
+private const val PLAN = """{"kind":"ask","text":"What should I plan for Saturday?","multiple":true,"actions":[{"id":"a","label":"A walk in the old town"},""" +
+    """{"id":"b","label":"Penang Hill by train"},{"id":"c","label":"Lunch at the hawker centre"},{"id":"d","label":"A batik class"}]"""
+private const val FERRY = """{"kind":"ask","text":"Which ferry should I book on Saturday?","actions":[{"id":"a","label":"8:00 AM, the first one"},""" +
+    """{"id":"b","label":"9:20 AM, the quietest"},{"id":"c","label":"11:00 AM, after breakfast"}]"""
+
+private fun question(block: String, then: String? = null) = CardScreen(
+    FakeBots.TRAVEL, "We arrive in Penang on Friday night. Can you plan the next day?",
+    listOfNotNull(said("Happy to. One question first."), block, then?.let(::said)), status = if (then == null) "waiting_input" else null,
+)
+
+/** Questions that take several answers or one, each with "Something else", by the names of their mockups. */
+internal val QUESTION_SCREENS = linkedMapOf(
+    "1a-several-nothing-picked" to question("$PLAN}"),
+    "1b-several-some-picked" to question("$PLAN}"),
+    "1c-several-something-else" to question("$PLAN}"),
+    "1d-several-answered" to question(
+        """$PLAN,"status":"answered","answer":"A walk in the old town, Lunch at the hawker centre, Kite flying by the beach","selectedIds":["a","c"],"otherAnswer":"Kite flying by the beach"}""",
+        "Good. I will plan those three around the heat.",
+    ),
+    "1e-single-closed" to question("$FERRY}"),
+    "1f-single-open-empty" to question("$FERRY}"),
+    "1g-single-open-text" to question("$FERRY}"),
+    "1h-single-answered" to question("""$FERRY,"status":"answered","answer":"The 3:00 PM one"}""", "Done. I will look for two seats."),
+)

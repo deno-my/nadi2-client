@@ -24,17 +24,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -49,11 +45,11 @@ import com.nadi2.client.data.thread.ANSWER_ALLOW_RUN
 import com.nadi2.client.data.thread.ANSWER_ALWAYS
 import com.nadi2.client.data.thread.ANSWER_DENY
 import com.nadi2.client.data.thread.AskAction
+import com.nadi2.client.data.thread.AskPicks
 import com.nadi2.client.data.thread.CardAccess
 import com.nadi2.client.data.thread.CardError
 import com.nadi2.client.data.thread.CardSend
 import com.nadi2.client.data.thread.ChatMessage
-import com.nadi2.client.data.thread.ChoiceOption
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.data.thread.RoutineChange
 import com.nadi2.client.data.thread.RuleLimit
@@ -100,10 +96,12 @@ class CardHost(
     /** What is filled in so far, kept while a card is scrolled out of view. */
     val forms: MutableMap<String, ToolFormState>,
     val drafts: MutableMap<String, DraftFormState>,
+    /** The same for questions, by message id and what is asked, as a message can ask more than once. */
+    val asks: MutableMap<String, AskFormState>,
+    /** Answers a question that takes several options. */
+    val onPicks: (messageId: String, picks: AskPicks) -> Unit,
     /** The rule saved here together with allowing a card, which the server does not keep on it. */
     val savedRule: (messageId: String) -> SavedRule? = { null },
-    /** A question also takes the person's own words, from the message box under it. */
-    val takesOwnWords: Boolean = true,
 )
 
 /** The open chat's [CardHost]; null in previews and chats that can only be read, where cards take no answer. */
@@ -141,7 +139,8 @@ internal fun MessageCards(message: ChatMessage, modifier: Modifier = Modifier) {
                     onDismiss = { host?.onDismiss?.invoke(message.id) },
                     onAlwaysAllow = card.ruleDraft?.takeIf { rules != null && message.runId != null }?.let { draft -> { rules?.start(message.id, draft) } },
                     draftingRule = rules?.drafting == message.id,
-                    takesOwnWords = host?.takesOwnWords != false,
+                    formOf = { host?.asks?.getOrPut("${message.id}:${card.text}") { AskFormState() } ?: AskFormState() },
+                    onPicks = { host?.onPicks?.invoke(message.id, it) },
                 )
                 is MessagePart.Secret -> SecretCard(
                     card, access, sent,
@@ -196,7 +195,8 @@ fun AskCard(
     modifier: Modifier = Modifier,
     onAlwaysAllow: (() -> Unit)? = null,
     draftingRule: Boolean = false,
-    takesOwnWords: Boolean = true,
+    formOf: () -> AskFormState = { AskFormState() },
+    onPicks: (AskPicks) -> Unit = {},
 ) {
     val busy = sent?.busy == true
     val open = !ask.answered && access == CardAccess.OPEN
@@ -233,7 +233,11 @@ fun AskCard(
             if (ask.uncovered.isNotEmpty()) CardHint(stringResource(Res.string.card_uncovered, if (ask.uncovered.size <= 3) ask.uncovered.joinToString(", ") else ask.uncovered.first()), Nadi2Icons.Info)
             existingRuleText(ask.existingRule)?.let { CardHint(it, Nadi2Icons.Info) }
         }
-        if (!ask.approval && ask.actions.isNotEmpty()) AskOptions(ask, enabled = open && !busy, sent = sent?.takeIf { it.busy }?.answer, onAnswer)
+        if (!ask.approval && ask.actions.isNotEmpty()) {
+            val form = remember(ask.text) { formOf() }
+            // What was picked stays in sight while the reply gets ready to go on.
+            AskOptions(ask, live = !ask.answered && (open || access == CardAccess.BUSY), enabled = open && !busy, sent, form, onAnswer, onPicks)
+        }
         when {
             ask.answered -> AskOutcome(ask)
             !open -> CardWaiting(access)
@@ -265,13 +269,8 @@ fun AskCard(
                 CardSendLine(sent)
             }
             else -> {
-                if (ask.actions.isNotEmpty()) {
-                    if (takesOwnWords) CardHint(stringResource(Res.string.card_type_own))
-                } else {
-                    CardHint(stringResource(Res.string.card_answer_below), Nadi2Icons.CornerUpLeft)
-                }
-                // An option says "Sending" on its own row.
-                CardSendLine(sent?.takeIf { !it.busy || ask.actions.isEmpty() })
+                if (ask.actions.isEmpty()) CardHint(stringResource(Res.string.card_answer_below), Nadi2Icons.CornerUpLeft)
+                CardSendLine(sent?.takeIf { !showsSending(ask, it) })
             }
         }
     }
@@ -321,65 +320,6 @@ fun ChoiceCard(choice: MessagePart.Choice, access: CardAccess, sent: CardSend?, 
     }
 }
 
-@Composable
-private fun AskOptions(ask: MessagePart.Ask, enabled: Boolean, sent: String?, onAnswer: (String) -> Unit) = CardOptions(
-    ask.actions.mapIndexed { index, action -> ChoiceOption(action.id, optionLetter(index), action.label) },
-    chosen = if (ask.answered) chosenOption(ask)?.id else null,
-    answered = ask.answered, enabled = enabled, sent = sent, onAnswer = onAnswer,
-)
-
-/** The lettered options of a question; once answered, the chosen one is checked and the others fade. */
-@Composable
-private fun CardOptions(options: List<ChoiceOption>, chosen: String?, answered: Boolean, enabled: Boolean, sent: String?, onAnswer: (String) -> Unit) {
-    val colors = Nadi2Theme.colors
-    val desktop = Nadi2Theme.isDesktop
-    val style = askTextStyle()
-    val tile = 24.dp
-    // The letter stays beside an option's first line, however many it takes.
-    val line = with(LocalDensity.current) { style.lineHeight.toDp() }
-    val tileTop = ((line - tile) / 2).coerceAtLeast(0.dp)
-    val textTop = ((tile - line) / 2).coerceAtLeast(0.dp)
-    Column(verticalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-        for (option in options) {
-            val on = option.id == chosen
-            val sending = !answered && sent == option.id
-            val shape = RoundedCornerShape(Nadi2Radius.inset)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .alpha(if (answered && !on) 0.45f else 1f)
-                    .clip(shape)
-                    .hairline(if (on) colors.foreground else colors.cardOutline, shape)
-                    .clickable(enabled = enabled, role = Role.Button) { onAnswer(option.id) }
-                    .semantics { if (answered) selected = on }
-                    .padding(horizontal = if (desktop) 10.dp else 12.dp, vertical = if (desktop) 8.dp else 11.dp),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    Modifier.padding(top = tileTop).size(tile).testTag(OPTION_LETTER_TAG).clip(RoundedCornerShape(Nadi2Radius.mark)).background(if (on) colors.primary else colors.muted),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (on) {
-                        Nadi2Icon(Nadi2Icons.Check, 14.dp, colors.primaryForeground)
-                    } else {
-                        Text(
-                            option.letter,
-                            color = colors.mutedForeground,
-                            style = Nadi2Theme.type.footnote.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-                        )
-                    }
-                }
-                Text(option.label, Modifier.weight(1f).alignByBaseline().padding(top = textTop), color = colors.foreground, style = style)
-                if (sending) Text(stringResource(Res.string.card_sending), Modifier.alignByBaseline(), color = colors.mutedForeground, style = Nadi2Theme.type.caption)
-            }
-        }
-    }
-}
-
-/** An option's letter or check, for tests. */
-internal const val OPTION_LETTER_TAG = "option letter"
-
 /** The words of a question or an approval: its title, its detail and its options are one size, as all of them are read to answer. */
 @Composable
 internal fun askTextStyle(): TextStyle = with(Nadi2Theme.type.body) { if (Nadi2Theme.isDesktop) copy(fontSize = 15.sp, lineHeight = 22.sp) else copy(fontSize = 16.sp, lineHeight = 21.sp) }
@@ -404,7 +344,7 @@ private fun AskOutcome(ask: MessagePart.Ask) {
         // Changed words are an answer of their own, and a yes.
         ask.instructionUpdate -> CardStatus(stringResource(if (answer == ANSWER_DENY) Res.string.card_done_dismissed else Res.string.card_done_approved), good = answer != ANSWER_DENY)
         ask.approval -> CardStatus(approvalOutcome(ask), good = answer != ANSWER_DENY && outcome != "cancelled")
-        chosenOption(ask) != null -> Unit
+        chosenIds(ask).isNotEmpty() || ownAnswer(ask) != null -> Unit
         answer == null || ask.answeredByMessage -> CardStatus(stringResource(Res.string.card_done_answered))
         else -> CardStatus(stringResource(Res.string.card_done_answer, answer))
     }

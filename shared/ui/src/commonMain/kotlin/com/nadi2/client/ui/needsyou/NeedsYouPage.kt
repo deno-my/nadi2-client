@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -130,7 +131,7 @@ internal fun NeedsYouPane(
         onChoose = { _, _ -> }, onDismissChoice = { }, onConnectApp = { _, _ -> },
         onToolAnswer = { id, values -> scope.launch { store.answerTool(id, values) } },
         onSecret = { _, _ -> }, onOpenForm = { },
-        forms = needs.forms, drafts = needs.drafts, savedRule = state.savedRules::get, takesOwnWords = false,
+        forms = needs.forms, drafts = needs.drafts, asks = needs.asks, onPicks = { id, picks -> scope.launch { store.answer(id, picks) } }, savedRule = state.savedRules::get,
     )
     val rules = if (canWriteRules) needs.rulesIn(spaceId) else null
     rules?.open?.let { rule ->
@@ -143,7 +144,7 @@ internal fun NeedsYouPane(
     val side = if (desktop) 32.dp else 16.dp
     CompositionLocalProvider(LocalCardHost provides host) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().imePadding(),
             contentPadding = PaddingValues(start = side, end = side, top = if (desktop) 24.dp else 16.dp, bottom = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (desktop) 28.dp else 30.dp),
         ) {

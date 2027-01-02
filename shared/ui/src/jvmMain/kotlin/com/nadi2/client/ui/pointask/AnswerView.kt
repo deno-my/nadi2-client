@@ -77,6 +77,7 @@ import com.nadi2.client.ui.RunErrorFixes
 import com.nadi2.client.ui.WorkingGap
 import com.nadi2.client.ui.calls.CallCard
 import com.nadi2.client.ui.cards.CardHost
+import com.nadi2.client.ui.cards.AskFormState
 import com.nadi2.client.ui.cards.DraftFormState
 import com.nadi2.client.ui.cards.LocalCardHost
 import com.nadi2.client.ui.cards.ToolFormState
@@ -198,6 +199,7 @@ private fun Exchange(panel: AnswerPanel, talk: AnswerPanel.Talk, modifier: Modif
     }
     val forms = remember { HashMap<String, ToolFormState>() }
     val drafts = remember { HashMap<String, DraftFormState>() }
+    val asks = remember { HashMap<String, AskFormState>() }
     val steps = remember { OpenSteps() }
     var notice by remember { mutableStateOf<String?>(null) }
     val cards = CardHost(
@@ -211,7 +213,7 @@ private fun Exchange(panel: AnswerPanel, talk: AnswerPanel.Talk, modifier: Modif
         onToolAnswer = { id, values -> scope.launch { store.answerToolQuestion(id, values) } },
         onSecret = { _, _ -> panel.openChat() },
         onOpenForm = { panel.openChat() },
-        forms = forms, drafts = drafts, savedRule = chat.savedRules::get,
+        forms = forms, drafts = drafts, asks = asks, onPicks = { id, picks -> scope.launch { store.answer(id, picks) } }, savedRule = chat.savedRules::get,
     )
     val files = remember(store) { ChatFileHost(store.target, onOpenImage = { panel.openChat() }, onNotice = { notice = it }) }
     val list = rememberLazyListState()

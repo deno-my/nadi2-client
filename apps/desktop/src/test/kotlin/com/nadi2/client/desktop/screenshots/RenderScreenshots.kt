@@ -938,6 +938,13 @@ fun main(args: Array<String>) {
             // Chat, round 2: the New line, tables, diagrams, the composer's menus and the cards.
             fun chatShot(screen: String, cards: CardScreen, setup: () -> Unit = {}, interact: (ImageComposeScene) -> Unit = {}) =
                 shot(screen, ready = { loaded() && server.threadsServed.get() > 0 }, setup = { server.thread = cards.json(); setup() }, interact = interact) { Home(HomeStart(chatWithBot = cards.bot)) }
+            for ((screen, cards) in QUESTION_SCREENS) chatShot(screen, cards) { scene ->
+                if (screen.startsWith("1b") || screen.startsWith("1c")) listOf("A walk in the old town", "Lunch at the hawker centre").forEach(scene::press)
+                if (screen.startsWith("1c") || screen.startsWith("1f") || screen.startsWith("1g")) scene.press("Something else")
+                if (screen.startsWith("1c")) scene.typeInto("Your answer", "Kite flying by the beach")
+                if (screen.startsWith("1g")) scene.typeInto("Something else", "The 3:00 PM one")
+            }
+            if (phone) behindShot("question-keyboard", setup = { server.thread = QUESTION_SCREENS.getValue("1c-several-something-else").json() }) { it.press("Something else"); keyboardOpen = true; it.settle(millis = 600) }
             val wideTable = MESSAGE_SCREENS.getValue("table-wide")
             chatShot("chat-table-expanded", wideTable) { it.press("Expand table") }
             for ((screen, cards) in DRAWING_SCREENS) chatShot(screen, cards, interact = { it.settle(millis = 4_000) })

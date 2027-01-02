@@ -32,6 +32,7 @@ internal fun chatCardHost(
     val scope = rememberCoroutineScope()
     val toolForms = remember(store) { HashMap<String, ToolFormState>() }
     val draftForms = remember(store) { HashMap<String, DraftFormState>() }
+    val askForms = remember(store) { HashMap<String, AskFormState>() }
     var formFor by remember(store) { mutableStateOf<String?>(null) }
     val message = formFor?.let { id -> state.messages.firstOrNull { it.id == id } }
     // The one an answer goes to: another ask of its message can come before it.
@@ -64,6 +65,6 @@ internal fun chatCardHost(
         onToolAnswer = { id, values -> scope.launch { store.answerToolQuestion(id, values) } },
         onSecret = { id, value -> scope.launch { store.answerSecret(id, value) } },
         onOpenForm = { formFor = it },
-        forms = toolForms, drafts = draftForms, savedRule = state.savedRules::get,
+        forms = toolForms, drafts = draftForms, asks = askForms, onPicks = { id, picks -> scope.launch { store.answer(id, picks) } }, savedRule = state.savedRules::get,
     )
 }

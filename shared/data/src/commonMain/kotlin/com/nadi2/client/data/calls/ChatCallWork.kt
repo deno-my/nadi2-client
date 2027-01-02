@@ -5,6 +5,7 @@ import com.nadi2.client.api.app.ThreadsAnswerRequest
 import com.nadi2.client.api.app.ThreadsSendRequest
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The [CallWork] of the call [callId] in [botId]'s chat. All of it stays in the chat the call began in:
@@ -27,7 +28,7 @@ class ChatCallWork(
         api.threadsSend(ThreadsSendRequest(botId = botId, text = text, clientNonce = CallApi.newNonce(callId), expectedThreadId = chat())).map { it.runId }
 
     override suspend fun answer(runId: String, messageId: String, text: String): Nadi2Result<Unit> =
-        api.threadsAnswer(ThreadsAnswerRequest(botId = botId, runId = runId, messageId = messageId, answer = text)).map { }
+        api.threadsAnswer(ThreadsAnswerRequest(botId = botId, runId = runId, messageId = messageId, answer = JsonPrimitive(text))).map { }
 
     override suspend fun followUp(text: String): Nadi2Result<Unit> = calls.followUp(botId, text, CallApi.newNonce(callId), chat())
 

@@ -1350,7 +1350,12 @@ class ThreadStore(
 
     /** Answers the question or request on message [messageId] with an action id, an option id or a draft. */
     suspend fun answer(messageId: String, answer: String): Boolean = sendAnswer(messageId, answer) { runId ->
-        api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, answer))
+        api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, JsonPrimitive(answer)))
+    }
+
+    /** Answers the question on message [messageId] that takes several options. */
+    suspend fun answer(messageId: String, picks: AskPicks): Boolean = sendAnswer(messageId, picks.json().toString()) { runId ->
+        api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, picks.json()))
     }
 
     /**
@@ -1368,19 +1373,19 @@ class ThreadStore(
 
     /** Turns down a question that can be dismissed. */
     suspend fun dismiss(messageId: String): Boolean = sendAnswer(messageId, "") { runId ->
-        api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, answer = "", dismiss = true))
+        api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, answer = JsonPrimitive(""), dismiss = true))
     }
 
     /** Sends the key, password, code, payment card or contact a card asked for. Returns whether the server took it. */
     suspend fun answerSecret(messageId: String, value: String): Boolean = sendAnswer(messageId, "", secret = true) { runId ->
-        api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, value))
+        api.threadsAnswer(ThreadsAnswerRequest(target.botId, target.groupId, runId, messageId, JsonPrimitive(value)))
     }
 
     /** Sends a login, to save in the Vault or, without [remember], to use this once. Returns whether the server took it. */
     suspend fun answerLogin(messageId: String, values: List<LoginValue>, remember: Boolean): Boolean = sendAnswer(messageId, "", secret = true) { runId ->
         api.threadsAnswer(
             ThreadsAnswerRequest(
-                target.botId, target.groupId, runId, messageId, answer = "",
+                target.botId, target.groupId, runId, messageId, answer = JsonPrimitive(""),
                 fields = values.map { ThreadsAnswerRequest.FieldsItem(it.label, it.value, it.hidden) },
                 remember = if (remember) null else false,
             ),

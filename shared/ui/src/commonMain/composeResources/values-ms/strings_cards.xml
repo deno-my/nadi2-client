@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Kad daripada bot: soalan, permintaan kebenaran dan borang alat. English is in values. No em dashes or middle dots in copy. -->
 <resources>
-    <string name="card_type_own">Atau taip jawapan anda sendiri di bawah.</string>
+    <string name="card_something_else">Jawapan lain</string>
+    <string name="card_your_answer">Jawapan anda</string>
     <string name="card_answer_below">Jawab dalam kotak mesej di bawah.</string>
     <string name="card_dismiss">Tutup</string>
     <string name="card_allow_once">Benarkan sekali</string>

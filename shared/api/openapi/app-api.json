@@ -31783,7 +31783,31 @@
                     "minLength": 1
                   },
                   "answer": {
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "selectedIds": {
+                            "type": "array",
+                            "maxItems": 4,
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "otherAnswer": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "selectedIds"
+                        ]
+                      }
+                    ]
                   },
                   "fields": {
                     "type": "array",

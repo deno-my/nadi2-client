@@ -5,6 +5,7 @@ import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.chats.ChatRow
 import com.nadi2.client.data.chats.ChatSpace
+import com.nadi2.client.data.thread.AskPicks
 import com.nadi2.client.data.thread.CardError
 import com.nadi2.client.data.thread.ChatTarget
 import com.nadi2.client.data.thread.FakeThreadServer
@@ -119,6 +120,18 @@ class NeedsYouStoreTest {
         assertFalse(store.answer("m1", "deny"), "one answer is enough")
         advanceTimeBy(3_001)
         assertEquals(listOf("m2"), store.state.value.items("s").map { it.card.id })
+    }
+
+    @Test
+    fun severalAnswersGoToTheirChatAndShowOnTheCard() = runTest {
+        val server = FakeThreadServer(this).apply { waiting(mapOf("s" to list(card("m1", 1)))) }
+        val store = store(server)
+        store.refresh(listOf("s"))
+        server.waiting(mapOf("s" to list()))
+        assertTrue(store.answer("m1", AskPicks(listOf("a"), "Kites")))
+        assertEquals(Json.parseToJsonElement("""{"botId":"b1","runId":"r-m1","messageId":"m1","answer":{"selectedIds":["a"],"otherAnswer":"Kites"}}"""), Json.parseToJsonElement(server.bodies.last()))
+        val ask = store.state.value.items("s").single().card.card as MessagePart.Ask
+        assertEquals(listOf("a") to "Kites", ask.selectedIds to ask.otherAnswer)
     }
 
     @Test

@@ -134,9 +134,8 @@ class CardsUiTest {
     }
 
     @Test
-    fun aQuestionSendsTheOptionAndPointsToTheComposer() = runComposeUiTest {
+    fun aQuestionSendsTheOptionPressed() = runComposeUiTest {
         val answers = ask(question)
-        onNodeWithText("Or type your own answer below.").assertExists()
         onNodeWithText("Seven Terraces").performClick()
         assertEquals(listOf("b1"), answers)
     }
@@ -166,14 +165,14 @@ class CardsUiTest {
     fun aQuestionIsReadAtOneSizeOnAComputer() = runComposeUiTest {
         val colors = on(Nadi2FormFactor.DESKTOP) { AskCard(noted, CardAccess.OPEN, null, {}, {}) }
         for (words in listOf("Which hotel?", "Both are by the sea.", "Areca")) assertEquals(Triple(15f, 22f, colors.foreground), drawn(words), words)
-        assertEquals(Triple(13f, 18f, colors.mutedForeground), drawn("Or type your own answer below."))
+        assertEquals(Triple(15f, 22f, colors.mutedForeground), drawn("Something else"))
     }
 
     @Test
     fun aQuestionIsReadAtOneSizeOnAPhone() = runComposeUiTest {
         val colors = on(Nadi2FormFactor.TOUCH) { AskCard(noted, CardAccess.OPEN, null, {}, {}) }
         for (words in listOf("Which hotel?", "Both are by the sea.", "Areca")) assertEquals(Triple(16f, 21f, colors.foreground), drawn(words), words)
-        assertEquals(Triple(14f, 18f, colors.mutedForeground), drawn("Or type your own answer below."))
+        assertEquals(Triple(16f, 21f, colors.mutedForeground), drawn("Something else"))
     }
 
     @Test
@@ -277,7 +276,6 @@ class CardsUiTest {
     @Test
     fun aQuestionWithOptionsCanBeDismissed() = runComposeUiTest {
         val answers = ask(question)
-        onNodeWithText("Or type your own answer below.").assertExists()
         onNodeWithContentDescription("Dismiss").performClick()
         assertEquals(listOf("dismissed"), answers)
     }
