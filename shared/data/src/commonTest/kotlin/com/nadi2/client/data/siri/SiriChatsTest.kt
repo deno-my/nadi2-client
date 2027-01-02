@@ -33,6 +33,15 @@ class SiriChatsTest {
     )
 
     @Test
+    fun aSessionOfTheFormerAddressIsNotUsed() = runTest {
+        val server = server()
+        val old = Nadi2Config("https://nadi2.com")
+        val tokens = SessionTokenStore(InMemorySecureStore()).also { it.saveLastServer(old); it.saveToken(old, "t") }
+        assertEquals(SiriOutcome.SignedOut, SiriChats(SiriSession(tokens, config, { "s1" }, engine = server.engine), { "s2/b2" }).message("s1/b1", "Hi"))
+        assertEquals(emptyList(), server.bodies)
+    }
+
+    @Test
     fun aMessageGoesToTheChosenBotInItsSpaceOrTheChatOpenedLast() = runTest {
         val server = server()
         assertEquals(SiriOutcome.Started, siri(server).message("s1/b1", " Buy milk "))

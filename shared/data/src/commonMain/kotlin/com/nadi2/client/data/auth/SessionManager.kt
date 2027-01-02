@@ -91,14 +91,16 @@ class SessionManager(
             SessionState.Loading -> defaultConfig
         }
 
-    /** Reads the stored server and token. Call once at start-up. */
+    /**
+     * Reads the stored server and token. Call once at start-up. A session of the former address is not
+     * gone on with: its token was given for that server alone, so the person signs in once more.
+     */
     suspend fun restore() {
-        val config = try {
-            tokens.lastServer()?.let { runCatching { Nadi2Config.fromUserInput(it) }.getOrNull() } ?: defaultConfig
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            defaultConfig
+        val saved = guard { tokens.lastServer() }
+        val config = saved?.let { runCatching { Nadi2Config.fromUserInput(it) }.getOrNull() } ?: defaultConfig
+        if (saved != null && Nadi2Config.isFormerAddress(saved)) {
+            guard { tokens.saveLastServer(config) }
+            guard { tokens.clearToken(Nadi2Config(saved)) }
         }
         val token = try {
             tokens.token(config)
@@ -107,7 +109,7 @@ class SessionManager(
         } catch (e: Exception) {
             null
         }
-        mutableState.value = if (token != null) SessionState.SignedIn(config, token) else signedOut(config)
+        mutableState.value = if (token != null) SessionState.SignedIn(config, token) else SessionState.SignedOut(config)
     }
 
     /** Points the app at another server. Only while signed out. */
@@ -341,12 +343,8 @@ class SessionManager(
     private suspend fun forget(config: Nadi2Config, refused: Boolean = false) {
         guard { onForgetting() }
         guard { tokens.clearToken(config) }
-        mutableState.value = signedOut(config).copy(refused = refused)
+        mutableState.value = SessionState.SignedOut(config, refused)
     }
-
-    /** Signed out of [config]. The former address gives way to the new one here, where no session is lost by it. */
-    private fun signedOut(config: Nadi2Config) =
-        SessionState.SignedOut(if (config.baseUrl == Nadi2Config.FORMER_BASE_URL) defaultConfig else config)
 
     private suspend fun <T> withAuth(config: Nadi2Config = this.config, block: suspend (Nadi2AuthApi) -> T): T {
         val auth = Nadi2AuthApi(config, engine)

@@ -27,6 +27,10 @@ class AppLinkTest {
         assertFalse(page.isOf("https://other.example"))
         assertFalse(page.isOf("http://nadi.bot"))
         assertFalse(AppLink.Page("p1", "b1", "persist:nadi2-").isOf("https://nadi.bot"))
+        // sha256("https://nadi2.com"), from a link copied before the address changed.
+        val former = "persist:nadi2-" + com.nadi2.client.core.Sha256.digest("https://nadi2.com".encodeToByteArray()).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }.take(24)
+        assertTrue(AppLink.Page("p1", "b1", former).isOf("https://nadi.bot"))
+        assertFalse(AppLink.Page("p1", "b1", former).isOf("https://other.example"))
         assertTrue(AppLink.Page("p1").isOf("https://other.example"))
         assertNull(AppLink.of("nadi2://app/b1?rkPageServer=x"))
     }

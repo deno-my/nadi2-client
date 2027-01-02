@@ -17,7 +17,7 @@ The apps in this repository are clients of the Nadi Bot service. The server and 
 The graphical apps use the App API, which acts as the signed-in person. The REST API is for API keys
 and the CLI. The MCP endpoint is listed for completeness; the apps do not use it.
 
-The base URL is configurable through `Nadi2Config`, so the apps can point at another server, for example a staging server. The default is always `https://nadi.bot`. The sign-in screen has a **Change** link for the server, the desktop app reads `NADI2_SERVER` or `-Dnadi2.server=...`, the iOS app reads `NADI2_SERVER` from the Xcode scheme, and the CLI takes `--server`. A Nadi Bot server running on your machine is usually `http://127.0.0.1:3100` (`http://10.0.2.2:3100` from the Android emulator). Plain `http://` is accepted only for those local addresses.
+The base URL is configurable through `Nadi2Config`, so the apps can point at another server, for example a staging server. The default is always `https://nadi.bot`. `nadi2.com`, the address before it, is for webhooks only: the apps take it for `https://nadi.bot` wherever it is saved, typed or set. The sign-in screen has a **Change** link for the server, the desktop app reads `NADI2_SERVER` or `-Dnadi2.server=...`, the iOS app reads `NADI2_SERVER` from the Xcode scheme, and the CLI takes `--server`. A Nadi Bot server running on your machine is usually `http://127.0.0.1:3100` (`http://10.0.2.2:3100` from the Android emulator). Plain `http://` is accepted only for those local addresses.
 
 ## Authentication
 

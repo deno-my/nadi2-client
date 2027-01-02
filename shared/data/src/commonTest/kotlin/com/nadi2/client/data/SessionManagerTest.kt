@@ -139,22 +139,100 @@ class SessionManagerTest {
         assertEquals(listOf<String?>("Bearer app-token"), signOutCalls)
     }
 
+    private val nadiBot = Nadi2Config(Nadi2Config.DEFAULT_BASE_URL)
+
+    /** What a device has after an earlier app signed in at [server]. */
+    private suspend fun signedInAt(server: String, store: SecureStore = InMemorySecureStore()): SecureStore = store.also {
+        SessionTokenStore(it).saveLastServer(Nadi2Config(server))
+        SessionTokenStore(it).saveToken(Nadi2Config(server), "old-token")
+    }
+
+    /** Any request fails the test, so this is also a start without a connection. */
+    private fun TestScope.asksNobody(store: SecureStore) = SessionManager(SessionTokenStore(store), { null }, config, MockEngine.create {
+        dispatcher = StandardTestDispatcher(testScheduler)
+        addHandler { error("asked ${it.url.host}") }
+    })
+
     @Test
-    fun theFormerAddressGivesWayToTheNewOneOnceSignedOut() = runTest {
-        val store = InMemorySecureStore()
-        val former = Nadi2Config(Nadi2Config.FORMER_BASE_URL)
-        SessionTokenStore(store).saveLastServer(former)
-        SessionTokenStore(store).saveToken(former, "old-token")
-        val manager = manager(store)
+    fun aSessionOfTheFormerAddressIsSignedInToOnceMoreAtTheNewOne() = runTest {
+        for (former in listOf("https://nadi2.com", "https://www.nadi2.com", "HTTPS://Nadi2.com", "https://nadi2.com/")) {
+            val store = signedInAt(former)
+            val manager = asksNobody(store)
+            manager.restore()
+            val state = assertIs<SessionState.SignedOut>(manager.state.value, former)
+            assertEquals(nadiBot, state.config)
+            assertFalse(state.refused, "nothing is said to have gone wrong")
+            val tokens = SessionTokenStore(store)
+            assertEquals(Nadi2Config.DEFAULT_BASE_URL, tokens.lastServer())
+            assertNull(tokens.token(Nadi2Config(former)))
+            assertNull(tokens.token(nadiBot), "the old token is not taken to the new address")
+        }
+    }
 
+    @Test
+    fun theFormerAddressIsNotAskedWhileSigningInAgain() = runTest {
+        val store = signedInAt("https://nadi2.com")
+        var opened: Url? = null
+        val manager = manager(store) { authorize ->
+            val redirect = "nadi2app://auth/callback"
+            opened = Url(authorize(redirect))
+            BrowserCallback(redirect, "$redirect?code=the-code&state=${opened!!.parameters["state"]}")
+        }
         manager.restore()
-        assertEquals(SessionState.SignedIn(former, "old-token"), manager.state.value, "nobody is signed out by the move")
-
-        manager.signOut()
-        assertEquals(SessionState.SignedOut(config), manager.state.value)
-        val next = manager(store)
+        assertEquals(Nadi2Result.Success(Unit), manager.signInWithBrowser())
+        assertEquals("nadi.bot", opened?.host)
+        val next = asksNobody(store)
         next.restore()
-        assertEquals(SessionState.SignedOut(config), next.state.value)
+        assertEquals(SessionState.SignedIn(nadiBot, "app-token"), next.state.value)
+    }
+
+    @Test
+    fun otherServersKeepTheirSession() = runTest {
+        for (server in listOf("https://notnadi2.com", "https://nadi2.com.evil.test", "https://app.nadi2.com", "https://nadi.example.test", "http://127.0.0.1:3100", "https://nadi.bot")) {
+            val store = signedInAt(server)
+            val manager = asksNobody(store)
+            manager.restore()
+            assertEquals(SessionState.SignedIn(Nadi2Config(server), "old-token"), manager.state.value)
+            assertEquals(server, SessionTokenStore(store).lastServer())
+        }
+    }
+
+    @Test
+    fun onlyTheOldOneOfTwoSessionsEnds() = runTest {
+        val store = InMemorySecureStore()
+        val other = Nadi2Config("https://nadi.example.test")
+        SessionTokenStore(store).saveToken(nadiBot, "new-token")
+        SessionTokenStore(store).saveToken(other, "other-token")
+        signedInAt("https://nadi2.com", store)
+        val manager = asksNobody(store)
+        manager.restore()
+        assertEquals(SessionState.SignedIn(nadiBot, "new-token"), manager.state.value)
+        assertEquals("other-token", SessionTokenStore(store).token(other))
+        assertNull(SessionTokenStore(store).token(Nadi2Config("https://nadi2.com")))
+    }
+
+    @Test
+    fun aStoreThatSavesNothingStillLeavesTheFormerAddress() = runTest {
+        val locked = object : SecureStore {
+            override suspend fun read(key: String): String = if (key == SessionTokenStore.LAST_SERVER_KEY) "https://nadi2.com" else if ("nadi2.com" in key) "old-token" else ""
+            override suspend fun write(key: String, value: String) = error("locked")
+            override suspend fun delete(key: String) = error("locked")
+        }
+        val manager = asksNobody(locked)
+        manager.restore()
+        assertEquals(SessionState.SignedOut(nadiBot), manager.state.value)
+    }
+
+    @Test
+    fun theFormerAddressTypedIsTheNewOne() = runTest {
+        val manager = asksNobody(InMemorySecureStore())
+        manager.restore()
+        for (typed in listOf("https://nadi2.com", "https://WWW.nadi2.com/", "nadi2.com")) {
+            assertEquals(Nadi2Result.Success(nadiBot), manager.setServer(typed))
+            assertEquals(SessionState.SignedOut(nadiBot), manager.state.value)
+        }
+        assertIs<Nadi2Result.Success<Nadi2Config>>(manager.setServer("https://app.nadi2.com"))
+        assertEquals("https://app.nadi2.com", manager.config.baseUrl)
     }
 
     @Test

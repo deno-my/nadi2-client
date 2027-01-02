@@ -1,5 +1,6 @@
 package com.nadi2.client.data.links
 
+import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Sha256
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
@@ -25,7 +26,9 @@ sealed interface AppLink {
     /** A saved page, beside the chat of [botId] when that is known. [pageServer] is the mark of the only server it is meant for, if it has one. */
     data class Page(val pageId: String, val botId: String? = null, val pageServer: String? = null) : AppLink {
         /** Whether the page is one of [server], the root the app talks to. */
-        fun isOf(server: String): Boolean = pageServer == null || pageServer == serverMark(server)
+        fun isOf(server: String): Boolean = pageServer == null || pageServer == serverMark(server) ||
+            // A link copied before the server had the address it has now.
+            serverMark(server) == serverMark(Nadi2Config.DEFAULT_BASE_URL) && Nadi2Config.FORMER_BASE_URLS.any { pageServer == serverMark(it) }
     }
 
     data class BotProfile(val botId: String) : AppLink

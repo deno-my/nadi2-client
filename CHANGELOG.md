@@ -240,6 +240,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The apps use only nadi.bot. Someone still signed in at nadi2.com, the address before it, signs in once more after the update. Recordings of meetings stay on the device for the same account. What was kept to read offline is read from the server again, and a Mac asks again before bots use it, unless that was off.
 - On a computer, "Shared with me" is a place of its own under the line of the icon bar, because what others share with you is in no Space. Artifacts there has files only.
 - On an iPhone, "Shared with me" moved from Artifacts to Pages, and Artifacts has files only.
 - With two or more Spaces, their tabs stay on every page of a Space on a Mac and an iPad: Bots, Artifacts, Boards, Plugins, Usage and Space settings. A tab changes the Space and keeps the page. They are at the top of the window, and the open chat's name and buttons are a bar on the chat. With one Space there are no tabs, as before.

@@ -716,4 +716,17 @@ class OfflineReadingTest {
         assertNull(again.read("offline:store.json"), "only opened files")
         later.quit()
     }
+
+    @Test
+    fun whatWasKeptOfTheFormerAddressGoes() = runTest {
+        val server = KeptServer(this).apply { talk("b1", 3) }
+        val disk = server.disk()
+        fun foldersOf(address: String) = disk.paths.filter { it.startsWith(OfflineStore.folderName(address)) }
+        for (address in listOf("https://nadi2.com", "https://www.nadi2.com", "https://other.example")) disk.write("${OfflineStore.folderName(address)}/u/account.json", "{}".encodeToByteArray())
+        disk.write(OfflineStore.STAMP, """{"v":${OfflineStore.VERSION}}""".encodeToByteArray())
+        server.App(disk, server = "https://nadi.bot")
+        runCurrent()
+        assertEquals(emptyList(), foldersOf("https://nadi2.com") + foldersOf("https://www.nadi2.com"))
+        assertEquals(1, foldersOf("https://other.example").size)
+    }
 }

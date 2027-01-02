@@ -156,7 +156,7 @@ class MacBotComputerTest {
         override fun screenLocked() = false
     }
 
-    private fun computer(store: SecureStore = secrets, helper: String = "works", times: ConnectionTimes = ConnectionTimes(20, 100, 30_000)): MacBotComputer {
+    private fun computer(store: SecureStore = secrets, helper: String = "works", times: ConnectionTimes = ConnectionTimes(20, 100, 30_000), session: SessionManager = this.session): MacBotComputer {
         val home = Files.createDirectories(base.resolve("home"))
         return MacBotComputer(
             session, store, preferences, scope, MacBotComputerFiles(base.resolve("computers"), Path.of("/none"), home), permissions,
@@ -215,6 +215,22 @@ class MacBotComputerTest {
         assertEquals(0, pairs)
         assertTrue(server.lines.isEmpty())
         assertTrue(helpers.isEmpty() && checks.isEmpty())
+    }
+
+    @Test
+    fun aNoFromTheFormerAddressStaysANo() = runBlocking<Unit> {
+        // Should it ask to pair after all, it gets no further than that.
+        refusal = "USER_DEVICE_LIMIT"
+        preferences.setBoolean("computer.allowed:https://nadi2.com:$userId", false)
+        val nadiBot = Nadi2Config()
+        SessionTokenStore(secrets).saveToken(nadiBot, "n2app_one")
+        val session = SessionManager(SessionTokenStore(secrets), { null }, nadiBot, engine)
+        val computer = computer(session = session)
+        session.restore()
+        eventually("the account is known") { asked.any { it.first == "/api/app/me" } }
+        delay(200)
+        assertEquals(false, computer.state.value.on)
+        assertFalse(asked.any { it.first.endsWith("/pair") })
     }
 
     @Test
