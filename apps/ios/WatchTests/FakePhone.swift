@@ -19,6 +19,8 @@ final class FakePhone: WatchPhone {
     var delays: [WatchRequest.Action: Duration] = [:]
     var words = ["Hello"]
     var changed: [Bool] = []
+    /// A wait goes on when whoever asked is gone, as the Watch's own does.
+    var holdsWaits = false
     private var nextSeq = 100
     private var taken: [UUID: Int] = [:]
 
@@ -45,6 +47,7 @@ final class FakePhone: WatchPhone {
         case .thread:
             return WatchReply(messages: messages, botWorking: working)
         case .wait:
+            if changed.isEmpty, holdsWaits { await Task { try? await Task.sleep(for: .seconds(20)) }.value }
             if changed.isEmpty { try await Task.sleep(for: .seconds(60)) }
             return WatchReply(changed: changed.removeFirst())
         case .send:

@@ -45,10 +45,13 @@ final class WatchTalk {
     @ObservationIgnored private var line: Task<Void, Never>?
     @ObservationIgnored private var reading = false
     @ObservationIgnored private var readAgain = false
+    /// The screens that keep this up to date, the newest last.
+    @ObservationIgnored private var followers: [UUID] = []
     /// Requests that are answered, so that a read from before does not bring them back. One message can ask twice.
     private var closed: [WatchMessage] = []
     @ObservationIgnored private let slowAfter: Duration
     nonisolated static let slow: Duration = .seconds(3)
+    private static let turn: Duration = .milliseconds(500)
 
     init(chat: WatchChat, home: WatchHome, slowAfter: Duration = WatchTalk.slow) {
         self.chat = chat
@@ -109,10 +112,23 @@ final class WatchTalk {
     }
 
     /// Keeps the chat up to date while it shows. Cancel it when it does not.
+    /// Of two screens only the newest asks, and the other goes on after it: the iPhone ends a wait when another comes.
     func follow() async {
+        let me = UUID()
+        followers.append(me)
+        // At once, as a wait that is cancelled ends only when the iPhone answers it.
+        await withTaskCancellationHandler { await keepUp(as: me) } onCancel: { Task { @MainActor in self.followers.removeAll { $0 == me } } }
+        followers.removeAll { $0 == me }
+    }
+
+    private func keepUp(as me: UUID) async {
         var failures = 0
         await refresh()
         while !Task.isCancelled {
+            guard followers.last == me else {
+                try? await Task.sleep(for: Self.turn)
+                continue
+            }
             if failure == nil, let scope = home.scope {
                 do {
                     let reply = try await home.phone.request(WatchRequest(action: .wait, scope: scope, chat: chat))

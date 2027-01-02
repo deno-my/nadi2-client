@@ -1,10 +1,19 @@
 import SwiftUI
 
+/// Keeps the open chat up to date while this screen shows. Anew when the iPhone is found again.
+struct Following: ViewModifier {
+    let home: WatchHome
+    @Environment(\.scenePhase) private var phase
+
+    func body(content: Content) -> some View {
+        content.task(id: "\(home.talk.map { "\(ObjectIdentifier($0))" } ?? "") \(phase == .active) \(home.phone.reachable)") { if phase == .active { await home.talk?.follow() } }
+    }
+}
+
 /// The chats of one Space.
 struct ChatsScreen: View {
     let home: WatchHome
     let ear: WatchEar
-    @Environment(\.scenePhase) private var phase
     @State private var choosing = false
     /// At the start the iPhone is often found only a moment later.
     @State private var starting = true
@@ -18,8 +27,8 @@ struct ChatsScreen: View {
                 }
         }
         .sheet(isPresented: $choosing) { SpacesScreen(home: home) }
-        // Here, since a chat's own screen counts as gone while a request stands on top of it. Anew when the iPhone is found again.
-        .task(id: "\(home.talk.map { "\(ObjectIdentifier($0))" } ?? "") \(phase == .active) \(home.phone.reachable)") { if phase == .active { await home.talk?.follow() } }
+        // Here, since a chat's own screen counts as gone while a request stands on top of it. So does this one under a sheet.
+        .modifier(Following(home: home))
         .task {
             try? await Task.sleep(for: .seconds(1))
             starting = false

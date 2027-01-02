@@ -56,6 +56,7 @@ struct RequestScreen: View {
         .sheet(item: $speaking, onDismiss: uncover) { message in
             VoiceScreen(name: talk.chat.name, ear: ear, tap: home.tap) { audio, _ in spoken = Spoken(message: message, audio: audio) }
                 .modifier(Until(gone: { !talk.asksFor(message) }) { speaking = nil })
+                .modifier(Following(home: home))
                 .onAppear { covered = true }
         }
         .sheet(item: $spoken, onDismiss: uncover) { said in
@@ -71,6 +72,7 @@ struct RequestScreen: View {
                 Task { await talk.answer(said.message, text) }
             }
             .modifier(Until(gone: { !talk.asksFor(said.message) }) { spoken = nil })
+            .modifier(Following(home: home))
             .onAppear { covered = true }
         }
         .task(id: page.closes) {

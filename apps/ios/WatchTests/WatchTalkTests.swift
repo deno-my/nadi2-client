@@ -244,6 +244,28 @@ final class WatchTalkTests: XCTestCase {
         XCTAssertEqual(watch.phone.count(.thread), 3, "opened, followed, and once for the change")
     }
 
+    /// The iPhone ends a wait when another comes, so two at once would end each other without end.
+    func testOnlyTheNewestScreenAsksAndTheOneBeforeGoesOnAfterIt() async {
+        let watch = Watch()
+        let talk = await watch.talk()
+        watch.phone.holdsWaits = true
+        let sheet = Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            await talk.follow()
+        }
+        watch.phone.delays[.wait] = .milliseconds(200)
+        watch.phone.changed = [false]
+        let chat = Task { await talk.follow() }
+        var asks = await soon { watch.phone.count(.wait) == 2 }
+        XCTAssertTrue(asks, "the chat, and then the sheet")
+        try? await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(watch.phone.count(.wait), 2, "the chat's own ended and did not begin again")
+        sheet.cancel()
+        asks = await soon { watch.phone.count(.wait) == 3 }
+        XCTAssertTrue(asks, "the chat goes on, though the wait of the sheet still runs")
+        chat.cancel()
+    }
+
     func testABotAtWorkMovesAndNewsOfARequestIsFelt() async {
         let watch = Watch()
         let talk = await watch.talk()
