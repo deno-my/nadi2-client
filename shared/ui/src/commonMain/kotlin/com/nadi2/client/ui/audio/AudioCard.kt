@@ -329,7 +329,7 @@ private fun SeekBar(positionMillis: Long, durationMillis: Long, onSeek: (Long) -
             val track = 4.dp.toPx()
             val thumb = 6.dp.toPx()
             val middle = size.height / 2
-            drawRoundRect(colors.muted, Offset(0f, middle - track / 2), Size(size.width, track), CornerRadius(track / 2))
+            drawRoundRect(colors.secondary, Offset(0f, middle - track / 2), Size(size.width, track), CornerRadius(track / 2))
             drawRoundRect(colors.foreground, Offset(0f, middle - track / 2), Size(size.width * fraction, track), CornerRadius(track / 2))
             drawCircle(colors.foreground, thumb, Offset((size.width * fraction).coerceIn(thumb, size.width - thumb), middle))
         }
@@ -349,7 +349,7 @@ private fun SpeedButton(label: String, onClick: () -> Unit) {
             .heightIn(min = if (Nadi2Theme.isDesktop) 28.dp else 32.dp)
             .widthIn(min = 36.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(colors.muted)
+            .background(colors.secondary)
             .clickable(onClick = onClick)
             .testTag(AUDIO_SPEED_TAG)
             .clearAndSetSemantics {
