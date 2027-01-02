@@ -233,8 +233,8 @@ private fun PlanStatus.billingLine(): String? {
     } ?: every
 }
 
-/** What the plan bills each time, for every seat; null where the server gives no prices. */
-internal fun PlanStatus.priceOf(interval: PlanInterval): String? = subscriptionPrices?.let { priceText(it.of(interval) * seats.coerceAtLeast(1)) }
+/** What the plan bills each time, without extra members; null where the server gives no prices. */
+internal fun PlanStatus.priceOf(interval: PlanInterval): String? = subscriptionPrices?.let { priceText(it.of(interval) * pricedSeats) }
 
 // ---------- A computer ----------
 

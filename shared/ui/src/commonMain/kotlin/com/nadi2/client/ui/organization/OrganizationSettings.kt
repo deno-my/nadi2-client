@@ -13,7 +13,9 @@ import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.core.map
 import com.nadi2.client.data.ServerRoute
 import com.nadi2.client.data.models.ProviderOffer
+import com.nadi2.client.data.organizations.ExtraMembersBill
 import com.nadi2.client.data.organizations.InvitationsSent
+import com.nadi2.client.data.organizations.MembersRefusal
 import com.nadi2.client.data.organizations.NewOrganizationModel
 import com.nadi2.client.data.organizations.OrganizationApp
 import com.nadi2.client.data.organizations.OrganizationInvitation
@@ -71,6 +73,9 @@ internal sealed interface OrganizationQuestion {
     data object Delete : OrganizationQuestion
 
     data class Budget(val member: OrganizationMember) : OrganizationQuestion
+
+    /** [bill] says what they cost once they have joined. */
+    data class Invite(val emails: List<String>, val bill: ExtraMembersBill) : OrganizationQuestion
 
     data class RemoveMember(val member: OrganizationMember) : OrganizationQuestion
 
@@ -316,7 +321,8 @@ class OrganizationSettings internal constructor(
                 is Nadi2Result.Failure -> {
                     val conflict = (answer.error as? Nadi2Error.Http)?.status == 409
                     update(id) { it.copy(busy = false, problem = answer.error.takeUnless { conflict }, changedElsewhere = conflict) }
-                    if (conflict) again(id)
+                    // The plan changed since the page was read, and it says what can be done now.
+                    if (conflict || answer.error.refusesMembers) again(id)
                 }
                 is Nadi2Result.Success -> {
                     // Another organization may show by now, and this answer says nothing of it.
@@ -364,15 +370,21 @@ class OrganizationSettings internal constructor(
         return true
     }
 
-    /** False when what was typed is not a list of addresses. */
+    /** False when what was typed is not a list of addresses. Whoever pays for them is asked first. */
     internal fun invite(): Boolean {
         val emails = typedAddresses(invitees.text.toString()) ?: return false
-        change({ api.invite(it, emails) }, ::readPeople) { sent ->
-            // The refused ones stay, to be put right.
-            invitees.setTextAndPlaceCursorAtEnd(sent.failed.joinToString(", "))
-            mutableState.update { it.copy(invited = sent) }
+        if (state.value.people.value?.extra?.bill == null) send(emails)
+        else change({ api.people(it, accepting = emails.size) }) { people ->
+            mutableState.update { it.copy(people = Part(people)) }
+            people.extra?.bill?.let { ask(OrganizationQuestion.Invite(emails, it)) }
         }
         return true
+    }
+
+    internal fun send(emails: List<String>) = change({ api.invite(it, emails) }, ::readPeople) { sent ->
+        // The refused ones stay, to be put right.
+        invitees.setTextAndPlaceCursorAtEnd(sent.failed.joinToString(", "))
+        mutableState.update { it.copy(invited = sent) }
     }
 
     internal fun cancelInvitation(invitation: OrganizationInvitation) = change({ api.cancelInvitation(it, invitation.id) }, ::readPeople)
@@ -428,6 +440,8 @@ class OrganizationSettings internal constructor(
 
 /** The person is in the space the organization's own things are read through, and it is not paused. */
 internal val Organization.reachable: Boolean get() = defaultSpaceId in spaceIds && defaultSpaceId !in pausedSpaceIds
+
+private val Nadi2Error.refusesMembers: Boolean get() = this is Nadi2Error.Http && (code == MembersRefusal.PLAN || code == MembersRefusal.VIEW_ONLY)
 
 /** An organization is deleted when nobody else is in it and its owner has another. */
 internal fun OrganizationsState.canDelete(organization: Organization): Boolean =

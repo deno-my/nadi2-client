@@ -110,6 +110,10 @@ data class OnboardingUiState(
     val addsCredit: Boolean = false,
     val creditDollars: Int? = USUAL_AMOUNT,
     val invitations: List<OrganizationInvitation> = emptyList(),
+    /** The invitation that is being accepted, which takes a while when the organization pays for it. */
+    val joining: String? = null,
+    /** Why the organization did not take the person, by the invitation. */
+    val notJoined: Map<String, Nadi2Error> = emptyMap(),
     val busy: Boolean = false,
     val error: Nadi2Error? = null,
 )
@@ -247,8 +251,11 @@ class OnboardingViewModel(
 
     /** Goes to an organization that invited the person, whose owner may pay for the plan. */
     fun acceptInvitation(invitation: OrganizationInvitation) = work {
-        when (val joined = join(invitation)) {
-            is Nadi2Result.Failure -> fail(joined.error)
+        mutableState.update { it.copy(joining = invitation.id, notJoined = it.notJoined - invitation.id) }
+        val answer = join(invitation)
+        mutableState.update { it.copy(joining = null) }
+        when (val joined = answer) {
+            is Nadi2Result.Failure -> if (joined.error.joinRefusal == null) fail(joined.error) else mutableState.update { it.copy(notJoined = it.notJoined + (invitation.id to joined.error)) }
             // The person's own workspace still has no plan, so the next start looks again.
             is Nadi2Result.Success -> onDone(OnboardingEnd(null, finished = false))
         }

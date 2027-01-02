@@ -81,8 +81,10 @@ data class PlanStatus(
     val freePlan: Boolean = false,
     /** The workspace was given its plan, so there is none to buy. */
     val complimentary: Boolean = false,
-    /** People the subscription pays for. [subscriptionPrices] are for one. */
+    /** People the subscription pays for. */
     val seats: Int = 1,
+    /** `standard`, `pro` or `max`; null without a plan and from an older server. */
+    val plan: String? = null,
     /** `month` or `year`, of a subscription. */
     val interval: String? = null,
     /** Who sold the subscription: `web`, `app_store` or `google_play`. */
@@ -128,6 +130,9 @@ data class PlanStatus(
     /** The person has a page in the affiliate program. */
     val affiliate: Boolean = false,
 ) {
+    /** How many times the plan's price is billed. Pro and Max have one price, and bill their extra members apart from it. */
+    val pricedSeats: Int get() = if (plan == "pro" || plan == "max") 1 else seats.coerceAtLeast(1)
+
     val billedEvery: PlanInterval? get() = PlanInterval.entries.firstOrNull { it.wire == interval }
 
     /** The last payment failed for good or the plan is paused. Paying again on the same subscription is the way back, as a new one would bill twice. */

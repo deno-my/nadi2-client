@@ -1855,6 +1855,10 @@ private fun HomeContent(
         payouts = payouts,
         providers = connect.repository,
         onArtifacts = { destination = Destination.ARTIFACTS },
+        onPlans = {
+            billing.openPlansOnOpening()
+            settingsModel.openPage(SettingsPage.BILLING)
+        },
         onCreditAdded = {
             billing.load()
             noticesModel.checkCredit()

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Members a Pro or Max plan pays for, and what joining one says. Malay is in values-ms. -->
+<resources>
+    <string name="extra_members_price">%1$s a month for each extra member, charged when they join. Guests are free.</string>
+    <plurals name="extra_members_count">
+        <item quantity="one">%1$d extra member</item>
+        <item quantity="other">%1$d extra members</item>
+    </plurals>
+    <string name="extra_members_same_bill">On the same bill as your %1$s plan</string>
+    <string name="extra_members_same_bill_plan">On the same bill as your plan</string>
+    <string name="extra_members_a_month">%1$s a month</string>
+    <string name="extra_members_cost">Monthly cost</string>
+    <string name="extra_members_included">Included</string>
+    <string name="extra_members_free">Free</string>
+    <string name="extra_members_after_joining">%1$s after joining</string>
+    <plurals name="extra_members_invite_title">
+        <item quantity="one">Invite %1$d person?</item>
+        <item quantity="other">Invite %1$d people?</item>
+    </plurals>
+    <string name="extra_members_invite_text">You pay nothing until they join.</string>
+    <plurals name="extra_members_now">
+        <item quantity="one">Now, %1$d extra member</item>
+        <item quantity="other">Now, %1$d extra members</item>
+    </plurals>
+    <plurals name="extra_members_if_they_join">
+        <item quantity="one">If they join, %1$d extra member</item>
+        <item quantity="other">If they join, %1$d extra members</item>
+    </plurals>
+    <string name="extra_members_if_both_join">If both join, %1$d extra members</string>
+    <string name="extra_members_if_all_join">If all %1$d join, %2$d extra members</string>
+    <string name="extra_members_invite_charge">When someone joins, your card is charged for the rest of this billing month, then %1$s each month. If the payment fails, they cannot join.</string>
+    <plurals name="extra_members_send">
+        <item quantity="one">Send invitation</item>
+        <item quantity="other">Send invitations</item>
+    </plurals>
+    <string name="extra_members_after_removal">Extra members after this</string>
+    <string name="extra_members_after_removal_value">%1$d, %2$s a month</string>
+    <string name="extra_members_unused_days">The unused days come off your next bill.</string>
+    <string name="extra_members_blocked_apple">Extra members aren't available on plans billed by Apple.</string>
+    <string name="extra_members_blocked_google">Extra members aren't available on plans billed by Google.</string>
+    <string name="extra_members_blocked_store">Extra members aren't available on plans billed by an app store.</string>
+    <string name="extra_members_blocked_plan">Extra members are available on Pro and Max.</string>
+    <string name="extra_members_see_plans">See plans</string>
+    <string name="extra_members_refused_plan">This plan can't take extra members now.</string>
+    <string name="extra_members_view_only">Members can't be changed on this device.</string>
+    <string name="extra_members_join_needs_owner">You can't join this organization right now. Ask its owner for help.</string>
+    <string name="extra_members_join_try_again">Joining didn't finish. Try again in a few minutes.</string>
+    <string name="extra_members_join_no_room">This organization can't take new members right now. Ask its owner for help.</string>
+</resources>

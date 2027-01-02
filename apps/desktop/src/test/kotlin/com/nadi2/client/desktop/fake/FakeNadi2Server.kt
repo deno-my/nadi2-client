@@ -312,7 +312,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
             if (request.url.encodedPath == "/api/voice/live") return@addHandler with(FakeCallLine) { connect(voice) }
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             val query = request.url.parameters
-            organization.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
+            organization.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST", request.url.parameters["accepting"]?.toIntOrNull())?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             account.answer(
                 request.method.value, request.url.encodedPath,
                 bodyText(request).takeIf { it.startsWith("{") }?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap()),

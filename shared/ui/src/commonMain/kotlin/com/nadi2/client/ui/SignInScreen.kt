@@ -60,6 +60,7 @@ import com.nadi2.client.core.Nadi2Result
 import com.nadi2.client.data.affiliate.AFFILIATE_CODE_LENGTH
 import com.nadi2.client.data.affiliate.affiliateCode
 import com.nadi2.client.data.auth.AiConsent
+import com.nadi2.client.data.organizations.MembersRefusal
 import com.nadi2.client.data.auth.SessionManager
 import com.nadi2.client.data.auth.SignInProblem
 import com.nadi2.client.data.auth.SocialProvider
@@ -97,6 +98,10 @@ import com.nadi2.client.ui.resources.error_file_open
 import com.nadi2.client.ui.resources.error_file_read
 import com.nadi2.client.ui.resources.error_file_save
 import com.nadi2.client.ui.resources.error_forbidden
+import com.nadi2.client.ui.resources.extra_members_join_needs_owner
+import com.nadi2.client.ui.resources.extra_members_join_no_room
+import com.nadi2.client.ui.resources.extra_members_join_try_again
+import com.nadi2.client.ui.resources.extra_members_view_only
 import com.nadi2.client.ui.resources.error_microsoft
 import com.nadi2.client.ui.resources.error_no_sign_in_page
 import com.nadi2.client.ui.resources.error_not_found
@@ -586,12 +591,23 @@ internal val Nadi2Config.host: String
 @Composable
 internal fun Nadi2Error.userText(): String = errorCopy(this)?.let { stringResource(it) } ?: message
 
+/** Why an invitation could not be taken. What the organization pays is not the invited person's business. */
+@Composable
+internal fun Nadi2Error.joinText(): String = if (joinRefusal == MembersRefusal.PLAN) stringResource(Res.string.extra_members_join_no_room) else userText()
+
+/** The organization takes the person neither now nor by asking again, but for [MembersRefusal.JOIN_TRY_AGAIN]; null for any other failure. */
+internal val Nadi2Error.joinRefusal: String?
+    get() = (this as? Nadi2Error.Http)?.code?.takeIf { it == MembersRefusal.JOIN_NEEDS_OWNER || it == MembersRefusal.JOIN_TRY_AGAIN || it == MembersRefusal.PLAN }
+
 /** The words of [userText] for [error], or null when its own message says it best. */
 fun errorCopy(error: Nadi2Error): StringResource? = when (error) {
     is Nadi2Error.Network -> Res.string.signin_error_network
     is Nadi2Error.Unauthorized -> Res.string.error_session
     is Nadi2Error.Http -> when {
         error.code == AiConsent.CODE -> Res.string.sharing_needed
+        error.code == MembersRefusal.VIEW_ONLY -> Res.string.extra_members_view_only
+        error.code == MembersRefusal.JOIN_NEEDS_OWNER -> Res.string.extra_members_join_needs_owner
+        error.code == MembersRefusal.JOIN_TRY_AGAIN -> Res.string.extra_members_join_try_again
         error.status == 401 -> Res.string.error_session
         error.status == 403 -> Res.string.error_forbidden
         error.status == 404 -> Res.string.error_not_found

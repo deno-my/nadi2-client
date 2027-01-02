@@ -32,8 +32,13 @@ class FakeOrganization {
     @Volatile
     var limitedTools = true
 
+    /** The plan decides about extra members: `pro`, `starter`, or `apple` or `google` for one that a store bills; null on a server without them. */
+    @Volatile
+    var plan: String? = null
+
     fun reset() {
         shown = false
+        plan = null
         role = "owner"
         space = "Shop"
         firstIsShared = false
@@ -46,13 +51,13 @@ class FakeOrganization {
     fun spaces(list: String): String = if (!shown) list else list.replace(if (firstIsShared) """"name":"Personal"""" else """"name":"Work"""", """"name":"$space"""")
         .let { if (role == "owner") it else it.replace(""""canRename":true,"canDelete":true""", """"canRename":false,"canDelete":false""") }
 
-    /** The JSON answer below `/api/app/`, or null for a path that is not one of these. */
-    fun answer(path: String, post: Boolean): String? {
+    /** The JSON answer below `/api/app/`, or null for a path that is not one of these. [accepting] is how many more the members' cost is asked for. */
+    fun answer(path: String, post: Boolean, accepting: Int? = null): String? {
         if (!shown) return null
         val bot = path.substringAfter("bots/", "")
         return when {
             path == "organizations" -> """{"activeOrganizationId":"o1","canCreateOrganization":true,"organizations":[{"id":"o1","name":"Kopi Utara","defaultSpaceId":"personal","spaceIds":["personal","work"],"canManage":${role == "owner"},"role":"$role","memberCount":4}]}"""
-            path == "organizations/o1/members" -> people()
+            path == "organizations/o1/members" -> people(accepting ?: 1)
             path == "organizations/o1/models" -> MODELS
             path == "organizations/o1/vault" -> VAULT
             path == "organizations/o1/apps" -> APPS
@@ -70,18 +75,28 @@ class FakeOrganization {
     private fun usage(calls: Int, tokens: Long, used: Double, budget: Int?) =
         """"monthlyUsage":{"editable":true,"calls":$calls,"tokens":$tokens,"missingTokens":0,"measuredUsd":${used - 1.1},"estimatedUsd":1.1,"unpriced":3,"settledUsd":$used,"reservedUsd":0,"budgetCents":$budget}"""
 
-    private fun people(): String {
+    private fun people(accepting: Int): String {
+        val blocked = plan != null && plan != "pro"
+        fun cost(kind: String) = if (plan != null && role == "owner") ""","costKind":"$kind"""" else ""
         val manages = role != "member"
-        fun person(id: String, name: String, email: String, more: String, seen: String) = """{"userId":"$id","name":"$name","email":"$email",$more${if (manages) ",$seen" else ""}}"""
+        fun person(id: String, name: String, email: String, more: String, seen: String) = """{"userId":"$id","name":"$name","email":"$email",$more${if (manages) ",$seen" else ""}${cost(if (id == "u1") "included" else if (id == "u4") "free" else "paid")}}"""
         val roles = """"manageable":true,"roleChangeable":${role == "owner"}"""
         val all = listOfNotNull(
             person("u1", "Aina Rahman", "aina@kopiutara.example", """"role":"owner"""", usage(2210, 9_800_000, 18.2, null)),
-            person("u2", "Daniel Tan", "daniel@kopiutara.example", """"role":"admin"""", "$roles,${usage(1284, 6_200_000, 12.4, 3000)}"),
-            person("u3", "Mei Lin Wong", "meilin@kopiutara.example", """"role":"member"""", "$roles,${usage(1730, 7_100_000, 17.1, 2000)}"),
+            person("u2", "Daniel Tan", "daniel@kopiutara.example", """"role":"admin"""", "$roles,${usage(1284, 6_200_000, 12.4, 3000)}").takeUnless { blocked },
+            person("u3", "Mei Lin Wong", "meilin@kopiutara.example", """"role":"member"""", "$roles,${usage(1730, 7_100_000, 17.1, 2000)}").takeUnless { blocked },
             person("u4", "Siti Hajar", "siti@studiohajar.example", """"role":"member","guest":true""", """"manageable":true,${usage(61, 240_000, 0.6, 500)}""").takeIf { manages },
         )
-        val invited = if (manages) """{"id":"i1","email":"jo@kopiutara.example","url":"https://nadi.bot/join/made-up","expiresAt":"2030-01-05T00:00:00.000Z"}""" else ""
-        return """{"members":[${all.joinToString(",")}],"invitations":[$invited],"canManage":$manages,"allowedDomains":["kopiutara.example"]}"""
+        val invited = if (manages && !blocked) """{"id":"i1","email":"jo@kopiutara.example","url":"https://nadi.bot/join/made-up","expiresAt":"2030-01-05T00:00:00.000Z"${cost("after_joining")}}""" else ""
+        return """{"members":[${all.joinToString(",")}],"invitations":[$invited],"canManage":$manages,"allowedDomains":["kopiutara.example"]${extraMembers(accepting, manages && !blocked)}}"""
+    }
+
+    private fun extraMembers(accepting: Int, manages: Boolean): String {
+        val plan = plan ?: return ""
+        val store = mapOf("apple" to "app_store", "google" to "google_play")[plan]
+        val reason = if (role == "member") "not_owner" else if (store != null) "store_billed" else if (plan == "starter") "plan_required" else null
+        val billing = if (manages && role == "owner") """{"count":2,"priceCents":500,"currency":"usd","monthlyTotalCents":1000,"ifAccepted":{"invitations":$accepting,"count":${2 + accepting},"monthlyTotalCents":${(2 + accepting) * 500}}}""" else "null"
+        return ""","extraMembers":{"enabled":true,"canManage":$manages,"blockedReason":${reason?.let { "\"$it\"" }},"store":${store?.let { "\"$it\"" }},"planName":"${if (plan == "starter") "Starter" else "Pro"}","billing":$billing}"""
     }
 
     private fun spaceMembers(): String {

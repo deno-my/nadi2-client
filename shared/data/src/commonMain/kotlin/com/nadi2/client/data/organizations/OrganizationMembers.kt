@@ -20,7 +20,10 @@ data class OrganizationMember(
     val roleChangeable: Boolean = false,
     /** What they have used this month; null for whoever may not see it. */
     val monthlyUsage: MonthlyUsage? = null,
+    /** `included`, `paid` or `free`; only the owner is told. */
+    val costKind: String? = null,
 ) {
+    val cost: MemberCost? get() = MemberCost.of(costKind)
     val label: String get() = name.trim().ifEmpty { email }
     val isOwner: Boolean get() = role == "owner"
     val isAdmin: Boolean get() = role == "admin"
@@ -86,7 +89,16 @@ sealed interface TypedBudget {
 
 /** An invitation nobody has accepted yet. */
 @Serializable
-data class OrganizationInvitation(val id: String, val email: String, val url: String? = null, val expiresAt: String? = null)
+data class OrganizationInvitation(
+    val id: String,
+    val email: String,
+    val url: String? = null,
+    val expiresAt: String? = null,
+    /** `after_joining`; only the owner is told. */
+    val costKind: String? = null,
+) {
+    val cost: MemberCost? get() = MemberCost.of(costKind)
+}
 
 /** The people of an organization, and those invited to it. */
 @Serializable
@@ -97,7 +109,15 @@ data class OrganizationPeople(
     val canManage: Boolean = false,
     /** Only addresses on these can join; empty for any. */
     val allowedDomains: List<String> = emptyList(),
+    /** Null from an older server. */
+    val extraMembers: ExtraMembers? = null,
 ) {
+    /** The plan decides about extra members; null where everything stays as it was without them. */
+    val extra: ExtraMembers? get() = extraMembers?.takeIf { it.enabled }
+
+    /** The person may invite, cancel and remove people and change their role, on a device that offers it. */
+    val changesPeople: Boolean get() = extra?.canManage ?: canManage
+
     /** Those of [filter] whose name or address has [words] in it. */
     fun members(filter: PeopleFilter, words: String): List<OrganizationMember> = members.filter {
         val asked = words.trim()

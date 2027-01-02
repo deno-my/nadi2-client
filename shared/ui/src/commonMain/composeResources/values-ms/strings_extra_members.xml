@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="extra_members_price">%1$s sebulan bagi setiap ahli tambahan, dicaj apabila mereka menyertai. Tetamu percuma.</string>
+    <plurals name="extra_members_count">
+        <item quantity="other">%1$d ahli tambahan</item>
+    </plurals>
+    <string name="extra_members_same_bill">Dalam bil yang sama dengan pelan %1$s anda</string>
+    <string name="extra_members_same_bill_plan">Dalam bil yang sama dengan pelan anda</string>
+    <string name="extra_members_a_month">%1$s sebulan</string>
+    <string name="extra_members_cost">Kos bulanan</string>
+    <string name="extra_members_included">Termasuk</string>
+    <string name="extra_members_free">Percuma</string>
+    <string name="extra_members_after_joining">%1$s selepas menyertai</string>
+    <plurals name="extra_members_invite_title">
+        <item quantity="other">Jemput %1$d orang?</item>
+    </plurals>
+    <string name="extra_members_invite_text">Anda tidak membayar apa-apa sehingga mereka menyertai.</string>
+    <plurals name="extra_members_now">
+        <item quantity="other">Sekarang, %1$d ahli tambahan</item>
+    </plurals>
+    <plurals name="extra_members_if_they_join">
+        <item quantity="other">Jika mereka menyertai, %1$d ahli tambahan</item>
+    </plurals>
+    <string name="extra_members_if_both_join">Jika kedua-duanya menyertai, %1$d ahli tambahan</string>
+    <string name="extra_members_if_all_join">Jika kesemua %1$d orang menyertai, %2$d ahli tambahan</string>
+    <string name="extra_members_invite_charge">Apabila seseorang menyertai, kad anda dicaj untuk baki bulan pengebilan ini, kemudian %1$s setiap bulan. Jika bayaran gagal, mereka tidak dapat menyertai.</string>
+    <plurals name="extra_members_send">
+        <item quantity="other">Hantar jemputan</item>
+    </plurals>
+    <string name="extra_members_after_removal">Ahli tambahan selepas ini</string>
+    <string name="extra_members_after_removal_value">%1$d, %2$s sebulan</string>
+    <string name="extra_members_unused_days">Hari yang tidak digunakan ditolak daripada bil anda yang seterusnya.</string>
+    <string name="extra_members_blocked_apple">Ahli tambahan tidak tersedia untuk pelan yang dibil oleh Apple.</string>
+    <string name="extra_members_blocked_google">Ahli tambahan tidak tersedia untuk pelan yang dibil oleh Google.</string>
+    <string name="extra_members_blocked_store">Ahli tambahan tidak tersedia untuk pelan yang dibil oleh gedung aplikasi.</string>
+    <string name="extra_members_blocked_plan">Ahli tambahan tersedia dalam pelan Pro dan Max.</string>
+    <string name="extra_members_see_plans">Lihat pelan</string>
+    <string name="extra_members_refused_plan">Pelan ini tidak dapat menerima ahli tambahan sekarang.</string>
+    <string name="extra_members_view_only">Ahli tidak boleh diubah pada peranti ini.</string>
+    <string name="extra_members_join_needs_owner">Anda tidak dapat menyertai organisasi ini sekarang. Minta bantuan pemiliknya.</string>
+    <string name="extra_members_join_try_again">Penyertaan tidak selesai. Cuba lagi dalam beberapa minit.</string>
+    <string name="extra_members_join_no_room">Organisasi ini tidak dapat menerima ahli baharu sekarang. Minta bantuan pemiliknya.</string>
+</resources>

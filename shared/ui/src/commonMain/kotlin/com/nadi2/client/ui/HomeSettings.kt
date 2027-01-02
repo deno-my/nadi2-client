@@ -90,6 +90,8 @@ internal fun rememberSettingsAreas(
     /** Where a model can be shared from. */
     providers: ProviderRepository,
     onArtifacts: () -> Unit,
+    /** Shows the plans to choose from. */
+    onPlans: () -> Unit,
     /** What shows the credit is out of date. */
     onCreditAdded: () -> Unit,
     /** Settings is open. */
@@ -119,6 +121,7 @@ internal fun rememberSettingsAreas(
     val administered = organization.active?.takeIf { it.administers && ServerRoute.STORAGE_USAGE in routes }?.id
     val storage = administered?.let { id -> viewModel(key = "storage-$id") { StorageViewModel({ session.appTransport().storageUsage(id) }) } }
     val showArtifacts by rememberUpdatedState(onArtifacts)
+    val showPlans by rememberUpdatedState(onPlans)
     val creditAdded by rememberUpdatedState(onCreditAdded)
     // Each organization has an owner's page of its own, and what is asked there stays in it whatever is chosen next.
     // Before it is known which one shows there is no page, so that a form never changes under what it sent.
@@ -145,7 +148,7 @@ internal fun rememberSettingsAreas(
             if (ServerRoute.VOICE_SETTINGS in routes) put(SettingsPage.VOICE, VoiceArea(voice, speechSpeed))
             if (computers != null && (ServerRoute.PAIR_COMPUTER in routes || ServerRoute.PAIRED_DEVICES in routes)) put(SettingsPage.COMPUTERS, computers)
             if (ServerRoute.ACTIVITY_LOG in routes) put(SettingsPage.ACTIVITY_LOG, ActivityLogArea(activityLog))
-            if (organizationModel != null && organization.active != null) put(SettingsPage.ORGANIZATION, OrganizationArea(organizationModel, lookOf))
+            if (organizationModel != null && organization.active != null) put(SettingsPage.ORGANIZATION, OrganizationArea(organizationModel, lookOf, onPlans = { showPlans() }))
             if (affiliate != null && offered) put(SettingsPage.AFFILIATE, AffiliateArea(affiliate))
             if (storage != null) put(SettingsPage.STORAGE, StorageArea(storage, { showArtifacts() }, lookOf))
             if (updates != null) put(SettingsPage.UPDATES, UpdatesArea(updates))

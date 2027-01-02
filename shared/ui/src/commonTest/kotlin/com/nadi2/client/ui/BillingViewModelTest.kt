@@ -189,6 +189,22 @@ class BillingViewModelTest {
     }
 
     @Test
+    fun thePlansOpenFromElsewhereForWhoeverCanBuyOne() = runTest {
+        val model = model()
+        model.openPlansOnOpening()
+        model.open()
+        assertEquals(BillingPage.PLANS, model.state.value.page)
+        // Only that once.
+        model.open()
+        assertEquals(BillingPage.PLAN, model.state.value.page)
+        api.plan = Nadi2Result.Success(active)
+        val subscribed = model()
+        subscribed.openPlansOnOpening()
+        subscribed.open()
+        assertEquals(BillingPage.PLAN, subscribed.state.value.page)
+    }
+
+    @Test
     fun theStoreAccountIsAskedForOnceAndAhead() = runTest {
         api.plan = Nadi2Result.Success(active)
         val store = FakeStore(PurchaseOutcome.Cancelled)
