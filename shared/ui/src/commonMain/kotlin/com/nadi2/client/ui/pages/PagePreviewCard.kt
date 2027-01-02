@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.ui.components.PageCardLabel
+import com.nadi2.client.ui.files.ShownMedia
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.page_open
 import com.nadi2.client.ui.resources.page_preview_failed
@@ -76,14 +77,6 @@ private const val TALLEST = 1200
 
 /** How long a card keeps a new width before its page is drawn again for it. */
 private const val RESIZE_REST_MS = 300L
-
-private sealed interface Shown {
-    data object Loading : Shown
-
-    data object Failed : Shown
-
-    data class Ready(val preview: PagePreview) : Shown
-}
 
 /**
  * A page the bot saved, with the top of the page as it looks over its title and when it was
@@ -129,21 +122,21 @@ private fun Preview(page: MessagePart.Page, previews: ChatPagePreviews, hovered:
         val width = maxWidth.value.roundToInt()
         val visible = (width * PREVIEW_RATIO).roundToInt()
         val size = PagePreviewSize(width, visible, if (desktop) TALLEST else visible, if (desktop) DESKTOP_SCALE else TOUCH_SCALE, density)
-        var shown by remember(page, previews) { mutableStateOf(previews.kept(page, size)?.let(Shown::Ready) ?: Shown.Loading) }
+        val shown = remember(page, previews) { ShownMedia(previews.kept(page, size)) }
         LaunchedEffect(page, previews, size) {
-            val before = shown
             // A picture for another width stays, stretched, until the new one is here.
-            if (before is Shown.Ready && previews.kept(page, size) == null) delay(RESIZE_REST_MS)
-            shown = previews.preview(page, size)?.let(Shown::Ready) ?: before as? Shown.Ready ?: Shown.Failed
+            if (shown.value != null && !previews.isKept(page, size)) delay(RESIZE_REST_MS)
+            shown.load { previews.preview(page, size) }
         }
         Box(Modifier.fillMaxWidth().height(visible.dp)) {
-            when (val now = shown) {
-                Shown.Loading -> Skeleton(desktop)
-                Shown.Failed -> Text(
+            val preview = shown.value
+            when {
+                preview != null -> Picture(preview, desktop, hovered)
+                shown.failed -> Text(
                     stringResource(Res.string.page_preview_failed), Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
                     color = Nadi2Theme.colors.mutedForeground, style = Nadi2Theme.type.secondary,
                 )
-                is Shown.Ready -> Picture(now.preview, desktop, hovered)
+                else -> Skeleton(desktop)
             }
         }
     }

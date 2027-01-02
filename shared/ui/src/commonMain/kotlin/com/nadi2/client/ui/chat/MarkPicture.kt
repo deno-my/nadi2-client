@@ -44,7 +44,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -97,6 +96,8 @@ import com.nadi2.client.ui.components.Nadi2Icon
 import com.nadi2.client.ui.components.Nadi2IconButton
 import com.nadi2.client.ui.components.PlainTextField
 import com.nadi2.client.ui.files.DarkSystemBars
+import com.nadi2.client.ui.files.Held
+import com.nadi2.client.ui.files.rememberMedia
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.resources.Res
 import com.nadi2.client.ui.resources.mark_box
@@ -137,8 +138,8 @@ class MarkRequest(
     val gets: String?,
     /** What is on it already. */
     val marks: PictureMarks = PictureMarks(),
-    val cached: ImageBitmap? = null,
-    val load: suspend () -> ImageBitmap?,
+    val cached: () -> Held<ImageBitmap>? = { null },
+    val load: suspend () -> Held<ImageBitmap>?,
     /** Runs when it closes without its marks. */
     val onLeft: () -> Unit = {},
     /** Runs when its marks were taken, after it closed. */
@@ -185,11 +186,16 @@ fun MarkPictureLayer(host: MarkHost) {
             request, busy, problem, measurer,
             onCancel = { host.close(finished = false) },
             onFinish = { picture, marks ->
-                if (!busy) {
+                if (busy) picture.letGo() else {
                     busy = true
                     problem = null
                     scope.launch {
-                        val failed = request.finish(picture, marks, measurer)
+                        // Held until then, as the screen may close first.
+                        val failed = try {
+                            request.finish(picture.value, marks, measurer)
+                        } finally {
+                            picture.letGo()
+                        }
                         busy = false
                         if (failed != null) problem = failed else if (host.request === request) host.close(finished = true)
                     }
@@ -204,7 +210,7 @@ fun MarkPictureLayer(host: MarkHost) {
  * number, with a button that deletes the mark. A computer has the notes beside the picture, a phone under it, over the tools.
  */
 @Composable
-private fun MarkPicture(request: MarkRequest, busy: Boolean, problem: MarkProblem?, measurer: TextMeasurer, onCancel: () -> Unit, onFinish: (ImageBitmap, PictureMarks) -> Unit) {
+private fun MarkPicture(request: MarkRequest, busy: Boolean, problem: MarkProblem?, measurer: TextMeasurer, onCancel: () -> Unit, onFinish: (Held<ImageBitmap>, PictureMarks) -> Unit) {
     val desktop = Nadi2Theme.isDesktop
     var tool by remember(request) { mutableStateOf(MarkTool.DRAW) }
     var marks by remember(request) { mutableStateOf(request.marks) }
@@ -212,13 +218,9 @@ private fun MarkPicture(request: MarkRequest, busy: Boolean, problem: MarkProble
     // The mark whose note to write in, once it is drawn.
     var writeIn by remember(request) { mutableStateOf<MarkKey?>(null) }
     var attempt by remember(request) { mutableIntStateOf(0) }
-    var failed by remember(request) { mutableStateOf(false) }
-    val picture by produceState(request.cached, request, attempt) {
-        if (value != null) return@produceState
-        failed = false
-        value = request.load()
-        failed = value == null
-    }
+    val loaded = rememberMedia(request, attempt, cached = request.cached, load = request.load)
+    val picture = loaded.value
+    val failed = loaded.failed
     val focusManager = LocalFocusManager.current
     val canvasFocus = remember { FocusRequester() }
     val undo = {
@@ -237,7 +239,7 @@ private fun MarkPicture(request: MarkRequest, busy: Boolean, problem: MarkProble
         // A click focuses the button, which goes with its row. The keys need the focus on this screen.
         if (desktop) runCatching { canvasFocus.requestFocus() }
     }
-    val finish: () -> Unit = { picture?.let { onFinish(it, marks) } }
+    val finish: () -> Unit = { loaded.again()?.let { onFinish(it, marks) } }
     val canFinish = picture != null && !busy && (!request.sends || marks.noted)
     DarkSystemBars()
     SystemBack(enabled = true, onCancel)

@@ -12,6 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import com.nadi2.client.ui.LocalChatChoices
+import com.nadi2.client.ui.files.made
+import com.nadi2.client.ui.files.pixelBytes
+import com.nadi2.client.ui.files.shrunk
 import com.nadi2.client.ui.photo.decodePhoto
 import com.nadi2.client.ui.theme.Nadi2Theme
 import io.ktor.client.HttpClient
@@ -40,10 +43,10 @@ class RemoteImages(private val fetch: suspend (String) -> ByteArray?) {
     suspend fun image(url: String): ImageBitmap? {
         if (!url.startsWith("https://")) return null
         lock.withLock { if (url in cache) return cache[url] }
-        val image = runCatching { fetch(url) }.getOrNull()?.takeIf { it.size <= MAX_BYTES }?.let(::decodePhoto)
+        val image = runCatching { fetch(url) }.getOrNull()?.takeIf { it.size <= MAX_BYTES }?.let { made { decodePhoto(it)?.let { picture -> shrunk(picture, LONGEST_EDGE) } } }
         lock.withLock {
             cache[url] = image
-            while (cache.size > MAX_IMAGES) cache.remove(cache.keys.first())
+            while (cache.size > 1 && (cache.size > MAX_IMAGES || cache.values.sumOf { it?.pixelBytes ?: 0 } > KEPT_BYTES)) cache.remove(cache.keys.first())
         }
         return image
     }
@@ -51,6 +54,10 @@ class RemoteImages(private val fetch: suspend (String) -> ByteArray?) {
     companion object {
         private const val MAX_BYTES = 5 * 1024 * 1024
         private const val MAX_IMAGES = 60
+
+        /** What decoded pictures may take, and the longest edge of one: sharp at 3x for a card. */
+        private const val KEPT_BYTES = 32_000_000L
+        private const val LONGEST_EDGE = 1280
 
         /** Fetches with the platform's own HTTP client, sending no account or cookie. */
         val web: RemoteImages by lazy {

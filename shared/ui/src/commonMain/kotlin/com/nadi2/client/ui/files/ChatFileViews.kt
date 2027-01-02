@@ -23,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -174,16 +173,8 @@ private fun PictureTile(
     val files = LocalChatFiles.current
     val id = image.artifactId
     var attempt by remember(id) { mutableIntStateOf(0) }
-    val picture by produceState<PictureLoad>(
-        files?.cachedThumbnail(id)?.let { PictureLoad.Ready(it) } ?: PictureLoad.Loading,
-        id,
-        attempt,
-    ) {
-        if (value is PictureLoad.Ready) return@produceState
-        if (files == null || id.isEmpty()) return@produceState
-        value = PictureLoad.Loading
-        value = files.thumbnail(id, target)?.let { PictureLoad.Ready(it) } ?: PictureLoad.Failed
-    }
+    val shown = rememberMedia(id, attempt, files, cached = { files?.cachedThumbnail(id) }, load = files?.takeIf { id.isNotEmpty() }?.let { { it.thumbnail(id, target) } })
+    val picture = shown.value?.let { PictureLoad.Ready(it) } ?: if (shown.failed) PictureLoad.Failed else PictureLoad.Loading
     val ready = picture as? PictureLoad.Ready
     val openLabel = stringResource(Res.string.files_open_picture, image.name)
     val pictureSize = if (drawn == null) Modifier.fillMaxSize() else Modifier.size(drawn)

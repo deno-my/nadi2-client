@@ -140,8 +140,8 @@ class PagePreviewUiTest {
         val page = MessagePart.Page("p1", "Weekly plan", 1)
         assertNull(previews.kept(page, size))
         val first = assertNotNull(previews.preview(page, size))
-        assertEquals(first, previews.preview(page, size))
-        assertEquals(first, previews.kept(page, size))
+        assertEquals(first.value, previews.preview(page, size)?.value)
+        assertEquals(first.value, previews.kept(page, size)?.value)
         previews.preview(page.copy(version = 2), size)
         previews.preview(page, size.copy(width = 400))
         assertEquals(3, drawn.size)
@@ -150,12 +150,12 @@ class PagePreviewUiTest {
     @Test
     fun onlyTheLatestPicturesAreKept() = runTest {
         val previews = previews { _, _ -> PagePreview(blank(10, 10), cut = false) }
-        for (n in 1..25) previews.preview(MessagePart.Page("p$n", ""), size)
+        for (n in 1..25) previews.preview(MessagePart.Page("p$n", ""), size)?.letGo()
         assertNull(previews.kept(MessagePart.Page("p1", ""), size))
         assertNotNull(previews.kept(MessagePart.Page("p2", ""), size))
-        // Two of these are over the 100 MB kept in all.
-        val large = previews { _, _ -> PagePreview(blank(4000, 4000), cut = false) }
-        for (n in 1..2) large.preview(MessagePart.Page("p$n", ""), size)
+        // Two of these are over the 40 MB kept in all.
+        val large = previews { _, _ -> PagePreview(blank(2500, 2500), cut = false) }
+        for (n in 1..2) large.preview(MessagePart.Page("p$n", ""), size)?.letGo()
         assertNull(large.kept(MessagePart.Page("p1", ""), size))
         assertNotNull(large.kept(MessagePart.Page("p2", ""), size))
     }

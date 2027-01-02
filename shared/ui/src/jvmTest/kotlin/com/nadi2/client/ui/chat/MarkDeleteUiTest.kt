@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.nadi2.client.data.thread.MarkPoint
 import com.nadi2.client.data.thread.PictureMark
 import com.nadi2.client.data.thread.PictureMarks
+import com.nadi2.client.ui.files.Held
 import com.nadi2.client.ui.shows
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -52,7 +53,7 @@ class MarkDeleteUiTest {
     private fun ComposeUiTest.open(marks: PictureMarks = PictureMarks(), form: Nadi2FormFactor = Nadi2FormFactor.TOUCH, answer: suspend () -> MarkProblem? = { null }) {
         setContent { Nadi2Theme(darkTheme = false, formFactor = form) { MarkPictureLayer(host) } }
         host.open(
-            MarkRequest("one.png", gets = "Nadi", marks = marks, cached = ImageBitmap(400, 300), load = { null }) { _, all, _ ->
+            MarkRequest("one.png", gets = "Nadi", marks = marks, cached = { Held(ImageBitmap(400, 300)) {} }, load = { null }) { _, all, _ ->
                 sent = all
                 answer()
             },

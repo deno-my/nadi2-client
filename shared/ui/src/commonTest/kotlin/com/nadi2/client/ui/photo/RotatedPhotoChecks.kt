@@ -50,8 +50,8 @@ object RotatedPhotoChecks {
                 Nadi2Result.Success("image/jpeg")
             }),
         )
-        assertUpright(assertNotNull(files.thumbnail("art_rot6", target)))
-        assertUpright(assertNotNull(files.image("art_rot6", target)))
+        assertUpright(assertNotNull(files.thumbnail("art_rot6", target)).value)
+        assertUpright(assertNotNull(files.image("art_rot6", target)).value)
     }
 
     private fun assertUpright(image: ImageBitmap) {

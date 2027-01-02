@@ -220,9 +220,14 @@ class UnsentPictureUiTest {
     fun picturesAreReadInFullAndOnlyAFewAreKept() = runBlocking {
         val files = composer(*Array(8) { "$it.png" })
         val pictures = UnsentPictures(files)
-        for (file in files.state.value.files) assertEquals(1_200, assertNotNull(pictures.image(file.id)).width)
-        assertEquals(3, pictures.held)
-        assertEquals(60, assertNotNull(pictures.thumbnail(files.state.value.files.first().id)).width)
+        for (file in files.state.value.files) {
+            val shown = assertNotNull(pictures.image(file.id))
+            assertEquals(1_200, shown.value.width)
+            assertEquals(1, pictures.held)
+            shown.letGo()
+        }
+        assertEquals(0, pictures.held)
+        assertEquals(60, assertNotNull(pictures.thumbnail(files.state.value.files.first().id)).value.width)
         assertNull(pictures.image("gone"))
     }
 }

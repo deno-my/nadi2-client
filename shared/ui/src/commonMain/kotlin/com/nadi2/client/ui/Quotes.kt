@@ -20,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +53,7 @@ import com.nadi2.client.ui.components.quotable
 import com.nadi2.client.ui.components.rememberQuotable
 import com.nadi2.client.ui.files.LocalChatFileHost
 import com.nadi2.client.ui.files.LocalChatFiles
+import com.nadi2.client.ui.files.rememberMedia
 import com.nadi2.client.ui.icons.Nadi2Icons
 import com.nadi2.client.ui.quotes.TextPlace
 import com.nadi2.client.ui.quotes.passagesOf
@@ -102,7 +102,7 @@ private fun QuotedPicture(picture: MessagePart.Image, size: Dp) {
     val files = LocalChatFiles.current ?: return
     val target = LocalChatFileHost.current?.target ?: return
     val id = picture.artifactId.ifEmpty { return }
-    val small by produceState(files.cachedThumbnail(id), id) { if (value == null) value = files.thumbnail(id, target) }
+    val small = rememberMedia(id, files, cached = { files.cachedThumbnail(id) }, load = { files.thumbnail(id, target) }).value
     Box(Modifier.size(size).clip(RoundedCornerShape(Nadi2Radius.mark)).background(Nadi2Theme.colors.accent)) {
         small?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     }
