@@ -45,13 +45,17 @@ class FakeAccount(
     var sso: String? = null,
     /** Who is there was confirmed. */
     var known: Boolean = false,
+    /** Its affiliate program; null where there is none. */
+    var affiliate: FakeAffiliate? = null,
+    /** For how many days a new account can add a referral code; null where the server takes none. */
+    var referralCodeDays: Int? = null,
 ) {
     private var plan = "none"
 
     class Answer(val status: Int, val body: String)
 
-    fun answer(method: String, path: String, body: JsonObject): Answer? = when (path) {
-        "/api/app/auth/options" -> ok("""{"password":true,"signUp":true,"passwordReset":true,"resetUrl":"https://nadi.example/reset-password","apple":true,"googleClientId":"made-up","emailCode":$newWaysIn,"passkeys":$newWaysIn}""")
+    fun answer(method: String, path: String, body: JsonObject): Answer? = affiliate?.answer(path) ?: when (path) {
+        "/api/app/auth/options" -> ok("""{"password":true,"signUp":true,"passwordReset":true,"resetUrl":"https://nadi.example/reset-password","apple":true,"googleClientId":"made-up","emailCode":$newWaysIn,"passkeys":$newWaysIn,"referralCode":${referralCodeDays?.let { """{"windowDays":$it}""" }}}""")
         "/api/app/auth/sign-in/email" -> if (body.text("password") == "wrong") Answer(401, """{"code":"INVALID_EMAIL_OR_PASSWORD","status":401,"message":"Invalid email or password"}""") else signedIn()
         "/api/app/auth/sign-up/email" -> {
             needsModel = true
@@ -68,7 +72,6 @@ class FakeAccount(
         "/api/app/onboarding/first-bot" -> if (firstBotFails) Answer(503, """{"code":"UNAVAILABLE","status":503,"message":"Not now"}""") else ok("""{"botId":"${FakeBots.NADI}"}""")
         "/api/app/billing/plan" -> ok(planJson())
         "/api/app/billing/redeem" -> if (verified) ok("""{"creditCents":1000}""") else Answer(403, """{"code":"CREDIT_CODE_EMAIL_UNVERIFIED","status":403,"message":"Verify your email address first"}""")
-        "/api/app/billing/referral" -> ok(if (planWithCredit == null) """{"referral":null}""" else """{"referral":{"url":"https://nadi.example/?ref=AINA24","rewards":2,"freeMonthsBanked":2}}""")
         "/api/app/onboarding/checklist" -> ok("""{"eligible":$firstSteps,"steps":[{"id":"first_message","completed":true},{"id":"connect_app","completed":false},{"id":"create_routine","completed":false},{"id":"second_bot","completed":false}]}""")
         "/api/app/account/security" -> ok("""{"hasPassword":${sso == null},"passwordChangeEnabled":true,"linkedProviderIds":["credential"],"emailDeletion":${sso == null},"passkeys":true,"addPasskeys":true,"offerPasskey":$offersPasskey,"ssoLinked":${sso != null},"sso":${sso?.let { """{"name":"$it"}""" }}}""")
         "/api/app/account/confirm" -> {
@@ -120,7 +123,9 @@ class FakeAccount(
 
     private fun signedIn() = ok("""{"token":"${FakeNadi2Server.TOKEN}","expiresAt":"2036-01-01T00:00:00Z"}""")
 
-    private fun planJson() = planWithCredit ?:
+    private fun planJson() = (if (affiliate == null) plainPlan() else plainPlan().trimEnd().removeSuffix("}") + ""","affiliate":true}""")
+
+    private fun plainPlan() = planWithCredit ?:
         """{"access":${plan != "none"},"state":"$plan","canManage":true,"freePlanOffered":true,"subscriptionPrices":{"month":500,"year":5000},"modelChoicePending":$needsModel,"storePurchasesEnabled":true}"""
 
     private fun meJson() = """{"userId":"u1","email":"aina@example.com","emailVerified":$verified,"name":"Aina Rahman","image":${image?.let { "\"$it\"" }},"spaceId":"personal","chatPreferences":{"notificationSounds":true,"unifiedInbox":$unifiedInbox,"openLinksWithoutPrompt":false,"shortReplies":true},

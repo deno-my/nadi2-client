@@ -40,6 +40,7 @@ import com.nadi2.client.data.onboarding.AppApiOnboarding
 import com.nadi2.client.data.prefs.InMemoryLocalPreferences
 import com.nadi2.client.data.prefs.LocalPreferences
 import com.nadi2.client.data.settings.AppSettingsStore
+import com.nadi2.client.ui.affiliate.SignUpCodeNotice
 import com.nadi2.client.ui.components.BrandMark
 import com.nadi2.client.ui.components.ConfirmContent
 import com.nadi2.client.ui.components.LocalServerHost
@@ -174,7 +175,10 @@ fun Nadi2App(
         session.state.collect {
             commands.signedIn = it !is SessionState.SignedOut
             if (it !is SessionState.SignedOut) return@collect
-            if (!it.refused) keeper.drop()
+            if (!it.refused) {
+                keeper.drop()
+                keeper.payouts.drop()
+            }
             // The next person to sign in here may have a new account.
             preferences.setBoolean(ONBOARDED, false)
             preferences.setString(LAST_CHAT_KEY, "")
@@ -207,6 +211,7 @@ fun Nadi2App(
                                     }
                                 }
                             }
+                            SignUpCodeNotice(session, preferences, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 88.dp))
                         }
                     }
                     WebLinks(session, commands)

@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Settings has Affiliate under Billing for an owner, on a Mac and an iPhone: your link and code, what you earned, what is on hold, and the lists of your referrals, earnings and cashouts. Choose a code of your own, turn earnings into credit with the bonus, or cash them out to a bank or a DuitNow ID. A request whose answer got lost is sent again as it was, so it counts once. Shows once the server can.
+- Create account takes the referral code of who invited you, also with Apple and Google. A code that is refused never stops the sign-up, and one can be added in Settings, Affiliate for some days after. Shows once the server can.
 - Plugins has one list of what you added, in the tab "Added": apps, then skills, then MCP servers, each with the bots that can use it. With several Spaces it says where each plugin works. Plugins you have only in other Spaces are listed below, and "Add to" puts one in the Space that shows after a short question.
 - Choose where a plugin works, from its row or its page: in all Spaces, only in the one that shows, or in the ones you tick. Shows once the server can.
 - On a computer, Pages is a place in the icon bar, under Bots. It lists the pages your bots and groups made in the Space that shows, pinned ones first, each with its icon, its maker and the time. Search them by title, and read one beside the list with all it can do in a chat. The menu of a row can share, pin and delete a page. Shows once the server can. iPad stays as it was.
@@ -141,14 +143,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Default models: the approval model shows only while a model decides which actions need you.
 - The account page lists trusted sites, with Remove, and MCP clients, with Disconnect.
 - A new account has Get started at the end of its chat list: the first things to do, each leading to its place. It can be folded or put away.
-- Invite friends, in the Mac's account menu and an iPhone's Settings, shows the link that gives a friend free days and the free months it earned.
 - Choosing a plan says what it includes and its free days, and on a Mac credit can be paid for together with it. An invitation to another organization shows over the plans, with Join.
 - Billing shows free months waiting to be used, lets a Mac end the trial and start the subscription today, warns about an unpaid web subscription beside a store's plan, and says when credit was forfeited.
 - Settings has a sound for alerts that need attention, and on an iPhone the way to the system's notification settings. An ordinary reply makes no sound.
 - A Mac's chat list can be compact, with a name on each row and no last message.
 - With chats in more than one organization, the unified inbox puts them in one list under an "All" tab, each with where it is from.
 - Default models: the computer-use model shows only when the main model cannot see the screen, when one is chosen or when asked for, the server's own model can have fallbacks, and a change is the account's rather than one space's.
-- The Mac's avatar opens an account menu with the credit left, how much of each linked subscription is left and when it resets, Settings and Sign out. An iPhone's Settings shows the same limits.
+- The Mac's avatar opens an account menu with the credit left, how much of each linked subscription is left and when it resets, and Sign out. Settings is the gear over it. An iPhone's Settings shows the same limits.
 - The usage chart says the day, tokens and cost of a bar on hover or tap, dates each bar when there are few, and draws a grey bar where the provider reported no tokens. An iPhone lists the tokens in, cached and out of each model.
 - Switching a plan that is ending or unpaid says what to settle first. A Mac buys an ended plan again in one step, monthly or yearly, and an iPhone says what becomes of the credit.
 - The first steps of a new account choose the main model from those credit runs, offer more credit, and say when all is ready. The bar over them counts the steps the account really has, and the model step goes back.

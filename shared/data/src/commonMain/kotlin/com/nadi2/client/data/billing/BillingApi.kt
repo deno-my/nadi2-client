@@ -15,10 +15,6 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class SwitchPreview(val priceCents: Int, val unusedCents: Int, val totalCents: Int)
 
-/** The person's own link to give a friend free days, and the free months it earned so far. */
-@Serializable
-data class Referral(val url: String, val rewards: Int = 0)
-
 enum class CancelReason(val wire: String) {
     TOO_EXPENSIVE("too_expensive"),
     MISSING_FEATURES("missing_features"),
@@ -44,9 +40,6 @@ interface BillingApi {
 
     /** Ends the trial and charges the first period today. */
     suspend fun endTrial(): Nadi2Result<PlanStatus>
-
-    /** Null when this server or account has no friends to invite. */
-    suspend fun referral(): Nadi2Result<Referral?>
 
     /** Adds the credit of a credit code; answers how much, in cents. */
     suspend fun redeem(code: String): Nadi2Result<Int>
@@ -74,8 +67,6 @@ class AppApiBilling(private val transport: AppApiTransport) : BillingApi {
     override suspend fun resume() = post("/billing/resume", JsonObject(emptyMap()), JsonObject.serializer(), PlanStatus.serializer())
 
     override suspend fun endTrial() = post("/billing/end-trial", JsonObject(emptyMap()), JsonObject.serializer(), PlanStatus.serializer())
-
-    override suspend fun referral() = transport.get("/billing/referral", emptyList(), Invite.serializer()).map { it.referral }
 
     override suspend fun redeem(code: String) = post("/billing/redeem", CreditCode(code), CreditCode.serializer(), Redeemed.serializer()).map { it.creditCents }
 
@@ -107,9 +98,6 @@ class AppApiBilling(private val transport: AppApiTransport) : BillingApi {
 
     @Serializable
     private class Page(val url: String)
-
-    @Serializable
-    private class Invite(val referral: Referral? = null)
 
     @Serializable
     private class CreditCode(val code: String)

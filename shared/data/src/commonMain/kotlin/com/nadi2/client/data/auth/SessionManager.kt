@@ -164,6 +164,8 @@ class SessionManager(
     /** The ways in that the server has. */
     suspend fun signInOptions(): Nadi2Result<SignInOptions> = withAccounts { it.options() }
 
+    suspend fun referralCodeDays(): Int? = withAccounts { it.referralCodeDays() }
+
     suspend fun signIn(email: String, password: String): Nadi2Result<SignInStep> = enter { it.signIn(email.trim(), password) }
 
     suspend fun signUp(name: String, email: String, password: String): Nadi2Result<SignInStep> = enter { it.signUp(name.trim(), email.trim(), password) }
