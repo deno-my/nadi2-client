@@ -644,6 +644,11 @@ fun main(args: Array<String>) {
             }) { one ->
                 shot(one.name, ready = { server.spacesServed.get() > 0 }, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
             }
+            extraMemberShots(server, phone, home = { start, destination ->
+                if (phone) Home(destination, start = start) else WithComputer(remember { readyComputer() }) { Home(destination, start = start) }
+            }) { one ->
+                shot(one.name, ready = { server.spacesServed.get() > 0 }, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
+            }
             meetingShots(server, phone, dark, home = { start, destination, disk -> Home(destination, start = start, offlineDisk = disk) }) { one ->
                 shot(one.name, ready = loaded, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
             }

@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Extra members on Pro and Max plans that are paid by card. On a computer, Settings, People and sharing, Members shows the owner what each person costs a month and what all of them come to. Before an invitation goes out it says what the bill becomes if everyone joins, and before someone is removed what it becomes after. Nobody is charged for until they join. Admins invite and remove people and see no amounts. Plans billed by Apple or Google, and Starter and Standard, say why they take no extra members. On iPhone, iPad and Android the members of such a plan are only shown. Shows once the server can.
+- Joining an organization shows that it is under way and is sent only once. When you cannot join, it says whether to ask the owner or to try again.
 - Plugins has one list of what you added, in the tab "Added": apps, then skills, then MCP servers, each with the bots that can use it. With several Spaces it says where each plugin works. Plugins you have only in other Spaces are listed below, and "Add to" puts one in the Space that shows after a short question.
 - Choose where a plugin works, from its row or its page: in all Spaces, only in the one that shows, or in the ones you tick. Shows once the server can.
 - On a computer, Pages is a place in the icon bar, under Bots. It lists the pages your bots and groups made in the Space that shows, pinned ones first, each with its icon, its maker and the time. Search them by title, and read one beside the list with all it can do in a chat. The menu of a row can share, pin and delete a page. Shows once the server can. iPad stays as it was.
