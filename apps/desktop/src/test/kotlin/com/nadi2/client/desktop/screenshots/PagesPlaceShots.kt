@@ -50,7 +50,7 @@ internal fun pagesPlaceShots(server: FakeNadi2Server, dark: Boolean, home: @Comp
     for (malay in if (dark) listOf(false) else listOf(false, true)) picture("open", malay = malay, opens = "Penang weekend")
     picture("nothing-open")
     picture("one-space", spaces = FakeSpace.ONE, opens = "Penang weekend")
-    picture("empty", interact = { it.pressNamed("School") })
+    picture("empty", interact = { it.openSpaces(); it.pressNamed("School") })
     picture("search", interact = { it.typeInto("Search pages in Personal", "li") })
     picture("search-none", interact = { it.typeInto("Search pages in Personal", "Kyoto") })
     picture("shared", Destination.SHARED_PAGES)

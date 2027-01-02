@@ -36,9 +36,9 @@ import com.nadi2.client.ui.pages.CoversNativeViews
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
 
-/** How many chats are unread, white on the unread blue. [more] writes it as "+8", for a count out of view. */
+/** How many chats are unread, white on the unread blue. */
 @Composable
-fun CountBadge(count: Int, modifier: Modifier = Modifier, more: Boolean = false) {
+fun CountBadge(count: Int, modifier: Modifier = Modifier) {
     val desktop = Nadi2Theme.isDesktop
     val size = if (desktop) 18.dp else 22.dp
     val shown = if (count > MAX_SHOWN) "$MAX_SHOWN+" else count.toString()
@@ -47,7 +47,7 @@ fun CountBadge(count: Int, modifier: Modifier = Modifier, more: Boolean = false)
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            if (more) "+$shown" else shown,
+            shown,
             color = Color.White,
             style = Nadi2Theme.type.caption.copy(
                 fontSize = if (desktop) 11.sp else 13.sp, lineHeight = if (desktop) 14.sp else 18.sp,

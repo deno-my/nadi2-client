@@ -31,8 +31,6 @@
     <string name="needs_you_back_unread">Kembali, chat lain perlukan anda, %1$s belum dibaca di Ruang lain</string>
     <string name="needs_you_space">%1$s, perlukan anda</string>
     <string name="needs_you_space_unread">%1$s, perlukan anda, %2$s belum dibaca</string>
-    <string name="needs_you_more_spaces">Lagi Ruang, perlukan anda</string>
-    <string name="needs_you_more_spaces_unread">Lagi Ruang, perlukan anda, %1$s belum dibaca</string>
     <string name="needs_you_space_menu">%1$s, membuka menu Ruang, Ruang lain perlukan anda</string>
     <string name="needs_you_space_menu_unread">%1$s, membuka menu Ruang, Ruang lain perlukan anda, %2$s belum dibaca di Ruang lain</string>
     <string name="needs_you_pinned">Disemat, perlukan anda</string>

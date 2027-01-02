@@ -18,7 +18,7 @@ import com.nadi2.client.ui.HomeStart
 internal class SpaceFrameShot(val name: String, val malay: Boolean, val setup: () -> Unit, val interact: (ImageComposeScene) -> Unit, val content: @Composable () -> Unit)
 
 /**
- * The home's frame, each page with three Spaces and with one: a computer's tabs, and a phone's top bar and row of
+ * The home's frame, each page with three Spaces and with one: a computer's strip, and a phone's top bar and row of
  * places. The names are those of the mockups of this design, `a1-chat-list` to `a19-empty-work-bots`.
  */
 internal fun spaceFrameShots(server: FakeNadi2Server, phone: Boolean, dark: Boolean, home: @Composable (HomeStart, Destination) -> Unit, shot: (SpaceFrameShot) -> Unit) {
@@ -43,7 +43,7 @@ internal fun spaceFrameShots(server: FakeNadi2Server, phone: Boolean, dark: Bool
     )
 
     fun ImageComposeScene.choose(space: String) {
-        if (phone) openSpaces()
+        openSpaces()
         pressNamed(space)
         settle(millis = 900)
     }
@@ -80,8 +80,8 @@ internal fun spaceFrameShots(server: FakeNadi2Server, phone: Boolean, dark: Bool
     })
     val long = listOf(FakeSpace("personal", "Personal"), FakeSpace("work", "The shop in the old town, wholesale and catering", 4), FakeSpace("school", "School of baking, evening classes for beginners"))
     picture("frame-long-names", long, start = chat)
+    picture("frame-spaces-menu", three, interact = { it.openSpaces() })
     if (phone) {
-        picture("frame-spaces-menu", three, interact = { it.openSpaces() })
         picture("frame-spaces-menu-long", long + FakeSpace.SIX.drop(3), interact = { it.openSpaces() })
         picture("frame-spaces-menu-needs-you", three, setup = { server.phone.asPictured() }, interact = {
             it.choose("Work")
@@ -117,5 +117,5 @@ internal fun spaceFrameShots(server: FakeNadi2Server, phone: Boolean, dark: Bool
     }
 }
 
-/** Opens the menu of the Spaces from the name on top of a phone. */
+/** Opens the menu of the Spaces from the name of the one that shows. */
 internal fun ImageComposeScene.openSpaces() = pressNamed("opens the Spaces menu")

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.rightClick
 import com.nadi2.client.data.notify.AppNotifications
 import com.nadi2.client.data.notify.ChatAlert
 import com.nadi2.client.data.notify.SystemNotifier
+import com.nadi2.client.ui.spaces.saidOfEachSpace
 import com.nadi2.client.ui.spaces.spaceSwitcher
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import java.util.concurrent.ConcurrentHashMap
@@ -112,8 +113,7 @@ internal class OpenChatUnreadUiTest {
         for (form in Nadi2FormFactor.entries) home(form) {
             reply(count = 1)
             if (form == Nadi2FormFactor.DESKTOP) {
-                waitFor("Work, 1 unread")
-                assertFalse(shows("Home, 1 unread"))
+                assertEquals(listOf("Home", "Work, 1 unread"), saidOfEachSpace())
             } else {
                 waitFor("Back, 1 unread in other Spaces")
             }
@@ -127,11 +127,11 @@ internal class OpenChatUnreadUiTest {
         front.value = false
         waitForIdle()
         reply(count = 2)
-        waitFor("Home, 1 unread")
+        waitUntil("Home has one unread", 10_000) { "Home, 1 unread" in saidOfEachSpace() }
         front.value = true
         waitUntil("only the other chat counts", 10_000) { badges.last() == 1 }
         waitForIdle()
-        assertFalse(shows("Home, 1 unread"))
+        assertEquals(listOf("Home", "Work, 1 unread"), saidOfEachSpace())
     }
 
     @Test
@@ -163,7 +163,7 @@ internal class OpenChatUnreadUiTest {
             mainClock.advanceTimeBy(5_000)
             waitForIdle()
             assertEquals(0, reads)
-            waitFor("Home, 1 unread")
+            waitUntil("Home has one unread", 10_000) { "Home, 1 unread" in saidOfEachSpace() }
             front.value = true
             waitForIdle()
             mainClock.advanceTimeBy(1_000)
@@ -177,7 +177,7 @@ internal class OpenChatUnreadUiTest {
         val before = reads
         onAllNodesWithText("hi Writer").onFirst().performMouseInput { rightClick() }
         onNodeWithText("Mark as unread").performClick()
-        waitFor("Home, 1 unread")
+        waitUntil("Home has one unread", 10_000) { "Home, 1 unread" in saidOfEachSpace() }
         waitUntil("the server has it", 10_000) { "a" in unread }
         reply(count = 2)
         mainClock.advanceTimeBy(2_000)
@@ -197,7 +197,7 @@ internal class OpenChatUnreadUiTest {
         waitForIdle()
         wasRead()
         assertEquals(listOf(0, 1), badges.distinct())
-        assertFalse(shows("Home, 1 unread"))
+        assertEquals(listOf("Home", "Work, 1 unread"), saidOfEachSpace())
     }
 
     @Test

@@ -35,7 +35,7 @@ import org.jetbrains.compose.resources.stringResource
 /*
  * Jump to the next unread chat, on a phone: pills over the chat list count the unread chats
  * scrolled out of view above and below, and a tap brings the nearest one into view. Snoozed and
- * archived chats do not count, and only the space shown counts: its tabs count the others.
+ * archived chats do not count, and only the space shown counts: the menu of the Spaces counts the others.
  */
 
 /** One group of the chat list as the list lays it out: a heading or a gap, then its rows unless [folded]. */

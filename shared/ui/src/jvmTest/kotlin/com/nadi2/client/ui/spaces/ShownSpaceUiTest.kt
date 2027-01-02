@@ -2,12 +2,10 @@ package com.nadi2.client.ui.spaces
 
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -65,7 +63,7 @@ class ShownSpaceUiTest {
         press("Usage")
         waitFor("\$11.00")
         val late = Held(usageOf("Work")).also { home.answers["work:/usage"] = it }
-        press("Work")
+        chooseSpace("Work")
         assertFalse(shows("\$11.00"))
         late.letGo()
         waitFor("\$22.00")
@@ -77,7 +75,7 @@ class ShownSpaceUiTest {
     fun aLateAnswerForTheSpaceBeforeIsDropped() = open {
         val late = Held(usageOf("Personal")).also { home.answers["personal:/usage"] = it }
         press("Usage")
-        press("Work")
+        chooseSpace("Work")
         waitFor("\$22.00")
         late.letGo()
         mainClock.advanceTimeBy(500)
@@ -92,7 +90,7 @@ class ShownSpaceUiTest {
         onNodeWithText("Added  1").performClick()
         waitFor("Personal wiki")
         val late = Held(accountsOf("Work")).also { home.answers["work:/apps/accounts"] = it }
-        press("Work")
+        chooseSpace("Work")
         assertFalse(shows("Personal wiki"))
         late.letGo()
         // Still on Added, now of the other Space.
@@ -106,7 +104,7 @@ class ShownSpaceUiTest {
     fun aLateListOfAppsForTheSpaceBeforeIsDropped() = open {
         val late = Held(accountsOf("Personal")).also { home.answers["personal:/apps/accounts"] = it }
         press("Plugins")
-        press("Work")
+        chooseSpace("Work")
         waitUntil("its accounts are read", 10_000) { shows("Added  1") }
         onNodeWithText("Added  1").performClick()
         waitFor("Work wiki")
@@ -124,13 +122,13 @@ class ShownSpaceUiTest {
         for (space in listOf("Work", "School")) home.answer("${idOf(space)}:/artifacts", filesOf(space))
         val late = Held(filesOf("Personal")).also { home.answers["personal:/artifacts"] = it }
         press("Artifacts")
-        press("Work")
+        chooseSpace("Work")
         waitFor("Work plan.txt")
         late.letGo()
         mainClock.advanceTimeBy(500)
         waitForIdle()
         assertFalse(shows("Personal plan.txt"))
-        press("School")
+        chooseSpace("School")
         assertFalse(shows("Work plan.txt"))
         waitFor("School plan.txt")
     }
@@ -143,26 +141,26 @@ class ShownSpaceUiTest {
         for (space in listOf("Work", "School")) home.answer("/spaces/${idOf(space)}/members", peopleOf(space))
         val late = Held(peopleOf("Personal")).also { home.answers["/spaces/personal/members"] = it }
         press("Space settings")
-        press("Work")
+        chooseSpace("Work")
         waitFor("Work owner")
         late.letGo()
         mainClock.advanceTimeBy(500)
         waitForIdle()
         assertFalse(shows("Personal owner"))
-        press("School")
+        chooseSpace("School")
         assertFalse(shows("Work owner") || shows("Work settings"))
         waitFor("School owner")
     }
 
     @Test
-    fun theTabsAreOnlyThereWithSeveralSpaces() {
+    fun aComputerHasTheNameAndItsMenuOnlyWithSeveralSpaces() {
         home.hasSpaces("Personal")
-        home.open(Nadi2FormFactor.DESKTOP, chat = null, shown = "Personal bot") { assertFalse(shows("Spaces")) }
+        home.open(Nadi2FormFactor.DESKTOP, chat = null, shown = "Personal bot") { onNode(spaceSwitcher).assertDoesNotExist() }
         home.hasSpaces("Personal", "Work")
         open {
-            onNodeWithContentDescription("Personal").assertIsSelected()
-            press("Work")
-            onNodeWithContentDescription("Work").assertIsSelected()
+            assertSpaceShown("Personal")
+            chooseSpace("Work")
+            assertSpaceShown("Work")
             waitFor("Work bot")
             assertFalse(shows("Personal bot"))
         }
@@ -186,7 +184,7 @@ class ShownSpaceUiTest {
     fun aSearchFindsTheChatsOfEverySpaceAndOpensThem() {
         for (form in Nadi2FormFactor.entries) home.open(form, chat = null, shown = "Personal bot") {
             val phone = form == Nadi2FormFactor.TOUCH
-            if (phone) chooseSpace("Work") else press("Work")
+            chooseSpace("Work")
             if (phone) openSearch("Search all Spaces")
             onNode(hasSetTextAction()).performTextInput("school")
             waitFor("School bot")
@@ -194,7 +192,7 @@ class ShownSpaceUiTest {
             if (phone) onNode(spaceSwitcher).assertDoesNotExist()
             onNodeWithText("School bot").performClick()
             waitForIdle()
-            if (!phone) onNodeWithContentDescription("School").assertIsSelected()
+            if (!phone) assertSpaceShown("School")
         }
     }
 }

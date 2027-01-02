@@ -755,7 +755,7 @@ fun main(args: Array<String>) {
                     if (malay) InMalay(asked) else asked()
                 }
             }
-            // Spaces: more tabs than fit, or a phone's menu of as many, one space with nothing to choose, and what plus makes.
+            // Spaces: two and six to choose from, one space with nothing to choose, and what plus makes.
             val home: @Composable () -> Unit = { Home(HomeStart(chatWithBot = if (phone) null else FakeBots.TRAVEL)) }
             shot("spaces-two", ready = loaded, content = home)
             shot("spaces-six", ready = loaded, setup = { server.spaces = FakeSpace.SIX }, content = home)
@@ -766,7 +766,7 @@ fun main(args: Array<String>) {
                 scene.press("New Space")
             }, content = home)
             shot("spaces-work", ready = loaded, interact = { scene ->
-                if (phone) scene.openSpaces()
+                scene.openSpaces()
                 scene.press("Work, 4 unread")
             }, content = home)
             if (phone) shot("spaces-back", ready = loaded) { Home(HomeStart(chatWithBot = FakeBots.TRAVEL)) }
@@ -1323,6 +1323,7 @@ fun main(args: Array<String>) {
                     server.vault.reset()
                 }, interact = { scene ->
                     scene.settle(millis = 600)
+                    scene.openSpaces()
                     scene.pressNamed("Work, 4 unread")
                     section?.let(scene::press)
                     scene.settle(millis = 600)
@@ -1982,7 +1983,7 @@ internal fun ImageComposeScene.click(at: Offset) {
     render(clock)
 }
 
-/** Where the chat list shows the chat named [name], which a Mac's top strip can name too. */
+/** Where the chat list shows the chat named [name], which a Mac's top strip names too. */
 internal fun ImageComposeScene.row(name: String) =
     nodes().first { n -> SemanticsActions.CustomActions in n.config && n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == name } }.boundsInRoot
 

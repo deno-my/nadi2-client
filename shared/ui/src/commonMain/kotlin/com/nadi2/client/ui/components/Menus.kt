@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -40,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -303,8 +306,27 @@ private class MenuKeys(private val items: List<MenuItem>) {
     var opened by mutableStateOf<Int?>(null)
     var subRow by mutableStateOf<Int?>(null)
 
+    /** The row the keys went to last, which a menu that scrolls brings into view; the pointer's is in view. */
+    var reached by mutableStateOf<Int?>(null)
+        private set
+
+    /** The row that is being scrolled to. The rows that pass under a pointer at rest meanwhile are not pointed at. */
+    private var coming: Int? = null
+
+    suspend fun bring(index: Int, view: BringIntoViewRequester) {
+        coming = index
+        try {
+            view.bringIntoView()
+            withFrameNanos {}
+        } finally {
+            if (coming == index) coming = null
+        }
+    }
+
     fun over(index: Int) {
+        if (coming != null) return
         row = index
+        reached = null
         opened = index.takeIf { items[it].children.isNotEmpty() }
         subRow = null
     }
@@ -321,6 +343,7 @@ private class MenuKeys(private val items: List<MenuItem>) {
                 } else {
                     opened = null
                     row = row?.let { (it + step).mod(items.size) } ?: if (step > 0) 0 else items.lastIndex
+                    reached = row
                 }
             }
             Key.DirectionRight -> openSubmenu()
@@ -367,9 +390,11 @@ private fun PointerMenu(request: MenuRequest, origin: Offset, keys: MenuKeys, cl
             Column(Modifier.width(if (request.roomy) ROOMY_WIDTH else MENU_WIDTH).testTag(MENU_TAG).keepsMenuOpen().menuSurface().then(if (request.underTitle) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
                 request.items.forEachIndexed { i, item ->
                     if (item.startsGroup) MenuLine()
+                    val view = remember { BringIntoViewRequester() }
+                    if (keys.reached == i) LaunchedEffect(Unit) { keys.bring(i, view) }
                     MenuChoice(
                         item.icon, item.label,
-                        row.onPointerEnter { keys.over(i) }.onPlaced { if (item.children.isNotEmpty()) submenuTops[i] = it.positionInParent().y },
+                        row.bringIntoViewRequester(view).onPointerEnter { keys.over(i) }.onPlaced { if (item.children.isNotEmpty()) submenuTops[i] = it.positionInParent().y },
                         detail = item.detail, opensMore = item.children.isNotEmpty(), highlighted = keys.row == i, checked = item.checked, destructive = item.destructive, space = item.space,
                     ) {
                         if (item.children.isEmpty()) {

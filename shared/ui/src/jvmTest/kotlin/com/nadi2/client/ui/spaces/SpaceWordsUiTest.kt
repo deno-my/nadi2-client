@@ -46,7 +46,7 @@ class SpaceWordsUiTest {
         home.answer("/collections", """[]""")
         home.open(Nadi2FormFactor.DESKTOP, chat = null, shown = "Personal bot") {
             assertTrue(shows("Search all Spaces"))
-            press("Work")
+            chooseSpace("Work")
             waitFor("No bots in Work yet")
             assertTrue(shows("Make one, and its chat shows here."))
             assertFalse(shows("No chats yet"))
