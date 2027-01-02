@@ -59,6 +59,50 @@ class PageMessagesTest {
         assertTrue(say(""""type":"nadi2-page:state","values":{"a":true}""", null)!!.allowed)
     }
 
+    private fun board(fields: String, gesture: String? = null, from: PageMessageReader = PageMessageReader("secret")) = say(""""type":"nadi2-page:list",$fields""", gesture, from = from)
+
+    @Test
+    fun aBoardIsReadAndChangedAsTheServerTakesIt() {
+        assertEquals(PageMessage.Records("1", "deals", RecordsAsk.Read(null)), board(""""id":"1","source":"deals","read":{}""")?.message)
+        assertEquals(PageMessage.Records("1", "deals", RecordsAsk.Read("c2")), board(""""id":"1","source":"deals","read":{"cursor":"c2"},"pageId":"p9"""")?.message)
+        for (change in listOf(
+            """{"kind":"create","clientNonce":"12345678","values":{"a":[1,"x"],"b":null}}""", """{"kind":"update","recordId":"r","values":{}}""",
+            """{"kind":"delete","recordId":"r"}""", """{"kind":"restore","recordId":"r"}""",
+        )) assertEquals(change, ((board(""""id":"1","source":"deals","change":$change""")?.message as? PageMessage.Records)?.ask as? RecordsAsk.Change)?.change.toString())
+    }
+
+    @Test
+    fun aRequestForABoardThatNamesAnythingElseIsDropped() {
+        val long = "x".repeat(101)
+        for (bad in listOf(
+            """"source":"deals","read":{}""", """"id":"","source":"deals","read":{}""", """"id":"$long","source":"deals","read":{}""", """"id":1,"source":"deals","read":{}""",
+            """"id":"1","read":{}""", """"id":"1","source":"","read":{}""", """"id":"1","source":"$long","read":{}""", """"id":"1","source":["deals"],"read":{}""",
+            """"id":"1","source":"deals"""", """"id":"1","source":"deals","read":null,"change":null""", """"id":"1","source":"deals","read":[]""", """"id":"1","source":"deals","read":"all"""",
+            """"id":"1","source":"deals","read":{"pageId":"other"}""", """"id":"1","source":"deals","read":{"cursor":""}""", """"id":"1","source":"deals","read":{"cursor":5}""",
+            """"id":"1","source":"deals","read":{"cursor":"${"x".repeat(201)}"}""", """"id":"1","source":"deals","change":{}""", """"id":"1","source":"deals","change":{"kind":"drop","recordId":"r"}""",
+            """"id":"1","source":"deals","change":{"kind":"create","values":{}}""", """"id":"1","source":"deals","change":{"kind":"create","clientNonce":"short","values":{}}""",
+            """"id":"1","source":"deals","change":{"kind":"create","clientNonce":"$long","values":{}}""", """"id":"1","source":"deals","change":{"kind":"create","clientNonce":"12345678","values":[]}""",
+            """"id":"1","source":"deals","change":{"kind":"update","recordId":"r"}""", """"id":"1","source":"deals","change":{"kind":"delete","recordId":""}""",
+            """"id":"1","source":"deals","change":{"kind":"delete","recordId":"r","collectionId":"c"}""",
+            """"id":"1","source":"deals","change":{"kind":"update","recordId":"r","values":{"$long":1}}""",
+            """"id":"1","source":"deals","change":{"kind":"update","recordId":"r","values":{${(0..60).joinToString(",") { "\"f$it\":1" }}}}""",
+        )) assertNull(board(bad, "1"), bad)
+    }
+
+    @Test
+    fun aBoardChangesOnceThePersonUsedTheDocument() {
+        val remove = """"id":"1","source":"deals","change":{"kind":"delete","recordId":"r"}"""
+        assertFalse(board(remove, from = reader)!!.allowed)
+        for (none in listOf("null", "\"9\"", "0", "-4")) assertFalse(board(remove, none, reader)!!.allowed, "gesture $none")
+        assertTrue(board(remove, "1", reader)!!.allowed)
+        assertTrue(board(remove, from = reader)!!.allowed, "a second record of the same tap")
+        assertTrue(say(""""type":"nadi2-page:reply","text":"Yes"""", "1", from = reader)!!.allowed, "a change uses up no tap")
+        assertFalse(say(""""type":"nadi2-page:reply","text":"Yes"""", "1", from = reader)!!.allowed)
+        val acted = PageMessageReader("secret")
+        say(""""type":"nadi2-page:reply","text":"Yes"""", "1", from = acted)
+        assertFalse(board(remove, "1", acted)!!.allowed, "that tap was for the reply")
+    }
+
     @Test
     fun aSourceIsOnlyItsName() {
         val heard = say(""""type":"nadi2-page:source-fetch","id":"mail","tool":"gmail.send","args":{"to":"x"}""", null)

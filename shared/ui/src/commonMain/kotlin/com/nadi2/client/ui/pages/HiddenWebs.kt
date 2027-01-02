@@ -20,8 +20,8 @@ interface PreviewWeb {
  * formula. They have nothing of the app's (no session, no storage that outlives them) and go nowhere.
  */
 interface HiddenWebs {
-    /** Opens [html] in a view [width] by [height] for as long as [work] runs. Call it on the main thread. */
-    suspend fun <T> open(html: String, width: Float, height: Float, density: Float, work: suspend (PreviewWeb) -> T): T?
+    /** Opens [html] in a view [width] by [height] for as long as [work] runs, and carries what it and the app say with [talk]. Call it on the main thread. */
+    suspend fun <T> open(html: String, width: Float, height: Float, density: Float, talk: WebTalk? = null, work: suspend (PreviewWeb) -> T): T?
 }
 
 /** Hidden web views to use in place of the platform's, for screenshots drawn without a window. */

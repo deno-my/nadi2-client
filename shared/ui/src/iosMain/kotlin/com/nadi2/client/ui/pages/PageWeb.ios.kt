@@ -109,7 +109,7 @@ internal class PageView(locked: Boolean, bridge: WebTalk?, private val inChat: B
 }
 
 /** Hears what the page's document says, from its own frame and not from the page's inside it. */
-private class PageEars : NSObject(), WKScriptMessageHandlerProtocol {
+internal class PageEars : NSObject(), WKScriptMessageHandlerProtocol {
     var showing: WebTalk.Showing? = null
 
     override fun userContentController(userContentController: WKUserContentController, didReceiveScriptMessage: WKScriptMessage) {

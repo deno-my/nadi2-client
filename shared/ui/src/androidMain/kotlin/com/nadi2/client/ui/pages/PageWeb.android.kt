@@ -75,7 +75,7 @@ actual fun PageWeb(html: String, modifier: Modifier, locked: Boolean, bridge: We
 }
 
 /** Hears what the page's document says. Android calls it on a thread of its own. */
-private class PageEars(private val web: WebView, private val showing: WebTalk.Showing) {
+internal class PageEars(private val web: WebView, private val showing: WebTalk.Showing) {
     @JavascriptInterface
     fun postMessage(message: String) {
         web.post { showing.hear(message) }

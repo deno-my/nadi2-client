@@ -54,6 +54,8 @@ internal class PageDesk(private val transportIn: (spaceId: String?) -> AppApiTra
     val runsRoutines: Boolean get() = ServerRoute.PAGE_ROUTINE in routes
     val live: Boolean get() = ServerRoute.PAGE_SOURCE in routes
 
+    val records: Boolean get() = ServerRoute.PAGE_RECORDS in routes
+
     fun pages(spaceId: String?) = PagesApi(transportIn(spaceId))
 
     fun reviewsIn(spaceId: String?) = PageReviewsApi(transportIn(spaceId))
@@ -128,13 +130,19 @@ internal class PageTalk(private val host: PageHost, val desk: PageDesk, val requ
     private val live = desk.live && page.version != null && !request.shared
     private val runs: Boolean get() = desk.runsRoutines && !request.shared && page.copy(visibility = visibility).offersRoutines
 
-    val bridge: PageBridge = PageBridge.open(::heard)
+    val bridge: PageBridge = PageBridge.open(::gone, ::heard)
+    private val records = api.boardsOf(page.id, life, desk.scope, bridge::say)
 
-    /** Whether the page can be seen, without which its sources are not read. */
+    /** Answers the bot's draft that shows in place of the page. */
+    private var drafted: PageBoards? = null
+
+    /** Whether the page can be seen, without which its sources are not read and its boards not followed. */
     var visible: Boolean = true
         set(value) {
             if (value && !field) states?.retry()
             field = value
+            records.visible = value
+            drafted?.records?.visible = value
         }
     var openLink: (String) -> Unit = {}
     var copy: (String) -> Boolean = { false }
@@ -182,16 +190,25 @@ internal class PageTalk(private val host: PageHost, val desk: PageDesk, val requ
         bridge.wrap(
             it,
             PageOffers(
-                reply = quoteLabel != null, ask = asks, runRoutine = runs, live = live, touch = touch,
+                reply = quoteLabel != null, ask = asks, runRoutine = runs, live = live, records = desk.records, touch = touch,
                 quoteLabel = quoteLabel, commentLabel = commentLabel.takeIf { comments != null },
             ),
         )
+    }
+
+    /** For one showing of a draft; null where its boards cannot be read. */
+    fun draftBoards(): PageBoards? = if (!desk.records) null else PageBoards(api, page.id, life, desk.scope).also {
+        it.records.visible = visible
+        drafted = it
     }
 
     fun close() {
         life.cancel()
         comments?.close()
     }
+
+    /** No web view shows the page any more. */
+    private fun gone() = records.stop()
 
     private fun heard(heard: HeardFromPage) {
         when (val message = heard.message) {
@@ -202,6 +219,7 @@ internal class PageTalk(private val host: PageHost, val desk: PageDesk, val requ
                 host.forget(request)
             }
             is PageMessage.Source -> if (live) sources.asked(message.id) else bridge.say(PageAnswers.source(message.id, SourceReading.Problem(SourceProblem.FAILED)))
+            is PageMessage.Records -> if (desk.records) records.asked(message, heard.allowed) else bridge.say(PageAnswers.recordsFailed(message.id))
             is PageMessage.Act -> act(message, heard.allowed)
         }
     }

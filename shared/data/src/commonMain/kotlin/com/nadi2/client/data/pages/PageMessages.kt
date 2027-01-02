@@ -1,6 +1,8 @@
 package com.nadi2.client.data.pages
 
 import com.nadi2.client.api.Nadi2Json
+import com.nadi2.client.core.Nadi2Error
+import io.ktor.http.HttpStatusCode
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -33,6 +35,9 @@ sealed interface PageMessage {
     /** A reading of one of its live sources, by the name the saved page gives it. */
     data class Source(val id: String) : PageMessage
 
+    /** Asks for one of its boards, by the name the saved page gives it. Which board that is, only the server knows. */
+    data class Records(val id: String, val source: String, val ask: RecordsAsk) : PageMessage
+
     /** A question for its bot. It waits for an answer to [id], also when it may not ask. */
     data class Ask(val id: String, val text: String) : Act
 
@@ -52,6 +57,15 @@ sealed interface PageMessage {
     data class Reply(val text: String) : Act
 }
 
+/** What a page wants of a board. */
+sealed interface RecordsAsk {
+    /** Its records, from the start or from where [cursor] says. */
+    data class Read(val cursor: String?) : RecordsAsk
+
+    /** One record added, changed, deleted or brought back, as the server takes it. */
+    data class Change(val change: JsonObject) : RecordsAsk
+}
+
 /** A [message], and whether the person's tap or key press allows it. */
 class HeardFromPage(val message: PageMessage, val allowed: Boolean)
 
@@ -62,16 +76,24 @@ class HeardFromPage(val message: PageMessage, val allowed: Boolean)
 class PageMessageReader(private val pass: String) {
     private var lastGesture = 0L
 
+    /** The person tapped or typed in the document, and a request for a board came with that. */
+    private var used = false
+
     /** The message in [raw], or null for one that is not of the kinds a page may send, or is malformed. */
     fun read(raw: String): HeardFromPage? {
         if (raw.length > MAX_RAW || tooDeep(raw)) return null
         val data = runCatching { Nadi2Json.parseToJsonElement(raw) }.getOrNull() as? JsonObject ?: return null
         if (pass.isEmpty() || data.text("pass") != pass) return null
         val message = messageOf(data) ?: return null
-        if (message !is PageMessage.Act) return HeardFromPage(message, allowed = true)
         // Each tap or key press has a number, and allows the one act that comes with it first.
         val gesture = (data["gesture"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
         val fresh = gesture != null && gesture > lastGesture
+        if (message is PageMessage.Records) {
+            // One tap can change several records, some of them later. So it opens the boards for as long as the document shows.
+            if (fresh) used = true
+            return HeardFromPage(message, used)
+        }
+        if (message !is PageMessage.Act) return HeardFromPage(message, allowed = true)
         if (fresh) lastGesture = gesture
         return HeardFromPage(message, fresh)
     }
@@ -80,6 +102,7 @@ class PageMessageReader(private val pass: String) {
         "nadi2-page:sections" -> sections(data)?.let(PageMessage::Sections)
         "nadi2-page:state" -> state(data["values"])?.let(PageMessage::State)
         "nadi2-page:source-fetch" -> data.id()?.let(PageMessage::Source)
+        "nadi2-page:list" -> records(data)
         "nadi2-page:ask" -> data.id()?.let { id -> data.text("text")?.trim()?.takeIf { it.length in 1..MAX_ASK }?.let { PageMessage.Ask(id, it) } }
         "nadi2-page:quote" -> passage(data)?.let(PageMessage::Quote)
         "nadi2-page:comment" -> passage(data)?.let(PageMessage::Comment)
@@ -88,6 +111,32 @@ class PageMessageReader(private val pass: String) {
         "nadi2-page:open-link" -> data.text("url")?.let(::pageLink)?.let(PageMessage::OpenLink)
         "nadi2-page:reply" -> data.text("text")?.let(::oneLine)?.takeIf { it.length in 1..MAX_REPLY }?.let(PageMessage::Reply)
         else -> null
+    }
+
+    private fun records(data: JsonObject): PageMessage.Records? {
+        val id = data.id() ?: return null
+        val source = data.text("source")?.takeIf { it.length in 1..MAX_ID } ?: return null
+        val read = data["read"] as? JsonObject
+        val ask = if (read != null) readOf(read) else (data["change"] as? JsonObject)?.takeIf(::isChange)?.let(RecordsAsk::Change)
+        return ask?.let { PageMessage.Records(id, source, it) }
+    }
+
+    private fun readOf(read: JsonObject): RecordsAsk.Read? = when (read.keys) {
+        emptySet<String>() -> RecordsAsk.Read(null)
+        setOf("cursor") -> read.text("cursor")?.takeIf { it.length in 1..MAX_CURSOR }?.let(RecordsAsk::Read)
+        else -> null
+    }
+
+    /** Whether [change] is one the server knows, with all it needs and nothing else. */
+    private fun isChange(change: JsonObject): Boolean {
+        val record = !change.text("recordId").isNullOrEmpty()
+        val values = (change["values"] as? JsonObject)?.let { it.size <= MAX_VALUES && it.keys.all { key -> key.length <= MAX_VALUE_KEY } } == true
+        return when (change.text("kind")) {
+            "create" -> change.keys == setOf("kind", "clientNonce", "values") && change.text("clientNonce")?.length in NONCE && values
+            "update" -> change.keys == setOf("kind", "recordId", "values") && record && values
+            "delete", "restore" -> change.keys == setOf("kind", "recordId") && record
+            else -> false
+        }
     }
 
     private fun passage(data: JsonObject): PagePassage? {
@@ -138,6 +187,10 @@ class PageMessageReader(private val pass: String) {
         private const val MAX_REPLY = 300
         private const val MAX_ID = 64
         private const val MAX_LINK = 4_096
+        private const val MAX_CURSOR = 200
+        private const val MAX_VALUES = 60
+        private const val MAX_VALUE_KEY = 80
+        private val NONCE = 8..100
         private const val MAX_STATE_KEYS = 100
         private const val MAX_STATE_DEPTH = 6
         private const val MAX_STATE_BYTES = 64 * 1024
@@ -180,7 +233,25 @@ class PageMessageReader(private val pass: String) {
 object PageAnswers {
     private const val MAX_ANSWER = 20_000
     private const val MAX_READING_BYTES = 256 * 1024
+    private const val MAX_PROBLEM = 500
+
+    /** As the web app tells a message for people from one for its makers. */
+    private val TECHNICAL = listOf(
+        Regex("""\[(body|query|params|headers)(\.[^\]]*)?\]"""),
+        Regex("""\w+Exception\b|^\w*Error:"""),
+        Regex("""\(at \S+:\d+|\bat \S+ \(\S+:\d+(:\d+)?\)|\.(swift|kt|java|mm?|[cm]?[jt]sx?):\d+"""),
+        Regex("""^\s*[\[{]"""),
+        Regex("""^rpc \S+ failed|\(\d{3}\)|\bstatus( code)? \d{3}\b""", RegexOption.IGNORE_CASE),
+        Regex("""\bE(CONN[A-Z]+|TIMEDOUT|NOTFOUND|AI_AGAIN|PIPE|HOSTUNREACH|NETUNREACH)\b"""),
+        Regex("""^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$"""),
+        Regex("""\d+ bytes\b"""),
+        Regex("unexpected token|is not a function|cannot read propert|undefined is not|null is not an object|json parse error", RegexOption.IGNORE_CASE),
+        Regex("""^input validation failed\b""", RegexOption.IGNORE_CASE),
+    )
     private val INSTANT = Regex("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})""")
+
+    /** Has the page read its boards again. */
+    val recordsChanged: JsonObject = JsonObject(mapOf("type" to JsonPrimitive("nadi2-page:lists-changed")))
 
     fun copied(id: String, ok: Boolean): JsonObject = answer("copied", id, ok)
 
@@ -194,6 +265,21 @@ object PageAnswers {
             answer("source", id, true) + ("value" to reading.value) + listOfNotNull(reading.asOf?.takeIf(INSTANT::matches)?.let { "asOf" to JsonPrimitive(it) }),
         )
         else -> JsonObject(answer("source", id, false) + ("error" to JsonPrimitive((reading as SourceReading.Problem).why.code)))
+    }
+
+    fun records(id: String, result: JsonObject): JsonObject = JsonObject(answer("list-answer", id, true) + ("result" to result))
+
+    /** Why a board was not read or changed; [error] is null where the app refused it. The page has words of its own for `failed`. */
+    fun recordsFailed(id: String, error: Nadi2Error? = null): JsonObject =
+        JsonObject(answer("list-answer", id, false) + ("error" to JsonPrimitive(error?.forPeople()?.take(MAX_PROBLEM) ?: "failed")))
+
+    /** What the server wrote for a person to read; null for a lost connection and for anything technical. */
+    private fun Nadi2Error.forPeople(): String? {
+        if (this is Nadi2Error.Network || this is Nadi2Error.Unexpected) return null
+        val status = (this as? Nadi2Error.Http)?.status
+        // A bare status, or a proxy that speaks for a server that is down.
+        if (status != null && (status in 502..504 || message.equals(HttpStatusCode.fromValue(status).description, ignoreCase = true))) return null
+        return message.trim().takeIf { said -> said.isNotEmpty() && TECHNICAL.none { it.containsMatchIn(said) } }
     }
 
     private fun answer(kind: String, id: String, ok: Boolean) =

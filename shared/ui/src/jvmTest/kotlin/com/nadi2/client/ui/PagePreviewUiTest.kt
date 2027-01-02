@@ -25,8 +25,11 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nadi2.client.api.AppApiTransport
+import com.nadi2.client.core.Nadi2Config
 import com.nadi2.client.core.Nadi2Error
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.pages.PagesApi
 import com.nadi2.client.data.pages.SavedPage
 import com.nadi2.client.data.thread.MessagePart
 import com.nadi2.client.ui.pages.ChatPagePreviews
@@ -41,6 +44,11 @@ import com.nadi2.client.ui.pages.PreviewWeb
 import com.nadi2.client.ui.pages.takePreview
 import com.nadi2.client.ui.theme.Nadi2FormFactor
 import com.nadi2.client.ui.theme.Nadi2Theme
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import java.awt.image.BufferedImage
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -48,7 +56,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalTestApi::class)
@@ -67,7 +78,7 @@ class PagePreviewUiTest {
     private fun blank(width: Int, height: Int) = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB).toComposeImageBitmap()
 
     private fun previews(read: Nadi2Result<SavedPage> = Nadi2Result.Success(SavedPage("p1", "Weekly plan", "<p>Hi</p>")), renderer: PagePreviewRenderer) =
-        ChatPagePreviews(PagePreviews(PageReads { read }) { html, size -> drawn += size; renderer.render(html, size) }, "s1")
+        ChatPagePreviews(PagePreviews(PageReads { read }) { html, size, boards -> drawn += size; renderer.render(html, size, boards) }, "s1")
 
     private fun ComposeUiTest.card(previews: ChatPagePreviews, desktop: Boolean = true, width: Dp = 720.dp, open: (String) -> Unit = {}) = setContent {
         Nadi2Theme(darkTheme = false, formFactor = if (desktop) Nadi2FormFactor.DESKTOP else Nadi2FormFactor.TOUCH, reduceMotion = true) {
@@ -81,7 +92,7 @@ class PagePreviewUiTest {
     fun theCardKeepsItsSizeWhileItsPageLoadsAndOpensIt() = runComposeUiTest {
         val answer = CompletableDeferred<PagePreview?>()
         val opened = mutableListOf<String>()
-        card(previews { _, _ -> answer.await() }) { opened += it }
+        card(previews { _, _, _ -> answer.await() }) { opened += it }
         val card = onNode(hasClickAction())
         fun sized() = card.assertWidthIsEqualTo(560.dp).assertHeightIsEqualTo(354.dp)
         sized()
@@ -97,7 +108,7 @@ class PagePreviewUiTest {
 
     @Test
     fun theWheelScrollsThePageInTheCardOnAComputer() = runComposeUiTest {
-        card(previews { _, _ -> PagePreview(picture(560, 1200), cut = false) })
+        card(previews { _, _, _ -> PagePreview(picture(560, 1200), cut = false) })
         waitForIdle()
         val card = onNode(hasClickAction())
         card.performMouseInput {
@@ -111,7 +122,7 @@ class PagePreviewUiTest {
 
     @Test
     fun aPhonesCardTakesTheColumnsWidthAndDoesNotScroll() = runComposeUiTest {
-        card(previews { _, size -> PagePreview(picture(size.width, 1200), cut = true) }, desktop = false, width = 350.dp)
+        card(previews { _, size, _ -> PagePreview(picture(size.width, 1200), cut = true) }, desktop = false, width = 350.dp)
         waitForIdle()
         val card = onNode(hasClickAction())
         card.assertWidthIsEqualTo(350.dp).assertHeightIsEqualTo(248.dp)
@@ -127,7 +138,7 @@ class PagePreviewUiTest {
     @Test
     fun aPageThatCannotBeReadSaysSoAndStillOpens() = runComposeUiTest {
         val opened = mutableListOf<String>()
-        card(previews(Nadi2Result.Failure(Nadi2Error.Network("down"))) { _, _ -> null }) { opened += it }
+        card(previews(Nadi2Result.Failure(Nadi2Error.Network("down"))) { _, _, _ -> null }) { opened += it }
         waitForIdle()
         onNodeWithText("This page couldn't load", substring = true).assertExists().performClick()
         assertEquals(listOf("p1"), opened)
@@ -136,7 +147,7 @@ class PagePreviewUiTest {
 
     @Test
     fun aPictureIsDrawnOnceForEachVersionAndWidth() = runTest {
-        val previews = previews { _, size -> PagePreview(blank(size.width, 10), cut = false) }
+        val previews = previews { _, size, _ -> PagePreview(blank(size.width, 10), cut = false) }
         val page = MessagePart.Page("p1", "Weekly plan", 1)
         assertNull(previews.kept(page, size))
         val first = assertNotNull(previews.preview(page, size))
@@ -149,12 +160,12 @@ class PagePreviewUiTest {
 
     @Test
     fun onlyTheLatestPicturesAreKept() = runTest {
-        val previews = previews { _, _ -> PagePreview(blank(10, 10), cut = false) }
+        val previews = previews { _, _, _ -> PagePreview(blank(10, 10), cut = false) }
         for (n in 1..25) previews.preview(MessagePart.Page("p$n", ""), size)
         assertNull(previews.kept(MessagePart.Page("p1", ""), size))
         assertNotNull(previews.kept(MessagePart.Page("p2", ""), size))
         // Two of these are over the 100 MB kept in all.
-        val large = previews { _, _ -> PagePreview(blank(4000, 4000), cut = false) }
+        val large = previews { _, _, _ -> PagePreview(blank(4000, 4000), cut = false) }
         for (n in 1..2) large.preview(MessagePart.Page("p$n", ""), size)
         assertNull(large.kept(MessagePart.Page("p1", ""), size))
         assertNotNull(large.kept(MessagePart.Page("p2", ""), size))
@@ -189,6 +200,60 @@ class PagePreviewUiTest {
         val short = FakeWeb(listOf("nadi2-preview-height:392"))
         assertFalse(assertNotNull(takePreview(short, size)).cut)
         assertNull(short.height)
+    }
+
+    @Test
+    fun thePictureWaitsForTheBoardsOfThePage() = runTest {
+        var asks = 0
+        val web = FakeWeb(listOf("nadi2-preview-height:500"))
+        // One board is read, and leads to another.
+        assertNotNull(takePreview(web, size) { ++asks; testScheduler.currentTime < 3_000 || testScheduler.currentTime in 3_100..5_000 })
+        assertTrue(testScheduler.currentTime in 5_000..6_000, "${testScheduler.currentTime}")
+        assertNotNull(takePreview(web, size) { true }, "a board that never comes is left out")
+    }
+
+    private val document = "<!DOCTYPE html><html><head></head><body></body></html>"
+
+    private fun transport(answer: (String) -> Pair<Int, String>, asked: MutableList<String>) = AppApiTransport(
+        Nadi2Config("https://example.test"), { "t" }, { "s1" },
+        engine = MockEngine { request ->
+            asked += "${request.method.value} ${request.headers["x-nadi2-space-id"]} ${request.url.encodedPath}?${request.url.encodedQuery}"
+            val (status, body) = answer(request.url.encodedPath)
+            respond(body, HttpStatusCode.fromValue(status), headersOf(HttpHeaders.ContentType, "application/json"))
+        },
+    )
+
+    @Test
+    fun aPreviewReadsItsBoardsAndChangesNothing() = runTest {
+        val asked = mutableListOf<String>()
+        val told = mutableListOf<String>()
+        var drawn = 0
+        val clock = TestTimeSource()
+        val page = SavedPage("p1", "Deals", "<p>whole</p>", document = document)
+        val previews = ChatPagePreviews(
+            PagePreviews(PageReads { Nadi2Result.Success(page) }, clock, { space -> PagesApi(transport({ 200 to """{"records":[]}""" }, asked)).takeIf { space == "s1" } }) { html, _, boards ->
+                drawn++
+                assertTrue("data-lists" in html)
+                val pass = html.substringAfter("const pass = \"").substringBefore("\"")
+                val showing = boards!!.bridge.showing { told += it.envelope }
+                showing.hear("""{"pass":"$pass","type":"nadi2-page:list","id":"1","source":"deals","read":{},"gesture":null}""")
+                showing.hear("""{"pass":"$pass","type":"nadi2-page:list","id":"2","source":"deals","change":{"kind":"delete","recordId":"r"},"gesture":1}""")
+                while (boards.records.waiting > 0) delay(10)
+                showing.gone()
+                PagePreview(blank(10, 10), cut = false)
+            },
+            "s1",
+        )
+        val card = MessagePart.Page("p1", "Deals")
+        assertNotNull(previews.preview(card, size))
+        assertEquals(listOf("GET s1 /api/app/pages/p1/records?sourceId=deals"), asked, "no change, and no stream")
+        assertEquals(listOf(""""id":"2","ok":false,"error":"failed"""", """"id":"1","ok":true,"result":{"records":[]}"""), told.map { it.substringAfter("list-answer\",").removeSuffix("}}") })
+        previews.preview(card, size)
+        assertEquals(1, drawn)
+        clock += 11.seconds
+        assertNotNull(previews.kept(card, size), "the old picture stands until the new one is there")
+        previews.preview(card, size)
+        assertEquals(2, drawn, "its records may have changed")
     }
 
     @Test

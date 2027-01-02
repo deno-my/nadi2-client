@@ -37,9 +37,9 @@ import platform.posix.memcpy
 internal actual fun rememberPlatformHiddenWebs(): HiddenWebs? = remember { IosHiddenWebs }
 
 private object IosHiddenWebs : HiddenWebs {
-    override suspend fun <T> open(html: String, width: Float, height: Float, density: Float, work: suspend (PreviewWeb) -> T): T? {
+    override suspend fun <T> open(html: String, width: Float, height: Float, density: Float, talk: WebTalk?, work: suspend (PreviewWeb) -> T): T? {
         val window = UIApplication.sharedApplication.keyWindow ?: return null
-        val web = IosPreviewWeb(window, html, width, height)
+        val web = IosPreviewWeb(window, html, width, height, talk)
         try {
             return work(web)
         } finally {
@@ -52,14 +52,18 @@ private object IosHiddenWebs : HiddenWebs {
  * A web view behind the app's own view, as one outside a window does not draw. It starts under the
  * status bar: iOS blurs the top of what scrolls behind that, and the blur would be in the picture.
  */
-private class IosPreviewWeb(window: UIWindow, html: String, private var width: Float, height: Float) : PreviewWeb {
+private class IosPreviewWeb(window: UIWindow, html: String, private var width: Float, height: Float, talk: WebTalk?) : PreviewWeb {
     private val top = window.safeAreaInsets.useContents { top }
 
     // The web view holds its delegate weakly.
     private val stay = StaysOnPage()
+    private val ears = talk?.let { PageEars() }
     private val web = WKWebView(
         CGRectMake(0.0, top, width.toDouble(), height.toDouble()),
-        WKWebViewConfiguration().apply { websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore() },
+        WKWebViewConfiguration().apply {
+            websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore()
+            ears?.let { userContentController.addScriptMessageHandler(it, name = WebTalk.NAME) }
+        },
     ).apply {
         navigationDelegate = stay
         userInteractionEnabled = false
@@ -69,6 +73,7 @@ private class IosPreviewWeb(window: UIWindow, html: String, private var width: F
     }
 
     init {
+        ears?.showing = talk?.showing { saying -> web.evaluateJavaScript(saying.script, completionHandler = null) }
         window.insertSubview(web, atIndex = 0)
         web.loadHTMLString(html, baseURL = null)
     }
@@ -95,6 +100,9 @@ private class IosPreviewWeb(window: UIWindow, html: String, private var width: F
     }
 
     fun close() {
+        ears?.showing?.gone()
+        // The controller holds its handler, which would keep the page.
+        if (ears != null) web.configuration.userContentController.removeScriptMessageHandlerForName(WebTalk.NAME)
         web.navigationDelegate = null
         web.stopLoading()
         web.removeFromSuperview()

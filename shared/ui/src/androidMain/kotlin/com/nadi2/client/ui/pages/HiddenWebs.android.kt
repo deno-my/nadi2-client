@@ -23,9 +23,9 @@ internal actual fun rememberPlatformHiddenWebs(): HiddenWebs? {
 }
 
 private class AndroidHiddenWebs(private val view: View) : HiddenWebs {
-    override suspend fun <T> open(html: String, width: Float, height: Float, density: Float, work: suspend (PreviewWeb) -> T): T? {
+    override suspend fun <T> open(html: String, width: Float, height: Float, density: Float, talk: WebTalk?, work: suspend (PreviewWeb) -> T): T? {
         val root = view.rootView as? ViewGroup ?: return null
-        val web = AndroidPreviewWeb(root, html, width, height, density)
+        val web = AndroidPreviewWeb(root, html, width, height, density, talk)
         try {
             return work(web)
         } finally {
@@ -36,7 +36,7 @@ private class AndroidHiddenWebs(private val view: View) : HiddenWebs {
 
 /** A web view behind the app's own views, as one outside a window does not draw. */
 @SuppressLint("SetJavaScriptEnabled")
-private class AndroidPreviewWeb(private val root: ViewGroup, html: String, width: Float, height: Float, private val density: Float) : PreviewWeb {
+private class AndroidPreviewWeb(private val root: ViewGroup, html: String, width: Float, height: Float, private val density: Float, talk: WebTalk?) : PreviewWeb {
     private val web = WebView(root.context).apply {
         settings.javaScriptEnabled = true
         settings.allowFileAccess = false
@@ -50,7 +50,11 @@ private class AndroidPreviewWeb(private val root: ViewGroup, html: String, width
         }
     }
 
+    private val showing = talk?.showing { saying -> web.evaluateJavascript(saying.script, null) }
+
     init {
+        // Every frame can call it. Only the app's own frame has the word that makes it heard.
+        showing?.let { web.addJavascriptInterface(PageEars(web, it), WebTalk.NAME) }
         root.addView(web, 0, ViewGroup.LayoutParams(pixels(width), pixels(height)))
         web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
     }
@@ -77,6 +81,7 @@ private class AndroidPreviewWeb(private val root: ViewGroup, html: String, width
     }
 
     fun close() {
+        showing?.gone()
         root.removeView(web)
         web.destroy()
     }

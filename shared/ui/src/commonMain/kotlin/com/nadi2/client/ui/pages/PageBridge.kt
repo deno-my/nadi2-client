@@ -10,7 +10,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * The one way between a shown page and the app. [PageWeb] carries what is said and decides
  * nothing. Main thread only.
  */
-class PageBridge internal constructor(private val shell: PageShell, private val pass: String, private val onHeard: (HeardFromPage) -> Unit) : WebTalk {
+class PageBridge internal constructor(private val shell: PageShell, private val pass: String, private val onHeard: (HeardFromPage) -> Unit, private val onGone: () -> Unit) : WebTalk {
     private var shown: Showing? = null
     private var passages: List<String> = emptyList()
     private var wantsSections = false
@@ -18,7 +18,11 @@ class PageBridge internal constructor(private val shell: PageShell, private val 
     /** One web view with the page's document in it. What it says after another took its place is dropped. */
     inner class Showing internal constructor(internal val say: (PageSaying) -> Unit) : WebTalk.Showing {
         // The document counts the person's taps from the start.
-        private val reader = PageMessageReader(pass)
+        private var reader = PageMessageReader(pass)
+
+        internal fun restart() {
+            reader = PageMessageReader(pass)
+        }
 
         override fun hear(raw: String) {
             if (shown === this) reader.read(raw)?.let(onHeard)
@@ -32,14 +36,17 @@ class PageBridge internal constructor(private val shell: PageShell, private val 
         }
 
         override fun gone() {
-            if (shown === this) shown = null
+            if (shown !== this) return
+            shown = null
+            onGone()
         }
     }
 
     /** A web view shows the document of [wrap], and [say] reaches it. */
     override fun showing(say: (PageSaying) -> Unit): Showing = Showing(say).also { shown = it }
 
-    internal fun wrap(document: String, offers: PageOffers): String? = shell.wrap(document, offers)
+    /** The document for a view to show. In a view that shows one already it takes its place, and starts with no taps. */
+    internal fun wrap(document: String, offers: PageOffers): String? = shell.wrap(document, offers).also { shown?.restart() }
 
     internal fun say(message: JsonObject) {
         shown?.say?.invoke(PageSaying(message, pass))
@@ -58,9 +65,9 @@ class PageBridge internal constructor(private val shell: PageShell, private val 
     }
 
     companion object {
-        internal fun open(onHeard: (HeardFromPage) -> Unit): PageBridge {
+        internal fun open(onGone: () -> Unit = {}, onHeard: (HeardFromPage) -> Unit): PageBridge {
             val pass = WebTalk.secret()
-            return PageBridge(PageShell(pass, WebTalk.secret()), pass, onHeard)
+            return PageBridge(PageShell(pass, WebTalk.secret()), pass, onHeard, onGone)
         }
     }
 }

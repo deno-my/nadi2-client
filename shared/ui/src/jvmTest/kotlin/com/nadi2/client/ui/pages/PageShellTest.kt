@@ -54,6 +54,7 @@ class PageShellTest {
         assertFalse("data-run-routine" in none || "data-reply" in none)
         val all = inner(assertNotNull(shell.wrap(page, PageOffers(reply = true, ask = true, runRoutine = true, live = true, touch = true))))
         assertContains(all, "<html data-touch data-reply data-ask data-run-routine data-live><head>")
+        assertContains(inner(assertNotNull(shell.wrap(page, PageOffers(records = true)))), "<html data-lists><head>")
     }
 
     @Test
@@ -65,6 +66,28 @@ class PageShellTest {
         assertEquals(0, asked)
         view.loaded()
         assertEquals(1, asked)
+    }
+
+    @Test
+    fun aBoardTheLastDocumentWasUsedForIsNotChangedByTheNext() {
+        val heard = mutableListOf<Boolean>()
+        var gone = 0
+        val bridge = PageBridge.open({ gone++ }) { heard += it.allowed }
+        val pass = assertNotNull(bridge.wrap(page, PageOffers())).substringAfter("const pass = \"").substringBefore("\"")
+        fun remove(tap: Int?) = """{"pass":"$pass","type":"nadi2-page:list","id":"1","source":"deals","change":{"kind":"delete","recordId":"r"},"gesture":$tap}"""
+        val first = bridge.showing { }
+        first.hear(remove(3))
+        first.hear(remove(null))
+        bridge.wrap(page, PageOffers(quoteLabel = "Quote"))
+        first.hear(remove(null))
+        first.hear(remove(1))
+        val second = bridge.showing { }
+        second.hear(remove(null))
+        first.gone()
+        assertEquals(0, gone, "another shows the page already")
+        second.gone()
+        assertEquals(1, gone)
+        assertEquals(listOf(true, true, false, true, false), heard)
     }
 
     @Test

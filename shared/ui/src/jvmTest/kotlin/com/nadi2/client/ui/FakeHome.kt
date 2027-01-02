@@ -141,6 +141,9 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet(), answ
         news.flush()
     }
 
+    /** Every other live connection, by its path, in the order they were opened. One whose reader left is closed once it is written to. */
+    val streams = CopyOnWriteArrayList<Pair<String, ByteChannel>>()
+
     private val handler: MockRequestHandler = handler@{ request ->
         check(up) { "connection refused" }
         if (request.url.encodedPath == "/api/voice/live") {
@@ -180,7 +183,7 @@ internal class FakeHome(private val without: Set<ServerRoute> = emptySet(), answ
                 },
                 HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"),
             )
-            path.endsWith("/events") -> respond(ByteChannel(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            path.endsWith("/events") -> respond(ByteChannel().also { streams += path to it }, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             else -> respond("""{"code":"NOT_FOUND","status":404,"message":"Not found"}""", HttpStatusCode.NotFound, json)
         }
     }

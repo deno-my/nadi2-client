@@ -18,6 +18,8 @@ internal data class PageOffers(
     val ask: Boolean = false,
     val runRoutine: Boolean = false,
     val live: Boolean = false,
+    /** Its boards can be read here. */
+    val records: Boolean = false,
     /** Pressed with a finger, which the page makes room for. */
     val touch: Boolean = false,
     /** The words on the buttons over selected text; null for a button that is not there. */
@@ -45,6 +47,7 @@ internal class PageShell(private val pass: String, private val key: String) {
             "data-ask".takeIf { offers.ask },
             "data-run-routine".takeIf { offers.runRoutine },
             "data-live".takeIf { offers.live },
+            "data-lists".takeIf { offers.records },
         ).joinToString(" ")
         val page = "<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"$POLICY\"><html${if (flags.isEmpty()) "" else " $flags"}><head><script>${guard(offers)}</script>" + document.substring(start.range.last + 1)
         return "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"$POLICY; frame-src about:\">" +
@@ -71,7 +74,8 @@ const post = (message) => {
   else if (parent !== window) parent.postMessage(text, "*");
 };
 const text = (value, most) => typeof value === "string" && value.length <= most;
-let gesture = 0, gestureAt = 0;
+// A drag can outlast the activation, so a real drop counts without it.
+let gesture = 0, gestureAt = 0, dropped = false;
 const passage = (d, tap) => ({ type: d.type, text: d.text, section: d.section, sectionOccurrence: Number.isInteger(d.sectionOccurrence) ? d.sectionOccurrence : null, gesture: tap });
 window.nadi2Say = (message) => page()?.postMessage(message, "*");
 addEventListener("message", (event) => {
@@ -86,10 +90,10 @@ addEventListener("message", (event) => {
   const guards = d.key === key;
   const kind = d.type;
   if (kind === "nadi2-page:gesture") {
-    if (guards && active) { gesture += 1; gestureAt = Date.now(); }
+    if (guards && (active || d.drop === true)) { dropped = d.drop === true; gesture += 1; gestureAt = Date.now(); }
     return;
   }
-  const tap = active && gesture > 0 && Date.now() - gestureAt <= $TAP_MS ? gesture : null;
+  const tap = (active || dropped) && gesture > 0 && Date.now() - gestureAt <= $TAP_MS ? gesture : null;
   if (kind === "nadi2-page:quote" || kind === "nadi2-page:comment") {
     if (guards && text(d.text, 1000) && text(d.section, 200)) post(passage(d, tap));
   } else if (kind === "nadi2-page:sections") {
@@ -106,6 +110,8 @@ addEventListener("message", (event) => {
     if (text(d.id, 64) && text(d.text, 20000)) post({ type: kind, id: d.id, text: d.text, gesture: tap });
   } else if (kind === "nadi2-page:source-fetch") {
     if (text(d.id, 64)) post({ type: kind, id: d.id });
+  } else if (kind === "nadi2-page:list") {
+    if (text(d.id, 64) && text(d.source, 64)) try { post({ type: kind, id: d.id, source: d.source, read: d.read, change: d.change, gesture: tap }); } catch {}
   } else if (kind === "nadi2-page:state") {
     if (d.values && typeof d.values === "object") try { post({ type: kind, values: d.values }); } catch {}
   }
@@ -127,8 +133,9 @@ const repeat = Object.getOwnPropertyDescriptor(KeyboardEvent.prototype, "repeat"
 const stop = Event.prototype.stopImmediatePropagation;
 const field = (name) => Object.getOwnPropertyDescriptor(MessageEvent.prototype, name).get;
 const dataOf = field("data"), sourceOf = field("source");
-const tell = () => send({ type: "nadi2-page:gesture", key }, "*");
+const tell = (drop) => send({ type: "nadi2-page:gesture", key, drop }, "*");
 listen("pointerup", (event) => { if (event.isTrusted) tell(); }, true);
+listen("drop", (event) => { if (event.isTrusted) tell(true); }, true);
 listen("keydown", (event) => { if (event.isTrusted && !apply(repeat, event, [])) tell(); }, true);
 listen("click", (event) => {
   const link = event.isTrusted && !event.defaultPrevented && event.target instanceof Element ? event.target.closest("a[href]") : null;
