@@ -69,7 +69,7 @@ class MarkdownTest {
     @Test
     fun aFormulaOverLinesAndACommentEndWhereTheyDid() {
         assertEquals(listOf(MdBlock.Math("a\nb", "\\[ a\nb \\]"), MdBlock.Paragraph("after")), parseMarkdown("\\[ a\nb \\]\nafter"))
-        assertEquals("one  two", markdownFindSegments("one <!-- a > b --> two").single())
-        assertEquals("one  two", markdownFindSegments("one <a b=\"c\" d/> two").single())
+        assertEquals("one  two", markdownServerTexts("one <!-- a > b --> two").single())
+        assertEquals("one  two", markdownServerTexts("one <a b=\"c\" d/> two").single())
     }
 }
