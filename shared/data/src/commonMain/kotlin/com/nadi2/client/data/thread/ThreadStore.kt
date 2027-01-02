@@ -192,7 +192,7 @@ data class ThreadState(
     val answers: Map<String, CardSend> = emptyMap(),
     /** The rules saved from cards here, by message id. The server keeps such a card as allowed once. */
     val savedRules: Map<String, SavedRule> = emptyMap(),
-    /** The signed-in person, once a card needed to know. */
+    /** The signed-in person, once a card, a reaction or a group needed to know. */
     val userId: String? = null,
     /**
      * What started each run the chat has told of (`user`, `routine`, `bot_message`, `tickets` and
@@ -389,7 +389,8 @@ class ThreadStore(
     /** Loads the chat and follows it until [stop]. Calling it again does nothing while it runs. */
     fun start() {
         if (job?.isActive == true) return
-        if (reactions) scope.launch { askUser() }
+        // In a group whose messages are the person's own depends on it.
+        if (reactions || target.isGroup) scope.launch { askUser() }
         job = scope.launch {
             if (state.value.opening) showKept()
             // Opened again: what came while it was away, and where that starts.
@@ -555,7 +556,7 @@ class ThreadStore(
                     val told = liveHelpers.mapTo(HashSet()) { it.message.id }
                     s.copy(
                         helpers = liveHelpers.fold(s.helpers.filter { it.message.id in told || it.heardSeq > thread.cursor }) { all, next -> all.with(next) }.without(loaded),
-                        messages = merge(loaded, s.messages, keepOlderThan = first).filter { it.id !in gone },
+                        messages = merge(loaded, s.messages, keepOlderThan = first, me = s.userId).filter { it.id !in gone },
                         loading = false,
                         opening = false,
                         hasOlder = olderCursor != null,
@@ -597,11 +598,13 @@ class ThreadStore(
         return shown.minOf { it.seq } < first && shown.maxOf { it.seq } >= first - 1
     }
 
-    /** In a shared space a card may wait for someone else; `GET /me` says who is asking. */
+    /** In a shared space a card may wait for someone else, and a group has messages of others; `GET /me` says who is asking. */
     private suspend fun learnUser() {
         val s = state.value
-        if (s.userId != null || s.runs.none { it.userId != null } || s.messages.none { it.hasOpenCard }) return
-        askUser()
+        if (s.userId != null) return
+        if (s.runs.any { it.userId != null } && s.messages.any { it.hasOpenCard }) askUser()
+        // The live connection does not wait for this answer.
+        else if (target.isGroup && s.messages.any { it.role == MessageRole.USER && it.authorId != null }) scope.launch { askUser() }
     }
 
     /** Asks who is signed in, one request at a time and none once it is known. */
@@ -803,7 +806,7 @@ class ThreadStore(
                 ).copy(createdAt = known?.createdAt ?: if (early) before else told)
                 mutableState.update { s ->
                     s.copy(
-                        messages = upsert(s.messages, message),
+                        messages = upsert(s.messages, message, s.userId),
                         // The bot's message replaces what streamed in so far for its run.
                         runs = s.runs.map { if (it.runId == event.runId && message.role == MessageRole.BOT && !message.isMidTurnCard) it.saved(withSteps = message.hasSteps) else it },
                         helpers = s.helpers.without(listOf(message)),
@@ -1624,10 +1627,10 @@ class ThreadStore(
 
         /**
          * Puts [incoming] in [current]: a message with the same id is replaced; your own message
-         * still being sent is replaced by the server's copy with the same text.
+         * still being sent is replaced by the server's copy with the same text, never by the same words of another person than [me].
          */
-        fun upsert(current: List<ChatMessage>, incoming: ChatMessage): List<ChatMessage> {
-            val pendingMatch = if (incoming.role != MessageRole.USER || current.any { it.id == incoming.id }) -1 else {
+        fun upsert(current: List<ChatMessage>, incoming: ChatMessage, me: String? = null): List<ChatMessage> {
+            val pendingMatch = if (incoming.role != MessageRole.USER || incoming.isOfAnother(me) || current.any { it.id == incoming.id }) -1 else {
                 val same = current.withIndex().filter { (_, m) -> m.lacksCopy && sameMessage(m, incoming) }
                 (current.withIndex().firstOrNull { (_, m) -> m.acceptedSeq == incoming.seq } ?: same.firstOrNull { it.value.acceptedSeq == null } ?: same.firstOrNull())?.index ?: -1
             }
@@ -1640,12 +1643,12 @@ class ThreadStore(
          * Merges a loaded page into what is shown: loaded messages win, shown messages the page
          * does not cover stay (older pages, newer live ones, and messages being sent).
          */
-        fun merge(loaded: List<ChatMessage>, shown: List<ChatMessage>, keepOlderThan: Long?): List<ChatMessage> {
+        fun merge(loaded: List<ChatMessage>, shown: List<ChatMessage>, keepOlderThan: Long?, me: String? = null): List<ChatMessage> {
             val ids = loaded.mapTo(HashSet()) { it.id }
             val newest = loaded.lastOrNull()?.seq ?: -1
             // Only a message newer than those shown can be the copy of one that is not known to be there.
             val known = shown.filter { it.delivery == Delivery.SENT }.maxOfOrNull { it.seq }
-            val loadedMine = loaded.filter { it.role == MessageRole.USER && it.seq > (known ?: -1) }.toMutableList()
+            val loadedMine = loaded.filter { it.role == MessageRole.USER && !it.isOfAnother(me) && it.seq > (known ?: -1) }.toMutableList()
             val copies = shown.filter { it.id in ids }.associateByTo(HashMap()) { it.id }
             val kept = shown.filter { m ->
                 when {

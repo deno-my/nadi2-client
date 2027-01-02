@@ -242,6 +242,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- In a group chat you can see who wrote each message. Another person's messages are on the left as a bot's are, and yours stay on the right. The name is over the first of several messages in a row, and the photo, or the first letter of a person's name, is beside the last one. A screen reader says the name with every message.
 - The apps use only nadi.bot. Someone still signed in at nadi2.com, the address before it, signs in once more after the update. Recordings of meetings stay on the device for the same account. What was kept to read offline is read from the server again, and a Mac asks again before bots use it, unless that was off.
 - On a computer, "Shared with me" is a place of its own under the line of the icon bar, because what others share with you is in no Space. Artifacts there has files only.
 - On an iPhone, "Shared with me" moved from Artifacts to Pages, and Artifacts has files only.
@@ -317,6 +318,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- In a group chat, a picture opened from another person's message has their name under it. It said "You". The pinned list on a phone no longer says "You" for another person without a name.
 - The bots of a server your organization shares are only shown, as it is for all bots and the server refuses every change. It was offered as a choice that always failed.
 - Settings, Voice calls the voice that comes with Nadi Bot "Nadi Bot - Free" and says that it is free on every plan. It said that the voice uses your credit, which it never does. When your own voice provider runs out of credit, the app says that it is the provider's.
 - A page a bot or you link to by its title in a message opens in the app when pressed, on every device: in a bot's chat, a group, what bots say to each other, and the Point and Ask answer. It has the page's icon, as in the web app, and never goes to the browser. Short lines, such as a quote, a pin or a search result, show the title.

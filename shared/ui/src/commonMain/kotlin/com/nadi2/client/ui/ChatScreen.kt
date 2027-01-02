@@ -209,6 +209,7 @@ import com.nadi2.client.ui.resources.dictate_speech_refused
 import com.nadi2.client.ui.resources.dictate_timed_out
 import com.nadi2.client.ui.resources.meeting_in_use
 import com.nadi2.client.ui.resources.home_back_unread
+import com.nadi2.client.ui.resources.org_member
 import com.nadi2.client.ui.resources.pins_gone
 import com.nadi2.client.ui.resources.quote_too_long
 import com.nadi2.client.ui.resources.quote_too_many
@@ -394,7 +395,7 @@ fun ChatScreen(
     val onPin: ((ChatMessage) -> Unit)? = if (pins != null && readOnlyBanner == null) ({ message ->
         scope.launch { pins.setPinned(message.id, message.id !in pinnedIds, pageLinksAsTitles(message.plainText.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()).take(140), image = message.parts.any { it is MessagePart.Image }) }
     }) else null
-    val pinDetail = chatPinDetail(state.messages, header, now, zone, timeLabels)
+    val pinDetail = chatPinDetail(state.messages, header, now, zone, timeLabels, me = state.userId)
     // A pin picked from the list or a card that waits: the message, loaded if need be, ringed for a moment.
     var ringed by remember(store) { mutableStateOf<Pair<String, JumpRing>?>(null) }
     var jumpTo by remember(store) { mutableStateOf<Pair<String, JumpRing>?>(null) }
@@ -427,10 +428,10 @@ fun ChatScreen(
             ringed = null
         }
     }
-    val items = remember(transcript, now, header.group, timeLabels, choices.toolActivity, state.readUpTo) {
+    val items = remember(transcript, now, header.group, timeLabels, choices.toolActivity, state.readUpTo, state.userId) {
         val shown = transcript.messages.filter { choices.toolActivity || !it.isStepsOnly }
         val unreadFrom = unreadDividerId(shown, state.readUpTo, if (state.hasOlder) state.messages.firstOrNull()?.seq else null, state.userId)
-        chatItems(shown, now, zone, header.group, timeLabels, transcript.reactions, transcript.peerLines, unreadFrom)
+        chatItems(shown, now, zone, header.group, timeLabels, transcript.reactions, transcript.peerLines, unreadFrom, me = state.userId)
     }
     // The conversation between two bots that lies over the chat, opened from one of its lines.
     var peerChat by remember(store) { mutableStateOf<OpenPeerChat?>(null) }
@@ -601,6 +602,7 @@ fun ChatScreen(
     val viewsUnsent = viewer.request?.unsent?.files === store.files && viewer.request?.unsent != null
     if (keyboard && viewsUnsent) DisposableEffect(Unit) { onDispose { runCatching { composerFocus.requestFocus() } } }
     val you = stringResource(Res.string.viewer_you)
+    val member = stringResource(Res.string.org_member)
     val captionFormat = stringResource(Res.string.viewer_by)
     val latestHeader by rememberUpdatedState(header)
     val latestMembers by rememberUpdatedState(members)
@@ -616,11 +618,11 @@ fun ChatScreen(
     }
     // Opened from here, as a table of a message is.
     var tableFile by remember(store) { mutableStateOf<TableFile?>(null) }
-    val fileHost = remember(store.target, viewer, you, captionFormat) {
+    val fileHost = remember(store.target, viewer, you, member, captionFormat) {
         ChatFileHost(
             target = store.target,
             onOpenImage = { id ->
-                val pictures = viewerImages(store.state.value.messages, latestHeader, latestMembers, you, captionFormat, Clock.System.now(), zone, latestLabels)
+                val pictures = viewerImages(store.state.value.messages, latestHeader, latestMembers, you, captionFormat, Clock.System.now(), zone, latestLabels, me = store.state.value.userId, member = member)
                 viewer.open(ViewerRequest(pictures, pictures.indexOfFirst { it.artifactId == id }.coerceAtLeast(0), store.target, more = onPicture))
             },
             onNotice = { fileNotice = it },
@@ -647,7 +649,7 @@ fun ChatScreen(
         val waits = cardHost != null && (rule.messageId in state.answers || cardRules.waits(rule.messageId))
         if (waits) CardRuleHost(cardRules, rule, state.answers[rule.messageId]) else LaunchedEffect(rule) { cardRules.close() }
     }
-    val rows = remember(items, failures, writing, atWork) { chatRows(items, failures, writing, atWork) }
+    val rows = remember(items, failures, writing, atWork) { chatRows(items, failures, writing, atWork, header.group) }
     val latestRows by rememberUpdatedState(rows)
     // What waits for the person here, also in messages that are not loaded, where the server lists it.
     val needsYou = LocalNeedsYou.current
@@ -897,7 +899,9 @@ fun ChatScreen(
                                         is ChatRowItem.Working -> Box(Modifier.pulledUp(Nadi2Theme.dimens.messageGap - WorkingGap).heightIn(min = workingRowHeight()), contentAlignment = Alignment.CenterStart) {
                                             WorkingRows(row.bots, header, members)
                                         }
-                                        is ChatRowItem.Live -> SwipedRow(swipe, row.key, time = { null }) { LiveReply(row.run, header, members, showAuthor = startsRun(rows, row)) }
+                                        is ChatRowItem.Live -> SwipedRow(swipe, row.key, time = { null }) {
+                                            Box(Modifier.pulledUp(runPull(row.joined))) { LiveReply(row.run, header, members, showAuthor = row.showAuthor, photo = row.photo) }
+                                        }
                                         is ChatRowItem.Failed -> FailedReply(row.failure, if (readOnlyBanner == null) fixes else RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } }, botName = row.failure.botId?.let { members[it]?.name } ?: header.title)
                                         is ChatRowItem.Item -> when (val item = row.item) {
                                             is ChatItem.Separator -> DateSeparator(item.text)
@@ -918,10 +922,10 @@ fun ChatScreen(
                                                 CompositionLocalProvider(LocalFindMarks provides marks, LocalMessageTime provides if (keyboard) time() else null) {
                                                     val fingers = if (trackpad == null) Modifier else Modifier.trackpadReply(trackpad, item.key) { swipeReply(item.message) }
                                                     SwipedRow(swipe.takeIf { item.message.role != MessageRole.SYSTEM }, item.key, time, fingers) {
-                                                        PickableMessage(item.message, picking) { MessageRow(
+                                                        PickableMessage(item.message, picking, item.senderName(members)) { MessageRow(
                                                             item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onOpenPeer = openPeerChat, onReact = onReact,
                                                             onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed?.takeIf { it.first == item.message.id }?.second,
-                                                            onShowInChat = showInChat,
+                                                            onShowInChat = showInChat, photo = row.photo, joined = row.joined,
                                                             sideChats = sideLines[item.message.id].orEmpty(), onOpenSideChat = { sideChats?.open(it) },
                                                         ) }
                                                     }

@@ -209,6 +209,39 @@ class ThreadReactTest {
         return held
     }
 
+    /** Whose a message in a group is depends on it, also on a server without reactions, and when the first answer did not come. */
+    @Test
+    fun aGroupLearnsWhoIsSignedIn() = runTest {
+        val server = FakeThreadServer(this)
+        val said = """{"id":"m1","threadId":"t1","seq":0,"role":"user","blocks":[{"kind":"text","text":"Hi"}],"author":{"id":"her","name":"Aina"},"createdAt":"2026-12-09T10:05:00.000Z"}"""
+        server.json("/api/app/thread", thread(listOf(said)))
+        server.routes["/api/app/me"] = { respond("{}", HttpStatusCode.ServiceUnavailable, FakeThreadServer.JSON) }
+        val store = ThreadStore(server.api, ChatTarget(groupId = "g1"), backgroundScope)
+        store.start()
+        runCurrent()
+        assertNull(store.state.value.userId)
+        assertFalse(store.state.value.messages.single().isOfAnother(store.state.value.userId))
+
+        server.json("/api/app/me", """{"ticketBoardEnabled":false,"userId":"me","email":"a@example.test","name":"A","spaceId":"s","needsModel":false,"canChooseHostComputer":false,"sandboxProvider":"x","avatarStyle":"organic","billingEnabled":false}""")
+        store.load()
+        runCurrent()
+        assertEquals("me", store.state.value.userId)
+        assertTrue(store.state.value.messages.single().isOfAnother(store.state.value.userId))
+        store.stop()
+    }
+
+    /** Two people say "ok" at the same moment: the one still being sent is not taken for the other's. */
+    @Test
+    fun anothersSameWordsDoNotTakeThePlaceOfOnesBeingSent() {
+        val sending = ChatMessage("local", 1, MessageRole.USER, listOf(MessagePart.Text("ok")), createdAt = null, delivery = Delivery.SENDING)
+        val hers = ChatMessage("m5", 5, MessageRole.USER, listOf(MessagePart.Text("ok")), createdAt = null, authorId = "her")
+        val mine = hers.copy(id = "m6", authorId = "me")
+        assertEquals(setOf("local", "m5"), ThreadStore.upsert(listOf(sending), hers, me = "me").map { it.id }.toSet())
+        assertEquals(setOf("local", "m5"), ThreadStore.merge(listOf(hers), listOf(sending), keepOlderThan = 5, me = "me").map { it.id }.toSet())
+        assertEquals(listOf("m6"), ThreadStore.upsert(listOf(sending), mine, me = "me").map { it.id })
+        assertEquals(listOf("m6"), ThreadStore.merge(listOf(mine), listOf(sending), keepOlderThan = 5, me = "me").map { it.id })
+    }
+
     @Test
     fun aChatWithoutReactionsDoesNotAskWhoIsSignedIn() = runTest {
         val server = FakeThreadServer(this)

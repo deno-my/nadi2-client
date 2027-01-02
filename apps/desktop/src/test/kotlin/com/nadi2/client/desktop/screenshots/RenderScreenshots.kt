@@ -179,6 +179,7 @@ import java.util.Locale
  * boards-phone-16-malay (Boards, dark, and a Kanban of each in light); boards-mac-list-1-shown to
  * boards-mac-list-4-item-list-brought-back (the list of boards hides, and comes back beside an item);
  * group-6-everyone to group-8-search-opened (a group's "@" list, its bots at work, and a search that finds it);
+ * names-office to names-hover (who wrote each message of a group, and a bot's own chat);
  * r1-hover-own to r9-viewer-large (what a message that is a picture offers, and small pictures at their own size);
  * chat, chatting, composer, newbot (specimens built from the components, until those screens
  * exist); components (every component on one sheet).
@@ -576,6 +577,9 @@ fun main(args: Array<String>) {
             }
             groupShots(server, phone, home = { start -> Home(start = start) }) { one ->
                 shot(one.name, ready = loaded, setup = one.setup, interact = one.interact, edgeToEdge = phone) { if (one.malay) InMalay(one.content) else one.content() }
+            }
+            groupNameShots(server, phone, home = { start -> Home(start = start) }) { one, window ->
+                add(Shot(one.name, device, dark, loaded, one.setup, one.interact, edgeToEdge = phone, window = window, content = one.content))
             }
             pictureShots(server, phone, home = { start, destination -> Home(destination, start = start) }) { one ->
                 shot(one.name, ready = loaded, setup = one.setup, interact = one.interact, edgeToEdge = phone, content = one.content)

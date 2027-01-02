@@ -159,6 +159,12 @@ fun messageReaction(message: ChatMessage): String? {
     return message.blocks.soleText?.takeIf { it in MESSAGE_REACTIONS }
 }
 
+/**
+ * Whether another person than [me] wrote this. One that does not say who wrote it, as one just sent
+ * from here, is not known to be another's, nor is any while [me] is not known.
+ */
+fun ChatMessage.isOfAnother(me: String?): Boolean = role == MessageRole.USER && !isPeerReceipt && me != null && authorId != null && authorId != me
+
 /** One chip under a message: an emoji, how many people sent it, and whether the signed-in person is one of them. */
 data class ReactionCount(val emoji: String, val count: Int, val mine: Boolean = false)
 

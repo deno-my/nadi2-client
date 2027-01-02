@@ -13,7 +13,6 @@ import com.nadi2.client.data.thread.BotAtWork
 import com.nadi2.client.data.thread.ChatMember
 import com.nadi2.client.data.thread.LiveCalls
 import com.nadi2.client.data.thread.LiveRun
-import com.nadi2.client.data.thread.MessageRole
 import com.nadi2.client.data.thread.ToolStep
 import com.nadi2.client.data.thread.copyText
 import com.nadi2.client.ui.components.AvatarMember
@@ -57,16 +56,9 @@ internal val LiveRun.isWritten: Boolean get() = text.isNotBlank() || steps.isNot
 
 /** A reply being written: its steps, and the reply so far. The bot at work is in the [WorkingRow] under it. */
 @Composable
-internal fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, ChatMember>, steps: List<ToolStep> = run.steps, showAuthor: Boolean = true) {
-    BotColumn(header.group, showAuthor, run.botId?.let { members[it] }, run.botId.orEmpty(), authorName = null) { indent ->
+internal fun LiveReply(run: LiveRun, header: ChatHeader, members: Map<String, ChatMember>, steps: List<ToolStep> = run.steps, showAuthor: Boolean = true, photo: Boolean = false) {
+    BotColumn(header.group, showAuthor, photo, run.botId?.let { members[it] }, run.botId.orEmpty(), authorName = null) { indent ->
         BotSteps(steps, durationMillis = null, running = true, messageId = null, runId = run.runId, indent)
         if (run.text.isNotBlank()) Box(indent) { BotBubble(copyText = run.text) { MarkdownContent(run.text) } }
     }
-}
-
-/** Whether [live] is the first of its bot's replies in a row, which has the bot's name over it in a group. */
-internal fun startsRun(rows: List<ChatRowItem>, live: ChatRowItem.Live): Boolean = when (val before = rows.getOrNull(rows.indexOf(live) - 1)) {
-    is ChatRowItem.Live -> before.run.botId != live.run.botId
-    is ChatRowItem.Item -> (before.item as? ChatItem.Message)?.message?.let { it.role != MessageRole.BOT || it.botId != live.run.botId } != false
-    else -> true
 }
