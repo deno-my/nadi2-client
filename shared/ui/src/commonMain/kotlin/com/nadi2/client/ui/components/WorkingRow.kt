@@ -1,7 +1,9 @@
 package com.nadi2.client.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,17 +71,26 @@ internal fun workingRowHeight(): Dp = maxOf(workingAvatar(), with(LocalDensity.c
 @Composable
 fun WorkingRow(bots: List<AvatarMember>, words: String, modifier: Modifier = Modifier, name: String? = null) {
     Row(if (name == null) modifier else modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (name == null) 10.dp else Nadi2Spacing.sm)) {
-        // With a name it stands under the names over the replies, so it is as large as the avatars there.
-        GroupAvatar(bots, if (name == null) workingAvatar() else AuthorAvatar, working = true)
-        if (name != null) BotName(name, Modifier.widthIn(max = 160.dp))
+        if (name == null) {
+            GroupAvatar(bots, workingAvatar(), working = true)
+        } else {
+            // It stands under the photos beside the messages, and its name under the names over them.
+            Box(Modifier.width(SenderNameStart - Nadi2Spacing.sm)) { Box(Modifier.width(SenderPhoto), Alignment.Center) { GroupAvatar(bots, AuthorAvatar, working = true) } }
+            BotName(name, Modifier.widthIn(max = 160.dp))
+        }
         WorkingWord(words, Modifier.weight(1f, fill = false))
     }
 }
 
-/** How large the avatar beside a [BotName] is. */
-internal val AuthorAvatar = 24.dp
+/** How large the avatar of a bot at work is beside its [BotName]. */
+private val AuthorAvatar = 24.dp
 
-/** Whose words these are in a group: over a reply, and beside what a bot at work does. */
+/** The photo beside a run of messages on the left of a group, where their bubbles begin, and where the words in them and the name over them do. */
+internal val SenderPhoto = 32.dp
+internal val SenderIndent = SenderPhoto + Nadi2Spacing.md
+internal val SenderNameStart = SenderIndent + 14.dp
+
+/** Whose words these are in a group: over a run of messages, and beside what a bot at work does. */
 @Composable
 internal fun BotName(name: String, modifier: Modifier = Modifier) = Text(
     name, modifier,

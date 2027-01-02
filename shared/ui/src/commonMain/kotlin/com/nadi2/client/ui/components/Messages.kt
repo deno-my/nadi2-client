@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -131,7 +132,7 @@ fun UnreadDivider(modifier: Modifier = Modifier) {
  * Your own message: right-aligned, in [colors] (the bot's colour in a bot's chat, the neutral
  * grey in a group, see [com.nadi2.client.ui.theme.userBubbleColors]), at most 82% of the width
  * on touch, and 70% on desktop up to 624 points, with what it quotes [above] its text. [copyText] gives it the message menu, which copies that.
- * The bots its text names are [tags], and [onOpenBot] opens one.
+ * The bots its text names are [tags], and [onOpenBot] opens one. Another person's in a group is not [atEnd]: it has the side and the size of a [BotBubble].
  */
 @Composable
 fun UserBubble(
@@ -141,19 +142,20 @@ fun UserBubble(
     copyText: String? = null,
     tags: List<BotTag> = emptyList(),
     onOpenBot: ((botId: String) -> Unit)? = null,
+    atEnd: Boolean = true,
     above: (@Composable () -> Unit)? = null,
 ) {
     val dimens = Nadi2Theme.dimens
     val selection = LocalTextSelectionColors.current
     val selected = remember(colors, selection) { colors.highlight?.let { TextSelectionColors(handleColor = selection.handleColor, backgroundColor = it) } ?: selection }
-    BubbleSlot(dimens.userBubbleMaxFraction, atEnd = true, copyText, modifier) {
+    BubbleSlot(if (atEnd) dimens.userBubbleMaxFraction else dimens.botBubbleMaxFraction, atEnd, copyText, modifier) {
         CompositionLocalProvider(LocalTextSelectionColors provides selected, LocalFindTint provides colors.highlight) {
             Column(
                 Modifier
                     .jumpRing()
                     .clip(RoundedCornerShape(Nadi2Radius.bubble))
                     .background(colors.background)
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                    .padding(if (atEnd) PaddingValues(horizontal = 14.dp, vertical = 9.dp) else dimens.bubblePadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 above?.invoke()

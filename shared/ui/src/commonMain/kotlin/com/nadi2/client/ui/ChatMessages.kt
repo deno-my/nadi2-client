@@ -3,6 +3,7 @@ package com.nadi2.client.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -23,12 +25,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,7 +66,6 @@ import com.nadi2.client.ui.cards.isRich
 import com.nadi2.client.ui.chat.LocalMessagePicking
 import com.nadi2.client.ui.chat.LocalPictureActions
 import com.nadi2.client.ui.chat.pickedText
-import com.nadi2.client.ui.components.AuthorAvatar
 import com.nadi2.client.ui.components.BotAvatar
 import com.nadi2.client.ui.cards.LocalRichCardHost
 import com.nadi2.client.ui.components.BotBubble
@@ -74,7 +80,11 @@ import com.nadi2.client.ui.components.LocalOnQuote
 import com.nadi2.client.ui.components.MessageActions
 import com.nadi2.client.ui.components.Nadi2Button
 import com.nadi2.client.ui.components.PageCard
+import com.nadi2.client.ui.components.PersonAvatar
 import com.nadi2.client.ui.components.ReactionChips
+import com.nadi2.client.ui.components.SenderIndent
+import com.nadi2.client.ui.components.SenderNameStart
+import com.nadi2.client.ui.components.SenderPhoto
 import com.nadi2.client.ui.components.SendingLine
 import com.nadi2.client.ui.components.UserBubble
 import com.nadi2.client.ui.files.pictureChoices
@@ -97,10 +107,12 @@ import com.nadi2.client.ui.resources.chat_stop_failed
 import com.nadi2.client.ui.resources.chat_stop_helper_failed
 import com.nadi2.client.ui.resources.chat_unpin_failed
 import com.nadi2.client.ui.resources.mark_skip_failed
+import com.nadi2.client.ui.resources.org_member
 import com.nadi2.client.ui.resources.read_stop
 import com.nadi2.client.ui.resources.select_messages
 import com.nadi2.client.ui.speech.LocalReadAloud
 import com.nadi2.client.ui.speech.SpeechSpeedButton
+import com.nadi2.client.ui.theme.BubbleColors
 import com.nadi2.client.ui.theme.Nadi2Radius
 import com.nadi2.client.ui.theme.Nadi2Spacing
 import com.nadi2.client.ui.theme.Nadi2Theme
@@ -122,19 +134,51 @@ internal fun Modifier.pulledUp(by: Dp): Modifier = if (by <= 0.dp) this else lay
 internal val ChatMessage.isStepsOnly: Boolean
     get() = role == MessageRole.BOT && !isPeerReceipt && parts.isNotEmpty() && parts.all { it is MessagePart.Steps }
 
-/** A bot's reply, saved or being written: laid out the same, so that saving it moves nothing. In a group the bot is over it. */
+/** A bot's reply, saved or being written: laid out the same, so that saving it moves nothing. In a group it is the bot's as [SenderColumn] shows it. */
 @Composable
-internal fun BotColumn(group: Boolean, showAuthor: Boolean, member: ChatMember?, botId: String, authorName: String?, content: @Composable ColumnScope.(indent: Modifier) -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (group && showAuthor) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Nadi2Spacing.sm)) {
-                BotAvatar(member?.color, botId, AuthorAvatar)
-                BotName(member?.name?.takeIf { it.isNotBlank() } ?: authorName ?: stringResource(Res.string.chat_bot_fallback_name))
+internal fun BotColumn(group: Boolean, showAuthor: Boolean, photo: Boolean, member: ChatMember?, botId: String, authorName: String?, content: @Composable ColumnScope.(indent: Modifier) -> Unit) {
+    if (!group) return Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) { content(Modifier) }
+    SenderColumn(botName(member, authorName), showAuthor, if (photo) ({ BotAvatar(member?.color, botId, SenderPhoto) }) else null, content)
+}
+
+@Composable
+private fun botName(member: ChatMember?, authorName: String?): String =
+    member?.name?.ifBlank { null } ?: authorName?.ifBlank { null } ?: stringResource(Res.string.chat_bot_fallback_name)
+
+/** Who wrote a message on the left of a group; null for any other. */
+@Composable
+internal fun ChatItem.Message.senderName(members: Map<String, ChatMember>): String? = when {
+    sender == null -> null
+    ofAnother -> message.authorName?.trim()?.ifEmpty { null } ?: stringResource(Res.string.org_member)
+    else -> botName(members[message.botId], message.authorName)
+}
+
+/**
+ * A message on the left of a group: the [name] of who wrote it over the first of a run, lined up with
+ * the words in the bubble, and their [photo] beside the end of the last. Where the name is not drawn a screen reader still says it.
+ */
+@Composable
+private fun SenderColumn(name: String, showName: Boolean, photo: (@Composable () -> Unit)?, content: @Composable ColumnScope.(indent: Modifier) -> Unit) {
+    Box(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().then(if (showName) Modifier else Modifier.semantics { contentDescription = name }), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (showName) BotName(name, Modifier.padding(start = SenderNameStart))
+            content(Modifier.padding(start = SenderIndent))
+        }
+        if (photo != null) {
+            val swiped = LocalRowSwipe.current
+            // It adds no height, and makes way for the arrow of a swipe, which comes where it is.
+            Box(Modifier.matchParentSize().clearAndSetSemantics {}.graphicsLayer { alpha = if (swiped?.pulled == true) 1f - swiped.progress else 1f }) {
+                Box(Modifier.align(Alignment.BottomStart).wrapContentHeight(Alignment.Bottom, unbounded = true).testTag(SENDER_PHOTO_TAG)) { photo() }
             }
         }
-        content(Modifier.padding(start = if (group) 32.dp else 0.dp))
     }
 }
+
+internal const val SENDER_PHOTO_TAG = "sender-photo"
+
+/** How much higher a message sits that goes on with the run of the one above it. */
+@Composable
+internal fun runPull(joined: Boolean): Dp = if (joined) Nadi2Theme.dimens.messageGap - Nadi2Spacing.xs else 0.dp
 
 @Composable
 internal fun BotSteps(steps: List<ToolStep>, durationMillis: Long?, running: Boolean, messageId: String?, runId: String?, indent: Modifier) =
@@ -169,8 +213,12 @@ internal fun MessageRow(
     onOpenSideChat: (String) -> Unit = {},
     /** Shows the message that is answered or that a quoted passage is from; null where there is no way to it. */
     onShowInChat: ((String) -> Unit)? = null,
+    /** As [ChatRowItem] has them: the sender's photo is beside it, and it sits close to the message above. */
+    photo: Boolean = false,
+    joined: Boolean = false,
 ) {
     val message = item.message
+    val atEnd = message.role == MessageRole.USER && !item.ofAnother
     // A message the server does not have yet cannot be answered, or reacted to.
     val live = LiveHelper.isLive(message.id)
     val quote: ((List<AnnotatedString>) -> Unit)? = if (onQuote == null || message.delivery != Delivery.SENT || live) null else { selected -> message.quotes(selected).forEach(onQuote) }
@@ -196,30 +244,30 @@ internal fun MessageRow(
     val hover = remember { MutableInteractionSource() }.takeIf { images.isNotEmpty() }
     val toCard = ringed == JumpRing.NEEDS_YOU && message.parts.any { it.waitsForPerson }
     val ring = if (ringed == null || toCard) null else if (ringed == JumpRing.NEEDS_YOU) Nadi2Theme.colors.needsYou else Nadi2Theme.colors.ring
-    val pull = if (item.tight) Nadi2Theme.dimens.messageGap - 2.dp else 0.dp
+    val pull = if (item.tight) Nadi2Theme.dimens.messageGap - 2.dp else runPull(joined)
     CompositionLocalProvider(LocalOnQuote provides quote, LocalMessageActions provides actions, LocalPictureActions provides pictureActions, LocalBubbleRing provides ring, LocalCardRing provides toCard, LocalMessageHover provides hover) {
         Column(Modifier.fillMaxWidth().pulledUp(pull)) {
             val peer = item.peer
             if (peer != null) {
                 PeerLineRow(peer, members[peer.peerBotId], onOpen = { onOpenPeer(message, peer) })
                 // Anything else in a receipt's message shows under its line.
-                if (!message.isEmpty) MessageBody(item, header, members, onResend, onDiscard, onShowInChat)
+                if (!message.isEmpty) MessageBody(item, header, members, photo, onResend, onDiscard, onShowInChat)
             } else {
-                MessageBody(item, header, members, onResend, onDiscard, onShowInChat)
+                MessageBody(item, header, members, photo, onResend, onDiscard, onShowInChat)
             }
             // While it is read, the way to stop shows without the menu.
             if (reading && read != null) {
-                Row(Modifier.padding(start = if (header.group) 32.dp else 0.dp, top = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                Row(Modifier.padding(start = if (header.group) SenderIndent else 0.dp, top = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                     Nadi2Button(stringResource(Res.string.read_stop), read, variant = ButtonVariant.SECONDARY, size = ButtonSize.SMALL, icon = Nadi2Icons.Square)
                     SpeechSpeedButton()
                 }
             }
             // The person's reactions sit under the message, on its side; never under a bot's line.
+            val indent = if (item.sender != null) SenderIndent else 0.dp
             if (!message.isPeerReceipt) {
-                val indent = if (header.group && message.role == MessageRole.BOT) 32.dp else 0.dp
-                ReactionChips(item.reactions, end = message.role == MessageRole.USER, modifier = Modifier.fillMaxWidth().padding(start = indent), onReact = react)
+                ReactionChips(item.reactions, end = atEnd, modifier = Modifier.fillMaxWidth().padding(start = indent), onReact = react)
             }
-            SideChatLines(sideChats, end = message.role == MessageRole.USER, onOpen = onOpenSideChat)
+            SideChatLines(sideChats, end = atEnd, onOpen = onOpenSideChat, modifier = Modifier.padding(start = indent))
         }
     }
 }
@@ -229,17 +277,23 @@ private fun MessageBody(
     item: ChatItem.Message,
     header: ChatHeader,
     members: Map<String, ChatMember>,
+    photo: Boolean,
     onResend: (String) -> Unit,
     onDiscard: (String) -> Unit,
     onShowInChat: ((String) -> Unit)?,
 ) {
     val message = item.message
     when (message.role) {
-        MessageRole.USER -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+        MessageRole.USER -> if (item.ofAnother) {
+            val name = item.senderName(members).orEmpty()
+            SenderColumn(name, item.showAuthor, if (photo) ({ PersonAvatar(name, SenderPhoto) }) else null) { indent ->
+                UserMessage(message, header, members.values, onShowInChat, ofAnother = true, indent)
+            }
+        } else Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             UserMessage(message, header, members.values, onShowInChat)
             if (message.delivery == Delivery.FAILED) NotSent(message, onResend, onDiscard) else SendingLine(message.beingSent)
         }
-        MessageRole.BOT -> BotMessage(message, header, members[message.botId], item.showAuthor)
+        MessageRole.BOT -> BotMessage(message, header, members[message.botId], item.showAuthor, photo)
         MessageRole.SYSTEM -> Text(
             AnnotatedString(message.plainText).findMarked(0),
             Modifier.fillMaxWidth().padding(vertical = Nadi2Spacing.xs),
@@ -289,13 +343,17 @@ private fun NotSent(message: ChatMessage, onResend: (String) -> Unit, onDiscard:
     }
 }
 
+/** A person's message: the reader's own on the right, and one [ofAnother] on the left, in the bubble a bot's message has. */
 @Composable
-internal fun UserMessage(message: ChatMessage, header: ChatHeader, bots: Collection<ChatMember>, onShowInChat: ((String) -> Unit)? = null) {
-    val bubble = userBubbleColors(Nadi2Theme.colors, header.botColor, header.group)
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+internal fun UserMessage(message: ChatMessage, header: ChatHeader, bots: Collection<ChatMember>, onShowInChat: ((String) -> Unit)? = null, ofAnother: Boolean = false, modifier: Modifier = Modifier) {
+    val colors = Nadi2Theme.colors
+    val dimens = Nadi2Theme.dimens
+    val bubble = if (ofAnother) BubbleColors(colors.botBubble, colors.foreground) else userBubbleColors(colors, header.botColor, header.group)
+    val side = if (ofAnother) Alignment.Start else Alignment.End
+    Column(modifier.fillMaxWidth(), horizontalAlignment = side, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         message.reply?.let { reply ->
             AnsweredQuote(
-                reply, Modifier.fillMaxWidth(Nadi2Theme.dimens.userBubbleMaxFraction).wrapContentWidth(Alignment.End).widthIn(max = Nadi2Theme.dimens.bubbleMaxWidth),
+                reply, Modifier.fillMaxWidth(if (ofAnother) dimens.botBubbleMaxFraction else dimens.userBubbleMaxFraction).wrapContentWidth(side).widthIn(max = dimens.bubbleMaxWidth),
                 onShow = onShowInChat?.takeIf { reply.messageId.isNotEmpty() }?.let { show -> { show(reply.messageId) } },
             )
         }
@@ -307,18 +365,18 @@ internal fun UserMessage(message: ChatMessage, header: ChatHeader, bots: Collect
                 else -> Unit
             }
         }
-        Attachments(message.parts, Alignment.CenterEnd, alone = text.isBlank() && message.quotes.isEmpty())
+        Attachments(message.parts, if (ofAnother) Alignment.CenterStart else Alignment.CenterEnd, alone = text.isBlank() && message.quotes.isEmpty())
         val quotes = message.quotes
         val tags = remember(text, bots, header.group) { namedBots(text, bots, header.group) }
         val openBot = LocalRichCardHost.current.onOpenBot
-        if (quotes.isNotEmpty()) UserBubble(text, bubble, copyText = message.copyText, tags = tags, onOpenBot = openBot, above = { QuotedPassages(quotes, bubble.foreground, onShowInChat) })
-        else if (text.isNotBlank()) UserBubble(text, bubble, copyText = text, tags = tags, onOpenBot = openBot)
+        if (quotes.isNotEmpty()) UserBubble(text, bubble, copyText = message.copyText, tags = tags, onOpenBot = openBot, atEnd = !ofAnother, above = { QuotedPassages(quotes, bubble.foreground, onShowInChat) })
+        else if (text.isNotBlank()) UserBubble(text, bubble, copyText = text, tags = tags, onOpenBot = openBot, atEnd = !ofAnother)
     }
 }
 
 @Composable
-private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMember?, showAuthor: Boolean) {
-    BotColumn(header.group, showAuthor, member, message.botId ?: message.id, message.authorName) { indent ->
+private fun BotMessage(message: ChatMessage, header: ChatHeader, member: ChatMember?, showAuthor: Boolean, photo: Boolean) {
+    BotColumn(header.group, showAuthor, photo, member, message.botId ?: message.id, message.authorName) { indent ->
         val steps = if (LocalChatChoices.current.toolActivity) message.parts.filterIsInstance<MessagePart.Steps>() else emptyList()
         // The server puts the whole reply's time on its last group of steps.
         BotSteps(steps.flatMap { it.steps }, steps.lastOrNull()?.durationMillis, running = false, messageId = message.id, runId = message.runId, indent)

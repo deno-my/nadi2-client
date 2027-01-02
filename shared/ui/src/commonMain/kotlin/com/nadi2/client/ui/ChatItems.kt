@@ -15,6 +15,7 @@ import com.nadi2.client.data.thread.MessageRole
 import com.nadi2.client.data.thread.PeerExchange
 import com.nadi2.client.data.thread.ReactionCount
 import com.nadi2.client.data.thread.helperRowId
+import com.nadi2.client.data.thread.isOfAnother
 import com.nadi2.client.data.thread.isSettled
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -35,7 +36,7 @@ sealed interface ChatItem {
     data class Unread(override val key: String) : ChatItem
 
     /**
-     * [showAuthor]: the first of a run of messages by one bot in a group chat, which names it.
+     * [showAuthor]: the first of a run of messages by one [sender] in a group chat, which names them.
      * [reactions]: the chips under it. [peer]: how it shows when it is a peer receipt.
      */
     data class Message(
@@ -46,7 +47,12 @@ sealed interface ChatItem {
         val peer: PeerExchange? = null,
         /** It follows another answered permission of the same bot, so the two quiet lines sit close. */
         val tight: Boolean = false,
+        /** In a group, the bot or the other person who wrote it, as [senderOf] and [senderOfBot] tell them apart; null for the reader's own and for the app's lines. */
+        val sender: String? = null,
     ) : ChatItem {
+        /** Another person's in a group, which is on the left as a bot's is. */
+        val ofAnother: Boolean get() = sender != null && message.role == MessageRole.USER
+
         override fun holds(id: String) = message.id == id
     }
 
@@ -59,7 +65,7 @@ sealed interface ChatItem {
 /**
  * Lays the messages out as the transcript shows them, oldest first: a day and time line before
  * the first message and wherever an hour or more passed (or the day changed), and in group chats
- * the bot's name at the start of each run of its messages. The messages of a call are one row.
+ * the sender's name at the start of each run of a bot's or another person's messages. The messages of a call are one row.
  */
 fun chatItems(
     messages: List<ChatMessage>,
@@ -73,9 +79,13 @@ fun chatItems(
     peerLines: Map<String, PeerExchange> = emptyMap(),
     /** The first unread message, which the "New" line goes above. */
     unreadFrom: String? = null,
+    /** The reader, whose own messages in a group have no name; null while that is not known. */
+    me: String? = null,
 ): List<ChatItem> {
     val items = ArrayList<ChatItem>(messages.size + 4)
     var previous: ChatMessage? = null
+    // Who wrote the run that goes on. A message that draws nothing of its own neither ends one nor starts one.
+    var running: String? = null
     var lastTime: Instant? = null
     // A helper's row stays the same one, with what is open in it, as its saved card takes the live one's place.
     val helperRows = HashSet<String>()
@@ -95,20 +105,32 @@ fun chatItems(
         if (startsCall) items += ChatItem.Call(call.key, call)
         if (time != null) lastTime = time
         if (call != null) previous = null
+        if (call != null || newDay || startsUnread) running = null
         if (message == null) continue
-        val showAuthor = group && message.role == MessageRole.BOT &&
-            (newDay || startsUnread || previous == null || previous.role != MessageRole.BOT || previous.botId != message.botId)
+        val sender = if (group) message.senderOf(me) else null
+        val showAuthor = sender != null && !message.isEmpty && sender != running
+        if (!message.isEmpty) running = sender
         items += ChatItem.Message(
             message.helperRowId?.takeIf(helperRows::add) ?: "msg-${message.clientNonce ?: message.id}", message, showAuthor,
             reactions = reactions[message.id].orEmpty(),
             peer = peerLines[message.id],
             tight = !newDay && !startsUnread && !showAuthor && previous != null && message.isSettledApprovalOnly && previous.isSettledApprovalOnly &&
                 previous.botId == message.botId && reactions[previous.id].isNullOrEmpty(),
+            sender = sender,
         )
         previous = message
     }
     return items
 }
+
+/** Tells the senders on the left of a group apart; null for a message that is the reader's, or may be, and for the app's lines. */
+private fun ChatMessage.senderOf(me: String?): String? = when {
+    role == MessageRole.BOT -> senderOfBot(botId)
+    isOfAnother(me) -> "person:$authorId"
+    else -> null
+}
+
+internal fun senderOfBot(botId: String?): String = "bot:$botId"
 
 private val SEPARATOR_GAP = 60.minutes
 

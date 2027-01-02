@@ -109,6 +109,10 @@ The selected segment of a segmented control is `primaryForeground` (white) in li
 
 In a chat with one bot, your bubbles take a calmer shade of the bot's colour (`userBubbleColors`). The text goes by contrast, not by the colour's name, so custom colours follow it too, in light and dark. Where white has less than 3.5:1 on that shade, the fill stays as it is and the text is near-black (`DarkInk`, `#0B0B0F`): green, orange, cyan, yellow and grey, all over 5:1. Otherwise the text is white, and the fill is darkened in small OKLCH lightness steps only until white reaches 4.5:1: violet, blue and pink a little, brown and red not at all. Links, quoted passages and their buttons take the text's colour, and what stands behind selected and found words moves the fill away from it. In a group chat, and for a white bot or one with a photo, your bubbles are the neutral grey `chatUser`. Bot replies sit on `botBubble`, which is `muted` on a phone and white on a computer in light mode, and darker than `muted` in dark mode.
 
+## Who wrote a message in a group
+
+A bot's and another person's messages are on the left in `botBubble`, and your own on the right without a name (`SenderColumn`). Messages in a row by one sender are a run, 4 points apart. The name stands once over the first, in line with the words in the bubble, and the photo once beside the last, 32 across, level with the bubble's bottom edge and 12 from it. A day line, the New line, a line of the app, a call or a message of someone else ends a run. A person's photo is the first letter of their name (`PersonAvatar`). A message that does not say who wrote it stays on the right, as do all people's messages until the app knows who is signed in.
+
 ## Radii, spacing, elevation
 
 Radii: 6 marks, 8 controls, 10 insets, 12 rows, 14 cards, 16 grouped settings, 18 bubbles, 20 dialogs, 22 composer, 14 page cards, 28 sheets. Spacing steps: 2, 4, 8, 12, 16, 24, 32. Hairlines are 1 point in `border`. Menus and dialogs cast a soft shadow (24 blur, 8 down, 14% black on light, 45% on dark); the selected segment a small one (2 blur, 1 down, 8%).

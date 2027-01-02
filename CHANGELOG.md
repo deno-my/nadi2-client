@@ -242,6 +242,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- In a group chat you can see who wrote each message. Another person's messages are on the left as a bot's are, and yours stay on the right. The name is over the first of several messages in a row, and the photo, or the first letter of a person's name, is beside the last one. A screen reader says the name with every message.
 - The apps use only nadi.bot. Someone still signed in at nadi2.com, the address before it, signs in once more after the update. Recordings of meetings stay on the device for the same account. What was kept to read offline is read from the server again, and a Mac asks again before bots use it, unless that was off.
 - On a computer, "Shared with me" is a place of its own under the line of the icon bar, because what others share with you is in no Space. Artifacts there has files only.
 - On an iPhone, "Shared with me" moved from Artifacts to Pages, and Artifacts has files only.

@@ -430,7 +430,7 @@ fun ChatScreen(
     val items = remember(transcript, now, header.group, timeLabels, choices.toolActivity, state.readUpTo) {
         val shown = transcript.messages.filter { choices.toolActivity || !it.isStepsOnly }
         val unreadFrom = unreadDividerId(shown, state.readUpTo, if (state.hasOlder) state.messages.firstOrNull()?.seq else null, state.userId)
-        chatItems(shown, now, zone, header.group, timeLabels, transcript.reactions, transcript.peerLines, unreadFrom)
+        chatItems(shown, now, zone, header.group, timeLabels, transcript.reactions, transcript.peerLines, unreadFrom, me = state.userId)
     }
     // The conversation between two bots that lies over the chat, opened from one of its lines.
     var peerChat by remember(store) { mutableStateOf<OpenPeerChat?>(null) }
@@ -647,7 +647,7 @@ fun ChatScreen(
         val waits = cardHost != null && (rule.messageId in state.answers || cardRules.waits(rule.messageId))
         if (waits) CardRuleHost(cardRules, rule, state.answers[rule.messageId]) else LaunchedEffect(rule) { cardRules.close() }
     }
-    val rows = remember(items, failures, writing, atWork) { chatRows(items, failures, writing, atWork) }
+    val rows = remember(items, failures, writing, atWork) { chatRows(items, failures, writing, atWork, header.group) }
     val latestRows by rememberUpdatedState(rows)
     // What waits for the person here, also in messages that are not loaded, where the server lists it.
     val needsYou = LocalNeedsYou.current
@@ -897,7 +897,9 @@ fun ChatScreen(
                                         is ChatRowItem.Working -> Box(Modifier.pulledUp(Nadi2Theme.dimens.messageGap - WorkingGap).heightIn(min = workingRowHeight()), contentAlignment = Alignment.CenterStart) {
                                             WorkingRows(row.bots, header, members)
                                         }
-                                        is ChatRowItem.Live -> SwipedRow(swipe, row.key, time = { null }) { LiveReply(row.run, header, members, showAuthor = startsRun(rows, row)) }
+                                        is ChatRowItem.Live -> SwipedRow(swipe, row.key, time = { null }) {
+                                            Box(Modifier.pulledUp(runPull(row.joined))) { LiveReply(row.run, header, members, showAuthor = row.showAuthor, photo = row.photo) }
+                                        }
                                         is ChatRowItem.Failed -> FailedReply(row.failure, if (readOnlyBanner == null) fixes else RunErrorFixes(), onRetry = { scope.launch { store.retry(row.failure.runId) } }, botName = row.failure.botId?.let { members[it]?.name } ?: header.title)
                                         is ChatRowItem.Item -> when (val item = row.item) {
                                             is ChatItem.Separator -> DateSeparator(item.text)
@@ -918,10 +920,10 @@ fun ChatScreen(
                                                 CompositionLocalProvider(LocalFindMarks provides marks, LocalMessageTime provides if (keyboard) time() else null) {
                                                     val fingers = if (trackpad == null) Modifier else Modifier.trackpadReply(trackpad, item.key) { swipeReply(item.message) }
                                                     SwipedRow(swipe.takeIf { item.message.role != MessageRole.SYSTEM }, item.key, time, fingers) {
-                                                        PickableMessage(item.message, picking) { MessageRow(
+                                                        PickableMessage(item.message, picking, item.senderName(members)) { MessageRow(
                                                             item, header, members, onQuote, onResend = store::resend, onDiscard = store::discard, onOpenPeer = openPeerChat, onReact = onReact,
                                                             onPin = onPin, pinned = item.message.id in pinnedIds, ringed = ringed?.takeIf { it.first == item.message.id }?.second,
-                                                            onShowInChat = showInChat,
+                                                            onShowInChat = showInChat, photo = row.photo, joined = row.joined,
                                                             sideChats = sideLines[item.message.id].orEmpty(), onOpenSideChat = { sideChats?.open(it) },
                                                         ) }
                                                     }

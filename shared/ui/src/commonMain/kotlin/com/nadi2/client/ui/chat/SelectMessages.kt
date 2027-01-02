@@ -87,7 +87,7 @@ internal fun pickedText(messages: List<ChatMessage>, picked: Set<String>): Strin
 
 /** A message while messages are being selected: a press anywhere on it selects it, and nothing in it can be pressed. */
 @Composable
-internal fun PickableMessage(message: ChatMessage, picking: MessagePicking, content: @Composable () -> Unit) {
+internal fun PickableMessage(message: ChatMessage, picking: MessagePicking, sender: String? = null, content: @Composable () -> Unit) {
     val picked = picking.picked ?: return content()
     val text = message.pickedText
     val able = text.isNotBlank()
@@ -98,7 +98,7 @@ internal fun PickableMessage(message: ChatMessage, picking: MessagePicking, cont
         }
         Box(
             Modifier.matchParentSize().then(
-                if (able) Modifier.toggleable(message.id in picked, interactionSource = null, indication = null, role = Role.Checkbox) { picking.toggle(message.id) }.semantics { contentDescription = text } else Modifier.toggleable(false, enabled = false) {},
+                if (able) Modifier.toggleable(message.id in picked, interactionSource = null, indication = null, role = Role.Checkbox) { picking.toggle(message.id) }.semantics { contentDescription = if (sender == null) text else "$sender, $text" } else Modifier.toggleable(false, enabled = false) {},
             ),
         )
     }
