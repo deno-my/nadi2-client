@@ -545,7 +545,7 @@ private fun OrganizationHome(
     val pageReads = remember(signedIn) { PageReads { request -> readPage(session.appTransport { request.spaceId }, request.pageId, language) } }
     val pages = remember(pageReads) { PageHost(pageReads) }
     val previewRenderer = rememberPagePreviewRenderer()
-    val pagePreviews = remember(pageReads, previewRenderer) { previewRenderer?.let { PagePreviews(pageReads, it) } }
+    val pagePreviews = remember(pageReads, previewRenderer) { previewRenderer?.let { PagePreviews(pageReads, boardsIn = { space -> pages.desk?.takeIf { it.records }?.pages(space) }, renderer = it) } }
     val webs = rememberHiddenWebs()
     val drawingsScope = rememberCoroutineScope()
     val drawings = remember(webs) { webs?.let { MessageDrawings(it, drawingsScope) } }

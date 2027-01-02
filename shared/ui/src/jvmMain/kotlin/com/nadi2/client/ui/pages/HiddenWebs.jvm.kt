@@ -13,8 +13,8 @@ internal actual fun rememberPlatformHiddenWebs(): HiddenWebs? = remember {
 }
 
 private object MacHiddenWebs : HiddenWebs {
-    override suspend fun <T> open(html: String, width: Float, height: Float, density: Float, work: suspend (PreviewWeb) -> T): T? {
-        val web = MacPreviewWeb()
+    override suspend fun <T> open(html: String, width: Float, height: Float, density: Float, talk: WebTalk?, work: suspend (PreviewWeb) -> T): T? {
+        val web = MacPreviewWeb(talk)
         try {
             web.open(html, width, height)
             return work(web)
@@ -25,9 +25,14 @@ private object MacHiddenWebs : HiddenWebs {
 }
 
 /** A web view in the app's window but left of what it shows, as one outside a window does not draw. */
-private class MacPreviewWeb : PreviewWeb {
-    private val web = MacWebView(preview = true)
+private class MacPreviewWeb(talk: WebTalk?) : PreviewWeb {
+    private val web = MacWebView(preview = true, talks = talk != null)
+    private val showing = talk?.showing { web.run(it.script) }
     private var width = 0f
+
+    init {
+        web.onHeard = { showing?.hear(it) }
+    }
 
     suspend fun open(html: String, width: Float, height: Float) {
         // WebKit draws nothing for a window that is covered or hidden.
@@ -45,7 +50,10 @@ private class MacPreviewWeb : PreviewWeb {
 
     override suspend fun picture(scale: Float): ImageBitmap? = web.picture((width * scale).toDouble())
 
-    fun close() = web.close()
+    fun close() {
+        showing?.gone()
+        web.close()
+    }
 
     private companion object {
         const val APART = 100f

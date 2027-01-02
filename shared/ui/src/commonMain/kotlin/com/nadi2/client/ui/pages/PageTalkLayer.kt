@@ -42,8 +42,10 @@ internal fun PageTalkLayer(host: PageHost, onNotice: (String) -> Unit) {
     val links = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    // Read here, as what only an effect reads does not run it again.
+    val visible = lifecycle.isAtLeast(Lifecycle.State.STARTED)
     SideEffect {
-        talk.visible = lifecycle.isAtLeast(Lifecycle.State.STARTED)
+        talk.visible = visible
         talk.openLink = { runCatching { links.openUri(it) } }
         talk.copy = { text -> runCatching { clipboard.setText(AnnotatedString(text)) }.isSuccess }
     }

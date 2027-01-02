@@ -54,7 +54,7 @@ class PageTalkUiTest {
     fun resetMain() = Dispatchers.resetMain()
 
     /** Stands for the web view: what it was given to show, what the app told it, and a way to speak as the page. */
-    private class FakeWeb {
+    internal class FakeWeb {
         @Volatile var showing: WebTalk.Showing? = null
         @Volatile var html = ""
         val told = CopyOnWriteArrayList<String>()

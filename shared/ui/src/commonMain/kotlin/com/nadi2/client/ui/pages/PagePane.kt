@@ -312,7 +312,7 @@ private fun TalkingPage(host: PageHost, page: SavedPage, web: DrawnPage?) {
     }
 }
 
-/** A new version the bot made, to look at before it takes the page's place. It only shows. */
+/** A new version the bot made, to look at before it takes the page's place. Only its boards are answered. */
 @Composable
 private fun DraftedPage(host: PageHost, comments: PageCommentsModel, shown: ShownDraft) {
     val colors = Nadi2Theme.colors
@@ -334,7 +334,12 @@ private fun DraftedPage(host: PageHost, comments: PageCommentsModel, shown: Show
         }
         val modifier = Modifier.weight(1f).fillMaxWidth().background(Color.White)
         val web = LocalPageWeb.current
-        key(shown) { if (web != null) web(shown.draft.html, modifier, null) {} else if (pageWebAvailable) PageWeb(shown.draft.html, modifier, locked = true) }
+        val touch = !Nadi2Theme.isDesktop
+        val boards = remember(host.talk, shown) { host.talk?.draftBoards() }
+        val document = remember(boards, touch) { shown.draft.document?.let { boards?.document(it, touch) } }
+        val bridge = boards?.bridge.takeIf { document != null }
+        val html = document ?: shown.draft.html
+        key(shown, bridge) { if (web != null) web(html, modifier, bridge) {} else if (pageWebAvailable) PageWeb(html, modifier, locked = true, bridge = bridge) }
     }
 }
 

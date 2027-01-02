@@ -3,54 +3,26 @@ package com.nadi2.client.ui.pages
 import com.nadi2.client.data.pages.HeardFromPage
 import com.nadi2.client.data.pages.PageMessage
 import java.io.File
-import java.util.Base64
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Pages in the system's own WebKit, inside the app's frame, with a real mouse press in a window
  * that is never shown. Does nothing where there is no Swift compiler, as on Linux.
  */
 class PageWebKitTest {
-    private class Web(program: File, document: String) : AutoCloseable {
-        val heard = mutableListOf<HeardFromPage>()
-        private val bridge = PageBridge.open { heard += it }
-        private val file = File.createTempFile("page", ".html").apply { writeText(bridge.wrap(document, PageOffers(reply = true, ask = true, runRoutine = true, live = true, quoteLabel = "Quote", commentLabel = "Comment"))!!) }
-        private val process = ProcessBuilder(program.path, file.path, "600", "500").redirectError(ProcessBuilder.Redirect.DISCARD).start()
-        private val commands = process.outputStream.bufferedWriter()
-        private val answers = process.inputStream.bufferedReader()
-        private val showing = bridge.showing { run(it.script) }
-
-        init {
-            assertEquals("ok", ask("ready"))
-            showing.loaded()
-        }
-
-        fun ask(command: String): String {
-            commands.write(command + "\n")
-            commands.flush()
-            return answers.readLine()
-        }
-
-        private fun coded(script: String) = Base64.getEncoder().encodeToString(script.encodeToByteArray())
-
-        fun run(script: String) = ask("run ${coded("void ($script)")}")
-
-        fun inside(script: String) = ask("inside ${coded(script)}")
-
+    private class Web(program: File, document: String, val heard: MutableList<HeardFromPage> = mutableListOf(), private val bridge: PageBridge = PageBridge.open { heard += it }) :
+        OffscreenWeb(program, bridge.wrap(document, PageOffers(reply = true, ask = true, runRoutine = true, live = true, quoteLabel = "Quote", commentLabel = "Comment"))!!, bridge, 600f, 500f) {
         fun mark(vararg passages: String) = bridge.mark(passages.toList())
 
         fun askSections() = bridge.askSections()
 
         fun listen(millis: Long = 250): List<HeardFromPage> {
             Thread.sleep(millis)
-            for (said in Json.parseToJsonElement(ask("heard")).jsonArray) showing.hear(said.jsonPrimitive.content)
+            hear()
             return heard
         }
 
@@ -60,11 +32,6 @@ class PageWebKitTest {
         fun click(selector: String) = box(selector).let { (left, top, right, bottom) -> ask("click ${(left + right) / 2} ${(top + bottom) / 2}") }
 
         fun select(selector: String) = box(selector).let { (left, top, right, bottom) -> ask("drag ${left + 1} ${(top + bottom) / 2} ${right + 20} ${(top + bottom) / 2}") }
-
-        override fun close() {
-            process.destroy()
-            file.delete()
-        }
     }
 
     private fun page(script: String, body: String = "") = """<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:40px"><h2>Saturday</h2><p><span id="walk">Walk along Armenian Street</span></p><button id="go">Go</button>$body<script>$script</script></body></html>"""
@@ -104,6 +71,31 @@ class PageWebKitTest {
         click("#go")
         val replies = listen().map { (it.message as PageMessage.Reply).text to it.allowed }
         assertEquals(listOf("first" to true, "second" to false), replies)
+    }
+
+    @Test
+    fun aBoardIsReadAtOnceAndChangedOnlyAfterATap() = shows(
+        page("""
+            const list = (id, action) => parent.postMessage({ type: "nadi2-page:list", id, source: "deals", ...action }, "*");
+            const remove = { change: { kind: "delete", recordId: "r" } };
+            list("read", { read: {} });
+            list("early", remove);
+            parent.postMessage({ type: "nadi2-page:gesture", key: "guess", drop: true }, "*");
+            dispatchEvent(new Event("drop"));
+            list("forged", { ...remove, gesture: 7 });
+            try { list("odd", { read: () => 1 }); } catch {}
+            list({}, remove);
+            go.onclick = () => { list("first", remove); list("second", remove); setTimeout(() => list("later", remove), 1200); };
+            go.click();
+        """),
+    ) {
+        fun heardOf() = listen(400).map { it.message as PageMessage.Records }.map { it.id }.zip(heard.map { it.allowed })
+        assertEquals(listOf("read" to false, "early" to false, "forged" to false, "first" to false, "second" to false), heardOf())
+        listen(1_200)
+        heard.clear()
+        click("#go")
+        listen(1_500)
+        assertEquals(listOf("first" to true, "second" to true, "later" to true), heardOf())
     }
 
     @Test

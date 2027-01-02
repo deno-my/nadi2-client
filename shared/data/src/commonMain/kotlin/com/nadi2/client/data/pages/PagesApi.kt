@@ -30,6 +30,10 @@ data class SourceValue(val value: JsonElement, val asOf: String? = null)
 @Serializable
 data class SourceTick(val type: String, val everySeconds: Int? = null)
 
+/** The server says a board of a page may have changed. It does not say how. */
+@Serializable
+data class RecordsTick(val type: String)
+
 @Serializable
 internal data class AskEvent(val kind: String, val text: String? = null, val message: String? = null)
 
@@ -69,6 +73,17 @@ class PagesApi(private val transport: AppApiTransport) {
 
     fun sourceTicks(pageId: String, version: Int, sourceId: String): Flow<SseItem<SourceTick>> =
         transport.events("/pages/$pageId/source/events", listOf("version" to version.toString(), "sourceId" to sourceId), SourceTick.serializer())
+
+    /** The records of a board the page shows, as the page itself takes them. The server knows the board by the page's [source]. */
+    suspend fun records(pageId: String, source: String, cursor: String?): Nadi2Result<JsonObject> =
+        transport.get("/pages/$pageId/records", listOf("sourceId" to source, "cursor" to cursor), JsonObject.serializer())
+
+    /** Adds, changes, deletes or brings back one record. A [change] that adds one has a nonce of the page's, which adds it once. */
+    suspend fun changeRecord(pageId: String, source: String, change: JsonObject): Nadi2Result<JsonObject> =
+        send("/pages/$pageId/records", JsonObject.serializer(), "sourceId" to JsonPrimitive(source), "change" to change)
+
+    /** Ticks as it opens, and whenever a board of the page may have changed. */
+    fun recordTicks(pageId: String): Flow<SseItem<RecordsTick>> = transport.events("/pages/$pageId/records/events", emptyList(), RecordsTick.serializer())
 
     /** Asks the page's bot in its chat and waits for the answer; null when none came. */
     suspend fun ask(pageId: String, text: String, nonce: String): String? = try {

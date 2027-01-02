@@ -7,9 +7,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import com.nadi2.client.core.Nadi2Result
+import com.nadi2.client.data.pages.PagesApi
 import com.nadi2.client.data.thread.MessagePart
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
@@ -28,9 +35,9 @@ data class PagePreviewSize(val width: Int, val visible: Int, val tallest: Int, v
     val pageWidth: Float get() = width / scale
 }
 
-/** Draws a page out of sight and takes its picture; null when that did not work. Call it on the main thread. */
+/** Draws a page out of sight and takes its picture, once [boards] has answered it; null when that did not work. Call it on the main thread. */
 fun interface PagePreviewRenderer {
-    suspend fun render(html: String, size: PagePreviewSize): PagePreview?
+    suspend fun render(html: String, size: PagePreviewSize, boards: PageBoards?): PagePreview?
 }
 
 /** Draws pages in the platform's hidden web views; null where pages have no preview and their card is one line. */
@@ -38,42 +45,69 @@ fun interface PagePreviewRenderer {
 fun rememberPagePreviewRenderer(): PagePreviewRenderer? {
     val webs = rememberHiddenWebs() ?: return null
     return remember(webs) {
-        PagePreviewRenderer { html, size ->
-            webs.open(measured(html), size.pageWidth, size.visible / size.scale, size.density) { takePreview(it, size) }
+        PagePreviewRenderer { html, size, boards ->
+            webs.open(measured(html), size.pageWidth, size.visible / size.scale, size.density, boards?.bridge) { web ->
+                takePreview(web, size) { boards != null && boards.records.waiting > 0 }
+            }
         }
     }
 }
 
 /** The pictures of the pages in the chats, drawn when their cards show and the latest of them kept. Main thread only. */
 @Stable
-class PagePreviews(private val reads: PageReads, private val renderer: PagePreviewRenderer) {
+class PagePreviews(
+    private val reads: PageReads,
+    private val clock: TimeSource = TimeSource.Monotonic,
+    /** Reads the boards in the pages of a Space; null where the server cannot. */
+    private val boardsIn: (spaceId: String?) -> PagesApi? = { null },
+    private val renderer: PagePreviewRenderer,
+) {
     private data class Key(val spaceId: String?, val pageId: String, val version: Int, val size: PagePreviewSize)
 
-    private val kept = LinkedHashMap<Key, PagePreview>()
+    /** A picture of boards says when it was taken, as it is soon out of date. */
+    private class Kept(val preview: PagePreview, val at: TimeMark?)
+
+    private val kept = LinkedHashMap<Key, Kept>()
     private val drawing = Semaphore(DRAWN_AT_ONCE)
 
     internal fun kept(request: PageRequest, version: Int, size: PagePreviewSize): PagePreview? {
         val key = Key(request.spaceId, request.pageId, version, size)
         // Last again, as the first goes first.
-        return kept.remove(key)?.also { kept[key] = it }
+        return kept.remove(key)?.also { kept[key] = it }?.preview
     }
 
+    /** The kept picture, unless its boards are to be read again. */
+    private fun current(key: Key): PagePreview? = kept[key]?.takeIf { it.at == null || it.at.elapsedNow() < BOARDS_KEPT_FOR }?.preview
+
     internal suspend fun preview(request: PageRequest, version: Int, size: PagePreviewSize): PagePreview? {
-        kept(request, version, size)?.let { return it }
+        val key = Key(request.spaceId, request.pageId, version, size)
+        current(key)?.let { return it }
         val page = (reads.read(request, version) as? Nadi2Result.Success)?.value ?: return null
         return drawing.withPermit {
-            kept(request, version, size) ?: renderer.render(page.html, size)?.also { keep(Key(request.spaceId, request.pageId, version, size), it) }
+            current(key) ?: coroutineScope {
+                val life = Job(coroutineContext[Job])
+                try {
+                    // Nobody is in the picture to change anything, so its boards are only read.
+                    val boards = boardsIn(request.spaceId)?.let { PageBoards(it, page.id, this + life, changes = null) }
+                    val document = page.document?.let { boards?.document(it) }
+                    renderer.render(document ?: page.html, size, boards.takeIf { document != null })?.also { keep(key, Kept(it, if (boards?.records?.asked == true) clock.markNow() else null)) }
+                } finally {
+                    life.cancel()
+                }
+            }
         }
     }
 
-    private fun keep(key: Key, preview: PagePreview) {
+    private fun keep(key: Key, preview: Kept) {
+        kept.remove(key)
         kept[key] = preview
-        while (kept.size > KEPT_PREVIEWS || (kept.size > 1 && kept.values.sumOf { it.bytes } > KEPT_BYTES)) kept.remove(kept.keys.first())
+        while (kept.size > KEPT_PREVIEWS || (kept.size > 1 && kept.values.sumOf { it.preview.bytes } > KEPT_BYTES)) kept.remove(kept.keys.first())
     }
 
     private val PagePreview.bytes: Long get() = image.width.toLong() * image.height * 4
 
     private companion object {
+        val BOARDS_KEPT_FOR = 10.seconds
         const val DRAWN_AT_ONCE = 2
         const val KEPT_PREVIEWS = 24
         const val KEPT_BYTES = 100_000_000L
@@ -96,8 +130,8 @@ internal val LocalAllPagePreviews = staticCompositionLocalOf<PagePreviews?> { nu
 /** The open chat's previews; null where a page's card is one line. */
 val LocalPagePreviews = staticCompositionLocalOf<ChatPagePreviews?> { null }
 
-/** Waits until the page in [web], opened at the card's visible height, has drawn, then takes its picture. */
-internal suspend fun takePreview(web: PreviewWeb, size: PagePreviewSize): PagePreview? {
+/** Waits until the page in [web], opened at the card's visible height, has drawn and is not [waiting] for its boards, then takes its picture. */
+internal suspend fun takePreview(web: PreviewWeb, size: PagePreviewSize, waiting: () -> Boolean = { false }): PagePreview? {
     suspend fun height() = measuredHeight(web.title())
     var page = withTimeoutOrNull(LOAD_MS) {
         var first = height()
@@ -108,13 +142,21 @@ internal suspend fun takePreview(web: PreviewWeb, size: PagePreviewSize): PagePr
         first
     } ?: return null
     // Pictures and charts can still move the page: wait until its height rests.
-    withTimeoutOrNull(SETTLE_MS) {
+    suspend fun rest() = withTimeoutOrNull(SETTLE_MS) {
         var same = 0
         while (same < RESTED_POLLS) {
             delay(POLL_MS)
             val now = height() ?: page
             same = if (now == page) same + 1 else 0
             page = now
+        }
+    }
+    rest()
+    // One board can lead to another.
+    withTimeoutOrNull(LOAD_MS) {
+        while (waiting()) {
+            while (waiting()) delay(POLL_MS)
+            rest()
         }
     }
     val high = (page * size.scale).coerceIn(size.visible.toFloat(), size.tallest.toFloat())
