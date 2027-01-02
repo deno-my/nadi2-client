@@ -339,6 +339,7 @@ class FakeNadi2Server(var empty: Boolean = false, var offline: Boolean = false, 
             }
             computers.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST", bodyText(request))?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             cardDocuments[request.url.encodedPath.removePrefix("/api/app/files/")]?.let { return@addHandler respond(it, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/html")) }
+            FakeTexts.file(request.url.encodedPath.removePrefix("/api/app/files/"))?.let { return@addHandler if (it.bytes == null) respond("", HttpStatusCode.BadGateway) else respond(it.bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, it.mimeType)) }
             FakeTables.file(request.url.encodedPath.removePrefix("/api/app/files/"))?.let { return@addHandler respond(it.bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, it.mimeType)) }
             if (request.url.encodedPath == "/api/app/artifacts") FakeTables.page()?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
             chatFiles.answer(request.url.encodedPath.removePrefix("/api/app/"), request.method.value == "POST")?.let { return@addHandler respond(it, HttpStatusCode.OK, json) }
