@@ -1752,13 +1752,13 @@ internal fun PhoneMarks(pad: Boolean = false) = Box(Modifier.fillMaxSize()) {
     )
 }
 
-/** The Mac frame: the app under a transparent title bar, with the traffic lights drawn where macOS puts them. */
+/** The Mac frame: the app under a transparent title bar, with the traffic lights drawn where the app has them. */
 @Composable
 private fun MacFrame(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalWindowChrome provides WindowChrome(titleBarInset = 72.dp)) {
         Box(Modifier.fillMaxSize()) {
             content()
-            Row(Modifier.offset(9.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.offset(9.dp, 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (c in listOf(0xFFFF5F57, 0xFFFEBC2E, 0xFF28C840)) {
                     Box(Modifier.size(12.dp).clip(CircleShape).background(Color(c)))
                 }
